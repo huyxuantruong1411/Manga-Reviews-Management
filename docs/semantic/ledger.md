@@ -30,7 +30,7 @@
 | SF-001 | P0 | `SEMANTIC_*` config, dependencies, `.gitignore`, canonical schemas | Verified | `pytest -k semantic_config` 3 passed; `uv lock` + `check_python.py` clean |
 | SF-002 | P0 | Stage registry + model registry + honest capabilities evaluator | Verified | `pytest -k "registry or capabilities"` 6 passed; 41 stages acyclic; `sources.md` verified |
 | SF-003 | P0 | MongoDB `sf_*` indexes + migration (`up/down/dry-run`) + backup check | Verified | `pytest -k "semantic_migration or backup_metadata"` 6 passed (incl. isolated MongoDB); `verify_indexes.py` healthy |
-| SF-004 | P0 | Identity, `canonical_json`, `idempotency_key`, `sequence_digest`, `vector_id` | Open | — |
+| SF-004 | P0 | Identity, `canonical_json`, `idempotency_key`, `sequence_digest`, `vector_id` | Verified | `pytest -k idempotency` 6 passed (incl. Hypothesis property tests) |
 | SF-005 | P0 | `ArtifactStore`, `VectorStore` (`InMemory` + `Lance`), `FeatureStore` (WAP/CAS), `reconcile_vectors.py` | Open | — |
 | SF-006 | P0 | Synthetic fixtures (`synthetic_pages.py`, `groundtruth.py`, `fake_models.py`, `fake_vlm.py`) | Open | — |
 | SF-007 | P0 | Deletion cascade (`cascade.py`) + hooks in deletion/chapter/manga services | Open | — |
