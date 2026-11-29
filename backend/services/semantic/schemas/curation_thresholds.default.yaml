@@ -1,0 +1,75 @@
+# Ngưỡng curation KHỞI ĐIỂM (do plan đề xuất). Công thức gốc trong tài liệu Phần 1 là ảnh => mất số.
+# BẮT BUỘC hiệu chuẩn bằng scripts/semantic/calibrate_curation.py trên thư viện thật trước khi tin.
+# Nhãn: [P1-§x] = có căn cứ văn bản trong Tinh_Tuyển_Dữ_Liệu_Manga.md ; [ĐỀ XUẤT] = plan tự chọn, cần hiệu chuẩn.
+version: 1
+reference_height: 1024            # [P1-§2.1] đo laplacian sau khi chuẩn hóa chiều cao
+image:
+  hard_min_short_side: 400        # [ĐỀ XUẤT] dưới ngưỡng => EXCLUDED_TOO_SMALL
+  soft_min_short_side: 600        # [P1-§5.1: <600px có nguy cơ] dưới => cờ LOW_RES
+  max_pixels: 120000000           # chống decompression bomb
+  aspect:
+    strip_max: 0.25               # [ĐỀ XUẤT] w/h < => LONG_STRIP (unsupported v1)
+    banner_min: 2.6               # [ĐỀ XUẤT] w/h > => BANNER (unsupported v1)
+    page_range: [0.45, 0.95]      # trang đơn điển hình
+    spread_range: [1.05, 2.2]     # [ĐỀ XUẤT] trang đôi gốc => cờ NATIVE_SPREAD
+blank:
+  lum_std_max: 8.0                # [repo page_classifier=8.0; vision_service=6.0] chọn 8.0 + điều kiện đuôi
+  tail_ratio_min: 0.985           # white_ratio hoặc black_ratio >= => BLANK
+  white_level: 245
+  black_level: 10
+low_information:
+  ink_ratio_max: 0.003            # [ĐỀ XUẤT]
+  canny_density_max: 0.002        # [ĐỀ XUẤT]
+  strict: false                   # false => REVIEW (mặc định U9); true => EXCLUDED_LOW_INFO
+blur:
+  lap_var_1024_max: 15.0          # [ĐỀ XUẤT] cờ BLURRY (không loại cứng)
+  canny_density_max: 0.004
+colorfulness:
+  color_page_min: 25.0            # Hasler–Süsstrunk [ĐỀ XUẤT] trên => COLOR_PAGE
+dedup:
+  phash_hamming_near: 8           # [ĐỀ XUẤT]
+  pdq_hamming_near: 31            # [PDQ khuyến nghị] của 256 bit
+  pdq_quality_min: 50
+  credit_min_chapters: 3          # [ĐỀ XUẤT] (repo cũ: >=2)
+  credit_edge_ratio_min: 0.70
+  edge_window: 2                  # idx<=2 hoặc idx>=N-1 (1-indexed)
+structure:
+  panel_max_sane: 20
+  narrative_panel_range: [3, 9]
+  narrative_bubble_in_panel_min: 0.50
+zeroshot:
+  enabled: auto                   # auto|off ; auto => dùng nếu stage khả dụng
+  margin_junk: -0.15              # [ĐỀ XUẤT]
+  margin_keep: 0.25
+  margin_ambiguous: 0.30          # dưới => kích hoạt OCR có điều kiện
+ocr_gating:
+  edge_window: 2
+  run_when_ambiguous: true
+fusion:
+  mode: rules                     # rules | learned_lr
+  j_lo: 0.35                      # [ĐỀ XUẤT—HIỆU CHUẨN]
+  j_hi: 0.70
+  weights:                        # log-odds
+    dup_credit: 3.0
+    zs_junk: 1.6
+    zs_keep: 1.2
+    lex_credit: 2.4
+    lex_recruit: 2.4
+    lex_donate: 2.0
+    lex_note: 1.2
+    struct_no_panel: 1.0
+    struct_narrative: 1.0
+    edge_prior: {e0: 0.9, e1: 0.5, e2: 0.25}
+    splash_protect: 1.4
+    blurry: 0.3
+learned_lr:
+  min_labels_total: 200
+  min_labels_per_class: 40
+  precision_eligible_min: 0.97
+acceptance:                       # tiêu chí chấp nhận hiệu chuẩn (04 §8) — trên nhãn của người dùng
+  precision_eligible_min: 0.95
+  junk_recall_min: 0.85
+  false_exclude_rate_max: 0.03
+sanity:
+  # [5C §2.3 Pre-Gate] loại sớm ~3–5% trang nhiễu. Nếu >15% bị loại/REVIEW trên thư viện thật => ngưỡng có thể quá chặt (cảnh báo calibrate).
+  warn_if_excluded_or_review_ratio_over: 0.15

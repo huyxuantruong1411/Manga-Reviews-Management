@@ -27,7 +27,7 @@
 | ID | Pri | Task | Status | Evidence |
 |---|---|---|---|---|
 | SF-000 | P0 | Baseline, `ENV_PROBE.md`, branch `feat/semantic-features`, plan/research copy | Verified | `probe_env.py` -> `gpu6`; `pytest` 406 passed, 2 skipped; `check_python.py` 283 clean; `frontend build` clean |
-| SF-001 | P0 | `SEMANTIC_*` config, dependencies, `.gitignore`, canonical schemas | Open | — |
+| SF-001 | P0 | `SEMANTIC_*` config, dependencies, `.gitignore`, canonical schemas | Verified | `pytest -k semantic_config` 3 passed; `uv lock` + `check_python.py` clean |
 | SF-002 | P0 | Stage registry + model registry + honest capabilities evaluator | Open | — |
 | SF-003 | P0 | MongoDB `sf_*` indexes + migration (`up/down/dry-run`) + backup check | Open | — |
 | SF-004 | P0 | Identity, `canonical_json`, `idempotency_key`, `sequence_digest`, `vector_id` | Open | — |

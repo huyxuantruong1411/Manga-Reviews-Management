@@ -1,5 +1,5 @@
 import os
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -92,6 +92,36 @@ class Settings(BaseSettings):
     # Manga Deep Analytics Lab (Medallion OLAP Arrow Serving)
     analytics_home: str = Field(default=".local/analytics")
     analytics_lab_allowed_origins: str = Field(default="")
+
+    # Semantic Feature Extraction Subsystem
+    semantic_enabled: bool = Field(default=False)
+    semantic_profile: Literal["auto", "cpu", "gpu6", "gpu12", "gpu24", "external_or_gpu24"] = Field(default="auto")
+    semantic_runtime_python_path: str = Field(default="")
+    semantic_models_dir: str = Field(default="./semantic_models")
+    semantic_lance_dir: str = Field(default="./lance_data")
+    semantic_artifact_prefix: str = Field(default="semantic/")
+    semantic_allow_noncommercial_models: bool = Field(default=False)
+    semantic_allow_cpu_slow: bool = Field(default=False)
+    semantic_vlm_backend: Literal["off", "gemini", "ollama", "openai_compat"] = Field(default="off")
+    semantic_vlm_allow_external_upload: bool = Field(default=False)
+    semantic_vlm_max_pages_per_job: int = Field(default=200, ge=1, le=5000)
+    semantic_max_pages_per_job: int = Field(default=5000, ge=1, le=50000)
+    semantic_max_pages_per_set: int = Field(default=50000, ge=1, le=50000)
+    semantic_confirm_pages: int = Field(default=1000, ge=1, le=50000)
+    semantic_gpu_concurrency: int = Field(default=1, ge=1, le=8)
+    semantic_cpu_concurrency: int = Field(default=0, ge=0, le=64)
+    semantic_respect_translation_gpu: bool = Field(default=True)
+    semantic_lease_seconds_cpu: int = Field(default=90, ge=15, le=3600)
+    semantic_lease_seconds_gpu: int = Field(default=180, ge=30, le=3600)
+    semantic_staged_ttl_min: int = Field(default=60, ge=5, le=10080)
+    semantic_artifact_warn_gb: int = Field(default=20, ge=1, le=2000)
+    semantic_auto_curate_on_import: bool = Field(default=False)
+    semantic_hitl_max_open: int = Field(default=50, ge=1, le=5000)
+    semantic_thresholds_file: str = Field(default="backend/semantic_thresholds.local.yaml")
+    semantic_qa_policy_file: str = Field(default="backend/semantic_qa_policy.local.yaml")
+    semantic_export_ttl_days: int = Field(default=14, ge=1, le=365)
+    semantic_qa_enabled: bool = Field(default=True)
+    semantic_psi_lock_enabled: bool = Field(default=True)
 
     model_config = SettingsConfigDict(
         env_file=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"),

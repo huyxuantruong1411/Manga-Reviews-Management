@@ -1,0 +1,497 @@
+# Bàn giao: file YAML này là NGUỒN CHUẨN về danh mục stage/phụ thuộc/phiên bản. Bảng ở README.md được sinh từ cùng dữ liệu; khi sửa YAML, cập nhật bảng cho khớp.
+# Agent nạp file này khi seed `sf_model_registry`/stage registry (SF-002).
+# version mỗi stage khởi đầu 1.0.0; tăng semver khi đổi thuật toán (làm mất hiệu lực cache theo idempotency_key).
+schema: sf-stage-registry/1
+stages:
+  - key: cur.t1_stats
+    version: 1.0.0
+    title: "Tier 1a: toàn vẹn tệp, thống kê điểm ảnh, băm"
+    scope: page
+    phase: 1
+    runtime: inline
+    min_profile: cpu
+    requires: []
+    uses: []
+    license_class: none
+    modes: ["exact"]
+    models: []
+  - key: cur.t1_dedup
+    version: 1.0.0
+    title: "Tier 1b: trùng lặp chính xác/gần đúng, tần suất xuyên chương"
+    scope: library
+    phase: 1
+    runtime: inline
+    min_profile: cpu
+    requires: ["cur.t1_stats"]
+    uses: []
+    license_class: none
+    modes: ["exact"]
+    models: []
+  - key: cur.t2_layout
+    version: 1.0.0
+    title: "Tier 2a: mật độ cấu trúc (panel/bubble) từ layout V3"
+    scope: page
+    phase: 1
+    runtime: inline
+    min_profile: cpu
+    requires: ["cur.t1_stats"]
+    uses: []
+    license_class: verify
+    modes: ["model", "heuristic"]
+    models: ["ShadowB/Manga109-panel-balloon-text-yolov26-segmentation (nếu có)", "OpenCV fallback (built-in)"]
+  - key: cur.t2_ocr_lexicon
+    version: 1.0.0
+    title: "Tier 2c: OCR có điều kiện + từ điển regex scanlation"
+    scope: page
+    phase: 1
+    runtime: inline
+    min_profile: cpu
+    requires: ["cur.t1_stats", "cur.t2_layout"]
+    uses: []
+    license_class: permissive
+    modes: ["gated"]
+    models: ["RapidOCR PP-OCR (đã có trong backend)"]
+  - key: cur.t2_zeroshot
+    version: 1.0.0
+    title: "Tier 2b: phân loại zero-shot 6 lớp bằng SigLIP 2"
+    scope: page
+    phase: 1
+    runtime: subprocess
+    min_profile: gpu6
+    requires: ["cur.t1_stats"]
+    uses: []
+    license_class: permissive
+    modes: ["model", "off"]
+    models: ["google/siglip2-so400m-patch16-naflex (xác minh id)", "google/siglip2-base-patch16-naflex (dự phòng nhẹ)"]
+  - key: cur.t3_fusion
+    version: 1.0.0
+    title: "Tier 2d: hợp nhất muộn -> trạng thái đủ điều kiện (eligibility)"
+    scope: page
+    phase: 1
+    runtime: inline
+    min_profile: cpu
+    requires: ["cur.t1_stats", "cur.t1_dedup", "cur.t2_layout"]
+    uses: ["cur.t2_ocr_lexicon", "cur.t2_zeroshot"]
+    license_class: none
+    modes: ["rules", "learned_lr"]
+    models: []
+  - key: cur.t4_spread
+    version: 1.0.0
+    title: "Tier 4: gắn cờ trang đôi (không ghép ảnh ở v1)"
+    scope: page
+    phase: 2
+    runtime: inline
+    min_profile: cpu
+    requires: ["cur.t1_stats"]
+    uses: []
+    license_class: none
+    modes: ["heuristic"]
+    models: []
+  - key: bun.normalize
+    version: 1.0.0
+    title: "Chuẩn hóa hình học không phá hủy (letterbox, hiệu chuẩn histogram)"
+    scope: page
+    phase: 2
+    runtime: inline
+    min_profile: cpu
+    requires: ["cur.t1_stats"]
+    uses: []
+    license_class: none
+    modes: ["exact"]
+    models: []
+  - key: bun.layout
+    version: 1.0.0
+    title: "Khung/bóng thoại/chữ + mặt/thân/đuôi thoại"
+    scope: page
+    phase: 2
+    runtime: subprocess
+    min_profile: cpu
+    requires: ["cur.t2_layout", "bun.normalize"]
+    uses: []
+    license_class: verify
+    modes: ["model", "heuristic", "partial"]
+    models: ["deepghs/manga109_yolo (face/body)", "ogkalu/comic-speech-bubble-detector-yolov8m (bubble)", "mosesb/best-comic-panel-detection (panel, tác giả tự báo cáo)"]
+  - key: bun.order
+    version: 1.0.0
+    title: "Thứ tự đọc (Kovanen RTL/LTR) cho khung & bóng thoại"
+    scope: page
+    phase: 2
+    runtime: inline
+    min_profile: cpu
+    requires: ["bun.layout"]
+    uses: []
+    license_class: none
+    modes: ["exact"]
+    models: ["V3 kovanen (đã có)"]
+  - key: bun.layers
+    version: 1.0.0
+    title: "Tách lớp: text_mask, clean_art_lite, lineart, screentone_map, chỉ số mực"
+    scope: page
+    phase: 2
+    runtime: inline
+    min_profile: cpu
+    requires: ["bun.layout", "bun.normalize"]
+    uses: []
+    license_class: permissive
+    modes: ["lite"]
+    models: ["OpenCV (inpaint Telea, morphology, FFT)"]
+  - key: txt.ocr
+    version: 1.0.0
+    title: "OCR theo vùng + định tuyến ngôn ngữ/chữ viết"
+    scope: page
+    phase: 2
+    runtime: subprocess
+    min_profile: cpu
+    requires: ["bun.layout", "bun.order"]
+    uses: []
+    license_class: permissive
+    modes: ["model"]
+    models: ["RapidOCR PP-OCR (đã có)", "kha-white/manga-ocr-base (JA)", "OnnxTR/DocTR (tùy chọn)"]
+  - key: bun.links
+    version: 1.0.0
+    title: "Liên kết text->balloon->panel, đuôi thoại->người nói (hình học)"
+    scope: page
+    phase: 2
+    runtime: inline
+    min_profile: cpu
+    requires: ["bun.layout", "bun.order", "txt.ocr"]
+    uses: []
+    license_class: none
+    modes: ["heuristic"]
+    models: []
+  - key: bun.assemble
+    version: 1.0.0
+    title: "Đóng gói Structured Page Bundle (page_graph) v1"
+    scope: page
+    phase: 2
+    runtime: inline
+    min_profile: cpu
+    requires: ["bun.layers", "bun.links"]
+    uses: []
+    license_class: none
+    modes: ["exact"]
+    models: []
+  - key: vis.tone_motion
+    version: 1.0.0
+    title: "Vector kết cấu-điện ảnh 64-d: screentone, speed lines, shuchu-sen"
+    scope: panel
+    phase: 2
+    runtime: inline
+    min_profile: cpu
+    requires: ["bun.assemble"]
+    uses: []
+    license_class: none
+    modes: ["exact"]
+    models: []
+  - key: txt.bubble_type
+    version: 1.0.0
+    title: "Phân loại hình thái bong bóng 6 lớp + ràng buộc nhận thức"
+    scope: page
+    phase: 2
+    runtime: inline
+    min_profile: cpu
+    requires: ["bun.assemble"]
+    uses: []
+    license_class: none
+    modes: ["heuristic", "model"]
+    models: []
+  - key: txt.sfx
+    version: 1.0.0
+    title: "Chữ tượng thanh: nhận dạng, chuẩn hóa, intensity, tra từ điển"
+    scope: page
+    phase: 2
+    runtime: subprocess
+    min_profile: cpu
+    requires: ["bun.assemble", "txt.ocr"]
+    uses: ["vlm.page"]
+    license_class: verify
+    modes: ["tier1_2", "tier3_vlm"]
+    models: ["kha-white/manga-ocr-base", "The JADED Network (người dùng tự cấp, tuân thủ ToS)", "TRBA+2D/M4C-COO (tùy chọn, P6)"]
+  - key: cin.action_lines
+    version: 1.0.0
+    title: "Trường vector đường hiệu ứng (speed/focus lines)"
+    scope: panel
+    phase: 2
+    runtime: inline
+    min_profile: cpu
+    requires: ["bun.assemble"]
+    uses: ["vis.tone_motion"]
+    license_class: none
+    modes: ["exact"]
+    models: []
+  - key: cin.pacing
+    version: 1.0.0
+    title: "Nhịp độ trang (Page Pacing Score) + thời gian xem dự đoán"
+    scope: page
+    phase: 2
+    runtime: inline
+    min_profile: cpu
+    requires: ["bun.assemble", "txt.ocr"]
+    uses: ["cin.action_lines", "vis.tone_motion"]
+    license_class: none
+    modes: ["proposed_formula"]
+    models: []
+  - key: cin.shot_angle
+    version: 1.0.0
+    title: "Cỡ cảnh + góc máy + Dutch angle (+ ICS head khi có DINOv2)"
+    scope: panel
+    phase: 2
+    runtime: subprocess
+    min_profile: cpu
+    requires: ["bun.assemble"]
+    uses: ["vis.dino", "chr.pose"]
+    license_class: permissive
+    modes: ["heuristic", "model"]
+    models: ["heuristic từ tỷ lệ face/body/panel", "DINOv2 + linear head (P3, cần nhãn tự gán)"]
+  - key: vis.siglip2
+    version: 1.0.0
+    title: "Embedding ngữ nghĩa bề mặt SigLIP 2 NaFlex (panel + page)"
+    scope: panel
+    phase: 3
+    runtime: subprocess
+    min_profile: gpu6
+    requires: ["bun.assemble"]
+    uses: []
+    license_class: permissive
+    modes: ["model"]
+    models: ["google/siglip2-so400m-patch16-naflex (xác minh id)"]
+  - key: vis.dino
+    version: 1.0.0
+    title: "Embedding hình khối DINOv2-L/14-reg trên lineart"
+    scope: panel
+    phase: 3
+    runtime: subprocess
+    min_profile: gpu6
+    requires: ["bun.assemble"]
+    uses: []
+    license_class: permissive
+    modes: ["model"]
+    models: ["facebook/dinov2-with-registers-large (xác minh) = dinov2_vitl14_reg"]
+  - key: vis.fused
+    version: 1.0.0
+    title: "Hợp nhất đa góc nhìn 2240-d (concat L2) + tiền tố MRL tùy chọn"
+    scope: panel
+    phase: 3
+    runtime: inline
+    min_profile: cpu
+    requires: ["vis.siglip2", "vis.dino", "vis.tone_motion"]
+    uses: []
+    license_class: none
+    modes: ["concat"]
+    models: []
+  - key: txt.embed
+    version: 1.0.0
+    title: "BGE-M3 dense 1024 + sparse lexical cho thoại và tài liệu trang"
+    scope: page
+    phase: 3
+    runtime: subprocess
+    min_profile: gpu6
+    requires: ["txt.ocr", "txt.bubble_type"]
+    uses: []
+    license_class: permissive
+    modes: ["model"]
+    models: ["BAAI/bge-m3 (MIT)"]
+  - key: txt.affect
+    version: 1.0.0
+    title: "Cảm xúc/ý định thoại (valence/arousal/speech act) đa phương thức"
+    scope: page
+    phase: 3
+    runtime: inline
+    min_profile: cpu
+    requires: ["txt.bubble_type"]
+    uses: ["txt.embed", "chr.emotion_manpu"]
+    license_class: none
+    modes: ["rules"]
+    models: []
+  - key: ctx.tags
+    version: 1.0.0
+    title: "Gắn thẻ bối cảnh dày đặc WD-Tagger v3 (+ RAM++ tùy chọn)"
+    scope: panel
+    phase: 3
+    runtime: subprocess
+    min_profile: gpu6
+    requires: ["bun.assemble"]
+    uses: []
+    license_class: permissive
+    modes: ["model"]
+    models: ["SmilingWolf/wd-swinv2-tagger-v3 (ONNX)", "SmilingWolf/wd-eva02-large-tagger-v3 (tùy chọn)", "RAM++ (xác minh giấy phép)"]
+  - key: chr.pose
+    version: 1.0.0
+    title: "Tư thế 17/133 khớp cho nhân vật (DWPose, dự phòng SDPose)"
+    scope: character
+    phase: 3
+    runtime: subprocess
+    min_profile: gpu6
+    requires: ["bun.assemble"]
+    uses: []
+    license_class: permissive
+    modes: ["model"]
+    models: ["DWPose (Apache-2.0) qua ONNX", "SDPose-Wholebody (MIT, P6)"]
+  - key: chr.gaze
+    version: 1.0.0
+    title: "Hướng ánh mắt / mục tiêu nhìn (Gaze-LLE)"
+    scope: character
+    phase: 3
+    runtime: subprocess
+    min_profile: gpu6
+    requires: ["bun.assemble"]
+    uses: ["vis.dino"]
+    license_class: verify
+    modes: ["model"]
+    models: ["Gaze-LLE (xác minh giấy phép + checkpoint)"]
+  - key: chr.emotion_manpu
+    version: 1.0.0
+    title: "Biểu cảm 8 lớp + VA + manpu (zero-shot/thẻ, KHÔNG dùng EmoNet)"
+    scope: character
+    phase: 3
+    runtime: subprocess
+    min_profile: gpu6
+    requires: ["bun.assemble"]
+    uses: ["ctx.tags"]
+    license_class: permissive
+    modes: ["zero_shot", "tag_mapped"]
+    models: ["SigLIP 2 zero-shot trên crop mặt", "WD tags ánh xạ manpu"]
+  - key: rag.page_doc
+    version: 1.0.0
+    title: "Tài liệu trang chuẩn hóa cho RAG (+ embed BGE-M3)"
+    scope: page
+    phase: 4
+    runtime: inline
+    min_profile: cpu
+    requires: ["txt.embed", "ctx.tags"]
+    uses: ["vlm.page", "txt.sfx"]
+    license_class: none
+    modes: ["compose"]
+    models: []
+  - key: vlm.page
+    version: 1.0.0
+    title: "Suy luận có cấu trúc: Set-of-Mark + JSON Schema ràng buộc"
+    scope: page
+    phase: 4
+    runtime: remote
+    min_profile: external_or_gpu24
+    requires: ["bun.assemble", "txt.ocr", "txt.bubble_type"]
+    uses: ["txt.sfx", "ctx.tags", "chr.emotion_manpu", "chr.gaze", "cin.shot_angle"]
+    license_class: verify
+    modes: ["gemini", "ollama", "vllm", "off"]
+    models: ["Gemini (API, cần opt-in)", "Ollama qwen2.5vl (cục bộ, nhỏ)", "Qwen2.5-VL-7B-Instruct qua vLLM (GPU >=24GB, Linux/WSL2)"]
+  - key: cin.depth
+    version: 1.0.0
+    title: "Ước lượng độ sâu & phân tầng tiền/trung/hậu cảnh"
+    scope: panel
+    phase: 6
+    runtime: subprocess
+    min_profile: gpu6
+    requires: ["bun.assemble"]
+    uses: []
+    license_class: verify
+    modes: ["model"]
+    models: ["Depth Anything V2 Small (Apache-2.0); Base/Large là CC-BY-NC => chỉ khi bật cờ NC"]
+  - key: cin.transition
+    version: 1.0.0
+    title: "Chuyển cảnh liên khung McCloud (6 lớp) trong cùng trang"
+    scope: panel_pair
+    phase: 6
+    runtime: inline
+    min_profile: cpu
+    requires: ["bun.assemble"]
+    uses: ["vis.siglip2", "chr.pose", "txt.ocr", "vlm.page"]
+    license_class: none
+    modes: ["heuristic", "vlm_assisted"]
+    models: []
+  - key: qa.vlm_consistency
+    version: 1.0.0
+    title: "Đối chiếu chéo đa cảm biến cho mệnh đề VLM (DSG + WD-Tagger + DWPose) và cờ mâu thuẫn"
+    scope: page
+    phase: 4
+    runtime: inline
+    min_profile: cpu
+    requires: ["vlm.page", "ctx.tags"]
+    uses: ["chr.pose", "bun.assemble", "txt.ocr", "chr.emotion_manpu"]
+    license_class: none
+    modes: ["rules"]
+    models: ["Danbooru tag implications (người dùng tải về, tùy chọn)"]
+  - key: qa.grounding
+    version: 1.0.0
+    title: "Kiểm chứng căn cứ thị giác: điểm crop SigLIP 2 / VQAScore (tùy chọn) + độ nhạy ảnh đen"
+    scope: page
+    phase: 6
+    runtime: subprocess
+    min_profile: gpu6
+    requires: ["vlm.page", "vis.siglip2"]
+    uses: []
+    license_class: verify
+    modes: ["siglip_crop", "vqascore"]
+    models: ["SigLIP 2 crop-level", "CLIP-FlanT5 VQAScore (nặng, tùy chọn, GPU >=12GB)"]
+  - key: seq.coref
+    version: 1.0.0
+    title: "Đồng tham chiếu & hồi chỉ khuyết chủ ngữ qua cửa sổ trượt W=2"
+    scope: sequence
+    phase: 5
+    runtime: remote
+    min_profile: external_or_gpu24
+    requires: ["vlm.page"]
+    uses: ["chr.gaze", "seq.reid"]
+    license_class: verify
+    modes: ["vlm_assisted"]
+    models: ["cùng backend với vlm.page"]
+  - key: seq.reid
+    version: 1.0.0
+    title: "Tái định danh nhân vật toàn chương (HDBSCAN + cannot-link)"
+    scope: sequence
+    phase: 5
+    runtime: subprocess
+    min_profile: gpu6
+    requires: ["bun.assemble"]
+    uses: ["vis.dino", "vis.siglip2", "txt.ocr"]
+    license_class: permissive
+    modes: ["experimental"]
+    models: ["DINOv2/SigLIP2 crops (không có checkpoint AnimeReID chuẩn)", "hdbscan / scikit-learn"]
+  - key: seq.scene
+    version: 1.0.0
+    title: "Phân đoạn cảnh tự sự (quy hoạch động theo bối cảnh/nhân vật/mạch thoại)"
+    scope: sequence
+    phase: 5
+    runtime: inline
+    min_profile: cpu
+    requires: ["ctx.tags", "seq.reid", "txt.ocr"]
+    uses: []
+    license_class: none
+    modes: ["dp_heuristic"]
+    models: []
+  - key: seq.flashback
+    version: 1.0.0
+    title: "Phát hiện hồi tưởng/giấc mơ (analepsis)"
+    scope: sequence
+    phase: 6
+    runtime: inline
+    min_profile: cpu
+    requires: ["seq.scene", "seq.reid"]
+    uses: ["vlm.page"]
+    license_class: none
+    modes: ["heuristic"]
+    models: []
+  - key: seq.mnkg
+    version: 1.0.0
+    title: "Đồ thị tri thức tự sự MNKG (đỉnh/cạnh có hướng theo trục đọc)"
+    scope: sequence
+    phase: 5
+    runtime: inline
+    min_profile: cpu
+    requires: ["seq.reid"]
+    uses: ["vlm.page", "chr.gaze", "txt.bubble_type", "seq.scene"]
+    license_class: none
+    modes: ["graph"]
+    models: []
+  - key: seq.memory
+    version: 1.0.0
+    title: "Nén trí nhớ phân cấp 4 tầng (panel->scene->chapter->arc)"
+    scope: sequence
+    phase: 6
+    runtime: remote
+    min_profile: external_or_gpu24
+    requires: ["seq.scene", "seq.coref"]
+    uses: ["seq.flashback"]
+    license_class: verify
+    modes: ["llm_summary"]
+    models: []

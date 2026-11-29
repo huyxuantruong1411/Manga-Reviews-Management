@@ -1,0 +1,149 @@
+{
+  "schema": "sf-page-record/1",
+  "page": {
+    "page_uid": "11111111-2222-4333-8444-555555555555",
+    "manga_id": "m-demo",
+    "chapter_id": "c-demo-001",
+    "page_number": 7,
+    "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "width": 1120,
+    "height": 1600
+  },
+  "curation": {
+    "status": "ELIGIBLE",
+    "effective_status": "ELIGIBLE",
+    "eligibility_source": "computed",
+    "flags": [],
+    "reasons": []
+  },
+  "bundle": {
+    "idempotency_key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "missing_components": [
+      "faces",
+      "bodies",
+      "speaker_links"
+    ],
+    "panels": "…xem page_bundle_v1.example.json…"
+  },
+  "features": {
+    "vis.tone_motion": {
+      "feature_id": "665f0000000000000000a001",
+      "mode": "exact",
+      "stage_version": "1.0.0",
+      "is_stale": false,
+      "q_summary": {
+        "conf_status": "heuristic",
+        "qa_gate_tier": "T0"
+      },
+      "payload": {
+        "panels": [
+          {
+            "panel_id": "p0",
+            "feat64": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              "…56 giá trị khác…"
+            ],
+            "named": {
+              "H_ang": 2.91,
+              "RCI": 0.08,
+              "top16_ratio": 0.62,
+              "solid_ink_ratio": 0.0549,
+              "tone_coverage": 0.1496
+            }
+          }
+        ]
+      }
+    },
+    "txt.ocr": {
+      "feature_id": "665f0000000000000000a002",
+      "mode": "model",
+      "stage_version": "1.0.0",
+      "is_stale": false,
+      "q_summary": {
+        "conf_status": "uncalibrated",
+        "qa_gate_tier": "T0_UNCALIBRATED"
+      },
+      "payload": {
+        "texts": [
+          {
+            "text_id": "t0",
+            "lang": "en",
+            "script": "latin",
+            "ocr_raw": "WE HAVE TO GO NOW!",
+            "normalized": "We have to go now!",
+            "n_best": [
+              {
+                "text": "WE HAVE TO GO NOW!",
+                "score": -0.21
+              }
+            ],
+            "n_best_supported": false,
+            "text_validity": "ok",
+            "q": {
+              "raw_conf": 0.94,
+              "calibrated_conf": null,
+              "conf_status": "uncalibrated"
+            }
+          }
+        ]
+      }
+    },
+    "txt.bubble_type": {
+      "feature_id": "665f0000000000000000a003",
+      "mode": "heuristic",
+      "stage_version": "1.0.0",
+      "is_stale": false,
+      "q_summary": {
+        "conf_status": "heuristic",
+        "qa_gate_tier": "T0_UNCALIBRATED"
+      },
+      "payload": {
+        "balloons": [
+          {
+            "balloon_id": "b0",
+            "bubble_class": "SHOUT",
+            "spikiness": 2.6,
+            "audible": true,
+            "volume": "high"
+          }
+        ]
+      }
+    },
+    "vlm.page": {
+      "status": "unavailable",
+      "reasons": [
+        "VLM_BACKEND_OFF"
+      ]
+    }
+  },
+  "vectors": {
+    "vis.siglip2": [
+      {
+        "slot": "page",
+        "table": "sf_vec__siglip2_so400m_naflex__v1",
+        "vector_id": "00000000-0000-5000-8000-000000000001"
+      }
+    ]
+  },
+  "provenance": {
+    "models": [
+      {
+        "model_key": "siglip2_so400m_naflex",
+        "weights_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+        "license_class": "permissive"
+      }
+    ],
+    "jobs": [
+      "job-demo-1"
+    ],
+    "generated_at": "2026-11-28T00:00:00Z",
+    "git_commit": "<git rev-parse HEAD>"
+  }
+}

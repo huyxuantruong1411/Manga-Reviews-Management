@@ -17,6 +17,12 @@ extend-exclude = [
     "graphify-out",
     ".codegraph",
     "node_modules",
+    "semantic_models",
+    "lance_data",
+    "backend/lance_data",
+    "semantic_artifacts",
+    "services/semantic-runtime/.venv",
+    "services/semantic-runtime/.pytest_cache",
 ]
 
 [lint]

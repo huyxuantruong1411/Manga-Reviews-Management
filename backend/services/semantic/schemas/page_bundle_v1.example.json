@@ -1,0 +1,251 @@
+{
+  "schema": "sf-page-bundle/1",
+  "page_uid": "11111111-2222-4333-8444-555555555555",
+  "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "bundle_schema": "1.0.0",
+  "idempotency_key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "reading_direction": "rtl",
+  "is_double_spread": false,
+  "geometry": {
+    "orig_w": 1120,
+    "orig_h": 1600,
+    "canonical_target": [
+      1024,
+      1024
+    ],
+    "affine_letterbox": {
+      "scale": 0.64,
+      "pad_x": 153.6,
+      "pad_y": 0,
+      "pad_gray": 255
+    },
+    "histogram_calibration": {
+      "p_low": 25.1,
+      "p_high": 235.4,
+      "applied": false
+    },
+    "median_stroke_width_px": 2.04
+  },
+  "assets": {
+    "text_mask": {
+      "key": "semantic/layers/00/0000000000000000000000000000000000000000000000000000000000000000/text_mask.ab12cd34.png",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "clean_art_lite": {
+      "key": "semantic/layers/00/0000000000000000000000000000000000000000000000000000000000000000/clean_art_lite.ab12cd34.webp",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "lineart": {
+      "key": "semantic/layers/00/0000000000000000000000000000000000000000000000000000000000000000/lineart.ab12cd34.webp",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    "screentone_map": {
+      "key": "semantic/layers/00/0000000000000000000000000000000000000000000000000000000000000000/screentone_map.ab12cd34.png",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+    }
+  },
+  "panels": [
+    {
+      "panel_id": "p0",
+      "order": 0,
+      "bbox": [
+        0.52,
+        0.04,
+        0.96,
+        0.33
+      ],
+      "polygon": [
+        [
+          0.52,
+          0.04
+        ],
+        [
+          0.96,
+          0.04
+        ],
+        [
+          0.96,
+          0.33
+        ],
+        [
+          0.52,
+          0.33
+        ]
+      ],
+      "flags": {
+        "bleed": false,
+        "borderless": false,
+        "frame_broken": false
+      },
+      "artistic_signals": {
+        "dark_ink_ratio": 0.0549,
+        "screentone_coverage_ratio": 0.1496,
+        "line_complexity_density": 0.0812,
+        "white_space_ratio": 0.714
+      },
+      "q": {
+        "raw_conf": 0.93,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "qa_gate_tier": "T0_UNCALIBRATED"
+      }
+    },
+    {
+      "panel_id": "p1",
+      "order": 1,
+      "bbox": [
+        0.04,
+        0.04,
+        0.48,
+        0.33
+      ],
+      "polygon": [
+        [
+          0.04,
+          0.04
+        ],
+        [
+          0.48,
+          0.04
+        ],
+        [
+          0.48,
+          0.33
+        ],
+        [
+          0.04,
+          0.33
+        ]
+      ],
+      "flags": {
+        "bleed": false,
+        "borderless": false,
+        "frame_broken": false
+      },
+      "artistic_signals": {
+        "dark_ink_ratio": 0.021,
+        "screentone_coverage_ratio": 0.03,
+        "line_complexity_density": 0.05,
+        "white_space_ratio": 0.83
+      },
+      "q": {
+        "raw_conf": 0.9,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "qa_gate_tier": "T0_UNCALIBRATED"
+      }
+    }
+  ],
+  "balloons": [
+    {
+      "balloon_id": "b0",
+      "panel_id": "p0",
+      "bbox": [
+        0.6,
+        0.07,
+        0.8,
+        0.16
+      ],
+      "polygon": [
+        [
+          0.6,
+          0.07
+        ],
+        [
+          0.8,
+          0.07
+        ],
+        [
+          0.8,
+          0.16
+        ],
+        [
+          0.6,
+          0.16
+        ]
+      ],
+      "tail_tip": [
+        0.7,
+        0.2
+      ],
+      "bubble_class": null
+    }
+  ],
+  "text_elements": [
+    {
+      "text_id": "t0",
+      "panel_id": "p0",
+      "balloon_id": "b0",
+      "bbox": [
+        0.62,
+        0.08,
+        0.78,
+        0.15
+      ],
+      "layer_type": "speech_balloon",
+      "is_essential_text": true,
+      "essential_conf": 0.9,
+      "global_reading_order": 0,
+      "intra_panel_order": 0
+    }
+  ],
+  "entities": [],
+  "graph_edges": {
+    "panel_dag": [
+      {
+        "from": "p0",
+        "to": "p1",
+        "dist_norm": 0.04
+      }
+    ],
+    "text_to_panel": [
+      {
+        "text_id": "t0",
+        "panel_id": "p0",
+        "score": 0.99
+      }
+    ],
+    "text_to_balloon": [
+      {
+        "text_id": "t0",
+        "balloon_id": "b0",
+        "score": 0.97
+      }
+    ],
+    "text_to_tail": [
+      {
+        "text_id": "t0",
+        "tail_tip": [
+          0.7,
+          0.2
+        ]
+      }
+    ],
+    "text_to_speaker": [
+      {
+        "text_id": "t0",
+        "speaker_candidates": [],
+        "method": "unavailable_no_entities"
+      }
+    ]
+  },
+  "missing_components": [
+    "faces",
+    "bodies",
+    "speaker_links"
+  ],
+  "component_modes": {
+    "layout": "heuristic",
+    "faces": "unavailable",
+    "bodies": "unavailable",
+    "tails": "heuristic",
+    "layers": "lite"
+  },
+  "upstream": {
+    "cur.t2_layout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "bun.layout": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "bun.layers": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "bun.links": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "txt.ocr": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  }
+}

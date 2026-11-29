@@ -1,0 +1,64 @@
+# Chính sách QA Gate KHỞI ĐIỂM. Tài liệu 5C: "ngưỡng khởi tạo kiến trúc đề xuất, phải tinh chỉnh qua UCCI/CRC trên tập nội bộ".
+# Mọi số là [ĐỀ XUẤT—HIỆU CHUẨN] trừ khi ghi nguồn văn bản.
+version: 1
+calibration:
+  min_samples: {temperature: 200, platt: 100, isotonic: 1000}   # [ĐỀ XUẤT; Platt từ n~100 theo 5C §1.3]
+  ece_bins: 10
+  ece_gate_release: 0.05          # v1 ; mục tiêu 5C ~0.04 sau Pha 6
+routing:
+  c_auto: 0.85
+  c_low: 0.55
+  margin_min: 0.12                # [5C §2.3: biên Top-1/Top-2 < 0.12 => T1A]
+  u_epistemic_max: 0.45
+  order_edge_margin: 0.20         # θ_order: cạnh thứ tự bất định => lưu Top-K hoán vị
+  topk: {ocr: 3, order: 2, speaker: 3}
+  hitl_max_open: 50
+consistency:
+  tau_tag_low: 0.35
+  tau_tag_ok: 0.55
+  tau_hand: 0.50                  # độ tin cậy khớp tay đủ để pose có giá trị bác bỏ
+  pose_weight: {w0: 1.0, c0: 0.5, k: 8.0}  # w_pose = w0*sigmoid(k*(c_hand-c0))*(1-p_chibi)
+  quote_cer_contradiction: 0.25   # [5C §1.2 bảng: CER > 0.25]
+  count_mismatch_min_det_conf: 0.6
+  crop_expand: 1.25               # [5C §1.2 bước 3: ~1.25x biên hộp]
+grounding:
+  tau_score: 0.5
+  tau_black_delta: 0.15
+semantic_entropy:
+  n_samples: 3
+  temperature: [0.7, 1.0]
+  sim_threshold: 0.82             # cosine BGE-M3 (phương án rẻ)
+crc:
+  alpha_default: 0.05
+  loss_bound_B: 1.0               # [5C ví dụ WD-Tagger FNR: B=1.0, alpha=0.05]
+psi:
+  window: 200
+  bins: 10
+  epsilon: 1.0e-4
+  warn: 0.10                      # [5C §1.3 — khởi điểm]
+  lock: 0.25
+  lock_enabled: true
+golden:
+  n_target: 300                   # [Cochran e~±5–6%; xem 07D §8.1]
+  hard_slice_n: 60
+  pilot_n: 60
+  cluster_len: 10
+  unseen_author_pct: 0.20
+  retest_pct: 0.10
+  retest_min_days: 7
+  alpha_krippendorff_lower_ci_min: 0.80   # [5C §3.1]
+  iou_box_min: 0.85                       # [5C §3.1]
+  iou_mask_min: 0.90
+metrics_targets:                  # cột "tham vọng" (5C §3.2)
+  cer_clean_max: 0.03
+  cer_all_max: 0.05
+  speaker_controlled_min: 0.80
+  speaker_e2e_min: 0.68
+  hota_min: 0.72
+  assa_min: 0.75
+  bcubed_f1_min: 0.85
+  recall_at_5_min: 0.85
+  mrr_min: 0.70
+  ndcg_at_10_min: 0.75
+  faithscore_min: 0.90
+  vqascore_min: 0.80

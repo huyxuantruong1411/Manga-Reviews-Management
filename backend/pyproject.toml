@@ -28,6 +28,10 @@ dependencies = [
     "ecs-logging>=2.2",
     "elasticsearch[async]>=8.15,<10.0",
     "lxml>=6.1.3",
+    "pyyaml>=6.0",
+    "jsonschema>=4.20.0",
+    "scipy>=1.11.0",
+    "lancedb>=0.15.0",
 ]
 
 [dependency-groups]
@@ -36,6 +40,7 @@ lint = [
 ]
 test = [
     "pytest>=8.0.0",
+    "hypothesis>=6.100.0",
 ]
 
 [build-system]
@@ -51,4 +56,11 @@ allow-direct-references = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".."]
+addopts = ["-m", "not model and not gpu and not real_library"]
+markers = [
+    "model: requires downloaded real ML model weights",
+    "gpu: requires CUDA GPU device",
+    "slow: slow soak or benchmark test",
+    "real_library: smoke or calibration test against local user manga library",
+]
 

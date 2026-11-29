@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sf-selection-spec/1",
+  "title": "Semantic Lab — Selection Spec v1",
+  "type": "object",
+  "required": ["version", "includes"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"const": 1},
+    "includes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/block"}},
+    "excludes": {"type": "array", "items": {"$ref": "#/$defs/block"}, "default": []},
+    "eligibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {"enum": ["eligible_only", "include_review", "all_curated"], "default": "eligible_only"},
+        "honor_overrides": {"type": "boolean", "default": true}
+      }
+    },
+    "limits": {"type": "object", "properties": {"max_pages": {"type": "integer", "minimum": 1, "maximum": 50000}}},
+    "ordering": {"type": "array", "items": {"enum": ["manga_title", "chapter_numeric", "page_number", "created_at"]}},
+    "sample": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/sample"}]},
+    "strict": {"type": "boolean", "default": false}
+  },
+  "$defs": {
+    "block": {
+      "oneOf": [
+        {"$ref": "#/$defs/manga_block"},
+        {"type": "object", "required": ["type", "ids"], "additionalProperties": false,
+         "properties": {"type": {"const": "page_uids"}, "ids": {"type": "array", "items": {"type": "string"}, "maxItems": 50000}}},
+        {"type": "object", "required": ["type", "set_id"], "additionalProperties": false,
+         "properties": {"type": {"const": "page_set"}, "set_id": {"type": "string"}}},
+        {"type": "object", "required": ["type", "source"], "additionalProperties": false,
+         "properties": {"type": {"const": "search_hits"}, "source": {"enum": ["panel_words", "semantic"]}, "query": {"type": "object"}, "page_uids": {"type": "array", "items": {"type": "string"}}}},
+        {"type": "object", "required": ["type", "job_id", "which"], "additionalProperties": false,
+         "properties": {"type": {"const": "job"}, "job_id": {"type": "string"}, "which": {"enum": ["done", "failed", "stale"]}}}
+      ]
+    },
+    "manga_block": {
+      "type": "object", "required": ["type", "manga_ids"], "additionalProperties": false,
+      "properties": {
+        "type": {"const": "manga"},
+        "manga_ids": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "chapters": {"$ref": "#/$defs/chapter_selector"},
+        "pages": {"$ref": "#/$defs/page_selector"},
+        "filters": {"$ref": "#/$defs/filters"}
+      }
+    },
+    "chapter_selector": {
+      "oneOf": [
+        {"type": "object", "properties": {"mode": {"const": "all"}}, "required": ["mode"]},
+        {"type": "object", "properties": {"mode": {"const": "ids"}, "ids": {"type": "array", "items": {"type": "string"}}}, "required": ["mode", "ids"]},
+        {"type": "object", "properties": {"mode": {"const": "range"}, "from": {"type": "number"}, "to": {"type": "number"}}, "required": ["mode", "from", "to"]},
+        {"type": "object", "properties": {"mode": {"const": "numbers"}, "values": {"type": "array", "items": {"type": "string"}}}, "required": ["mode", "values"]},
+        {"type": "object", "properties": {"mode": {"const": "volumes"}, "values": {"type": "array", "items": {"type": "string"}}}, "required": ["mode", "values"]},
+        {"type": "object", "properties": {"mode": {"const": "language"}, "values": {"type": "array", "items": {"type": "string"}}}, "required": ["mode", "values"]},
+        {"type": "object", "properties": {"mode": {"const": "group"}, "values": {"type": "array", "items": {"type": "string"}}}, "required": ["mode", "values"]}
+      ]
+    },
+    "page_selector": {
+      "oneOf": [
+        {"type": "object", "properties": {"mode": {"const": "all"}}, "required": ["mode"]},
+        {"type": "object", "properties": {"mode": {"const": "numbers"}, "values": {"type": "array", "items": {"type": "integer", "minimum": 1}}}, "required": ["mode", "values"]},
+        {"type": "object", "properties": {"mode": {"const": "ranges"}, "values": {"type": "array", "items": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2}}}, "required": ["mode", "values"]},
+        {"type": "object", "properties": {"mode": {"enum": ["first_n", "last_n"]}, "n": {"type": "integer", "minimum": 1}}, "required": ["mode", "n"]},
+        {"type": "object", "properties": {"mode": {"const": "every_nth"}, "n": {"type": "integer", "minimum": 1}, "offset": {"type": "integer", "minimum": 0}}, "required": ["mode", "n"]},
+        {"type": "object", "properties": {"mode": {"const": "random"}, "n": {"type": "integer", "minimum": 1}, "seed": {"type": "integer"}}, "required": ["mode", "n"]}
+      ]
+    },
+    "filters": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "status_in": {"type": "array", "items": {"type": "string"}},
+        "status_not_in": {"type": "array", "items": {"type": "string"}},
+        "flags_any": {"type": "array", "items": {"type": "string"}},
+        "flags_none": {"type": "array", "items": {"type": "string"}},
+        "has_text": {"type": "boolean"},
+        "panel_count_between": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+        "language_in": {"type": "array", "items": {"type": "string"}},
+        "min_short_side": {"type": "integer"},
+        "extracted": {"type": "object", "required": ["stage_key", "state"], "properties": {"stage_key": {"type": "string"}, "state": {"enum": ["has_current", "missing", "stale"]}}},
+        "exclude_duplicates": {"type": "boolean"}
+      }
+    },
+    "sample": {
+      "type": "object", "required": ["per", "n"], "additionalProperties": false,
+      "properties": {"per": {"enum": ["manga", "chapter", "all"]}, "n": {"type": "integer", "minimum": 1}, "seed": {"type": "integer"}, "stratify": {"enum": ["none", "position"]}}
+    }
+  }
+}

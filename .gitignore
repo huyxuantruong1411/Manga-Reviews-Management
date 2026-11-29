@@ -93,3 +93,13 @@ analytics/dbt_project/target/
 analytics/dbt_project/logs/
 analytics/dbt_project/dbt_packages/
 reference/
+
+# Semantic Feature Extraction local weights, vector stores & overrides
+lance_data/
+backend/lance_data/
+semantic_models/
+semantic_artifacts/
+semantic_*.local.yaml
+backend/semantic_*.local.yaml
+services/semantic-runtime/.venv/
+services/semantic-runtime/.pytest_cache/
