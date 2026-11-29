@@ -5,7 +5,18 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from backend.core.redis import get_arq_pool
+
 logger = logging.getLogger("semantic_tasks")
+
+
+async def enqueue_semantic_task(fn_name: str, *args: Any, **kwargs: Any) -> str | None:
+    """Enqueue an ARQ task on the isolated `arq:semantic` queue; returns job_id or None if Redis down."""
+    pool = await get_arq_pool()
+    if pool is None:
+        return None
+    job = await pool.enqueue_job(fn_name, *args, _queue_name="arq:semantic", **kwargs)
+    return str(getattr(job, "job_id", "")) if job is not None else None
 
 
 async def run_semantic_job(ctx: dict[str, Any], job_id: str) -> dict[str, Any]:
@@ -14,10 +25,20 @@ async def run_semantic_job(ctx: dict[str, Any], job_id: str) -> dict[str, Any]:
     return {"job_id": job_id, "status": "not_implemented_yet"}
 
 
-async def run_curation_scan(ctx: dict[str, Any], run_id: str, scope: dict[str, Any]) -> dict[str, Any]:
-    """Execute background curation scan (implemented in Phase 1 SF-106)."""
-    logger.info("Curation scan %s received by worker (pending SF-106)", run_id)
-    return {"run_id": run_id, "status": "not_implemented_yet", "scope": scope}
+async def run_curation_scan(
+    ctx: dict[str, Any],
+    run_id: str,
+    scope: dict[str, Any],
+    force: bool = False,
+) -> dict[str, Any]:
+    """Execute background curation scan via CurationService."""
+    from backend.database.connection import get_db
+    from backend.services.minio_service import minio_service
+    from backend.services.semantic.curation.service import CurationService
+
+    db = get_db()
+    svc = CurationService(db=db, minio_svc=minio_service)
+    return await svc.scan_scope(scope, force=force, what_if=False, run_id=run_id)
 
 
 async def run_semantic_gc(ctx: dict[str, Any], dry_run: bool = True) -> dict[str, Any]:
@@ -40,6 +61,6 @@ async def run_semantic_gc(ctx: dict[str, Any], dry_run: bool = True) -> dict[str
 
 
 async def run_calibration_job(ctx: dict[str, Any], run_id: str, params: dict[str, Any]) -> dict[str, Any]:
-    """Execute background curation calibration job (implemented in Phase 1 SF-107)."""
+    """Execute background curation calibration job (wired in SF-107)."""
     logger.info("Calibration job %s received by worker (pending SF-107)", run_id)
     return {"run_id": run_id, "status": "not_implemented_yet", "params": params}

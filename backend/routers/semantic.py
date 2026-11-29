@@ -2,16 +2,47 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
 from backend.config import settings
+from backend.core.redis import get_arq_pool
 from backend.database.connection import get_db
-from backend.models.semantic import CapabilitiesResponseDTO, StageCatalogItemDTO
+from backend.models.semantic import (
+    CapabilitiesResponseDTO,
+    CurationCalibrateRequest,
+    CurationLabelRequest,
+    CurationOverrideRequest,
+    CurationPageDTO,
+    CurationPagesResponseDTO,
+    CurationReviewQueueResponseDTO,
+    CurationScanRequest,
+    CurationSummaryDTO,
+    CurationThresholdsResponseDTO,
+    CurationThresholdsUpdateRequest,
+    StageCatalogItemDTO,
+)
+from backend.services.minio_service import minio_service
 from backend.services.semantic.config import SemanticSettings
+from backend.services.semantic.curation.service import (
+    CurationConflictError,
+    CurationNotFoundError,
+    CurationService,
+)
+from backend.services.semantic.curation.thresholds import (
+    CurationThresholds,
+    get_curation_version,
+    load_effective_thresholds,
+    save_local_thresholds,
+)
 from backend.services.semantic.registry.capabilities import evaluate_capabilities_from_db
 from backend.services.semantic.registry.stage_registry import get_stage_registry
+from backend.services.semantic.store.artifact_store import get_collection
 
 
 def semantic_error(
@@ -86,3 +117,221 @@ async def list_semantic_stages() -> list[StageCatalogItemDTO]:
         )
         for s in reg.list_stages()
     ]
+
+
+@router.post("/curation/scan", status_code=202)
+async def start_curation_scan(body: CurationScanRequest) -> Any:
+    """Enqueue background curation scan (202) or run pure what-if simulation (200)."""
+    db = get_db_safe()
+    scope = {
+        k: v
+        for k, v in {
+            "manga_ids": body.manga_ids,
+            "chapter_ids": body.chapter_ids,
+            "page_uids": body.page_uids,
+        }.items()
+        if v
+    }
+    svc = CurationService(db=db, minio_svc=minio_service)
+
+    if body.what_if:
+        candidate_cfg: CurationThresholds | None = None
+        if body.thresholds is not None:
+            try:
+                candidate_cfg = CurationThresholds.model_validate(body.thresholds)
+            except ValidationError as exc:
+                raise semantic_error(422, "VALIDATION_ERROR", str(exc)) from exc
+        report = await svc.scan_scope(scope, what_if=True, candidate_thresholds=candidate_cfg)
+        return JSONResponse(status_code=200, content=report)
+
+    pool = await get_arq_pool()
+    if pool is None:
+        raise semantic_error(
+            503,
+            "QUEUE_UNAVAILABLE",
+            "Redis / hàng đợi arq:semantic không khả dụng.",
+            hint="Khởi động Redis và worker arq:semantic trước khi quét nền.",
+        )
+
+    run_id = f"cur-{uuid4().hex[:12]}"
+    runs_col = get_collection(db, "sf_curation_runs")
+    if runs_col is not None:
+        await runs_col.update_one(
+            {"run_id": run_id},
+            {
+                "$set": {
+                    "run_id": run_id,
+                    "kind": "scan",
+                    "scope": scope,
+                    "state": "queued",
+                    "counts": {"total": 0, "processed": 0, "skipped_unchanged": 0, "failed": 0},
+                    "started_at": datetime.now(timezone.utc),
+                    "finished_at": None,
+                }
+            },
+            upsert=True,
+        )
+
+    job = await pool.enqueue_job(
+        "run_curation_scan",
+        run_id,
+        scope,
+        body.force,
+        _queue_name="arq:semantic",
+    )
+    job_id = str(getattr(job, "job_id", run_id)) if job is not None else run_id
+    return {"run_id": run_id, "job_id": job_id, "state": "queued"}
+
+
+@router.get("/curation/runs/{run_id}")
+async def get_curation_run(run_id: str) -> dict[str, Any]:
+    """Get progress & counts for a background curation scan run."""
+    svc = CurationService(db=get_db_safe(), minio_svc=minio_service)
+    run_doc = await svc.get_run(run_id)
+    if not run_doc:
+        raise semantic_error(404, "NOT_FOUND", f"Không tìm thấy lượt curation {run_id}")
+    return run_doc
+
+
+@router.get("/curation/summary", response_model=CurationSummaryDTO)
+async def get_curation_summary(manga_id: str | None = None) -> CurationSummaryDTO:
+    """Return status/flag/stale/pending counts across the library or one manga."""
+    svc = CurationService(db=get_db_safe(), minio_svc=minio_service)
+    data = await svc.get_summary(manga_id=manga_id)
+    return CurationSummaryDTO(**data)
+
+
+@router.get("/curation/pages", response_model=CurationPagesResponseDTO)
+async def list_curation_pages(
+    manga_id: str | None = None,
+    chapter_id: str | None = None,
+    status: str | None = None,
+    flag: str | None = None,
+    q: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    cursor: str | None = None,
+) -> CurationPagesResponseDTO:
+    """List curated pages with filters and short-lived presigned thumbnails."""
+    svc = CurationService(db=get_db_safe(), minio_svc=minio_service)
+    res = await svc.list_pages(
+        manga_id=manga_id,
+        chapter_id=chapter_id,
+        status=status,
+        flag=flag,
+        q=q,
+        limit=limit,
+        cursor=cursor,
+    )
+    return CurationPagesResponseDTO(**res)
+
+
+@router.patch("/curation/pages/{page_uid}/override", response_model=CurationPageDTO)
+async def override_curation_page(page_uid: str, body: CurationOverrideRequest) -> CurationPageDTO:
+    """Apply or clear manual curation override (blocked for EXCLUDED_CORRUPT)."""
+    svc = CurationService(db=get_db_safe(), minio_svc=minio_service)
+    try:
+        dto = await svc.apply_override(page_uid, mode=body.mode, note=body.note)
+    except CurationConflictError as exc:
+        raise semantic_error(409, exc.code, exc.message, hint=exc.hint) from exc
+    except CurationNotFoundError as exc:
+        raise semantic_error(404, "NOT_FOUND", exc.message) from exc
+    return CurationPageDTO(**dto)
+
+
+@router.get("/curation/review-queue", response_model=CurationReviewQueueResponseDTO)
+async def get_curation_review_queue(
+    strategy: str = Query(default="boundary", pattern="^(boundary|random|stratified)$"),
+    limit: int = Query(default=30, ge=1, le=200),
+    manga_id: str | None = None,
+) -> CurationReviewQueueResponseDTO:
+    """Fetch prioritized queue of REVIEW / boundary / stratified pages for labeling."""
+    svc = CurationService(db=get_db_safe(), minio_svc=minio_service)
+    res = await svc.get_review_queue(strategy=strategy, limit=limit, manga_id=manga_id)
+    return CurationReviewQueueResponseDTO(**res)
+
+
+@router.post("/curation/labels")
+async def create_curation_label(body: CurationLabelRequest) -> dict[str, Any]:
+    """Record human gold eligibility label into `sf_labels` and optional override."""
+    svc = CurationService(db=get_db_safe(), minio_svc=minio_service)
+    try:
+        return await svc.record_label(
+            body.page_uid,
+            label=body.label,
+            junk_kind=body.junk_kind,
+            note=body.note,
+            apply_override_too=body.apply_override,
+        )
+    except CurationNotFoundError as exc:
+        raise semantic_error(404, "NOT_FOUND", exc.message) from exc
+
+
+@router.get("/curation/thresholds", response_model=CurationThresholdsResponseDTO)
+async def get_curation_thresholds() -> CurationThresholdsResponseDTO:
+    """Return effective curation thresholds, hash, and version."""
+    sem_settings = SemanticSettings.from_app_settings(settings)
+    local_path = sem_settings.resolved_thresholds_file
+    cfg, cfg_hash = load_effective_thresholds(local_path=local_path)
+    return CurationThresholdsResponseDTO(
+        thresholds=cfg.model_dump(),
+        config_hash=cfg_hash,
+        curation_version=get_curation_version(local_path=local_path),
+    )
+
+
+@router.put("/curation/thresholds", response_model=CurationThresholdsResponseDTO)
+async def update_curation_thresholds(body: CurationThresholdsUpdateRequest) -> CurationThresholdsResponseDTO:
+    """Validate and save local threshold overrides, bumping version & marking existing records stale."""
+    sem_settings = SemanticSettings.from_app_settings(settings)
+    try:
+        cfg = CurationThresholds.model_validate(body.thresholds)
+    except ValidationError as exc:
+        raise semantic_error(422, "VALIDATION_ERROR", str(exc)) from exc
+    res = await save_local_thresholds(cfg, db=get_db_safe(), local_path=sem_settings.resolved_thresholds_file)
+    return CurationThresholdsResponseDTO(**res)
+
+
+@router.post("/curation/calibrate", status_code=202)
+async def start_curation_calibration(body: CurationCalibrateRequest) -> dict[str, Any]:
+    """Enqueue curation threshold calibration job on `arq:semantic`."""
+    pool = await get_arq_pool()
+    if pool is None:
+        raise semantic_error(503, "QUEUE_UNAVAILABLE", "Redis / hàng đợi arq:semantic không khả dụng.")
+
+    run_id = f"cal-{uuid4().hex[:12]}"
+    db = get_db_safe()
+    runs_col = get_collection(db, "sf_curation_runs")
+    if runs_col is not None:
+        await runs_col.update_one(
+            {"run_id": run_id},
+            {
+                "$set": {
+                    "run_id": run_id,
+                    "kind": "calibration",
+                    "scope": {"manga_ids": body.manga_ids or [], "sample_n": body.sample_n},
+                    "state": "queued",
+                    "started_at": datetime.now(timezone.utc),
+                    "finished_at": None,
+                }
+            },
+            upsert=True,
+        )
+
+    job = await pool.enqueue_job(
+        "run_calibration_job",
+        run_id,
+        {"manga_ids": body.manga_ids, "sample_n": body.sample_n},
+        _queue_name="arq:semantic",
+    )
+    job_id = str(getattr(job, "job_id", run_id)) if job is not None else run_id
+    return {"run_id": run_id, "job_id": job_id, "state": "queued"}
+
+
+@router.get("/curation/calibrate/{run_id}")
+async def get_curation_calibration_report(run_id: str) -> dict[str, Any]:
+    """Retrieve curation calibration run status and report."""
+    svc = CurationService(db=get_db_safe(), minio_svc=minio_service)
+    run_doc = await svc.get_run(run_id)
+    if not run_doc:
+        raise semantic_error(404, "NOT_FOUND", f"Không tìm thấy báo cáo hiệu chuẩn {run_id}")
+    return run_doc

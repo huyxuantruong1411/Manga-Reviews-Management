@@ -96,6 +96,39 @@ class CurationPageDTO(BaseModel):
     override: OverrideDTO | None = None
     thumb_url: str | None = None
     is_stale: bool = False
+    stale_reason: str | None = None
+    content_sha256: str | None = None
+    curation_version: str = "1.0.0"
+    fusion_score: float | None = None
+    updated_at: datetime | None = None
+
+
+class CurationSummaryDTO(BaseModel):
+    total: int = Field(ge=0)
+    curated: int = Field(ge=0)
+    by_status: dict[str, int] = Field(default_factory=dict)
+    by_flag: dict[str, int] = Field(default_factory=dict)
+    stale: int = Field(ge=0)
+    pending: int = Field(ge=0)
+
+
+class CurationPagesResponseDTO(BaseModel):
+    items: list[CurationPageDTO] = Field(default_factory=list)
+    next_cursor: str | None = None
+    total: int = Field(ge=0)
+
+
+class CurationReviewQueueResponseDTO(BaseModel):
+    items: list[CurationPageDTO] = Field(default_factory=list)
+    total_review: int = Field(ge=0)
+    labels_count: int = Field(ge=0)
+
+
+class CurationThresholdsResponseDTO(BaseModel):
+    thresholds: dict[str, Any]
+    config_hash: str
+    curation_version: str
+    stale_marked: int | None = None
 
 
 class PageSetDTO(BaseModel):
@@ -201,3 +234,34 @@ class StrictRequestModel(BaseModel):
     """Base for incoming semantic write/query request DTOs."""
 
     model_config = ConfigDict(extra="forbid")
+
+
+class CurationScanRequest(StrictRequestModel):
+    manga_ids: list[str] | None = None
+    chapter_ids: list[str] | None = None
+    page_uids: list[str] | None = Field(default=None, max_length=50000)
+    force: bool = False
+    what_if: bool = False
+    thresholds: dict[str, Any] | None = None
+
+
+class CurationOverrideRequest(StrictRequestModel):
+    mode: Literal["force_include", "force_exclude"] | None = None
+    note: str = Field(default="", max_length=500)
+
+
+class CurationLabelRequest(StrictRequestModel):
+    page_uid: str = Field(min_length=1, max_length=128)
+    label: Literal["keep", "junk"]
+    junk_kind: str | None = Field(default=None, max_length=64)
+    note: str = Field(default="", max_length=500)
+    apply_override: bool = True
+
+
+class CurationThresholdsUpdateRequest(StrictRequestModel):
+    thresholds: dict[str, Any]
+
+
+class CurationCalibrateRequest(StrictRequestModel):
+    manga_ids: list[str] | None = None
+    sample_n: int = Field(default=300, ge=10, le=3000)

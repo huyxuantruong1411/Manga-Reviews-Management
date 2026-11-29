@@ -48,7 +48,7 @@
 | SF-103 | P0 | `cur.t2_layout` (V3 adapter) | Verified | `pytest -k t2_layout` 3 passed (5-panel page 1, splash, spread, fanart/credit/note=0, V3 SHA guard, `heuristic` mode) |
 | SF-104 | P0 | `cur.t2_ocr_lexicon` (gated OCR + regex) | Verified | `pytest -k ocr_lexicon` 3 passed (spy 0 OCR calls on mid-chapter narrative; EN/VI scanlation hits) |
 | SF-105 | P0 | `cur.t3_fusion` + `CurationService` + overrides | Verified | `pytest -k "fusion or curation_service"` 3 passed (14-kind matrix, corrupt 409, SHA invalidation, auto-curate hook) |
-| SF-106 | P0 | Curation background task + API endpoints | Open | — |
+| SF-106 | P0 | Curation background task + API endpoints | Verified | `pytest -k curation_api` 2 passed (all `/curation/*` endpoints, 503/409/422, no `object_key` leak); `api-routes.md` 262 routes |
 | SF-107 | P0 | `calibrate_curation.py` + `calibration-log.md` | Open | — |
 | SF-110 | P0 | Selection DSL + deterministic resolver + eligibility invariant | Open | — |
 | SF-111 | P0 | Page sets CRUD + freeze + algebra + cascade counts | Open | — |
