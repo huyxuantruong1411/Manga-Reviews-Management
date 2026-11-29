@@ -29,6 +29,7 @@ from backend.routers import (
     metadata,
     recommendations,
     reviews,
+    semantic,
     sync_manager,
     system_logs,
     tags,
@@ -151,6 +152,7 @@ app.include_router(translation.router)
 app.include_router(datasources.router)
 app.include_router(metadata.router)
 app.include_router(system_logs.router)
+app.include_router(semantic.router)
 
 
 @app.get("/health")

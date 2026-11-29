@@ -3,7 +3,7 @@
 > **Generated Statically**: Do not edit manually.
 > Run `python scripts/generate_api_routes.py` to regenerate.
 
-Total Endpoints Discovered: **249**
+Total Endpoints Discovered: **251**
 
 | Method | Path | Handler | Tags | Source File | In Schema |
 |:---|:---|:---|:---|:---|:---:|
@@ -192,6 +192,8 @@ Total Endpoints Discovered: **249**
 | `POST` | `/api/panels/{panel_id}/narrate` | `narrate_panel` | vision | [`vision.py:528`](../../backend/routers/vision.py#L528) | Yes |
 | `POST` | `/api/panels/{panel_id}/ocr-async` | `enqueue_panel_ocr_by_id` | Tasks | [`tasks.py:172`](../../backend/routers/tasks.py#L172) | Yes |
 | `GET` | `/api/panels/{panel_id}/page-image` | `get_panel_page_raw` | vision | [`vision.py:473`](../../backend/routers/vision.py#L473) | Yes |
+| `GET` | `/api/semantic/capabilities` | `get_semantic_capabilities` | semantic | [`semantic.py:61`](../../backend/routers/semantic.py#L61) | Yes |
+| `GET` | `/api/semantic/stages` | `list_semantic_stages` | semantic | [`semantic.py:68`](../../backend/routers/semantic.py#L68) | Yes |
 | `POST` | `/api/sync/abort-active` | `abort_active_syncs` | Sync Manager | [`sync_manager.py:212`](../../backend/routers/sync_manager.py#L212) | Yes |
 | `POST` | `/api/sync/batch` | `sync_batch` | Sync Manager | [`sync_manager.py:203`](../../backend/routers/sync_manager.py#L203) | Yes |
 | `GET` | `/api/sync/logs` | `get_logs` | Sync Manager | [`sync_manager.py:222`](../../backend/routers/sync_manager.py#L222) | Yes |
@@ -253,6 +255,6 @@ Total Endpoints Discovered: **249**
 | `POST` | `/api/translation/results/{result_id}/publish` | `publish_result` | Translation Studio | [`translation.py:385`](../../backend/routers/translation.py#L385) | Yes |
 | `POST` | `/api/translation/results/{result_id}/regions` | `update_result_regions` | Translation Studio | [`translation.py:343`](../../backend/routers/translation.py#L343) | Yes |
 | `POST` | `/api/translation/results/{result_id}/rerender` | `rerender_result` | Translation Studio | [`translation.py:362`](../../backend/routers/translation.py#L362) | Yes |
-| `GET` | `/health` | `health_check` | - | [`main.py:157`](../../backend/main.py#L157) | Yes |
+| `GET` | `/health` | `health_check` | - | [`main.py:159`](../../backend/main.py#L159) | Yes |
 | `POST` | `/tasks/ocr` | `enqueue_ocr_task` | Tasks | [`tasks.py:128`](../../backend/routers/tasks.py#L128) | Yes |
 | `GET` | `/tasks/{task_id}` | `get_task_status` | Tasks | [`tasks.py:110`](../../backend/routers/tasks.py#L110) | Yes |

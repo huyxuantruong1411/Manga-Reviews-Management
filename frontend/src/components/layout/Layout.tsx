@@ -8,6 +8,7 @@ import {
 	Info,
 	Languages,
 	Menu,
+	Microscope,
 	RefreshCw,
 	Save,
 	ScanSearch,
@@ -27,6 +28,7 @@ import {
 	PageTransition,
 } from "@/components/motion/MotionPrimitives";
 import client from "../../api/client";
+import { checkSemanticEnabled } from "../../api/semantic";
 import { useAlert } from "../../hooks/useAlert";
 import { type BlurSettings, useMangaBlur } from "../../hooks/useMangaBlur";
 import { requestDesktopNotificationPermission } from "../../services/notificationService";
@@ -41,6 +43,7 @@ export const Layout: React.FC = () => {
 	const location = useLocation();
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
 	const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+	const [semanticEnabled, setSemanticEnabled] = useState(false);
 	const [basePath, setBasePath] = useState("");
 	const [savingSettings, setSavingSettings] = useState(false);
 	const { showAlert } = useAlert();
@@ -65,6 +68,7 @@ export const Layout: React.FC = () => {
 
 	useEffect(() => {
 		void requestDesktopNotificationPermission();
+		void checkSemanticEnabled().then(setSemanticEnabled);
 	}, []);
 
 	useEffect(() => {
@@ -203,6 +207,22 @@ export const Layout: React.FC = () => {
 						<Languages size={20} />
 						<span>Translation Studio</span>
 					</NavLink>
+
+					{semanticEnabled && (
+						<NavLink
+							to="/semantic-lab"
+							className={({ isActive }) =>
+								`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
+									isActive
+										? "bg-[var(--brand-orange)] text-white"
+										: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
+								}`
+							}
+						>
+							<Microscope size={20} />
+							<span>Phòng đặc trưng</span>
+						</NavLink>
+					)}
 
 					<NavLink
 						to="/analytics"

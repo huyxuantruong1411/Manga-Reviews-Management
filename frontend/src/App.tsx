@@ -21,6 +21,7 @@ const TranslationStudioPage = lazy(
 	() => import("./pages/TranslationStudioPage"),
 );
 const DataLakePoolPage = lazy(() => import("./pages/DataLakePoolPage"));
+const SemanticLabPage = lazy(() => import("./pages/SemanticLabPage"));
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import ErrorBoundary from "./components/common/ErrorBoundary";
@@ -100,6 +101,10 @@ export const App: React.FC = () => {
 												<Route
 													path="reader-pool"
 													element={<DataLakePoolPage />}
+												/>
+												<Route
+													path="semantic-lab"
+													element={<SemanticLabPage />}
 												/>
 												<Route
 													path="*"
