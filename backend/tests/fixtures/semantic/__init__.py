@@ -1,0 +1,1 @@
+"""Semantic test fixtures package."""

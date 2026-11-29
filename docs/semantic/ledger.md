@@ -31,7 +31,7 @@
 | SF-002 | P0 | Stage registry + model registry + honest capabilities evaluator | Verified | `pytest -k "registry or capabilities"` 6 passed; 41 stages acyclic; `sources.md` verified |
 | SF-003 | P0 | MongoDB `sf_*` indexes + migration (`up/down/dry-run`) + backup check | Verified | `pytest -k "semantic_migration or backup_metadata"` 6 passed (incl. isolated MongoDB); `verify_indexes.py` healthy |
 | SF-004 | P0 | Identity, `canonical_json`, `idempotency_key`, `sequence_digest`, `vector_id` | Verified | `pytest -k idempotency` 6 passed (incl. Hypothesis property tests) |
-| SF-005 | P0 | `ArtifactStore`, `VectorStore` (`InMemory` + `Lance`), `FeatureStore` (WAP/CAS), `reconcile_vectors.py` | Open | — |
+| SF-005 | P0 | `ArtifactStore`, `VectorStore` (`InMemory` + `Lance`), `FeatureStore` (WAP/CAS), `reconcile_vectors.py` | Verified | `pytest -k "test_stores"` 4 passed (LanceDB + InMemory + CAS + WAP + stale fence + reconcile) |
 | SF-006 | P0 | Synthetic fixtures (`synthetic_pages.py`, `groundtruth.py`, `fake_models.py`, `fake_vlm.py`) | Open | — |
 | SF-007 | P0 | Deletion cascade (`cascade.py`) + hooks in deletion/chapter/manga services | Open | — |
 | SF-008 | P1 | Docs skeleton (`adr-002`, `operational-runbook`, `stage-catalog`, `sources`, `vision-model-licenses`) | Open | — |
