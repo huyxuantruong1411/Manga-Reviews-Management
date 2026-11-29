@@ -34,7 +34,7 @@
 | SF-005 | P0 | `ArtifactStore`, `VectorStore` (`InMemory` + `Lance`), `FeatureStore` (WAP/CAS), `reconcile_vectors.py` | Verified | `pytest -k "test_stores"` 4 passed (LanceDB + InMemory + CAS + WAP + stale fence + reconcile) |
 | SF-006 | P0 | Synthetic fixtures (`synthetic_pages.py`, `groundtruth.py`, `fake_models.py`, `fake_vlm.py`) | Verified | `pytest -k synthetic_fixtures` 4 passed (21 deterministic kinds + `mock_sim_512` + 300-page `make_library`) |
 | SF-007 | P0 | Deletion cascade (`cascade.py`) + hooks in deletion/chapter/manga services | Verified | `pytest` 26 passed (`test_semantic_cascade`, `test_deletion_regressions`, `test_audit_storage`, `test_translation_sources`) |
-| SF-008 | P1 | Docs skeleton (`adr-002`, `operational-runbook`, `stage-catalog`, `sources`, `vision-model-licenses`) | Open | — |
+| SF-008 | P1 | Docs skeleton (`adr-002`, `operational-runbook`, `stage-catalog`, `sources`, `vision-model-licenses`) | Verified | `python scripts/check_docs.py` passed (all links & token budgets green) |
 | SF-009 | P0 | Router skeleton (`/capabilities`, `/stages`, 503 guard) + nav/route shell | Open | — |
 | SF-010 | P0 | ARQ `arq:semantic` worker + `gpu_lock` + `recover_stuck_chunks` + Phase 0 Gate | Open | — |
 

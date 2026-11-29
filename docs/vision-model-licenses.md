@@ -31,3 +31,22 @@
 | spaCy `en_core_web_sm` | MIT | English tokenization, lemmatization, and POS tagging. Used only for validated English text. |
 | Wordninja | MIT | Limited, conservative stuck-word recovery. Disabled for protected proper names and non-English scripts. |
 | Vietnamese regex + accent normalizer | MIT / Proprietary codebase | Safe tokenization with diacritic strip fallback. |
+
+---
+
+## 4. Semantic Feature Extraction Models
+
+> Managed by `backend/services/semantic/registry/model_registry.py` and gated by `SEMANTIC_ALLOW_NONCOMMERCIAL_MODELS` (default `false`).
+
+| Model Key | Upstream Checkpoint | License | Policy Class | Notes |
+|---|---|---|---|---|
+| `siglip2_so400m_naflex` | `google/siglip2-so400m-patch16-naflex` | Apache 2.0 | `permissive` | Zero-shot curation, panel/page semantic embeddings, emotion zero-shot |
+| `siglip2_base_naflex` | `google/siglip2-base-patch16-naflex` | Apache 2.0 | `permissive` | Lightweight fallback for tight VRAM / `cpu_slow` |
+| `dinov2_vitl14_reg` | `facebook/dinov2-with-registers-large` | Apache 2.0 | `permissive` | Lineart geometric embeddings & Re-ID backbone |
+| `bge_m3` | `BAAI/bge-m3` | MIT | `permissive` | Multilingual dense 1024-d + sparse lexical dialogue embeddings |
+| `wd_swinv2_v3` | `SmilingWolf/wd-swinv2-tagger-v3` | Apache 2.0 | `permissive` | ONNX tagger; trained on Danbooru community tags |
+| `dwpose_onnx` | `IDEA-Research/DWPose` (`rtmlib`) | Apache 2.0 | `permissive` | Wholebody 133-keypoint pose via ONNXRuntime |
+| `gazelle` | `fkryan/gazelle` | MIT | `permissive` | Gaze target estimation on DINOv2 features |
+| `depth_anything_v2_small` | `depth-anything/Depth-Anything-V2-Small-hf` | Apache 2.0 | `permissive` | Small variant only; Base/Large are CC-BY-NC-4.0 (`noncommercial`) |
+| `magi_v2` | `ragavsachdeva/magiv2` | Non-Commercial | `noncommercial` | Disabled by default (`SEMANTIC_ALLOW_NONCOMMERCIAL_MODELS=false`) |
+| `emonet` | `face-analysis/emonet` | CC-BY-NC-ND-4.0 | `excluded` | Permanently excluded; replaced by SigLIP 2 + WD tags |
