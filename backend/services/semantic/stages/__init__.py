@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import importlib
 
-_BUILTIN_STAGE_MODULES: tuple[str, ...] = ("backend.services.semantic.curation.tier1_stats",)
+_BUILTIN_STAGE_MODULES: tuple[str, ...] = (
+    "backend.services.semantic.curation.tier1_stats",
+    "backend.services.semantic.curation.dedup",
+)
 _LOADED = False
 
 

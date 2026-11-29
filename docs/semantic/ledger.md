@@ -43,7 +43,7 @@
 | ID | Pri | Task | Status | Evidence |
 |---|---|---|---|---|
 | SF-100 | P0 | `cur.t1_stats` | Verified | `pytest -k t1_stats` 5 passed (80 pages < 4.8s, 4 threads; bomb/corrupt/bimodal/determinism) |
-| SF-101 | P0 | `cur.t1_dedup` | Open | — |
+| SF-101 | P0 | `cur.t1_dedup` | Verified | `pytest -k t1_dedup` 3 passed (BK-tree==brute on 2000 hashes; doc_freq/edge vs flashback; incremental stale) |
 | SF-102 | P0 | Thresholds config + `what_if` | Open | — |
 | SF-103 | P0 | `cur.t2_layout` (V3 adapter) | Open | — |
 | SF-104 | P0 | `cur.t2_ocr_lexicon` (gated OCR + regex) | Open | — |
