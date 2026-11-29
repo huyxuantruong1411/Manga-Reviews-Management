@@ -61,6 +61,20 @@ async def run_semantic_gc(ctx: dict[str, Any], dry_run: bool = True) -> dict[str
 
 
 async def run_calibration_job(ctx: dict[str, Any], run_id: str, params: dict[str, Any]) -> dict[str, Any]:
-    """Execute background curation calibration job (wired in SF-107)."""
-    logger.info("Calibration job %s received by worker (pending SF-107)", run_id)
-    return {"run_id": run_id, "status": "not_implemented_yet", "params": params}
+    """Execute background curation calibration job (`sf_curation_runs`)."""
+    from backend.database.connection import get_db
+    from backend.services.minio_service import minio_service
+    from backend.services.semantic.config import REPO_ROOT
+    from backend.services.semantic.curation.calibration import run_curation_calibration
+
+    db = get_db()
+    sheet_dir = REPO_ROOT / "semantic_artifacts" / "calibration"
+    return await run_curation_calibration(
+        db=db,
+        minio_svc=minio_service,
+        manga_ids=params.get("manga_ids"),
+        sample_n=int(params.get("sample_n", 300)),
+        dry_run=False,
+        contact_sheet_dir=sheet_dir,
+        run_id=run_id,
+    )
