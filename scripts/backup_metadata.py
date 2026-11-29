@@ -21,6 +21,8 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from backend.config import settings  # noqa: E402
 
+CRITICAL_SEMANTIC_USER_COLLECTIONS = ("sf_labels", "sf_page_sets", "sf_page_curation")
+
 
 def file_hash(path: Path) -> str:
     digest = hashlib.sha256()
@@ -40,6 +42,7 @@ def backup(database, directory: Path, *, writers_paused: bool = False) -> dict:
         "created_at": datetime.now(timezone.utc).isoformat(),
         "source_database": database.name,
         "consistency": "writers_paused" if writers_paused else "best_effort_live",
+        "semantic_user_collections": list(CRITICAL_SEMANTIC_USER_COLLECTIONS),
         "collections": [],
     }
     for number, info in enumerate(database.list_collections()):

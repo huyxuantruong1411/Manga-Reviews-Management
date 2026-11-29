@@ -53,6 +53,93 @@ ANALYTICS_INDEXES = (
 )
 
 
+# Semantic Feature Extraction core collection indexes (`03 §3.1-3.8`).
+SEMANTIC_CORE_INDEXES = (
+    # sf_page_curation
+    ("sf_page_curation", [("page_uid", 1)], "sf_curation_page_uid_uniq", {"unique": True}),
+    ("sf_page_curation", [("manga_id", 1), ("chapter_id", 1), ("page_number", 1)], "sf_curation_manga_chap_page", {}),
+    ("sf_page_curation", [("effective_status", 1), ("manga_id", 1), ("chapter_id", 1)], "sf_curation_eff_status", {}),
+    ("sf_page_curation", [("content_sha256", 1)], "sf_curation_content_sha256", {}),
+    ("sf_page_curation", [("dedup.near_cluster_id", 1)], "sf_curation_near_cluster", {"sparse": True}),
+    ("sf_page_curation", [("chapter_id", 1), ("effective_eligible", 1)], "sf_curation_chap_eligible", {}),
+    ("sf_page_curation", [("is_stale", 1), ("updated_at", -1)], "sf_curation_stale_updated", {}),
+    ("sf_page_curation", [("updated_at", -1)], "sf_curation_updated", {}),
+    # sf_page_bundles
+    ("sf_page_bundles", [("idempotency_key", 1)], "sf_bundles_idem_uniq", {"unique": True}),
+    ("sf_page_bundles", [("page_uid", 1)], "sf_bundles_page_uid", {}),
+    ("sf_page_bundles", [("content_sha256", 1)], "sf_bundles_content_sha256", {}),
+    # sf_features
+    (
+        "sf_features",
+        [("subject_digest", 1), ("stage_key", 1), ("idempotency_key", 1)],
+        "sf_features_idem_uniq",
+        {"unique": True},
+    ),
+    ("sf_features", [("page_uid", 1), ("stage_key", 1), ("publish_state", 1)], "sf_features_page_stage_pub", {}),
+    ("sf_features", [("manga_id", 1), ("stage_key", 1), ("publish_state", 1)], "sf_features_manga_stage_pub", {}),
+    ("sf_features", [("chapter_id", 1), ("stage_key", 1)], "sf_features_chap_stage", {}),
+    ("sf_features", [("run.job_id", 1)], "sf_features_run_job", {"sparse": True}),
+    ("sf_features", [("publish_state", 1), ("produced_at", -1)], "sf_features_pub_produced", {}),
+    ("sf_features", [("orphaned_at", 1)], "sf_features_orphaned", {"sparse": True}),
+    # sf_feature_heads
+    (
+        "sf_feature_heads",
+        [("subject_type", 1), ("subject_id", 1), ("stage_key", 1)],
+        "sf_heads_subject_stage_uniq",
+        {"unique": True},
+    ),
+    ("sf_feature_heads", [("feature_id", 1)], "sf_heads_feature_id", {}),
+    # sf_stage_runs
+    (
+        "sf_stage_runs",
+        [("unit_id", 1), ("stage_key", 1), ("idempotency_key", 1)],
+        "sf_stage_runs_idem_uniq",
+        {"unique": True},
+    ),
+    ("sf_stage_runs", [("state", 1), ("lease_until", 1)], "sf_stage_runs_state_lease", {}),
+    ("sf_stage_runs", [("job_id", 1), ("stage_key", 1), ("state", 1)], "sf_stage_runs_job_stage_state", {}),
+    # sf_jobs
+    ("sf_jobs", [("job_id", 1)], "sf_jobs_job_id_uniq", {"unique": True}),
+    ("sf_jobs", [("state", 1), ("created_at", -1)], "sf_jobs_state_created", {}),
+    ("sf_jobs", [("set_id", 1)], "sf_jobs_set_id", {"sparse": True}),
+    # sf_job_pages
+    ("sf_job_pages", [("job_id", 1), ("page_uid", 1)], "sf_job_pages_job_page_uniq", {"unique": True}),
+    ("sf_job_pages", [("job_id", 1), ("state", 1)], "sf_job_pages_job_state", {}),
+    ("sf_job_pages", [("page_uid", 1)], "sf_job_pages_page_uid", {}),
+    # sf_job_chunks
+    ("sf_job_chunks", [("job_id", 1), ("chunk_id", 1)], "sf_job_chunks_job_chunk_uniq", {"unique": True}),
+    ("sf_job_chunks", [("state", 1), ("lease_until", 1)], "sf_job_chunks_state_lease", {}),
+    # sf_page_sets
+    ("sf_page_sets", [("set_id", 1)], "sf_page_sets_id_uniq", {"unique": True}),
+    ("sf_page_sets", [("name", 1)], "sf_page_sets_name", {}),
+    ("sf_page_sets", [("updated_at", -1)], "sf_page_sets_updated", {}),
+    # sf_page_set_items
+    ("sf_page_set_items", [("set_id", 1), ("page_uid", 1)], "sf_set_items_set_page_uniq", {"unique": True}),
+    ("sf_page_set_items", [("set_id", 1), ("order", 1)], "sf_set_items_set_order", {}),
+    ("sf_page_set_items", [("page_uid", 1)], "sf_set_items_page_uid", {}),
+    # sf_labels
+    ("sf_labels", [("label_id", 1)], "sf_labels_id_uniq", {"unique": True}),
+    ("sf_labels", [("page_uid", 1), ("label_type", 1)], "sf_labels_page_type", {}),
+    ("sf_labels", [("label_type", 1), ("at", -1)], "sf_labels_type_at", {}),
+    # sf_model_registry
+    ("sf_model_registry", [("model_key", 1)], "sf_model_registry_key_uniq", {"unique": True}),
+    # sf_artifacts
+    ("sf_artifacts", [("key", 1)], "sf_artifacts_key_uniq", {"unique": True}),
+    ("sf_artifacts", [("sha256", 1)], "sf_artifacts_sha256", {}),
+    # sf_curation_runs
+    ("sf_curation_runs", [("run_id", 1)], "sf_curation_runs_id_uniq", {"unique": True}),
+    ("sf_curation_runs", [("started_at", -1)], "sf_curation_runs_started", {}),
+    # sf_exports
+    ("sf_exports", [("export_id", 1)], "sf_exports_id_uniq", {"unique": True}),
+    ("sf_exports", [("created_at", -1)], "sf_exports_created", {}),
+)
+
+
+async def ensure_semantic_indexes(db):
+    for collection, keys, name, kwargs in SEMANTIC_CORE_INDEXES:
+        await db[collection].create_index(keys, name=name, **kwargs)
+
+
 async def ensure_deletion_reference_indexes(db):
     for collection, field, name in DELETION_REFERENCE_INDEXES:
         await db[collection].create_index(field, name=name)
@@ -360,6 +447,7 @@ async def init_db_indexes():
 
         await ensure_deletion_reference_indexes(db)
         await ensure_analytics_indexes(db)
+        await ensure_semantic_indexes(db)
         await init_pool_db_indexes()
 
         logger.info("Database indexes initialized successfully.")
