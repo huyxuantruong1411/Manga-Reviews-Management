@@ -1,0 +1,203 @@
+"""Pydantic v2 DTOs and enums for the Semantic Feature Extraction subsystem."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+StageScope = Literal["page", "panel", "character", "panel_pair", "sequence", "library"]
+StageRuntime = Literal["inline", "subprocess", "remote"]
+HardwareProfile = Literal["cpu", "gpu6", "gpu12", "gpu24", "external_or_gpu24"]
+LicenseClass = Literal["none", "permissive", "verify", "noncommercial", "excluded", "external"]
+ReadinessStatus = Literal["ready", "degraded", "unavailable", "disabled_by_policy", "not_implemented"]
+
+CurationStatus = Literal[
+    "PENDING",
+    "ELIGIBLE",
+    "REVIEW",
+    "EXCLUDED_CORRUPT",
+    "EXCLUDED_TOO_SMALL",
+    "EXCLUDED_BLANK",
+    "EXCLUDED_LOW_INFO",
+    "EXCLUDED_JUNK_CREDIT",
+    "EXCLUDED_JUNK_TL_NOTE",
+    "EXCLUDED_NON_NARRATIVE_COVER",
+    "EXCLUDED_FANART_MEME",
+    "EXCLUDED_DUPLICATE",
+    "EXCLUDED_UNSUPPORTED_FORMAT",
+    "EXCLUDED_MANUAL",
+]
+
+JobState = Literal[
+    "queued",
+    "planning",
+    "running",
+    "paused",
+    "completed",
+    "partial",
+    "failed",
+    "cancelled",
+    "failed_precondition",
+]
+
+QaGateTier = Literal[
+    "T0",
+    "T0_UNCALIBRATED",
+    "T1A",
+    "T1B",
+    "T2_HITL",
+    "HELD",
+    "HUMAN",
+]
+
+ConfStatus = Literal["calibrated", "uncalibrated", "heuristic"]
+
+
+class QualityBlock(BaseModel):
+    """Per-element quality contract (`07D §1`)."""
+
+    raw_conf: float = Field(ge=0.0, le=1.0)
+    calibrated_conf: float | None = Field(default=None, ge=0.0, le=1.0)
+    conf_status: ConfStatus = "uncalibrated"
+    calibration_table: str | None = None
+    u_aleatoric: float = Field(default=0.0, ge=0.0, le=1.0)
+    u_epistemic: float | None = Field(default=None, ge=0.0, le=1.0)
+    qa_gate_tier: QaGateTier = "T0_UNCALIBRATED"
+    cross_modal_flags: list[str] = Field(default_factory=list)
+    human_verified: bool = False
+
+
+class ReasonDTO(BaseModel):
+    code: str
+    source: str
+    detail: str = ""
+
+
+class OverrideDTO(BaseModel):
+    mode: Literal["force_include", "force_exclude"] | None = None
+    by: str = "local_user"
+    at: datetime | None = None
+    note: str = ""
+
+
+class CurationPageDTO(BaseModel):
+    page_uid: str
+    manga_id: str
+    chapter_id: str
+    page_number: int = Field(ge=1)
+    status: CurationStatus
+    effective_status: CurationStatus
+    effective_eligible: bool = False
+    eligibility_source: Literal["computed", "override"] = "computed"
+    flags: list[str] = Field(default_factory=list)
+    reasons: list[ReasonDTO] = Field(default_factory=list)
+    override: OverrideDTO | None = None
+    thumb_url: str | None = None
+    is_stale: bool = False
+
+
+class PageSetDTO(BaseModel):
+    set_id: str
+    name: str
+    description: str = ""
+    kind: Literal["static", "dynamic"] = "static"
+    frozen: bool = False
+    counts: dict[str, int] = Field(default_factory=dict)
+    spec: dict[str, Any] | None = None
+    tags: list[str] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class StagePlanDTO(BaseModel):
+    key: str
+    reason: Literal["requested", "required_by", "optional"]
+    mode: str | None = None
+    units_total: int = Field(ge=0)
+    units_reused: int = Field(ge=0)
+    units_to_compute: int = Field(ge=0)
+    est_seconds: float | None = None
+    est_confidence: Literal["high", "medium", "low"] = "low"
+
+
+class JobDTO(BaseModel):
+    job_id: str
+    name: str = ""
+    state: JobState
+    options: dict[str, Any] = Field(default_factory=dict)
+    totals: dict[str, Any] = Field(default_factory=dict)
+    progress: dict[str, Any] = Field(default_factory=dict)
+    stages_planned: list[StagePlanDTO] = Field(default_factory=list)
+    created_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    error: dict[str, Any] | None = None
+
+
+class FeatureHeadDTO(BaseModel):
+    stage_key: str
+    feature_id: str
+    mode: str
+    stage_version: str
+    is_stale: bool = False
+    stale_reason: str | None = None
+    q_summary: dict[str, Any] = Field(default_factory=dict)
+    produced_at: datetime
+
+
+class ModelStatusDTO(BaseModel):
+    model_key: str
+    hf_id: str | None = None
+    license: str
+    license_class: LicenseClass
+    status: Literal["not_installed", "installed", "verified", "failed", "builtin"] = "not_installed"
+    vram_mb_fp16: int = Field(default=0, ge=0)
+
+
+class CapabilityStageDTO(BaseModel):
+    key: str
+    title: str
+    phase: int = Field(ge=1, le=7)
+    scope: StageScope
+    runtime: StageRuntime
+    status: ReadinessStatus
+    mode: str | None = None
+    reasons: list[str] = Field(default_factory=list)
+    license_class: LicenseClass
+    min_profile: HardwareProfile
+    requires: list[str] = Field(default_factory=list)
+    uses: list[str] = Field(default_factory=list)
+    requires_ok: bool = True
+    models: list[ModelStatusDTO] = Field(default_factory=list)
+
+
+class CapabilitiesResponseDTO(BaseModel):
+    profile: HardwareProfile
+    probe: dict[str, Any] = Field(default_factory=dict)
+    stages: list[CapabilityStageDTO] = Field(default_factory=list)
+    policy: dict[str, Any] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class StageCatalogItemDTO(BaseModel):
+    key: str
+    version: str
+    title: str
+    scope: StageScope
+    phase: int = Field(ge=1, le=7)
+    runtime: StageRuntime
+    min_profile: HardwareProfile
+    requires: list[str] = Field(default_factory=list)
+    uses: list[str] = Field(default_factory=list)
+    license_class: LicenseClass
+    modes: list[str] = Field(default_factory=list)
+    model_keys: list[str] = Field(default_factory=list)
+    context_keys: list[str] = Field(default_factory=list)
+
+
+class StrictRequestModel(BaseModel):
+    """Base for incoming semantic write/query request DTOs."""
+
+    model_config = ConfigDict(extra="forbid")

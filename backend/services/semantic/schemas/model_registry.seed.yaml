@@ -1,0 +1,160 @@
+schema: sf-model-registry/1
+verified_at: "2026-11-30"
+models:
+  - model_key: siglip2_so400m_naflex
+    hf_id: google/siglip2-so400m-patch16-naflex
+    revision: "main"
+    license: Apache-2.0
+    license_class: permissive
+    requires_noncommercial_flag: false
+    vram_mb_fp16: 1450
+    dim: 1152
+    tasks: ["cur.t2_zeroshot", "vis.siglip2", "chr.emotion_manpu", "qa.grounding"]
+    source_url: https://huggingface.co/google/siglip2-so400m-patch16-naflex
+    notes: "Verified Apache-2.0; patch16-naflex is canonical HF id (resolves Part 1 vs Part 3 discrepancy)"
+
+  - model_key: siglip2_base_naflex
+    hf_id: google/siglip2-base-patch16-naflex
+    revision: "main"
+    license: Apache-2.0
+    license_class: permissive
+    requires_noncommercial_flag: false
+    vram_mb_fp16: 480
+    dim: 768
+    tasks: ["cur.t2_zeroshot", "vis.siglip2"]
+    source_url: https://huggingface.co/google/siglip2-base-patch16-naflex
+    notes: "Lightweight fallback for constrained VRAM or cpu_slow"
+
+  - model_key: dinov2_vitl14_reg
+    hf_id: facebook/dinov2-with-registers-large
+    revision: "main"
+    license: Apache-2.0
+    license_class: permissive
+    requires_noncommercial_flag: false
+    vram_mb_fp16: 900
+    dim: 1024
+    tasks: ["vis.dino", "seq.reid"]
+    source_url: https://huggingface.co/facebook/dinov2-with-registers-large
+    notes: "Verified Apache-2.0; 518x518 register-token ViT-L/14"
+
+  - model_key: bge_m3
+    hf_id: BAAI/bge-m3
+    revision: "main"
+    license: MIT
+    license_class: permissive
+    requires_noncommercial_flag: false
+    vram_mb_fp16: 1500
+    dim: 1024
+    tasks: ["txt.embed"]
+    source_url: https://huggingface.co/BAAI/bge-m3
+    notes: "Verified MIT; multilingual dense 1024 + sparse lexical"
+
+  - model_key: wd_swinv2_v3
+    hf_id: SmilingWolf/wd-swinv2-tagger-v3
+    revision: "main"
+    license: Apache-2.0
+    license_class: permissive
+    requires_noncommercial_flag: false
+    vram_mb_fp16: 420
+    tasks: ["ctx.tags"]
+    source_url: https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3
+    notes: "Verified Apache-2.0 ONNX; Danbooru training data caveats documented in sources.md"
+
+  - model_key: manga109_yolo
+    hf_id: deepghs/manga109_yolo
+    revision: "main"
+    license: Apache-2.0
+    license_class: permissive
+    requires_noncommercial_flag: false
+    vram_mb_fp16: 250
+    tasks: ["bun.layout"]
+    source_url: https://huggingface.co/deepghs/manga109_yolo
+    notes: "ONNX execution preferred to avoid AGPL ultralytics runtime; Manga109 training dataset is research-origin"
+
+  - model_key: bubble_yolov8m
+    hf_id: ogkalu/comic-speech-bubble-detector-yolov8m
+    revision: "main"
+    license: Apache-2.0
+    license_class: permissive
+    requires_noncommercial_flag: false
+    vram_mb_fp16: 220
+    tasks: ["bun.layout"]
+    source_url: https://huggingface.co/ogkalu/comic-speech-bubble-detector-yolov8m
+    notes: "Apache-2.0 bubble detector fallback"
+
+  - model_key: manga_ocr_base
+    hf_id: kha-white/manga-ocr-base
+    revision: "main"
+    license: Apache-2.0
+    license_class: permissive
+    requires_noncommercial_flag: false
+    vram_mb_fp16: 350
+    tasks: ["txt.ocr", "txt.sfx"]
+    source_url: https://huggingface.co/kha-white/manga-ocr-base
+    notes: "Verified Apache-2.0 for Japanese vertical/SFX OCR"
+
+  - model_key: dwpose_onnx
+    hf_id: yzd-v/DWPose
+    revision: "main"
+    license: Apache-2.0
+    license_class: permissive
+    requires_noncommercial_flag: false
+    vram_mb_fp16: 320
+    tasks: ["chr.pose"]
+    source_url: https://github.com/IDEA-Research/DWPose
+    notes: "Verified Apache-2.0 (rtmlib Apache-2.0 ONNXRuntime)"
+
+  - model_key: gazelle
+    hf_id: fkryan/gazelle
+    revision: "main"
+    license: MIT
+    license_class: permissive
+    requires_noncommercial_flag: false
+    vram_mb_fp16: 450
+    tasks: ["chr.gaze"]
+    source_url: https://github.com/fkryan/gazelle
+    notes: "Verified MIT; DINOv2-backed gaze target estimation"
+
+  - model_key: depth_anything_v2_small
+    hf_id: depth-anything/Depth-Anything-V2-Small-hf
+    revision: "main"
+    license: Apache-2.0
+    license_class: permissive
+    requires_noncommercial_flag: false
+    vram_mb_fp16: 260
+    tasks: ["cin.depth"]
+    source_url: https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf
+    notes: "Verified Apache-2.0 (Small ONLY)"
+
+  - model_key: depth_anything_v2_large
+    hf_id: depth-anything/Depth-Anything-V2-Large-hf
+    revision: "main"
+    license: CC-BY-NC-4.0
+    license_class: noncommercial
+    requires_noncommercial_flag: true
+    vram_mb_fp16: 1100
+    tasks: ["cin.depth"]
+    source_url: https://huggingface.co/depth-anything/Depth-Anything-V2-Large-hf
+    notes: "CC-BY-NC-4.0; blocked unless SEMANTIC_ALLOW_NONCOMMERCIAL_MODELS=true"
+
+  - model_key: magi_v2
+    hf_id: ragavsachdeva/magiv2
+    revision: "main"
+    license: Custom-NonCommercial
+    license_class: noncommercial
+    requires_noncommercial_flag: true
+    vram_mb_fp16: 2200
+    tasks: ["bun.layout", "txt.ocr"]
+    source_url: https://huggingface.co/ragavsachdeva/magiv2
+    notes: "Non-commercial research license; disabled by default"
+
+  - model_key: emonet
+    hf_id: external/emonet
+    revision: "none"
+    license: CC-BY-NC-ND-4.0
+    license_class: excluded
+    requires_noncommercial_flag: true
+    vram_mb_fp16: 0
+    tasks: []
+    source_url: https://github.com/face-analysis/emonet
+    notes: "Excluded (CC-BY-NC-ND); replaced by SigLIP2 zero-shot + WD tag mapping"
