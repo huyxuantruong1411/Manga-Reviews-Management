@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import math
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -320,130 +319,22 @@ async def save_local_thresholds(
 
 
 def _evaluate_doc_with_thresholds(doc: dict[str, Any], cfg: CurationThresholds) -> str:
-    """Pure in-memory rule evaluation on stored tier1/dedup/tier2 signals for `what_if`."""
-    t1 = doc.get("tier1") or {}
-    integrity_ok = (t1.get("integrity") or {}).get("ok", True)
-    if not integrity_ok:
-        return "EXCLUDED_CORRUPT"
-
-    img = t1.get("image") or {}
-    stats = t1.get("stats") or {}
-    w = int(img.get("width", 1000) or 1000)
-    h = int(img.get("height", 1400) or 1400)
-    aspect = float(img.get("aspect", w / max(1, h)))
-    short_side = min(w, h)
-    if short_side < cfg.image.hard_min_short_side:
-        return "EXCLUDED_TOO_SMALL"
-    if aspect < cfg.image.aspect.strip_max or aspect > cfg.image.aspect.banner_min:
-        return "EXCLUDED_UNSUPPORTED_FORMAT"
-
-    lum_std = float(stats.get("lum_std", 50.0))
-    white_ratio = float(stats.get("white_ratio", 0.0))
-    black_ratio = float(stats.get("black_ratio", 0.0))
-    if lum_std < cfg.blank.lum_std_max and (
-        white_ratio >= cfg.blank.tail_ratio_min or black_ratio >= cfg.blank.tail_ratio_min
-    ):
-        return "EXCLUDED_BLANK"
-
-    dedup = doc.get("dedup") or {}
-    if dedup.get("is_dup_in_chapter"):
-        return "EXCLUDED_DUPLICATE"
-
-    ink_ratio = float(stats.get("ink_ratio", 0.1))
-    canny_density = float(stats.get("canny_density", 0.05))
-    low_info = ink_ratio < cfg.low_information.ink_ratio_max and canny_density < cfg.low_information.canny_density_max
-    if low_info and cfg.low_information.strict:
-        return "EXCLUDED_LOW_INFO"
-
-    # Log-odds score
-    fw = cfg.fusion.weights
-    logit = -1.0
-    votes: dict[str, float] = {}
-
-    if dedup.get("is_credit_candidate") or (
-        int(dedup.get("cross_chapter_doc_freq", 1)) >= cfg.dedup.credit_min_chapters
-        and float(dedup.get("edge_position_ratio", 0.0)) >= cfg.dedup.credit_edge_ratio_min
-    ):
-        logit += fw.dup_credit
-        votes["credit"] = votes.get("credit", 0.0) + fw.dup_credit
+    """Pure in-memory rule evaluation delegating to `cur.t3_fusion` for `what_if`."""
+    from backend.services.semantic.curation.fusion import fuse_curation_signals
 
     tier2 = doc.get("tier2") or {}
-    zs = tier2.get("zeroshot")
-    if isinstance(zs, dict) and zs.get("margin") is not None:
-        margin = float(zs["margin"])
-        if margin < cfg.zeroshot.margin_junk:
-            logit += fw.zs_junk
-            probs = zs.get("probs") or {}
-            best_junk = max(
-                ("credit_recruit", "cover_toc_promo", "text_only_tl_note", "fanart_meme"),
-                key=lambda k: float(probs.get(k, 0.0)),
-            )
-            mapped = {
-                "credit_recruit": "credit",
-                "cover_toc_promo": "cover",
-                "text_only_tl_note": "tl_note",
-                "fanart_meme": "fanart",
-            }[best_junk]
-            votes[mapped] = votes.get(mapped, 0.0) + fw.zs_junk
-        elif margin > cfg.zeroshot.margin_keep:
-            logit -= fw.zs_keep
-
-    lex = tier2.get("ocr_lexicon") or {}
-    hits = lex.get("hits") or {}
-    if float(hits.get("credit", 0.0)) > 0:
-        d = fw.lex_credit * float(hits["credit"])
-        logit += d
-        votes["credit"] = votes.get("credit", 0.0) + d
-    if float(hits.get("recruit", 0.0)) > 0:
-        d = fw.lex_recruit * float(hits["recruit"])
-        logit += d
-        votes["credit"] = votes.get("credit", 0.0) + d
-    if float(hits.get("donate", 0.0)) > 0:
-        d = fw.lex_donate * float(hits["donate"])
-        logit += d
-        votes["credit"] = votes.get("credit", 0.0) + d
-    if float(hits.get("note", 0.0)) > 0:
-        d = fw.lex_note * float(hits["note"])
-        logit += d
-        votes["tl_note"] = votes.get("tl_note", 0.0) + d
-
-    layout = tier2.get("layout") or {}
-    panel_count = int(layout.get("panel_count", 0) or 0)
-    bubble_ratio = float(layout.get("bubbles_in_panel_ratio", 0.0) or 0.0)
-    p_lo, p_hi = cfg.structure.narrative_panel_range
-    if panel_count == 0 and bubble_ratio < 0.3:
-        logit += fw.struct_no_panel
-        votes["fanart"] = votes.get("fanart", 0.0) + fw.struct_no_panel
-    elif p_lo <= panel_count <= p_hi and bubble_ratio >= cfg.structure.narrative_bubble_in_panel_min:
-        logit -= fw.struct_narrative
-
-    blurry = (
-        float(stats.get("lap_var_1024", 100.0)) < cfg.blur.lap_var_1024_max
-        and canny_density < cfg.blur.canny_density_max
+    out = fuse_curation_signals(
+        page_uid=str(doc.get("page_uid", "")),
+        page_number=int(doc.get("page_number", 1) or 1),
+        chapter_page_count=int(doc.get("chapter_page_count") or doc.get("page_number") or 1),
+        tier1=doc.get("tier1") or {},
+        dedup=doc.get("dedup"),
+        layout=tier2.get("layout"),
+        ocr_lexicon=tier2.get("ocr_lexicon"),
+        zeroshot=tier2.get("zeroshot"),
+        thresholds=cfg,
     )
-    if blurry:
-        logit += fw.blurry
-
-    if (
-        panel_count == 1
-        and canny_density >= 0.015
-        and sum(float(hits.get(k, 0.0)) for k in ("credit", "recruit", "donate", "note", "cover_promo")) == 0.0
-        and (not isinstance(zs, dict) or zs.get("margin") is None or float(zs["margin"]) > 0.0)
-    ):
-        logit -= fw.splash_protect
-
-    j_score = 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, logit))))
-    if j_score >= cfg.fusion.j_hi:
-        win = max(votes.items(), key=lambda kv: kv[1])[0] if votes else "low_info"
-        return {
-            "credit": "EXCLUDED_JUNK_CREDIT",
-            "tl_note": "EXCLUDED_JUNK_TL_NOTE",
-            "cover": "EXCLUDED_NON_NARRATIVE_COVER",
-            "fanart": "EXCLUDED_FANART_MEME",
-        }.get(win, "EXCLUDED_LOW_INFO")
-    if j_score >= cfg.fusion.j_lo or low_info:
-        return "REVIEW"
-    return "ELIGIBLE"
+    return str(out["status"])
 
 
 def evaluate_what_if(curation_docs: list[dict[str, Any]], candidate_thresholds: CurationThresholds) -> dict[str, Any]:

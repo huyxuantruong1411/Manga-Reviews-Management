@@ -9,6 +9,7 @@ _BUILTIN_STAGE_MODULES: tuple[str, ...] = (
     "backend.services.semantic.curation.dedup",
     "backend.services.semantic.curation.tier2_layout",
     "backend.services.semantic.curation.ocr_lexicon",
+    "backend.services.semantic.curation.fusion",
 )
 _LOADED = False
 

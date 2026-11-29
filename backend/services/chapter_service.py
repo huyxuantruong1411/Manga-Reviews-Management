@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 from bson import ObjectId
 from PIL import Image
 
+from backend.config import settings
 from backend.database.connection import get_db
 from backend.models.chapter import (
     DetectedChapter,
@@ -32,6 +33,19 @@ from backend.services.minio_service import minio_service
 from backend.utils.file_utils import normalize_windows_path
 
 logger = logging.getLogger(__name__)
+
+
+async def enqueue_auto_curation(chapter_id: str) -> None:
+    """Best-effort enqueue of background curation for newly imported chapter."""
+    from backend.core.redis import get_arq_pool
+
+    pool = await get_arq_pool()
+    if pool is None:
+        return
+    await pool.enqueue_job(
+        "run_curation_scan", f"auto-{chapter_id}", {"chapter_ids": [chapter_id]}, _queue_name="arq:semantic"
+    )
+
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 
@@ -978,6 +992,7 @@ class ChapterService:
                 }
 
                 await self._get_chapters_col().insert_one(chapter_doc)
+                await self._maybe_trigger_auto_curation(chapter_id)
                 imported_count += 1
                 total_pages_imported += len(page_items)
 
@@ -1170,6 +1185,7 @@ class ChapterService:
                 }
 
                 await self._get_chapters_col().insert_one(chapter_doc)
+                await self._maybe_trigger_auto_curation(chapter_id)
                 imported_count += 1
 
                 yield f"data: {
@@ -1350,6 +1366,14 @@ class ChapterService:
                         await semantic_cascade.delete_for_pages(db, deleted_uids)
 
         return {"deleted_count": deleted_count}
+
+    async def _maybe_trigger_auto_curation(self, chapter_id: str) -> None:
+        if not (settings.semantic_enabled and settings.semantic_auto_curate_on_import):
+            return
+        try:
+            await enqueue_auto_curation(chapter_id)
+        except Exception as exc:
+            logger.warning("Failed to enqueue auto-curation for chapter %s: %s", chapter_id, exc)
 
     async def get_reading_progress(self, manga_id: str) -> Dict[str, Any]:
         """Get user reading state for a manga."""
