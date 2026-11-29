@@ -7,6 +7,7 @@ import importlib
 _BUILTIN_STAGE_MODULES: tuple[str, ...] = (
     "backend.services.semantic.curation.tier1_stats",
     "backend.services.semantic.curation.dedup",
+    "backend.services.semantic.curation.tier2_layout",
 )
 _LOADED = False
 

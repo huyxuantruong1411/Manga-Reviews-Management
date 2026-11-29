@@ -45,7 +45,7 @@
 | SF-100 | P0 | `cur.t1_stats` | Verified | `pytest -k t1_stats` 5 passed (80 pages < 4.8s, 4 threads; bomb/corrupt/bimodal/determinism) |
 | SF-101 | P0 | `cur.t1_dedup` | Verified | `pytest -k t1_dedup` 3 passed (BK-tree==brute on 2000 hashes; doc_freq/edge vs flashback; incremental stale) |
 | SF-102 | P0 | Thresholds config + `what_if` | Verified | `pytest -k thresholds` 2 passed (bounds, local override, `is_stale`, zero-write `what_if`) |
-| SF-103 | P0 | `cur.t2_layout` (V3 adapter) | Open | — |
+| SF-103 | P0 | `cur.t2_layout` (V3 adapter) | Verified | `pytest -k t2_layout` 3 passed (5-panel page 1, splash, spread, fanart/credit/note=0, V3 SHA guard, `heuristic` mode) |
 | SF-104 | P0 | `cur.t2_ocr_lexicon` (gated OCR + regex) | Open | — |
 | SF-105 | P0 | `cur.t3_fusion` + `CurationService` + overrides | Open | — |
 | SF-106 | P0 | Curation background task + API endpoints | Open | — |
