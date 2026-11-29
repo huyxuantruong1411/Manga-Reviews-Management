@@ -72,6 +72,9 @@ uv run --project backend arq backend.tasks.worker.WorkerSettings
 
 # Translation Studio worker
 uv run --project backend arq backend.tasks.translation_worker.WorkerSettings
+
+# Semantic Feature Extraction worker (do not run GPU stages concurrently with Translation GPU jobs)
+uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
 ```
 
 ### 3. Frontend Development Server
