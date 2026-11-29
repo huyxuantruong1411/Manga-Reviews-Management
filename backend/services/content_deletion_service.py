@@ -57,6 +57,13 @@ async def source_object_is_shared(db, key: str, *, chapter_id=None, manga_id=Non
 
 async def cancel_source_jobs(db, source: dict) -> None:
     """Cancel waiting jobs; keep history/results and refuse deletion during execution."""
+    from backend.services.semantic.store import cascade as semantic_cascade
+
+    await semantic_cascade.cancel_semantic_jobs(
+        db,
+        chapter_id=source.get("chapter_id"),
+        manga_id=source.get("manga_id"),
+    )
     query = {
         "scope": "local",
         "state": {"$in": ["queued", "running"]},
@@ -91,6 +98,9 @@ async def delete_vision_metadata(db, query: dict) -> None:
 
 
 async def delete_chapter_dependencies(db, chapter_id: str) -> None:
+    from backend.services.semantic.store import cascade as semantic_cascade
+
     await delete_vision_metadata(db, {"chapter_id": chapter_id})
     # Results/assets are retained as job history; only publication links are removed.
     await db.translation_page_bindings.delete_many({"scope": "local", "chapter_id": chapter_id})
+    await semantic_cascade.delete_for_chapter(db, chapter_id)

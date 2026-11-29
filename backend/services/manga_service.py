@@ -1128,6 +1128,9 @@ class MangaService:
                 raise DeletionStorageError("Không xóa được ảnh bìa trong kho lưu trữ; hãy thử lại.")
         await db.cover_arts.delete_many({"manga_id": manga_id})
         await delete_vision_metadata(db, {"manga_id": manga_id})
+        from backend.services.semantic.store import cascade as semantic_cascade
+
+        await semantic_cascade.delete_for_manga(db, manga_id)
         await db.reading_progress.delete_many({"manga_id": manga_id})
 
         # Delete recommendations

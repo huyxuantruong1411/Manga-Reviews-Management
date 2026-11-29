@@ -688,6 +688,7 @@ class ChapterService:
         pages_to_keep = []
         deleted_count = 0
         deleted_page_numbers = []
+        deleted_page_uids = []
         failed_page_numbers = []
 
         target_set = set(page_numbers)
@@ -706,6 +707,8 @@ class ChapterService:
                         continue
                 deleted_count += 1
                 deleted_page_numbers.append(p["page_number"])
+                if p.get("page_uid"):
+                    deleted_page_uids.append(p["page_uid"])
             else:
                 pages_to_keep.append(p)
 
@@ -735,6 +738,16 @@ class ChapterService:
             await panel_scanner_service.renumber_panels_for_chapter(str(chapter["_id"]), old_to_new)
         except Exception as pe:
             logger.warning(f"Error cascading delete/renumber panels: {pe}")
+
+        if deleted_page_uids:
+            try:
+                db = get_db()
+            except RuntimeError:
+                db = None
+            if db is not None:
+                from backend.services.semantic.store import cascade as semantic_cascade
+
+                await semantic_cascade.delete_for_pages(db, deleted_page_uids)
 
         await self._get_chapters_col().update_one(
             filter_query,
@@ -1295,6 +1308,7 @@ class ChapterService:
         async for ch in cursor:
             ch_id = ch["_id"]
             updated_pages = []
+            deleted_uids = []
             modified = False
 
             for p in ch.get("pages", []):
@@ -1302,6 +1316,8 @@ class ChapterService:
                     minio_service.delete_chapter_page(p["object_key"])
                     deleted_count += 1
                     modified = True
+                    if p.get("page_uid"):
+                        deleted_uids.append(p["page_uid"])
                 else:
                     updated_pages.append(p)
 
@@ -1323,6 +1339,15 @@ class ChapterService:
                         "$inc": {"pages_revision": 1},
                     },
                 )
+                if deleted_uids:
+                    try:
+                        db = get_db()
+                    except RuntimeError:
+                        db = None
+                    if db is not None:
+                        from backend.services.semantic.store import cascade as semantic_cascade
+
+                        await semantic_cascade.delete_for_pages(db, deleted_uids)
 
         return {"deleted_count": deleted_count}
 

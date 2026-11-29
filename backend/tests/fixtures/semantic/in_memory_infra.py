@@ -129,6 +129,11 @@ def _project_doc(doc: dict[str, Any], projection: dict[str, int] | None) -> dict
         if projection.get("_id", 1):
             res["_id"] = out.get("_id")
         for k in includes:
+            if "." in k:
+                top, rest = k.split(".", 1)
+                if isinstance(out.get(top), list):
+                    res[top] = [{rest: item[rest]} for item in out[top] if isinstance(item, dict) and rest in item]
+                    continue
             exists, val = _get_nested(out, k)
             if exists:
                 _set_nested(res, k, val)
