@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
@@ -96,6 +97,14 @@ def _matches_condition(exists: bool, val: Any, cond: Any) -> bool:
         elif op == "$not":
             if _matches_condition(exists, val, expected):
                 return False
+        elif op == "$regex":
+            if not exists or not isinstance(val, str):
+                return False
+            flags = re.IGNORECASE if "i" in str(cond.get("$options", "")) else 0
+            if re.search(str(expected), val, flags) is None:
+                return False
+        elif op == "$options":
+            continue
         else:
             raise ValueError(f"Unsupported query operator in InMemoryAsyncDB: {op}")
     return True
@@ -170,9 +179,9 @@ class InMemoryCursor:
         items = list(self._docs)
         for field_name, direction in reversed(self._sort_spec):
             items.sort(
-                key=lambda d: (
-                    _get_nested(d, field_name)[1] is None,
-                    _get_nested(d, field_name)[1] or "",
+                key=lambda d, fn=field_name: (
+                    _get_nested(d, fn)[1] is None,
+                    _get_nested(d, fn)[1] if _get_nested(d, fn)[1] is not None else "",
                 ),
                 reverse=(direction < 0),
             )
@@ -220,11 +229,15 @@ class InMemoryAsyncCollection:
                 if cand_tuple == exist_tuple:
                     raise DuplicateKeyError(f"E11000 duplicate key error on {self.name}.{idx_name}: {cand_tuple}")
 
-    def _apply_update(self, doc: dict[str, Any], update: dict[str, Any]) -> None:
+    def _apply_update(self, doc: dict[str, Any], update: dict[str, Any], *, is_insert: bool = False) -> None:
         for op, payload in update.items():
             if op == "$set":
                 for k, v in payload.items():
                     _set_nested(doc, k, v)
+            elif op == "$setOnInsert":
+                if is_insert:
+                    for k, v in payload.items():
+                        _set_nested(doc, k, v)
             elif op == "$unset":
                 for k in payload:
                     _unset_nested(doc, k)
@@ -323,7 +336,7 @@ class InMemoryAsyncCollection:
             for k, v in filter_query.items():
                 if not k.startswith("$") and not isinstance(v, dict):
                     _set_nested(base, k, v)
-            self._apply_update(base, update)
+            self._apply_update(base, update, is_insert=True)
             res = await self.insert_one(base)
             return SimpleNamespace(matched_count=0, modified_count=0, upserted_id=res.inserted_id)
         return SimpleNamespace(matched_count=0, modified_count=0, upserted_id=None)
@@ -362,7 +375,7 @@ class InMemoryAsyncCollection:
             for k, v in filter_query.items():
                 if not k.startswith("$") and not isinstance(v, dict):
                     _set_nested(base, k, v)
-            self._apply_update(base, update)
+            self._apply_update(base, update, is_insert=True)
             await self.insert_one(base)
             return copy.deepcopy(base) if return_document == ReturnDocument.AFTER else None
         return None

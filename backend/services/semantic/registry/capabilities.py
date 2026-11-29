@@ -19,6 +19,7 @@ from backend.services.semantic.registry.stage_registry import (
     StageRegistry,
     get_stage_registry,
 )
+from backend.services.semantic.stages import ensure_builtin_stages_registered
 from backend.services.semantic.stages.base import Readiness, StageSpec, get_registered_stage_keys
 
 PROFILE_RANK: dict[HardwareProfile, int] = {
@@ -220,7 +221,11 @@ def evaluate_stage_readiness(
     spec = reg.get(stage_key)
     hw_probe = probe if probe is not None else _probe_local_hardware_cached()
     eff_profile = resolve_effective_profile(cfg, hw_probe)
-    reg_stages = registered_stages if registered_stages is not None else get_registered_stage_keys()
+    if registered_stages is None:
+        ensure_builtin_stages_registered()
+        reg_stages = get_registered_stage_keys()
+    else:
+        reg_stages = registered_stages
     readiness, _ = _evaluate_spec_readiness(
         spec,
         cfg,
@@ -244,7 +249,11 @@ def evaluate_all_capabilities(
     reg = registry or get_stage_registry()
     hw_probe = probe if probe is not None else _probe_local_hardware_cached()
     eff_profile = resolve_effective_profile(cfg, hw_probe)
-    reg_stages = registered_stages if registered_stages is not None else get_registered_stage_keys()
+    if registered_stages is None:
+        ensure_builtin_stages_registered()
+        reg_stages = get_registered_stage_keys()
+    else:
+        reg_stages = registered_stages
     records = model_records or {}
 
     stage_dtos: list[CapabilityStageDTO] = []

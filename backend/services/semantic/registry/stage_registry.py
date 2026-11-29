@@ -14,6 +14,7 @@ from backend.services.semantic.stages.base import StageSpec
 
 # Authoritative mapping from stage_key to primary model_keys required for `model`/`zero_shot` modes.
 STAGE_MODEL_KEYS: dict[str, list[str]] = {
+    "cur.t2_layout": ["manga109_yolo"],
     "cur.t2_zeroshot": ["siglip2_so400m_naflex"],
     "bun.layout": ["manga109_yolo"],
     "txt.ocr": ["manga_ocr_base"],

@@ -95,7 +95,7 @@ def make_page(
         )
 
     if kind == "near_blank_noise":
-        arr = np.clip(252 + np_rng.integers(-2, 3, size=(h, w)), 0, 255).astype(np.uint8)
+        arr = np.clip(232 + np_rng.integers(-6, 7, size=(h, w)), 0, 255).astype(np.uint8)
         img = Image.fromarray(arr, mode="L")
         return (
             img,

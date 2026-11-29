@@ -138,7 +138,18 @@ def get_registered_stage_keys() -> set[str]:
 
 
 def get_stage_runner(stage_key: str) -> Any | None:
-    return _STAGE_RUNNERS.get(stage_key)
+    if stage_key not in _STAGE_RUNNERS:
+        from backend.services.semantic.stages import ensure_builtin_stages_registered
+
+        ensure_builtin_stages_registered()
+    entry = _STAGE_RUNNERS.get(stage_key)
+    if entry is None:
+        return None
+    if isinstance(entry, type):
+        instance = entry()
+        _STAGE_RUNNERS[stage_key] = instance
+        return instance
+    return entry
 
 
 def _walk_check_payload(obj: Any, path: str, issues: list[ValidationIssue]) -> None:

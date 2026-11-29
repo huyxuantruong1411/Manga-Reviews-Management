@@ -1,1 +1,18 @@
-"""Semantic extraction stage implementations package."""
+"""Builtin semantic stage runner auto-registration helper."""
+
+from __future__ import annotations
+
+import importlib
+
+_BUILTIN_STAGE_MODULES: tuple[str, ...] = ("backend.services.semantic.curation.tier1_stats",)
+_LOADED = False
+
+
+def ensure_builtin_stages_registered(*, force_reload: bool = False) -> None:
+    """Import implemented stage modules so `@register_stage` decorators populate the runner registry."""
+    global _LOADED
+    if _LOADED and not force_reload:
+        return
+    for mod_path in _BUILTIN_STAGE_MODULES:
+        importlib.import_module(mod_path)
+    _LOADED = True
