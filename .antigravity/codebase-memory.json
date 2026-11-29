@@ -1,6 +1,6 @@
 {
-  "last_synced_commit": "72c8f0c346cbf4d5a42b37209f65e4391abf05b0",
-  "last_synced_at": "2026-11-27T19:59:34.282646+00:00",
+  "last_synced_commit": "dedc05c2633f527a5245e3ae7f8c1f0bf04f4571",
+  "last_synced_at": "2026-11-27T20:06:22.336099+00:00",
   "architectural_decisions": [
     {
       "id": "ADR-001",
@@ -46,6 +46,27 @@
     }
   ],
   "recent_modifications": [
+    {
+      "commit": "dedc05c2633f527a5245e3ae7f8c1f0bf04f4571",
+      "short_hash": "dedc05c",
+      "subject": "chore(docs,ci): sync llms.txt, env example, ruff config, CI path filters, and baseline docs",
+      "author": "Huy1411",
+      "timestamp": "2026-11-28T03:06:20+07:00",
+      "files_count": 11,
+      "files": [
+        ".antigravity/codebase-memory.json",
+        ".github/workflows/ci.yml",
+        ".github/workflows/docs.yml",
+        "backend/.env.example",
+        "docs/ai-context.md",
+        "docs/architecture.md",
+        "docs/ci-cd.md",
+        "docs/development.md",
+        "docs/plans/analytics-medallion/10-REFERENCE-DECISIONS-AND-CHANGES.md",
+        "llms.txt",
+        "ruff.toml"
+      ]
+    },
     {
       "commit": "72c8f0c346cbf4d5a42b37209f65e4391abf05b0",
       "short_hash": "72c8f0c",

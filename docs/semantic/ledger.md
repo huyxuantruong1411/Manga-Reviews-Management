@@ -1,0 +1,144 @@
+# Semantic Feature Extraction — Implementation Ledger
+
+> Authoritative progress tracker for the Semantic Feature Extraction subsystem (`SF-000` -> `SF-702`).
+> Format: `ID | Pri | Task | Status | Evidence`.
+> Valid statuses: `Open`, `In progress`, `Partial: ...`, `Verified: ...`, `Blocked: ...`, `Deferred (user): ...`.
+
+---
+
+## Baseline & Environment (`SF-000`)
+
+- **Base commit**: `dedc05c` (`main`, tagged `sf-baseline`)
+- **Working branch**: `feat/semantic-features`
+- **Recommended `SEMANTIC_PROFILE`**: `gpu6` (NVIDIA GeForce GTX 1660 Ti, 6144 MiB VRAM, Windows x86_64)
+- **Baseline checks on `main` @ `dedc05c`**:
+  - `check_python.py`: 283 files clean
+  - `pytest backend/tests services/translator-runtime/tests`: 406 passed, 2 skipped
+  - `verify_indexes.py`: all mandatory indexes verified
+  - `check_docs.py`: PASS (`ai-context.md` ~2310/2400 tokens)
+  - `generate_api_routes.py --check`: OK (249 routes)
+  - `frontend`: `biome check` 0 errors, `tsc -b` 0 errors, `vite build` succeeded
+  - Real library scale (read-only): 2,864 mangas, 2,469 chapters, 64,014 pages
+
+---
+
+## Phase 0 — Foundation
+
+| ID | Pri | Task | Status | Evidence |
+|---|---|---|---|---|
+| SF-000 | P0 | Baseline, `ENV_PROBE.md`, branch `feat/semantic-features`, plan/research copy | Verified | `probe_env.py` -> `gpu6`; `pytest` 406 passed, 2 skipped; `check_python.py` 283 clean; `frontend build` clean |
+| SF-001 | P0 | `SEMANTIC_*` config, dependencies, `.gitignore`, canonical schemas | Open | — |
+| SF-002 | P0 | Stage registry + model registry + honest capabilities evaluator | Open | — |
+| SF-003 | P0 | MongoDB `sf_*` indexes + migration (`up/down/dry-run`) + backup check | Open | — |
+| SF-004 | P0 | Identity, `canonical_json`, `idempotency_key`, `sequence_digest`, `vector_id` | Open | — |
+| SF-005 | P0 | `ArtifactStore`, `VectorStore` (`InMemory` + `Lance`), `FeatureStore` (WAP/CAS), `reconcile_vectors.py` | Open | — |
+| SF-006 | P0 | Synthetic fixtures (`synthetic_pages.py`, `groundtruth.py`, `fake_models.py`, `fake_vlm.py`) | Open | — |
+| SF-007 | P0 | Deletion cascade (`cascade.py`) + hooks in deletion/chapter/manga services | Open | — |
+| SF-008 | P1 | Docs skeleton (`adr-002`, `operational-runbook`, `stage-catalog`, `sources`, `vision-model-licenses`) | Open | — |
+| SF-009 | P0 | Router skeleton (`/capabilities`, `/stages`, 503 guard) + nav/route shell | Open | — |
+| SF-010 | P0 | ARQ `arq:semantic` worker + `gpu_lock` + `recover_stuck_chunks` + Phase 0 Gate | Open | — |
+
+## Phase 1 — Curation & Page Selection
+
+| ID | Pri | Task | Status | Evidence |
+|---|---|---|---|---|
+| SF-100 | P0 | `cur.t1_stats` | Open | — |
+| SF-101 | P0 | `cur.t1_dedup` | Open | — |
+| SF-102 | P0 | Thresholds config + `what_if` | Open | — |
+| SF-103 | P0 | `cur.t2_layout` (V3 adapter) | Open | — |
+| SF-104 | P0 | `cur.t2_ocr_lexicon` (gated OCR + regex) | Open | — |
+| SF-105 | P0 | `cur.t3_fusion` + `CurationService` + overrides | Open | — |
+| SF-106 | P0 | Curation background task + API endpoints | Open | — |
+| SF-107 | P0 | `calibrate_curation.py` + `calibration-log.md` | Open | — |
+| SF-110 | P0 | Selection DSL + deterministic resolver + eligibility invariant | Open | — |
+| SF-111 | P0 | Page sets CRUD + freeze + algebra + cascade counts | Open | — |
+| SF-112 | P0 | Frontend Tab 1: Curation UI | Open | — |
+| SF-113 | P0 | Frontend Tab 2: Virtualized Page Selection UI | Open | — |
+| SF-114 | P1 | Frontend Review Queue (`sf_labels`) | Open | — |
+| SF-115 | P0 | Frontend E2E + A11y + Responsive (Tabs 1-2) | Open | — |
+| SF-116 | P0 | Phase 1 Gate | Open | — |
+
+## Phase 2 — Orchestrator + Bundle + CPU Features
+
+| ID | Pri | Task | Status | Evidence |
+|---|---|---|---|---|
+| SF-211 | P0 | QA foundation (`q` contract, calibration math, gate skeleton) | Open | — |
+| SF-200 | P0 | Stage-major DAG planner + reuse + cost estimator | Open | — |
+| SF-201 | P0 | Chunk-lease CAS executor + fencing + WAP + SSE + 10 failure tests | Open | — |
+| SF-202 | P0 | Isolated subprocess runtime (`services/semantic-runtime`) | Open | — |
+| SF-203 | P0 | `bun.normalize`, `bun.layout`, `bun.order` | Open | — |
+| SF-204 | P0 | `txt.ocr` | Open | — |
+| SF-205 | P0 | `bun.layers` | Open | — |
+| SF-206 | P0 | `bun.links`, `bun.assemble` | Open | — |
+| SF-207 | P0 | `vis.tone_motion` | Open | — |
+| SF-208 | P0 | `txt.bubble_type`, `txt.sfx` | Open | — |
+| SF-209 | P1 | `cin.action_lines`, `cin.pacing`, `cin.shot_angle` | Open | — |
+| SF-210 | P0 | Page Record assembler + query endpoints + JSONL export + stale | Open | — |
+| SF-212 | P0 | Frontend Tabs 3-5 + Exports | Open | — |
+| SF-213 | P0 | Frontend E2E + A11y + Responsive (Tabs 3-5) | Open | — |
+| SF-214 | P2 | `cur.t4_spread` | Open | — |
+| SF-215 | P0 | Phase 2 Gate | Open | — |
+
+## Phase 3 — GPU Encoders & Tagging
+
+| ID | Pri | Task | Status | Evidence |
+|---|---|---|---|---|
+| SF-300 | P0 | Model manager + `install_models.py` + VRAM probe | Open | — |
+| SF-301 | P1 | `cur.t2_zeroshot` | Open | — |
+| SF-302 | P0 | `vis.siglip2`, `vis.dino`, `vis.fused` | Open | — |
+| SF-303 | P1 | `txt.embed`, `txt.affect` | Open | — |
+| SF-304 | P0 | `ctx.tags` | Open | — |
+| SF-305 | P1 | `chr.pose`, `chr.gaze`, `chr.emotion_manpu` | Open | — |
+| SF-306 | P1 | `/search` + Similar/Compare UI | Open | — |
+| SF-308 | P0 | Phase 3 Gate | Open | — |
+
+## Phase 4 — VLM & Full QA Gate
+
+| ID | Pri | Task | Status | Evidence |
+|---|---|---|---|---|
+| SF-400 | P0 | VLM backends + 2-layer privacy gate | Open | — |
+| SF-401 | P0 | `vlm.page` | Open | — |
+| SF-402 | P0 | `qa.vlm_consistency` | Open | — |
+| SF-403 | P0 | Full QA Gate + HITL service | Open | — |
+| SF-404 | P0 | Calibration fit + PSI drift lock + surgical backfill | Open | — |
+| SF-405 | P1 | `rag.page_doc` | Open | — |
+| SF-406 | P0 | Frontend Quality Review + QA Overview | Open | — |
+| SF-407 | P0 | Golden set builder + canary/release eval + metric oracles | Open | — |
+| SF-408 | P0 | Phase 4 Gate | Open | — |
+
+## Phase 5 — Sequence & Narrative
+
+| ID | Pri | Task | Status | Evidence |
+|---|---|---|---|---|
+| SF-500 | P1 | `SequenceExecutor` + context policy | Open | — |
+| SF-501 | P1 | `seq.reid` (experimental) | Open | — |
+| SF-502 | P1 | `seq.scene` | Open | — |
+| SF-503 | P1 | `seq.mnkg` + graph indexes + `/graph/*` | Open | — |
+| SF-504 | P2 | `seq.coref` | Open | — |
+| SF-505 | P2 | `seq.flashback` | Open | — |
+| SF-506 | P2 | Frontend Graph/Character Explorer | Open | — |
+| SF-507 | P1 | Phase 5 Gate | Open | — |
+
+## Phase 6 — Advanced & Hardening
+
+| ID | Pri | Task | Status | Evidence |
+|---|---|---|---|---|
+| SF-600 | P2 | `cin.depth` | Open | — |
+| SF-601 | P2 | `cin.transition` | Open | — |
+| SF-602 | P2 | `qa.grounding` | Open | — |
+| SF-603 | P2 | `seq.memory` | Open | — |
+| SF-604 | P2 | Hybrid RRF search | Open | — |
+| SF-605 | P2 | Linear heads trainer (`shot_angle`/`bubble`) | Open | — |
+| SF-606 | P2 | PCA-whitening / MRL 256-d | Open | — |
+| SF-607 | P2 | Active testing (`LURE`) | Open | — |
+| SF-608 | P2 | OpenLineage JSONL exporter | Open | — |
+| SF-609 | P2 | Feature-flagged `MangaReaderPage` overlay | Open | — |
+| SF-610 | P2 | DuckDB/Parquet export + index tuning | Open | — |
+
+## Phase 7 — Release
+
+| ID | Pri | Task | Status | Evidence |
+|---|---|---|---|---|
+| SF-700 | P0 | Full docs synchronization + runbook + CHANGELOG | Open | — |
+| SF-701 | P0 | Full regression + real-library soak | Open | — |
+| SF-702 | P0 | Release Gate | Open | — |
