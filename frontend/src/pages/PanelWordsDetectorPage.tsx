@@ -9,6 +9,7 @@ import {
 	Layers,
 	Library,
 	Loader2,
+	Microscope,
 	RotateCw,
 	ScanSearch,
 	Search,
@@ -25,7 +26,9 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useNavigate } from "react-router-dom";
 import client, { apiErrorMessage, apiUrl } from "../api/client";
+import { checkSemanticEnabled } from "../api/semantic";
 import { FullPageModal } from "../components/manga/FullPageModal";
 import { PanelCard } from "../components/manga/PanelCard";
 import { PanelDetailModal } from "../components/manga/PanelDetailModal";
@@ -63,6 +66,18 @@ const SKELETON_SLOTS = [
 
 export const PanelWordsDetectorPage: React.FC = () => {
 	const { showAlert } = useAlert();
+	const navigate = useNavigate();
+	const [semanticEnabled, setSemanticEnabled] = useState(false);
+
+	useEffect(() => {
+		let cancelled = false;
+		void checkSemanticEnabled().then((ok) => {
+			if (!cancelled) setSemanticEnabled(ok);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
 
 	// Search & Filter state
 	const [searchQuery, setSearchQuery] = useState("");
@@ -869,7 +884,36 @@ export const PanelWordsDetectorPage: React.FC = () => {
 						</div>
 
 						{/* Results limit selector */}
-						<div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+						<div className="flex items-center flex-wrap gap-2 text-xs text-[var(--text-secondary)]">
+							{semanticEnabled && results.length > 0 && (
+								<button
+									type="button"
+									onClick={() => {
+										const seen = new Set<string>();
+										const hits = results
+											.filter((r) => {
+												const key = `${r.chapter_id}#${r.page_number}`;
+												if (seen.has(key)) return false;
+												seen.add(key);
+												return true;
+											})
+											.map((r) => ({
+												manga_id: r.manga_id,
+												chapter_id: r.chapter_id,
+												page_number: r.page_number,
+											}));
+										sessionStorage.setItem(
+											"semantic_panel_words_hits",
+											JSON.stringify(hits),
+										);
+										navigate("/semantic-lab?tab=select&from=panel_words");
+									}}
+									className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-brand-orange/40 bg-brand-orange/10 text-brand-orange hover:bg-brand-orange/20 font-medium transition cursor-pointer"
+								>
+									<Microscope size={14} aria-hidden="true" />
+									<span>Gửi tới Phòng đặc trưng</span>
+								</button>
+							)}
 							<span>Hiển thị:</span>
 							{[24, 36, 48].map((lim) => (
 								<button

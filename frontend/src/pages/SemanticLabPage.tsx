@@ -21,6 +21,7 @@ import { semanticApi } from "@/api/semantic";
 import { CapabilityBar } from "@/components/semantic/CapabilityBar";
 import { CurationTab } from "@/components/semantic/curation/CurationTab";
 import { StageBadge } from "@/components/semantic/StageBadge";
+import { SelectTab } from "@/components/semantic/select/SelectTab";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -256,10 +257,10 @@ const SemanticLabShell: React.FC = () => {
 				</TabsContent>
 
 				<TabsContent value="select">
-					<PhasePendingNotice
-						title="Chọn trang & Tập trang"
-						phaseLabel="SF-113 (Đang hoàn thiện)"
-						description="Cây đa bộ, lưới ảnh ảo hóa có khóa trang rác và giỏ lựa chọn sẽ được gắn ở bước tiếp theo."
+					<SelectTab
+						initialSetId={searchParams.get("set")}
+						fromSource={searchParams.get("from")}
+						onProceedExtract={() => handleTabChange("extract")}
 					/>
 				</TabsContent>
 
