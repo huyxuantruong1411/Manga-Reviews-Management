@@ -67,7 +67,7 @@
 | SF-201 | P0 | Chunk-lease CAS executor + fencing + WAP + SSE + 10 failure tests | Verified | `pytest -k executor` 3 passed (CAS chunk lease/fencing, worker eligibility/revision re-check, WAP+QA commit, pause/resume/cancel/retry, SSE replay, Redis 503 guard, all 10 failure injections; 283 routes) |
 | SF-202 | P0 | Isolated subprocess runtime (`services/semantic-runtime`) | Verified | `pytest services/semantic-runtime/tests backend/tests/semantic/integration/test_subprocess_stage.py` passed (`15 passed` with `translator-runtime`, exit codes 0/2/3/4/130, UTF-8 VI paths, NaN guard, `cancel.token`; chunk subprocess spawn < 0.4s -> v1 retained) |
 | SF-203 | P0 | `bun.normalize`, `bun.layout`, `bun.order` | Verified | `pytest -k "bun_layout or bun_order"` 2 passed (panel IoU >= 0.80 on 100% of GT frames, V3/`cur.t2_layout` reuse, honest `faces`/`bodies` `unavailable`, RTL/LTR XY-cut + Top-K=2 alternatives) |
-| SF-204 | P0 | `txt.ocr` | Open | — |
+| SF-204 | P0 | `txt.ocr` | Verified | `pytest -k txt_ocr` 2 passed (clean speech CER <= 0.05, VI diacritics NFKC preservation, pure noise pre-OCR rejection, verified V3 reuse with 0 duplicate OCR calls) |
 | SF-205 | P0 | `bun.layers` | Open | — |
 | SF-206 | P0 | `bun.links`, `bun.assemble` | Open | — |
 | SF-207 | P0 | `vis.tone_motion` | Open | — |
