@@ -52,7 +52,7 @@
 | SF-107 | P0 | `calibrate_curation.py` + `calibration-log.md` | Verified | `pytest -k calibrate_curation` 3 passed (Li thresholding, bimodal stats, `15%` sanity warning, dry-run); `check_docs.py` clean |
 | SF-110 | P0 | Selection DSL + deterministic resolver + eligibility invariant | Verified | `pytest -k selection_resolver` 6 passed (all modes, natural sort, 5,000 pages < 1.5s, eligibility invariant, Hypothesis) |
 | SF-111 | P0 | Page sets CRUD + freeze + algebra + cascade counts | Verified | `pytest -k page_sets` passed (CRUD, `409 SET_FROZEN`, duplicate, union/intersect/diff, JSON/CSV, cascade counts); 274 routes |
-| SF-112 | P0 | Frontend Tab 1: Curation UI | Open | — |
+| SF-112 | P0 | Frontend Tab 1: Curation UI | Verified | `biome check`, `tsc -b`, `vite build` passed (0 inline styles/raw hex in `semantic/` & new `ui/` primitives; Tab 1 overview/list/override/thresholds drawer) |
 | SF-113 | P0 | Frontend Tab 2: Virtualized Page Selection UI | Open | — |
 | SF-114 | P1 | Frontend Review Queue (`sf_labels`) | Open | — |
 | SF-115 | P0 | Frontend E2E + A11y + Responsive (Tabs 1-2) | Open | — |

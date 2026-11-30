@@ -3,14 +3,29 @@ import {
 	QueryClientProvider,
 	useQuery,
 } from "@tanstack/react-query";
-import { AlertCircle, Microscope, RefreshCw } from "lucide-react";
+import {
+	Activity,
+	AlertCircle,
+	BookOpen,
+	CheckSquare,
+	Download,
+	Filter,
+	Microscope,
+	RefreshCw,
+	ShieldCheck,
+	Sparkles,
+} from "lucide-react";
 import type React from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { semanticApi } from "@/api/semantic";
+import { CapabilityBar } from "@/components/semantic/CapabilityBar";
+import { CurationTab } from "@/components/semantic/curation/CurationTab";
+import { StageBadge } from "@/components/semantic/StageBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const semanticQueryClient = new QueryClient({
 	defaultOptions: {
@@ -21,11 +36,68 @@ const semanticQueryClient = new QueryClient({
 	},
 });
 
+type SemanticTabKey =
+	| "curation"
+	| "select"
+	| "extract"
+	| "runs"
+	| "library"
+	| "review"
+	| "exports";
+
+const VALID_TABS = new Set<SemanticTabKey>([
+	"curation",
+	"select",
+	"extract",
+	"runs",
+	"library",
+	"review",
+	"exports",
+]);
+
+function normalizeTab(raw: string | null): SemanticTabKey {
+	if (raw && VALID_TABS.has(raw as SemanticTabKey)) {
+		return raw as SemanticTabKey;
+	}
+	return "curation";
+}
+
+const PhasePendingNotice: React.FC<{
+	title: string;
+	phaseLabel: string;
+	description: string;
+}> = ({ title, phaseLabel, description }) => (
+	<Card>
+		<CardHeader>
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<CardTitle className="text-base">{title}</CardTitle>
+				<Badge variant="outline">{phaseLabel}</Badge>
+			</div>
+		</CardHeader>
+		<CardContent className="text-sm text-muted-foreground space-y-2">
+			<p>{description}</p>
+			<p className="text-xs">
+				Các nút điều khiển chỉ mở khi backend &amp; worker của pha tương ứng đã
+				được triển khai và xác minh.
+			</p>
+		</CardContent>
+	</Card>
+);
+
 const SemanticLabShell: React.FC = () => {
+	const [searchParams, setSearchParams] = useSearchParams();
+	const activeTab = normalizeTab(searchParams.get("tab"));
+
 	const { data, isLoading, isError, refetch } = useQuery({
 		queryKey: ["semantic", "capabilities"],
 		queryFn: semanticApi.getCapabilities,
 	});
+
+	const handleTabChange = (nextTab: string) => {
+		const next = new URLSearchParams(searchParams);
+		next.set("tab", normalizeTab(nextTab));
+		setSearchParams(next, { replace: true });
+	};
 
 	if (isLoading) {
 		return (
@@ -35,7 +107,8 @@ const SemanticLabShell: React.FC = () => {
 				aria-label="Đang tải năng lực trích xuất đặc trưng"
 			>
 				<Skeleton className="h-10 w-64" />
-				<Skeleton className="h-32 w-full" />
+				<Skeleton className="h-20 w-full" />
+				<Skeleton className="h-64 w-full" />
 			</div>
 		);
 	}
@@ -46,7 +119,7 @@ const SemanticLabShell: React.FC = () => {
 				<Card className="border-destructive/40">
 					<CardHeader>
 						<CardTitle className="flex items-center gap-2 text-destructive">
-							<AlertCircle className="h-5 w-5" />
+							<AlertCircle className="h-5 w-5" aria-hidden="true" />
 							<span>Phòng đặc trưng chưa khả dụng</span>
 						</CardTitle>
 					</CardHeader>
@@ -58,7 +131,7 @@ const SemanticLabShell: React.FC = () => {
 						</p>
 						<div className="flex flex-wrap gap-2">
 							<Button type="button" onClick={() => void refetch()}>
-								<RefreshCw className="mr-2 h-4 w-4" />
+								<RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
 								Thử lại
 							</Button>
 							<Button type="button" variant="outline" asChild>
@@ -71,16 +144,15 @@ const SemanticLabShell: React.FC = () => {
 		);
 	}
 
-	const readyCount = data.stages.filter(
-		(s) => s.status === "ready" || s.status === "degraded",
-	).length;
-
 	if (data.stages.length === 0) {
 		return (
 			<div className="p-4 sm:p-6">
 				<Card>
 					<CardContent className="py-10 text-center space-y-3">
-						<Microscope className="mx-auto h-10 w-10 text-muted-foreground" />
+						<Microscope
+							className="mx-auto h-10 w-10 text-muted-foreground"
+							aria-hidden="true"
+						/>
 						<p className="text-sm text-muted-foreground">
 							Chưa có stage nào được đăng ký trong hệ thống.
 						</p>
@@ -94,52 +166,143 @@ const SemanticLabShell: React.FC = () => {
 	}
 
 	return (
-		<div className="p-4 sm:p-6 space-y-6">
+		<div className="p-4 sm:p-6 space-y-5 max-w-[1600px] mx-auto">
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div className="flex items-center gap-3">
-					<Microscope className="h-6 w-6 text-brand-orange" />
+					<Microscope
+						className="h-6 w-6 text-brand-orange shrink-0"
+						aria-hidden="true"
+					/>
 					<div>
 						<h1 className="text-2xl font-bold tracking-tight">
 							Phòng đặc trưng ngữ nghĩa
 						</h1>
 						<p className="text-sm text-muted-foreground">
-							Tinh tuyển trang, chọn trang đa bộ và trích xuất đặc trưng theo
-							stage.
+							Tinh tuyển trang, chọn trang đa chế độ và điều phối trích xuất đặc
+							trưng theo stage.
 						</p>
 					</div>
 				</div>
-				<div className="flex flex-wrap items-center gap-2">
-					<Badge variant="secondary">Hồ sơ: {data.profile}</Badge>
-					<Badge variant="outline">
-						{readyCount}/{data.stages.length} stage sẵn sàng
-					</Badge>
-				</div>
 			</div>
-			<Card>
-				<CardHeader>
-					<CardTitle className="text-base">Trạng thái stage hệ thống</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-						{data.stages.map((stage) => (
-							<div
-								key={stage.key}
-								className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm"
-							>
-								<div className="min-w-0">
-									<div className="font-mono text-xs font-semibold truncate">
-										{stage.key}
+
+			<CapabilityBar capabilities={data} />
+
+			<Tabs
+				value={activeTab}
+				onValueChange={handleTabChange}
+				className="space-y-4"
+			>
+				<TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 p-1">
+					<TabsTrigger value="curation" className="min-h-10 gap-1.5">
+						<Filter className="h-4 w-4" aria-hidden="true" />
+						<span>1. Tinh tuyển</span>
+					</TabsTrigger>
+					<TabsTrigger value="select" className="min-h-10 gap-1.5">
+						<CheckSquare className="h-4 w-4" aria-hidden="true" />
+						<span>2. Chọn trang</span>
+					</TabsTrigger>
+					<TabsTrigger value="extract" className="min-h-10 gap-1.5">
+						<Sparkles className="h-4 w-4" aria-hidden="true" />
+						<span>3. Trích xuất</span>
+					</TabsTrigger>
+					<TabsTrigger value="runs" className="min-h-10 gap-1.5">
+						<Activity className="h-4 w-4" aria-hidden="true" />
+						<span>4. Tiến trình</span>
+					</TabsTrigger>
+					<TabsTrigger value="library" className="min-h-10 gap-1.5">
+						<BookOpen className="h-4 w-4" aria-hidden="true" />
+						<span>5. Thư viện đặc trưng</span>
+					</TabsTrigger>
+					<TabsTrigger value="review" className="min-h-10 gap-1.5">
+						<ShieldCheck className="h-4 w-4" aria-hidden="true" />
+						<span>6. Duyệt chất lượng</span>
+					</TabsTrigger>
+					<TabsTrigger value="exports" className="min-h-10 gap-1.5">
+						<Download className="h-4 w-4" aria-hidden="true" />
+						<span>7. Xuất dữ liệu</span>
+					</TabsTrigger>
+				</TabsList>
+
+				<TabsContent value="curation" className="space-y-6">
+					<CurationTab />
+
+					<Card>
+						<CardHeader className="pb-3">
+							<CardTitle className="text-sm">
+								Trạng thái các stage đã đăng ký ({data.stages.length})
+							</CardTitle>
+						</CardHeader>
+						<CardContent>
+							<div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+								{data.stages.map((stage) => (
+									<div
+										key={stage.key}
+										className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm"
+									>
+										<div className="min-w-0">
+											<div className="font-mono text-xs font-semibold truncate">
+												{stage.key}
+											</div>
+											<div className="text-xs text-muted-foreground truncate">
+												{stage.title}
+											</div>
+										</div>
+										<StageBadge status={stage.status} />
 									</div>
-									<div className="text-xs text-muted-foreground truncate">
-										{stage.title}
-									</div>
-								</div>
-								<Badge variant="outline">{stage.status}</Badge>
+								))}
 							</div>
-						))}
-					</div>
-				</CardContent>
-			</Card>
+						</CardContent>
+					</Card>
+				</TabsContent>
+
+				<TabsContent value="select">
+					<PhasePendingNotice
+						title="Chọn trang & Tập trang"
+						phaseLabel="SF-113 (Đang hoàn thiện)"
+						description="Cây đa bộ, lưới ảnh ảo hóa có khóa trang rác và giỏ lựa chọn sẽ được gắn ở bước tiếp theo."
+					/>
+				</TabsContent>
+
+				<TabsContent value="extract">
+					<PhasePendingNotice
+						title="Chọn stage & Lập kế hoạch trích xuất"
+						phaseLabel="Pha 2 (SF-212)"
+						description="Chọn stage trích xuất, xem trước tái sử dụng và dự toán chi phí (dry-run) sẽ sẵn sàng ở Pha 2."
+					/>
+				</TabsContent>
+
+				<TabsContent value="runs">
+					<PhasePendingNotice
+						title="Theo dõi tiến trình job"
+						phaseLabel="Pha 2 (SF-212)"
+						description="Theo dõi chunk SSE, tạm dừng, hủy và thử lại đơn vị lỗi sẽ sẵn sàng ở Pha 2."
+					/>
+				</TabsContent>
+
+				<TabsContent value="library">
+					<PhasePendingNotice
+						title="Thư viện đặc trưng & Kiểm tra trang"
+						phaseLabel="Pha 2 (SF-212)"
+						description="Trình xem Page Record kết hợp lớp phủ SVG (panel, balloon, reading order, lớp lineart/screentone) sẽ sẵn sàng ở Pha 2."
+					/>
+				</TabsContent>
+
+				<TabsContent value="review">
+					<PhasePendingNotice
+						title="Hàng đợi duyệt chất lượng"
+						phaseLabel="SF-114 / Pha 4"
+						description="Hàng đợi gắn nhãn curation REVIEW và kiểm duyệt HITL chất lượng sẽ sẵn sàng khi kết nối."
+					/>
+				</TabsContent>
+
+				<TabsContent value="exports">
+					<PhasePendingNotice
+						title="Xuất dữ liệu JSONL & Manifest"
+						phaseLabel="Pha 2 (SF-212)"
+						description="Xuất Page Record theo chuẩn JSONL/CSV kèm provenance sẽ sẵn sàng ở Pha 2."
+					/>
+				</TabsContent>
+			</Tabs>
 		</div>
 	);
 };

@@ -1,4 +1,21 @@
-import type { CapabilitiesResponse } from "../types/semantic";
+import type {
+	CapabilitiesResponse,
+	ChapterListItem,
+	CurationPageDTO,
+	CurationPagesResponse,
+	CurationReviewQueueResponse,
+	CurationRunResponse,
+	CurationSummaryDTO,
+	CurationThresholdsConfig,
+	CurationThresholdsResponse,
+	MangaListItem,
+	PageSetDTO,
+	PageSetItemDTO,
+	SelectionGridPagesResponse,
+	SelectionPreviewResponse,
+	SelectionSpecV1,
+	WhatIfReport,
+} from "../types/semantic";
 import client from "./client";
 
 let cachedCapabilities: {
@@ -37,5 +54,268 @@ export const semanticApi = {
 			data: res.data,
 		};
 		return res.data;
+	},
+
+	// Library helpers for trees/dropdowns
+	listMangas: async (
+		search = "",
+		limit = 60,
+	): Promise<{ items: MangaListItem[]; total: number }> => {
+		const res = await client.get<{
+			items: Array<Record<string, unknown>>;
+			total: number;
+		}>("/api/manga", { params: { search: search || undefined, limit } });
+		const items: MangaListItem[] = (res.data.items || []).map((raw) => ({
+			id: String(raw.id ?? raw._id ?? ""),
+			title: String(raw.title ?? "Không rõ tên"),
+			original_language:
+				typeof raw.original_language === "string"
+					? raw.original_language
+					: undefined,
+		}));
+		return { items, total: Number(res.data.total || items.length) };
+	},
+
+	listMangaChapters: async (mangaId: string): Promise<ChapterListItem[]> => {
+		const res = await client.get<{ chapters: ChapterListItem[] }>(
+			`/api/manga/${mangaId}/chapters`,
+		);
+		return res.data.chapters || [];
+	},
+
+	// Curation endpoints
+	getCurationSummary: async (
+		mangaId?: string | null,
+	): Promise<CurationSummaryDTO> => {
+		const res = await client.get<CurationSummaryDTO>(
+			"/api/semantic/curation/summary",
+			{ params: mangaId ? { manga_id: mangaId } : undefined },
+		);
+		return res.data;
+	},
+
+	listCurationPages: async (params: {
+		manga_id?: string;
+		chapter_id?: string;
+		status?: string;
+		flag?: string;
+		q?: string;
+		limit?: number;
+		cursor?: string;
+	}): Promise<CurationPagesResponse> => {
+		const res = await client.get<CurationPagesResponse>(
+			"/api/semantic/curation/pages",
+			{ params },
+		);
+		return res.data;
+	},
+
+	startCurationScan: async (body: {
+		manga_ids?: string[];
+		chapter_ids?: string[];
+		page_uids?: string[];
+		force?: boolean;
+		what_if?: boolean;
+		thresholds?: CurationThresholdsConfig;
+	}): Promise<CurationRunResponse | WhatIfReport> => {
+		const res = await client.post<CurationRunResponse | WhatIfReport>(
+			"/api/semantic/curation/scan",
+			body,
+		);
+		return res.data;
+	},
+
+	getCurationRun: async (runId: string): Promise<CurationRunResponse> => {
+		const res = await client.get<CurationRunResponse>(
+			`/api/semantic/curation/runs/${runId}`,
+		);
+		return res.data;
+	},
+
+	overrideCurationPage: async (
+		pageUid: string,
+		body: { mode: "force_include" | "force_exclude" | null; note: string },
+	): Promise<CurationPageDTO> => {
+		const res = await client.patch<CurationPageDTO>(
+			`/api/semantic/curation/pages/${encodeURIComponent(pageUid)}/override`,
+			body,
+		);
+		return res.data;
+	},
+
+	getReviewQueue: async (params: {
+		strategy?: "boundary" | "random" | "stratified";
+		limit?: number;
+		manga_id?: string;
+	}): Promise<CurationReviewQueueResponse> => {
+		const res = await client.get<CurationReviewQueueResponse>(
+			"/api/semantic/curation/review-queue",
+			{ params },
+		);
+		return res.data;
+	},
+
+	recordCurationLabel: async (body: {
+		page_uid: string;
+		label: "keep" | "junk";
+		junk_kind?: string | null;
+		note?: string;
+		apply_override?: boolean;
+	}): Promise<{ label_id: string; page: CurationPageDTO }> => {
+		const res = await client.post<{ label_id: string; page: CurationPageDTO }>(
+			"/api/semantic/curation/labels",
+			body,
+		);
+		return res.data;
+	},
+
+	getThresholds: async (): Promise<CurationThresholdsResponse> => {
+		const res = await client.get<CurationThresholdsResponse>(
+			"/api/semantic/curation/thresholds",
+		);
+		return res.data;
+	},
+
+	updateThresholds: async (
+		thresholds: CurationThresholdsConfig,
+	): Promise<CurationThresholdsResponse> => {
+		const res = await client.put<CurationThresholdsResponse>(
+			"/api/semantic/curation/thresholds",
+			{ thresholds },
+		);
+		return res.data;
+	},
+
+	startCalibration: async (body: {
+		manga_ids?: string[];
+		sample_n?: number;
+	}): Promise<{ run_id: string; job_id: string; state: string }> => {
+		const res = await client.post<{
+			run_id: string;
+			job_id: string;
+			state: string;
+		}>("/api/semantic/curation/calibrate", body);
+		return res.data;
+	},
+
+	getCalibrationReport: async (runId: string): Promise<CurationRunResponse> => {
+		const res = await client.get<CurationRunResponse>(
+			`/api/semantic/curation/calibrate/${runId}`,
+		);
+		return res.data;
+	},
+
+	// Selection & Page Sets
+	previewSelection: async (body: {
+		spec: SelectionSpecV1;
+		stages?: string[];
+	}): Promise<SelectionPreviewResponse> => {
+		const res = await client.post<SelectionPreviewResponse>(
+			"/api/semantic/selection/preview",
+			body,
+		);
+		return res.data;
+	},
+
+	listSelectionPages: async (params: {
+		manga_id: string;
+		chapter_id?: string;
+		limit?: number;
+		cursor?: string;
+	}): Promise<SelectionGridPagesResponse> => {
+		const res = await client.get<SelectionGridPagesResponse>(
+			"/api/semantic/selection/pages",
+			{ params },
+		);
+		return res.data;
+	},
+
+	listPageSets: async (): Promise<PageSetDTO[]> => {
+		const res = await client.get<PageSetDTO[]>("/api/semantic/page-sets");
+		return res.data;
+	},
+
+	getPageSet: async (setId: string): Promise<PageSetDTO> => {
+		const res = await client.get<PageSetDTO>(
+			`/api/semantic/page-sets/${setId}`,
+		);
+		return res.data;
+	},
+
+	getPageSetItems: async (
+		setId: string,
+		limit = 200,
+	): Promise<{ items: PageSetItemDTO[]; total: number }> => {
+		const res = await client.get<{ items: PageSetItemDTO[]; total: number }>(
+			`/api/semantic/page-sets/${setId}/items`,
+			{ params: { limit } },
+		);
+		return res.data;
+	},
+
+	createPageSet: async (body: {
+		name: string;
+		description?: string;
+		kind?: "static" | "dynamic";
+		spec?: SelectionSpecV1 | null;
+		page_uids?: string[] | null;
+		freeze?: boolean;
+		tags?: string[];
+	}): Promise<PageSetDTO> => {
+		const res = await client.post<PageSetDTO>("/api/semantic/page-sets", body);
+		return res.data;
+	},
+
+	updatePageSet: async (
+		setId: string,
+		body: {
+			name?: string;
+			description?: string;
+			add_page_uids?: string[];
+			remove_page_uids?: string[];
+		},
+	): Promise<PageSetDTO> => {
+		const res = await client.put<PageSetDTO>(
+			`/api/semantic/page-sets/${setId}`,
+			body,
+		);
+		return res.data;
+	},
+
+	freezePageSet: async (setId: string): Promise<PageSetDTO> => {
+		const res = await client.post<PageSetDTO>(
+			`/api/semantic/page-sets/${setId}/freeze`,
+		);
+		return res.data;
+	},
+
+	duplicatePageSet: async (
+		setId: string,
+		name?: string,
+	): Promise<PageSetDTO> => {
+		const res = await client.post<PageSetDTO>(
+			`/api/semantic/page-sets/${setId}/duplicate`,
+			name ? { name } : undefined,
+		);
+		return res.data;
+	},
+
+	combinePageSets: async (
+		setId: string,
+		body: {
+			op: "union" | "intersect" | "diff";
+			other_set_id: string;
+			name: string;
+		},
+	): Promise<PageSetDTO> => {
+		const res = await client.post<PageSetDTO>(
+			`/api/semantic/page-sets/${setId}/combine`,
+			body,
+		);
+		return res.data;
+	},
+
+	deletePageSet: async (setId: string): Promise<void> => {
+		await client.delete(`/api/semantic/page-sets/${setId}`);
 	},
 };
