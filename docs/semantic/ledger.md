@@ -66,7 +66,7 @@
 | SF-200 | P0 | Stage-major DAG planner + reuse + cost estimator | Verified | `pytest -k planner` 3 passed (DAG closure & toposort, cross-`page_uid` content SHA reuse + head flip, `force` bypass, `dry_run` zero-write, `failed_precondition` vs soft `uses` warning) |
 | SF-201 | P0 | Chunk-lease CAS executor + fencing + WAP + SSE + 10 failure tests | Verified | `pytest -k executor` 3 passed (CAS chunk lease/fencing, worker eligibility/revision re-check, WAP+QA commit, pause/resume/cancel/retry, SSE replay, Redis 503 guard, all 10 failure injections; 283 routes) |
 | SF-202 | P0 | Isolated subprocess runtime (`services/semantic-runtime`) | Verified | `pytest services/semantic-runtime/tests backend/tests/semantic/integration/test_subprocess_stage.py` passed (`15 passed` with `translator-runtime`, exit codes 0/2/3/4/130, UTF-8 VI paths, NaN guard, `cancel.token`; chunk subprocess spawn < 0.4s -> v1 retained) |
-| SF-203 | P0 | `bun.normalize`, `bun.layout`, `bun.order` | Open | — |
+| SF-203 | P0 | `bun.normalize`, `bun.layout`, `bun.order` | Verified | `pytest -k "bun_layout or bun_order"` 2 passed (panel IoU >= 0.80 on 100% of GT frames, V3/`cur.t2_layout` reuse, honest `faces`/`bodies` `unavailable`, RTL/LTR XY-cut + Top-K=2 alternatives) |
 | SF-204 | P0 | `txt.ocr` | Open | — |
 | SF-205 | P0 | `bun.layers` | Open | — |
 | SF-206 | P0 | `bun.links`, `bun.assemble` | Open | — |

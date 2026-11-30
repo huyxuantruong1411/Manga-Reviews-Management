@@ -154,8 +154,8 @@ def _evaluate_spec_readiness(
         else:
             reasons.append(f"INSUFFICIENT_PROFILE:{effective_profile}<{spec.min_profile}")
 
-    # Heuristic-capable stages (e.g. cur.t2_layout, bun.layout, txt.bubble_type, cin.shot_angle)
-    has_heuristic = "heuristic" in spec.modes
+    # Heuristic-capable or built-in-RapidOCR-capable CPU stages (`06 §5`, `07B §2`)
+    has_heuristic = "heuristic" in spec.modes or spec.key in {"txt.ocr", "txt.sfx"}
     all_models_verified = True
     for m in model_dtos:
         if m.status != "verified":
@@ -164,12 +164,12 @@ def _evaluate_spec_readiness(
             reasons.append(f"MODEL_NOT_INSTALLED:{m.model_key}")
 
     if reasons and not all_models_verified and has_heuristic:
-        # Pure heuristic fallback is allowed if declared in YAML and GPU is not strictly required for heuristic
         if spec.min_profile == "cpu" or effective_profile != "cpu":
+            fallback_mode = "heuristic" if "heuristic" in spec.modes else (spec.modes[0] if spec.modes else "exact")
             return (
                 Readiness(
                     status="degraded",
-                    mode="heuristic",
+                    mode=fallback_mode,
                     reasons=reasons,
                     missing_models=missing_models,
                 ),
