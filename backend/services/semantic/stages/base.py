@@ -71,6 +71,7 @@ class ArtifactOut:
 class UnitResult(BaseModel):
     """Standardized output for a single unit (page / panel / sequence / library)."""
 
+    unit_id: str | None = None
     payload: dict[str, Any]
     mode: str
     quality: dict[str, Any] = Field(default_factory=dict)

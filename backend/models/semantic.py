@@ -297,3 +297,10 @@ class PageSetCombineRequest(StrictRequestModel):
     op: Literal["union", "intersect", "diff"]
     other_set_id: str = Field(min_length=1, max_length=128)
     name: str = Field(min_length=1, max_length=200)
+
+
+class JobCreateRequest(StrictRequestModel):
+    name: str = Field(default="", max_length=200)
+    selection_spec: dict[str, Any]
+    stages: list[str] = Field(min_length=1, max_length=64)
+    options: dict[str, Any] = Field(default_factory=dict)

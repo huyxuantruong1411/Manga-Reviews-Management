@@ -20,9 +20,14 @@ async def enqueue_semantic_task(fn_name: str, *args: Any, **kwargs: Any) -> str 
 
 
 async def run_semantic_job(ctx: dict[str, Any], job_id: str) -> dict[str, Any]:
-    """Execute a planned semantic extraction job (implemented in Phase 2 SF-201)."""
-    logger.info("Semantic job %s received by worker (orchestrator executor pending SF-201)", job_id)
-    return {"job_id": job_id, "status": "not_implemented_yet"}
+    """Execute a planned semantic extraction job via `SemanticJobExecutor` (`SF-201`)."""
+    from backend.database.connection import get_db
+    from backend.services.minio_service import minio_service
+    from backend.services.semantic.orchestrator.executor import SemanticJobExecutor
+
+    db = get_db()
+    executor = SemanticJobExecutor(db=db, minio_svc=minio_service)
+    return await executor.run_job(job_id)
 
 
 async def run_curation_scan(

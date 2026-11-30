@@ -1,0 +1,1098 @@
+"""Stage-major chunk-lease executor with CAS fencing, WAP+QA commit, retry/DLQ, and control API (`08 §3`, SF-201)."""
+
+from __future__ import annotations
+
+import errno
+import logging
+import statistics
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from uuid import uuid4
+
+from bson import ObjectId
+from pymongo import ReturnDocument
+
+from backend.services.semantic.config import SemanticSettings, get_semantic_settings
+from backend.services.semantic.orchestrator.events import SemanticEventBroker, get_event_broker
+from backend.services.semantic.qa.contract import build_provenance_facet, validate_quality_contract
+from backend.services.semantic.qa.gate import evaluate_qa_gate
+from backend.services.semantic.registry.model_registry import load_model_records
+from backend.services.semantic.registry.stage_registry import StageRegistry, get_stage_registry
+from backend.services.semantic.stages.base import (
+    ExecutionUnit,
+    UnitFailure,
+    UnitResult,
+    get_stage_runner,
+)
+from backend.services.semantic.store.artifact_store import ArtifactStore, get_collection
+from backend.services.semantic.store.feature_store import FeatureStore, StaleFenceError
+from backend.services.semantic.store.idempotency import compute_config_hash, compute_idempotency_key
+from backend.services.semantic.store.lance_store import LanceVectorStore
+
+logger = logging.getLogger("semantic_executor")
+
+MAX_UNIT_ATTEMPTS = 5
+MAX_BATCH_HALVINGS = 3
+
+
+class OOMRetryError(RuntimeError):
+    """Raised by runtime/stage when GPU/CPU memory is exhausted so executor halves batch size."""
+
+
+class JobNotFoundError(LookupError):
+    """Raised when `job_id` does not exist in `sf_jobs`."""
+
+
+class JobStateError(ValueError):
+    """Raised when a control transition is invalid for the current job state."""
+
+
+class SemanticJobExecutor:
+    """Executes planned `sf_jobs` in stage-major topological order with chunk CAS leases (`08 §3`)."""
+
+    def __init__(
+        self,
+        db: Any,
+        *,
+        minio_svc: Any | None = None,
+        registry: StageRegistry | None = None,
+        sem_settings: SemanticSettings | None = None,
+        event_broker: SemanticEventBroker | None = None,
+        worker_id: str | None = None,
+    ) -> None:
+        self.db = db
+        self.minio = minio_svc
+        self.reg = registry or get_stage_registry()
+        self.sem = sem_settings or get_semantic_settings()
+        self.events = event_broker or get_event_broker()
+        self.worker_id = worker_id or f"worker-{uuid4().hex[:8]}"
+
+        self.artifact_store = ArtifactStore(db=self.db, minio_svc=self.minio)
+        self.vector_store = LanceVectorStore(base_dir=self.sem.resolved_lance_dir)
+        self.feature_store = FeatureStore(
+            db=self.db,
+            artifact_store=self.artifact_store,
+            vector_store=self.vector_store,
+        )
+
+    def _lease_duration_for_stage(self, stage_key: str) -> timedelta:
+        if self.reg.has(stage_key) and self.reg.get(stage_key).min_profile != "cpu":
+            return timedelta(seconds=self.sem.lease_seconds_gpu)
+        return timedelta(seconds=self.sem.lease_seconds_cpu)
+
+    @staticmethod
+    def check_fence_sync(chunk_id: str, expected_token: int, *, current_token: int) -> bool:
+        _ = chunk_id
+        return int(expected_token) == int(current_token)
+
+    async def claim_next_chunk(
+        self,
+        job_id: str,
+        stage_key: str,
+        *,
+        now: datetime | None = None,
+    ) -> dict[str, Any] | None:
+        """Atomically claim one `queued` (or lease-expired `running`) chunk with monotonic `fencing_token`."""
+        chunks_col = get_collection(self.db, "sf_job_chunks")
+        if chunks_col is None:
+            return None
+        ts = now or datetime.now(timezone.utc)
+        lease_until = ts + self._lease_duration_for_stage(stage_key)
+
+        claimed = await chunks_col.find_one_and_update(
+            {
+                "job_id": job_id,
+                "stage_key": stage_key,
+                "$or": [
+                    {"state": "queued"},
+                    {"state": "running", "lease_until": {"$lt": ts}},
+                ],
+            },
+            {
+                "$set": {
+                    "state": "running",
+                    "worker_id": self.worker_id,
+                    "lease_until": lease_until,
+                    "started_at": ts,
+                },
+                "$inc": {"attempt": 1, "fencing_token": 1},
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+        if claimed is not None:
+            await self.events.emit(
+                job_id,
+                "chunk_claimed",
+                stage_key=stage_key,
+                chunk_id=claimed["chunk_id"],
+                fencing_token=claimed["fencing_token"],
+            )
+        return claimed
+
+    async def renew_chunk_lease(
+        self,
+        job_id: str,
+        chunk_id: str,
+        fencing_token: int,
+        *,
+        stage_key: str,
+        now: datetime | None = None,
+    ) -> bool:
+        chunks_col = get_collection(self.db, "sf_job_chunks")
+        if chunks_col is None:
+            return False
+        ts = now or datetime.now(timezone.utc)
+        lease_until = ts + self._lease_duration_for_stage(stage_key)
+        updated = await chunks_col.find_one_and_update(
+            {
+                "job_id": job_id,
+                "chunk_id": chunk_id,
+                "state": "running",
+                "fencing_token": fencing_token,
+            },
+            {"$set": {"lease_until": lease_until}},
+            return_document=ReturnDocument.AFTER,
+        )
+        return updated is not None
+
+    async def _still_owns_chunk(self, job_id: str, chunk_id: str, fencing_token: int) -> bool:
+        chunks_col = get_collection(self.db, "sf_job_chunks")
+        if chunks_col is None:
+            return False
+        doc = await chunks_col.find_one({"job_id": job_id, "chunk_id": chunk_id})
+        if doc is None:
+            return False
+        return doc.get("state") == "running" and int(doc.get("fencing_token", -1)) == int(fencing_token)
+
+    async def recover_stuck_chunks(self, *, now: datetime | None = None) -> int:
+        """Worker `on_startup` recovery (`08 §3.6`): reset expired `running` chunks to `queued` & clean staged TTL."""
+        chunks_col = get_collection(self.db, "sf_job_chunks")
+        ts = now or datetime.now(timezone.utc)
+        recovered = 0
+        if chunks_col is not None:
+            res = await chunks_col.update_many(
+                {"state": "running", "lease_until": {"$lt": ts}},
+                {"$set": {"state": "queued", "worker_id": None, "lease_until": None}},
+            )
+            recovered = int(getattr(res, "modified_count", 0))
+        await self.feature_store.gc_staged_and_versions(staged_ttl_min=self.sem.staged_ttl_min, dry_run=False)
+        return recovered
+
+    async def _reverify_page_eligibility(
+        self,
+        jp_doc: dict[str, Any],
+        *,
+        include_review: bool,
+    ) -> tuple[bool, str | None]:
+        """Defense-in-depth worker eligibility, deletion & revision re-check (`08 §3.3`)."""
+        uid = str(jp_doc["page_uid"])
+        cid = str(jp_doc.get("chapter_id", ""))
+        expected_rev = int(jp_doc.get("expected_pages_revision", 1) or 1)
+        expected_sha = str(jp_doc.get("expected_sha256", ""))
+
+        chapters_col = get_collection(self.db, "chapters")
+        if chapters_col is not None and cid:
+            q_id = ObjectId(cid) if ObjectId.is_valid(cid) else cid
+            ch = await chapters_col.find_one({"_id": q_id})
+            if ch is None:
+                return False, "page_deleted"
+            found_page = None
+            for p in ch.get("pages") or []:
+                if isinstance(p, dict):
+                    p_uid = str(p.get("page_uid") or f"{cid}:{p.get('page_number')}")
+                    if p_uid == uid:
+                        found_page = p
+                        break
+            if found_page is None:
+                return False, "page_deleted"
+            actual_rev = int(ch.get("pages_revision", 1) or 1)
+            if actual_rev != expected_rev:
+                return False, "stale_revision"
+            if found_page.get("sha256") and expected_sha and str(found_page["sha256"]) != expected_sha:
+                return False, "stale_revision"
+
+        curation_col = get_collection(self.db, "sf_page_curation")
+        if curation_col is not None:
+            cdoc = await curation_col.find_one({"page_uid": uid})
+            if cdoc is None:
+                return False, "ineligible"
+            if expected_sha and cdoc.get("content_sha256") and str(cdoc["content_sha256"]) != expected_sha:
+                return False, "stale_revision"
+            eff_el = bool(cdoc.get("effective_eligible", False))
+            eff_st = str(cdoc.get("effective_status", "PENDING"))
+            if not (eff_el or (include_review and eff_st == "REVIEW")):
+                return False, "ineligible"
+
+        return True, None
+
+    async def _load_upstream_for_page(
+        self,
+        page_uid: str,
+        required_stages: list[str],
+    ) -> tuple[dict[str, str], dict[str, dict[str, Any]], list[str]]:
+        """Load current upstream `(idempotency_key, payload)` from `sf_feature_heads` -> `sf_features`."""
+        idem_map: dict[str, str] = {}
+        payload_map: dict[str, dict[str, Any]] = {}
+        missing: list[str] = []
+        if not required_stages:
+            return idem_map, payload_map, missing
+
+        heads_col = get_collection(self.db, "sf_feature_heads")
+        features_col = get_collection(self.db, "sf_features")
+        for dep in required_stages:
+            h = (
+                await heads_col.find_one({"subject_type": "page", "subject_id": page_uid, "stage_key": dep})
+                if heads_col is not None
+                else None
+            )
+            if h is None or h.get("feature_id") is None:
+                missing.append(dep)
+                continue
+            fdoc = await features_col.find_one({"_id": h["feature_id"]}) if features_col is not None else None
+            if fdoc is None or fdoc.get("publish_state") != "published":
+                missing.append(dep)
+                continue
+            idem_map[dep] = str(fdoc["idempotency_key"])
+            payload_map[dep] = dict(fdoc.get("payload") or {})
+
+        return idem_map, payload_map, missing
+
+    async def _mark_job_page_stage(
+        self,
+        job_id: str,
+        page_uid: str,
+        stage_key: str,
+        fields: dict[str, Any],
+    ) -> None:
+        jp_col = get_collection(self.db, "sf_job_pages")
+        if jp_col is None:
+            return
+        doc = await jp_col.find_one({"job_id": job_id, "page_uid": page_uid})
+        if doc is None:
+            return
+        stages_map = dict(doc.get("stages") or {})
+        entry = dict(stages_map.get(stage_key) or {})
+        entry.update(fields)
+        stages_map[stage_key] = entry
+        await jp_col.update_one(
+            {"_id": doc["_id"]},
+            {"$set": {"stages": stages_map, "updated_at": datetime.now(timezone.utc)}},
+        )
+
+    async def execute_single_unit_in_chunk(
+        self,
+        job_id: str,
+        chunk_doc: dict[str, Any],
+        page_uid: str,
+        *,
+        include_review: bool = False,
+        force: bool = False,
+        stage_cfg: dict[str, Any] | None = None,
+        batch_size: int = 8,
+    ) -> str:
+        """Execute a single `(page_uid, stage_key)` inside an owned chunk; returns resulting unit state."""
+        stage_key = str(chunk_doc["stage_key"])
+        fencing_token = int(chunk_doc["fencing_token"])
+        chunk_id = str(chunk_doc["chunk_id"])
+        spec = self.reg.get(stage_key)
+
+        if not await self._still_owns_chunk(job_id, chunk_id, fencing_token):
+            raise StaleFenceError(f"Lost lease on chunk {chunk_id} before starting {page_uid}")
+
+        jp_col = get_collection(self.db, "sf_job_pages")
+        jp_doc = await jp_col.find_one({"job_id": job_id, "page_uid": page_uid}) if jp_col is not None else None
+        if jp_doc is None:
+            return "skipped"
+
+        ok_el, skip_reason = await self._reverify_page_eligibility(jp_doc, include_review=include_review)
+        if not ok_el:
+            await self._mark_job_page_stage(
+                job_id,
+                page_uid,
+                stage_key,
+                {"state": "skipped", "skip_reason": skip_reason},
+            )
+            return "skipped"
+
+        up_idems, up_payloads, missing_deps = await self._load_upstream_for_page(page_uid, spec.requires)
+        if missing_deps:
+            await self._mark_job_page_stage(
+                job_id,
+                page_uid,
+                stage_key,
+                {"state": "skipped", "skip_reason": f"blocked_missing_input:{','.join(missing_deps)}"},
+            )
+            return "skipped"
+
+        model_records = await load_model_records(self.db)
+        weights_list = sorted(
+            str(model_records.get(mk, {}).get("weights_sha256", ""))
+            for mk in spec.model_keys
+            if model_records.get(mk, {}).get("weights_sha256")
+        )
+        ctx_vals = {"reading_direction": jp_doc.get("reading_direction", "rtl")}
+        cfg_hash = compute_config_hash(stage_cfg or {}, ctx_vals)
+        sha = str(jp_doc["expected_sha256"])
+        idem_key = compute_idempotency_key(
+            subject_digest=sha,
+            stage_key=stage_key,
+            stage_version=spec.version,
+            weights_sha256=weights_list,
+            config_hash=cfg_hash,
+            upstream_keys=up_idems,
+        )
+
+        # Ledger & cross-job deduplication (`08 §3.2`)
+        runs_col = get_collection(self.db, "sf_stage_runs")
+        now = datetime.now(timezone.utc)
+        if not force:
+            existing_feat = await self.feature_store.find_reusable_feature(
+                subject_digest=sha,
+                stage_key=stage_key,
+                idempotency_key=idem_key,
+            )
+            if existing_feat is not None:
+                await self.feature_store._cas_flip_head(
+                    subject_type="page",
+                    subject_id=page_uid,
+                    stage_key=stage_key,
+                    feature_id=existing_feat["_id"],
+                    idempotency_key=idem_key,
+                    now=now,
+                )
+                await self._mark_job_page_stage(
+                    job_id,
+                    page_uid,
+                    stage_key,
+                    {"state": "reused", "feature_id": existing_feat["_id"], "idempotency_key": idem_key},
+                )
+                return "reused"
+
+        ledger_doc = (
+            await runs_col.find_one({"unit_id": page_uid, "stage_key": stage_key, "idempotency_key": idem_key})
+            if runs_col is not None
+            else None
+        )
+        if ledger_doc is not None and not force:
+            if ledger_doc.get("status") == "SUCCEEDED":
+                existing_feat = await self.feature_store.find_reusable_feature(
+                    subject_digest=sha,
+                    stage_key=stage_key,
+                    idempotency_key=idem_key,
+                )
+                if existing_feat is not None:
+                    await self.feature_store._cas_flip_head(
+                        subject_type="page",
+                        subject_id=page_uid,
+                        stage_key=stage_key,
+                        feature_id=existing_feat["_id"],
+                        idempotency_key=idem_key,
+                        now=now,
+                    )
+                    await self._mark_job_page_stage(
+                        job_id,
+                        page_uid,
+                        stage_key,
+                        {"state": "reused", "feature_id": existing_feat["_id"], "idempotency_key": idem_key},
+                    )
+                    return "reused"
+            if ledger_doc.get("status") == "QUARANTINED_DLQ":
+                await self._mark_job_page_stage(
+                    job_id,
+                    page_uid,
+                    stage_key,
+                    {"state": "failed", "error_code": "QUARANTINED_DLQ"},
+                )
+                return "failed"
+
+        prev_attempts = int((ledger_doc or {}).get("attempt", 0))
+        curr_attempt = prev_attempts + 1
+        if runs_col is not None:
+            if ledger_doc is None:
+                await runs_col.insert_one(
+                    {
+                        "unit_id": page_uid,
+                        "stage_key": stage_key,
+                        "idempotency_key": idem_key,
+                        "job_id": job_id,
+                        "status": "IN_FLIGHT",
+                        "attempt": curr_attempt,
+                        "worker_id": self.worker_id,
+                        "lease_until": now + self._lease_duration_for_stage(stage_key),
+                        "updated_at": now,
+                    }
+                )
+            else:
+                await runs_col.update_one(
+                    {"_id": ledger_doc["_id"]},
+                    {
+                        "$set": {
+                            "status": "IN_FLIGHT",
+                            "attempt": curr_attempt,
+                            "job_id": job_id,
+                            "worker_id": self.worker_id,
+                            "lease_until": now + self._lease_duration_for_stage(stage_key),
+                            "updated_at": now,
+                        }
+                    },
+                )
+
+        # Load raw page bytes if available in MinIO
+        img_bytes: bytes | None = None
+        obj_key = str(jp_doc.get("object_key") or "")
+        if self.minio is not None and obj_key:
+            try:
+                img_bytes, _ = self.minio.get_object_stream(obj_key)
+            except Exception as exc:
+                return await self._record_unit_failure(
+                    job_id=job_id,
+                    page_uid=page_uid,
+                    stage_key=stage_key,
+                    idem_key=idem_key,
+                    attempt=curr_attempt,
+                    code="MINIO_READ_ERROR",
+                    message=str(exc),
+                    retryable=True,
+                )
+
+        runner = get_stage_runner(stage_key)
+        if runner is None:
+            return await self._record_unit_failure(
+                job_id=job_id,
+                page_uid=page_uid,
+                stage_key=stage_key,
+                idem_key=idem_key,
+                attempt=curr_attempt,
+                code="STAGE_NOT_IMPLEMENTED",
+                message=f"Stage {stage_key} has no registered runner",
+                retryable=False,
+            )
+
+        unit = ExecutionUnit(
+            unit_id=page_uid,
+            page_uid=page_uid,
+            manga_id=str(jp_doc["manga_id"]),
+            chapter_id=str(jp_doc["chapter_id"]),
+            content_sha256=sha,
+            image_bytes=img_bytes,
+            inputs=up_payloads,
+            context=ctx_vals,
+            idempotency_key=idem_key,
+        )
+
+        # OOM batch halving loop (`08 §3.5`, FI #6)
+        eff_batch = max(1, int(batch_size))
+        halvings = 0
+        t_start = time.perf_counter()
+        stage_item: UnitResult | UnitFailure | None = None
+
+        while True:
+            ctx = {
+                "db": self.db,
+                "minio": self.minio,
+                "config": stage_cfg or {},
+                "batch_size": eff_batch,
+                "job_id": job_id,
+                "sem_settings": self.sem,
+            }
+            try:
+                async for yielded in runner.run([unit], ctx):
+                    stage_item = yielded
+                    break
+                break
+            except OOMRetryError as exc:
+                if halvings < MAX_BATCH_HALVINGS and eff_batch > 1:
+                    eff_batch = max(1, eff_batch // 2)
+                    halvings += 1
+                    await self.events.emit(
+                        job_id,
+                        "warning",
+                        stage_key=stage_key,
+                        page_uid=page_uid,
+                        message=f"OOM detected; halved batch_size to {eff_batch}",
+                    )
+                    continue
+                return await self._record_unit_failure(
+                    job_id=job_id,
+                    page_uid=page_uid,
+                    stage_key=stage_key,
+                    idem_key=idem_key,
+                    attempt=curr_attempt,
+                    code="CUDA_OOM",
+                    message=str(exc),
+                    retryable=True,
+                )
+            except OSError as exc:
+                if exc.errno == errno.ENOSPC:
+                    return await self._record_unit_failure(
+                        job_id=job_id,
+                        page_uid=page_uid,
+                        stage_key=stage_key,
+                        idem_key=idem_key,
+                        attempt=curr_attempt,
+                        code="DISK_FULL",
+                        message=str(exc),
+                        retryable=False,
+                    )
+                return await self._record_unit_failure(
+                    job_id=job_id,
+                    page_uid=page_uid,
+                    stage_key=stage_key,
+                    idem_key=idem_key,
+                    attempt=curr_attempt,
+                    code="IO_ERROR",
+                    message=str(exc),
+                    retryable=True,
+                )
+            except Exception as exc:
+                return await self._record_unit_failure(
+                    job_id=job_id,
+                    page_uid=page_uid,
+                    stage_key=stage_key,
+                    idem_key=idem_key,
+                    attempt=curr_attempt,
+                    code="STAGE_EXCEPTION",
+                    message=str(exc),
+                    retryable=True,
+                )
+
+        if stage_item is None:
+            return await self._record_unit_failure(
+                job_id=job_id,
+                page_uid=page_uid,
+                stage_key=stage_key,
+                idem_key=idem_key,
+                attempt=curr_attempt,
+                code="EMPTY_STAGE_OUTPUT",
+                message="Stage yielded no result",
+                retryable=False,
+            )
+
+        if isinstance(stage_item, UnitFailure):
+            return await self._record_unit_failure(
+                job_id=job_id,
+                page_uid=page_uid,
+                stage_key=stage_key,
+                idem_key=idem_key,
+                attempt=curr_attempt,
+                code=stage_item.code,
+                message=stage_item.message,
+                retryable=stage_item.retryable,
+            )
+
+        elapsed_ms = round((time.perf_counter() - t_start) * 1000.0, 3)
+        if "total_ms" not in stage_item.timings:
+            stage_item.timings["total_ms"] = elapsed_ms
+
+        # QA Gate routing (`07D §6.1`)
+        q_dict = dict(stage_item.quality or {})
+        gate_decision = evaluate_qa_gate(
+            stage_key=stage_key,
+            raw_conf=float(q_dict.get("raw_conf", 1.0)),
+            conf_status=q_dict.get("conf_status", "uncalibrated"),
+            calibrated_conf=q_dict.get("calibrated_conf"),
+            top1_top2_margin=q_dict.get("top1_top2_margin"),
+            u_epistemic=q_dict.get("u_epistemic"),
+            hard_contradiction=bool(q_dict.get("hard_contradiction", False)),
+            is_vlm_output=stage_key.startswith("vlm."),
+            consistency_checked=bool(q_dict.get("consistency_checked", False)),
+            external_vlm_allowed=self.sem.vlm_allow_external_upload,
+            human_verified=bool(q_dict.get("human_verified", False)),
+        )
+        stage_item.quality["qa_gate_tier"] = gate_decision.tier
+        if "conf_status" not in stage_item.quality:
+            stage_item.quality["conf_status"] = "uncalibrated"
+
+        still_owned = await self._still_owns_chunk(job_id, chunk_id, fencing_token)
+        prov = build_provenance_facet(
+            subject_digest=sha,
+            stage_key=stage_key,
+            stage_version=spec.version,
+            config_hash=cfg_hash,
+            weights_sha256=weights_list,
+        )
+
+        def _combined_validator(res: UnitResult):
+            issues = list(validate_quality_contract(res.payload))
+            if hasattr(runner, "validate") and callable(runner.validate):
+                issues.extend(runner.validate(res))
+            return issues
+
+        vector_table = f"sf_vec__{stage_key.replace('.', '_')}__v1" if stage_item.vectors else None
+        try:
+            saved_doc = await self.feature_store.commit_feature(
+                unit_type="page",
+                subject_id=page_uid,
+                subject_digest=sha,
+                page_uid=page_uid,
+                manga_id=str(jp_doc["manga_id"]),
+                chapter_id=str(jp_doc["chapter_id"]),
+                stage_key=stage_key,
+                stage_version=spec.version,
+                idempotency_key=idem_key,
+                result=stage_item,
+                config=stage_cfg or {},
+                config_hash=cfg_hash,
+                upstream=up_idems,
+                provenance=prov,
+                run_meta={"job_id": job_id, "worker_id": self.worker_id, "attempt": curr_attempt},
+                eligibility_source=str(jp_doc.get("eligibility_source", "computed")),
+                vector_table=vector_table,
+                stage_validator=_combined_validator,
+                fence_check=lambda: still_owned,
+                target_publish_state=gate_decision.target_publish_state,
+            )
+        except StaleFenceError:
+            raise
+        except OSError as exc:
+            err_code = "DISK_FULL" if exc.errno == errno.ENOSPC else "ARTIFACT_WRITE_ERROR"
+            return await self._record_unit_failure(
+                job_id=job_id,
+                page_uid=page_uid,
+                stage_key=stage_key,
+                idem_key=idem_key,
+                attempt=curr_attempt,
+                code=err_code,
+                message=str(exc),
+                retryable=(err_code != "DISK_FULL"),
+            )
+        except ValueError as exc:
+            return await self._record_unit_failure(
+                job_id=job_id,
+                page_uid=page_uid,
+                stage_key=stage_key,
+                idem_key=idem_key,
+                attempt=curr_attempt,
+                code="SCHEMA_INVALID",
+                message=str(exc),
+                retryable=False,
+            )
+
+        if runs_col is not None:
+            await runs_col.update_one(
+                {"unit_id": page_uid, "stage_key": stage_key, "idempotency_key": idem_key},
+                {
+                    "$set": {
+                        "status": "SUCCEEDED",
+                        "timings": stage_item.timings,
+                        "updated_at": datetime.now(timezone.utc),
+                    }
+                },
+            )
+
+        final_unit_state = "held" if gate_decision.target_publish_state == "held" else "done"
+        await self._mark_job_page_stage(
+            job_id,
+            page_uid,
+            stage_key,
+            {
+                "state": final_unit_state,
+                "feature_id": saved_doc["_id"],
+                "idempotency_key": idem_key,
+            },
+        )
+        await self.events.emit(
+            job_id,
+            "unit_held" if final_unit_state == "held" else "unit_done",
+            stage_key=stage_key,
+            page_uid=page_uid,
+        )
+        return final_unit_state
+
+    async def _record_unit_failure(
+        self,
+        *,
+        job_id: str,
+        page_uid: str,
+        stage_key: str,
+        idem_key: str,
+        attempt: int,
+        code: str,
+        message: str,
+        retryable: bool,
+    ) -> str:
+        runs_col = get_collection(self.db, "sf_stage_runs")
+        now = datetime.now(timezone.utc)
+        if not retryable or attempt >= MAX_UNIT_ATTEMPTS:
+            ledger_status = "QUARANTINED_DLQ" if retryable else "FAILED"
+            next_retry_at = None
+        else:
+            ledger_status = "RETRYABLE_FAILED"
+            backoff_s = min((2**attempt) * 5, 300)
+            next_retry_at = now + timedelta(seconds=backoff_s)
+
+        if runs_col is not None:
+            await runs_col.update_one(
+                {"unit_id": page_uid, "stage_key": stage_key, "idempotency_key": idem_key},
+                {
+                    "$set": {
+                        "status": ledger_status,
+                        "error": {"code": code, "message": message, "retryable": retryable},
+                        "next_retry_at": next_retry_at,
+                        "updated_at": now,
+                    }
+                },
+            )
+
+        await self._mark_job_page_stage(
+            job_id,
+            page_uid,
+            stage_key,
+            {
+                "state": "failed",
+                "error_code": code,
+                "error_message": message,
+                "retryable": retryable and attempt < MAX_UNIT_ATTEMPTS,
+            },
+        )
+        await self.events.emit(
+            job_id,
+            "unit_failed",
+            stage_key=stage_key,
+            page_uid=page_uid,
+            code=code,
+            message=message,
+        )
+        return "failed"
+
+    async def _recompute_job_progress(self, job_id: str) -> dict[str, int]:
+        jp_col = get_collection(self.db, "sf_job_pages")
+        chunks_col = get_collection(self.db, "sf_job_chunks")
+        counts = {"done": 0, "reused": 0, "failed": 0, "skipped": 0, "held": 0, "pending": 0}
+        if jp_col is not None:
+            async for doc in jp_col.find({"job_id": job_id}):
+                for st_entry in (doc.get("stages") or {}).values():
+                    st = str(st_entry.get("state", "pending"))
+                    if st in counts:
+                        counts[st] += 1
+        chunks_done = 0
+        chunks_total = 0
+        if chunks_col is not None:
+            chunks_total = await chunks_col.count_documents({"job_id": job_id})
+            chunks_done = await chunks_col.count_documents({"job_id": job_id, "state": "done"})
+        counts["chunks_done"] = int(chunks_done)
+        counts["chunks_total"] = int(chunks_total)
+
+        jobs_col = get_collection(self.db, "sf_jobs")
+        if jobs_col is not None:
+            await jobs_col.update_one({"job_id": job_id}, {"$set": {"progress": counts}})
+        return counts
+
+    async def run_job(self, job_id: str) -> dict[str, Any]:
+        """Main worker loop executing all planned stages & chunks for `job_id` (`08 §3`)."""
+        jobs_col = get_collection(self.db, "sf_jobs")
+        chunks_col = get_collection(self.db, "sf_job_chunks")
+        if jobs_col is None:
+            raise JobNotFoundError(job_id)
+
+        job_doc = await jobs_col.find_one({"job_id": job_id})
+        if job_doc is None:
+            raise JobNotFoundError(job_id)
+
+        if job_doc.get("cancel_requested") or job_doc.get("state") == "cancelled":
+            if chunks_col is not None:
+                await chunks_col.update_many(
+                    {"job_id": job_id, "state": {"$in": ["queued", "running"]}},
+                    {"$set": {"state": "cancelled"}},
+                )
+            await jobs_col.update_one(
+                {"job_id": job_id},
+                {"$set": {"state": "cancelled", "finished_at": datetime.now(timezone.utc)}},
+            )
+            await self.events.emit(job_id, "job_state", state="cancelled")
+            return await jobs_col.find_one({"job_id": job_id}) or job_doc
+
+        if job_doc.get("state") == "paused":
+            await self.events.emit(job_id, "job_state", state="paused")
+            return job_doc
+
+        if job_doc.get("state") in {"completed", "failed_precondition"}:
+            return job_doc
+
+        now = datetime.now(timezone.utc)
+        await jobs_col.update_one(
+            {"job_id": job_id},
+            {"$set": {"state": "running", "started_at": job_doc.get("started_at") or now}},
+        )
+        await self.events.emit(job_id, "job_state", state="running")
+
+        opts = dict(job_doc.get("options") or {})
+        force_opt = opts.get("force", False)
+        cfg_overrides: dict[str, dict[str, Any]] = opts.get("config_overrides") or {}
+        batch_size = int(opts.get("batch_size", 8) or 8)
+        include_review = (job_doc.get("selection_spec") or {}).get("eligibility", {}).get("mode") == "include_review"
+
+        planned_keys = [str(sp["key"]) for sp in (job_doc.get("stages_planned") or [])]
+
+        for sk in planned_keys:
+            latest_job = await jobs_col.find_one({"job_id": job_id})
+            if latest_job is None:
+                break
+            if latest_job.get("cancel_requested") or latest_job.get("state") == "cancelled":
+                break
+            if latest_job.get("state") == "paused":
+                break
+
+            await self.events.emit(job_id, "stage_started", stage_key=sk)
+            is_forced = (force_opt is True) or (isinstance(force_opt, list) and sk in force_opt)
+            stage_cfg = dict(cfg_overrides.get(sk) or {})
+
+            while True:
+                latest_job = await jobs_col.find_one({"job_id": job_id})
+                if latest_job and (
+                    latest_job.get("cancel_requested") or latest_job.get("state") in {"cancelled", "paused"}
+                ):
+                    break
+
+                chunk = await self.claim_next_chunk(job_id, sk)
+                if chunk is None:
+                    break
+
+                chunk_failed = False
+                for uid in chunk.get("page_uids") or []:
+                    # Cooperative check at unit boundary (`08 §3.6`)
+                    check_job = await jobs_col.find_one({"job_id": job_id})
+                    if check_job and (
+                        check_job.get("cancel_requested") or check_job.get("state") in {"cancelled", "paused"}
+                    ):
+                        break
+
+                    await self.renew_chunk_lease(
+                        job_id,
+                        chunk["chunk_id"],
+                        int(chunk["fencing_token"]),
+                        stage_key=sk,
+                    )
+                    try:
+                        u_state = await self.execute_single_unit_in_chunk(
+                            job_id,
+                            chunk,
+                            str(uid),
+                            include_review=include_review,
+                            force=is_forced,
+                            stage_cfg=stage_cfg,
+                            batch_size=batch_size,
+                        )
+                        if u_state == "failed":
+                            chunk_failed = True
+                    except StaleFenceError:
+                        logger.warning("Chunk %s lost lease fence mid-run; stopping worker loop.", chunk["chunk_id"])
+                        chunk_failed = True
+                        break
+
+                if chunks_col is not None:
+                    post_job = await jobs_col.find_one({"job_id": job_id})
+                    if post_job and (post_job.get("cancel_requested") or post_job.get("state") == "cancelled"):
+                        await chunks_col.update_one(
+                            {"job_id": job_id, "chunk_id": chunk["chunk_id"], "fencing_token": chunk["fencing_token"]},
+                            {"$set": {"state": "cancelled", "finished_at": datetime.now(timezone.utc)}},
+                        )
+                    elif post_job and post_job.get("state") == "paused":
+                        await chunks_col.update_one(
+                            {"job_id": job_id, "chunk_id": chunk["chunk_id"], "fencing_token": chunk["fencing_token"]},
+                            {"$set": {"state": "queued", "worker_id": None, "lease_until": None}},
+                        )
+                    else:
+                        await chunks_col.update_one(
+                            {"job_id": job_id, "chunk_id": chunk["chunk_id"], "fencing_token": chunk["fencing_token"]},
+                            {
+                                "$set": {
+                                    "state": "failed" if chunk_failed else "done",
+                                    "finished_at": datetime.now(timezone.utc),
+                                }
+                            },
+                        )
+
+                await self._recompute_job_progress(job_id)
+
+            await self.events.emit(job_id, "stage_finished", stage_key=sk)
+
+        # Finalize job state
+        counts = await self._recompute_job_progress(job_id)
+        final_job = await jobs_col.find_one({"job_id": job_id}) or job_doc
+
+        if final_job.get("cancel_requested") or final_job.get("state") == "cancelled":
+            next_state = "cancelled"
+        elif final_job.get("state") == "paused":
+            next_state = "paused"
+        elif counts["failed"] > 0:
+            succeeded_any = (counts["done"] + counts["reused"] + counts["held"] + counts["skipped"]) > 0
+            next_state = "partial" if succeeded_any else "failed"
+        else:
+            next_state = "completed"
+
+        finish_fields: dict[str, Any] = {"state": next_state}
+        if next_state in {"completed", "partial", "failed", "cancelled"}:
+            finish_fields["finished_at"] = datetime.now(timezone.utc)
+
+        await jobs_col.update_one({"job_id": job_id}, {"$set": finish_fields})
+        await self.events.emit(job_id, "job_state", state=next_state, counts=counts)
+        return await jobs_col.find_one({"job_id": job_id}) or final_job
+
+    # --- Control Plane Methods ---
+    async def pause_job(self, job_id: str) -> dict[str, Any]:
+        jobs_col = get_collection(self.db, "sf_jobs")
+        if jobs_col is None:
+            raise JobNotFoundError(job_id)
+        doc = await jobs_col.find_one({"job_id": job_id})
+        if doc is None:
+            raise JobNotFoundError(job_id)
+        if doc.get("state") not in {"queued", "running", "paused"}:
+            raise JobStateError(f"Không thể tạm dừng job ở trạng thái '{doc.get('state')}'.")
+        await jobs_col.update_one({"job_id": job_id}, {"$set": {"state": "paused"}})
+        await self.events.emit(job_id, "job_state", state="paused")
+        return await jobs_col.find_one({"job_id": job_id}) or doc
+
+    async def resume_job(self, job_id: str) -> dict[str, Any]:
+        jobs_col = get_collection(self.db, "sf_jobs")
+        if jobs_col is None:
+            raise JobNotFoundError(job_id)
+        doc = await jobs_col.find_one({"job_id": job_id})
+        if doc is None:
+            raise JobNotFoundError(job_id)
+        if doc.get("state") != "paused":
+            raise JobStateError(f"Chỉ có thể tiếp tục job đang 'paused' (hiện tại: '{doc.get('state')}').")
+        await jobs_col.update_one({"job_id": job_id}, {"$set": {"state": "queued"}})
+        await self.events.emit(job_id, "job_state", state="queued")
+        return await jobs_col.find_one({"job_id": job_id}) or doc
+
+    async def cancel_job(self, job_id: str) -> dict[str, Any]:
+        jobs_col = get_collection(self.db, "sf_jobs")
+        chunks_col = get_collection(self.db, "sf_job_chunks")
+        if jobs_col is None:
+            raise JobNotFoundError(job_id)
+        doc = await jobs_col.find_one({"job_id": job_id})
+        if doc is None:
+            raise JobNotFoundError(job_id)
+        if chunks_col is not None:
+            await chunks_col.update_many(
+                {"job_id": job_id, "state": "queued"},
+                {"$set": {"state": "cancelled", "finished_at": datetime.now(timezone.utc)}},
+            )
+        new_state = "cancelled" if doc.get("state") in {"queued", "paused"} else doc.get("state")
+        await jobs_col.update_one(
+            {"job_id": job_id},
+            {
+                "$set": {
+                    "cancel_requested": True,
+                    "state": new_state,
+                    **({"finished_at": datetime.now(timezone.utc)} if new_state == "cancelled" else {}),
+                }
+            },
+        )
+        await self.events.emit(job_id, "job_state", state=str(new_state))
+        return await jobs_col.find_one({"job_id": job_id}) or doc
+
+    async def retry_failed_units(self, job_id: str) -> dict[str, Any]:
+        """Reset failed / DLQ units & failed chunks back to `pending` / `queued` (`08 §3.5`)."""
+        jobs_col = get_collection(self.db, "sf_jobs")
+        jp_col = get_collection(self.db, "sf_job_pages")
+        chunks_col = get_collection(self.db, "sf_job_chunks")
+        runs_col = get_collection(self.db, "sf_stage_runs")
+        if jobs_col is None:
+            raise JobNotFoundError(job_id)
+        doc = await jobs_col.find_one({"job_id": job_id})
+        if doc is None:
+            raise JobNotFoundError(job_id)
+
+        failed_pairs: list[tuple[str, str]] = []
+        if jp_col is not None:
+            async for jp in jp_col.find({"job_id": job_id}):
+                stages_map = dict(jp.get("stages") or {})
+                changed = False
+                for sk, entry in stages_map.items():
+                    if entry.get("state") == "failed":
+                        stages_map[sk] = {"state": "pending", "config_hash": entry.get("config_hash", "")}
+                        failed_pairs.append((str(jp["page_uid"]), str(sk)))
+                        changed = True
+                if changed:
+                    await jp_col.update_one({"_id": jp["_id"]}, {"$set": {"stages": stages_map}})
+
+        if runs_col is not None and failed_pairs:
+            for uid, sk in failed_pairs:
+                await runs_col.update_many(
+                    {
+                        "unit_id": uid,
+                        "stage_key": sk,
+                        "status": {"$in": ["FAILED", "RETRYABLE_FAILED", "QUARANTINED_DLQ"]},
+                    },
+                    {"$set": {"status": "PENDING", "attempt": 0, "next_retry_at": None}},
+                )
+
+        if chunks_col is not None:
+            await chunks_col.update_many(
+                {"job_id": job_id, "state": "failed"},
+                {"$set": {"state": "queued", "worker_id": None, "lease_until": None, "finished_at": None}},
+            )
+
+        await jobs_col.update_one(
+            {"job_id": job_id},
+            {"$set": {"state": "queued", "finished_at": None, "cancel_requested": False}},
+        )
+        await self._recompute_job_progress(job_id)
+        await self.events.emit(job_id, "job_state", state="queued")
+        return await jobs_col.find_one({"job_id": job_id}) or doc
+
+    async def get_job(self, job_id: str) -> dict[str, Any]:
+        jobs_col = get_collection(self.db, "sf_jobs")
+        if jobs_col is None:
+            raise JobNotFoundError(job_id)
+        doc = await jobs_col.find_one({"job_id": job_id})
+        if doc is None:
+            raise JobNotFoundError(job_id)
+        out = dict(doc)
+        out.pop("_id", None)
+        return out
+
+    async def list_jobs(self, *, state: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        jobs_col = get_collection(self.db, "sf_jobs")
+        if jobs_col is None:
+            return []
+        query: dict[str, Any] = {"state": state} if state else {}
+        docs = await jobs_col.find(query).sort([("created_at", -1)]).limit(limit).to_list(length=limit)
+        out = []
+        for d in docs:
+            cp = dict(d)
+            cp.pop("_id", None)
+            out.append(cp)
+        return out
+
+    async def get_stage_metrics(self) -> dict[str, Any]:
+        """Aggregate p50/p95 timings & failure rates across `sf_stage_runs` (`08 §11`)."""
+        runs_col = get_collection(self.db, "sf_stage_runs")
+        if runs_col is None:
+            return {"stages": {}}
+        by_stage: dict[str, dict[str, Any]] = {}
+        async for r in runs_col.find({}).limit(10000):
+            sk = str(r.get("stage_key", ""))
+            if not sk:
+                continue
+            acc = by_stage.setdefault(sk, {"succeeded": 0, "failed": 0, "dlq": 0, "ms": []})
+            st = str(r.get("status", ""))
+            if st == "SUCCEEDED":
+                acc["succeeded"] += 1
+                ms = (r.get("timings") or {}).get("total_ms")
+                if isinstance(ms, (int, float)):
+                    acc["ms"].append(float(ms))
+            elif st == "QUARANTINED_DLQ":
+                acc["dlq"] += 1
+            elif st in {"FAILED", "RETRYABLE_FAILED"}:
+                acc["failed"] += 1
+
+        summary: dict[str, Any] = {}
+        for sk, acc in by_stage.items():
+            ms_list = sorted(acc["ms"])
+            p50 = round(float(statistics.median(ms_list)), 2) if ms_list else None
+            p95 = round(float(ms_list[min(len(ms_list) - 1, int(0.95 * len(ms_list)))]), 2) if ms_list else None
+            total = acc["succeeded"] + acc["failed"] + acc["dlq"]
+            summary[sk] = {
+                "total_runs": total,
+                "succeeded": acc["succeeded"],
+                "failed": acc["failed"],
+                "dlq": acc["dlq"],
+                "failure_rate": round((acc["failed"] + acc["dlq"]) / max(1, total), 4),
+                "p50_ms": p50,
+                "p95_ms": p95,
+            }
+        return {"stages": summary}

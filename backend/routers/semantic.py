@@ -7,7 +7,7 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import ValidationError
 
 from backend.config import settings
@@ -25,6 +25,7 @@ from backend.models.semantic import (
     CurationSummaryDTO,
     CurationThresholdsResponseDTO,
     CurationThresholdsUpdateRequest,
+    JobCreateRequest,
     PageSetCombineRequest,
     PageSetCreateRequest,
     PageSetDTO,
@@ -46,11 +47,19 @@ from backend.services.semantic.curation.thresholds import (
     load_effective_thresholds,
     save_local_thresholds,
 )
+from backend.services.semantic.orchestrator.events import get_event_broker
+from backend.services.semantic.orchestrator.executor import (
+    JobNotFoundError,
+    JobStateError,
+    SemanticJobExecutor,
+)
+from backend.services.semantic.orchestrator.planner import PlanningError, SemanticJobPlanner
 from backend.services.semantic.registry.capabilities import evaluate_capabilities_from_db
 from backend.services.semantic.registry.stage_registry import get_stage_registry
 from backend.services.semantic.selection.page_set_service import PageSetError, PageSetService
 from backend.services.semantic.selection.resolver import SelectionError, SelectionResolver
 from backend.services.semantic.store.artifact_store import get_collection
+from backend.tasks.semantic import enqueue_semantic_task
 
 
 def semantic_error(
@@ -500,3 +509,160 @@ async def export_page_set(set_id: str, format: str = Query(default="json", patte
             headers={"Content-Disposition": f'attachment; filename="{set_id}.csv"'},
         )
     return payload
+
+
+def _job_planner() -> SemanticJobPlanner:
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở dữ liệu.")
+    return SemanticJobPlanner(db=db, minio_svc=minio_service)
+
+
+def _job_executor() -> SemanticJobExecutor:
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở dữ liệu.")
+    return SemanticJobExecutor(db=db, minio_svc=minio_service)
+
+
+@router.post("/jobs")
+async def create_semantic_job(
+    body: JobCreateRequest,
+    dry_run: bool = Query(default=False),
+) -> dict[str, Any]:
+    """Plan (or dry-run) a stage-major semantic extraction job and enqueue onto `arq:semantic` (`08 §2`)."""
+    try:
+        plan = await _job_planner().plan_job(
+            selection_spec=body.selection_spec,
+            stages_requested=body.stages,
+            name=body.name,
+            options=body.options,
+            dry_run=dry_run,
+        )
+    except PlanningError as exc:
+        raise semantic_error(
+            exc.status_code,
+            exc.code,
+            exc.message,
+            data={"reasons": exc.reasons},
+        ) from exc
+    except SelectionError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message, hint=exc.hint, data=exc.data) from exc
+
+    if dry_run:
+        return plan.to_dict()
+
+    if not plan.ok or plan.state == "failed_precondition":
+        raise semantic_error(
+            412,
+            "FAILED_PRECONDITION",
+            "Một hoặc nhiều stage chưa đủ điều kiện thực thi.",
+            data=plan.to_dict(),
+        )
+
+    if plan.state == "queued":
+        arq_job_id = await enqueue_semantic_task("run_semantic_job", plan.job_id)
+        if arq_job_id is None:
+            await _job_executor().cancel_job(plan.job_id)
+            raise semantic_error(
+                503,
+                "REDIS_UNAVAILABLE",
+                "Hàng đợi tác vụ nền Redis hiện không khả dụng; không thể tạo job trích xuất.",
+            )
+
+    return plan.to_dict()
+
+
+@router.get("/jobs")
+async def list_semantic_jobs(
+    state: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    """List semantic extraction jobs ordered by `created_at` descending."""
+    items = await _job_executor().list_jobs(state=state, limit=limit)
+    return {"items": items, "total": len(items)}
+
+
+@router.get("/jobs/{job_id}")
+async def get_semantic_job(job_id: str) -> dict[str, Any]:
+    """Fetch status, stage plans, and progress counters for `job_id`."""
+    try:
+        return await _job_executor().get_job(job_id)
+    except JobNotFoundError as exc:
+        raise semantic_error(404, "JOB_NOT_FOUND", f"Không tìm thấy job '{job_id}'.") from exc
+
+
+@router.get("/jobs/{job_id}/events")
+async def stream_semantic_job_events(
+    job_id: str,
+    once: bool = Query(default=False),
+) -> StreamingResponse:
+    """Server-Sent Events (SSE) progress stream with state replay & 15s heartbeat (`08 §8`)."""
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở dữ liệu.")
+    try:
+        await _job_executor().get_job(job_id)
+    except JobNotFoundError as exc:
+        raise semantic_error(404, "JOB_NOT_FOUND", f"Không tìm thấy job '{job_id}'.") from exc
+
+    generator = get_event_broker().stream_sse(db, job_id, once=once)
+    return StreamingResponse(
+        generator,
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/jobs/{job_id}/pause")
+async def pause_semantic_job(job_id: str) -> dict[str, Any]:
+    try:
+        doc = await _job_executor().pause_job(job_id)
+        doc.pop("_id", None)
+        return doc
+    except JobNotFoundError as exc:
+        raise semantic_error(404, "JOB_NOT_FOUND", f"Không tìm thấy job '{job_id}'.") from exc
+    except JobStateError as exc:
+        raise semantic_error(409, "INVALID_JOB_STATE", str(exc)) from exc
+
+
+@router.post("/jobs/{job_id}/resume")
+async def resume_semantic_job(job_id: str) -> dict[str, Any]:
+    try:
+        doc = await _job_executor().resume_job(job_id)
+        doc.pop("_id", None)
+    except JobNotFoundError as exc:
+        raise semantic_error(404, "JOB_NOT_FOUND", f"Không tìm thấy job '{job_id}'.") from exc
+    except JobStateError as exc:
+        raise semantic_error(409, "INVALID_JOB_STATE", str(exc)) from exc
+    await enqueue_semantic_task("run_semantic_job", job_id)
+    return doc
+
+
+@router.post("/jobs/{job_id}/cancel")
+async def cancel_semantic_job(job_id: str) -> dict[str, Any]:
+    try:
+        doc = await _job_executor().cancel_job(job_id)
+        doc.pop("_id", None)
+        return doc
+    except JobNotFoundError as exc:
+        raise semantic_error(404, "JOB_NOT_FOUND", f"Không tìm thấy job '{job_id}'.") from exc
+
+
+@router.post("/jobs/{job_id}/retry")
+async def retry_semantic_job(job_id: str) -> dict[str, Any]:
+    try:
+        doc = await _job_executor().retry_failed_units(job_id)
+        doc.pop("_id", None)
+    except JobNotFoundError as exc:
+        raise semantic_error(404, "JOB_NOT_FOUND", f"Không tìm thấy job '{job_id}'.") from exc
+    arq_id = await enqueue_semantic_task("run_semantic_job", job_id)
+    if arq_id is None:
+        raise semantic_error(503, "REDIS_UNAVAILABLE", "Hàng đợi Redis không khả dụng để chạy lại job.")
+    return doc
+
+
+@router.get("/metrics/stages")
+async def get_semantic_stage_metrics() -> dict[str, Any]:
+    """Return aggregated p50/p95 durations and failure rates per stage (`08 §11`)."""
+    return await _job_executor().get_stage_metrics()
