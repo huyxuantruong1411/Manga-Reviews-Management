@@ -265,3 +265,8 @@ class CurationThresholdsUpdateRequest(StrictRequestModel):
 class CurationCalibrateRequest(StrictRequestModel):
     manga_ids: list[str] | None = None
     sample_n: int = Field(default=300, ge=10, le=3000)
+
+
+class SelectionPreviewRequest(StrictRequestModel):
+    spec: dict[str, Any]
+    stages: list[str] | None = None

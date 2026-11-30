@@ -25,6 +25,7 @@ from backend.models.semantic import (
     CurationSummaryDTO,
     CurationThresholdsResponseDTO,
     CurationThresholdsUpdateRequest,
+    SelectionPreviewRequest,
     StageCatalogItemDTO,
 )
 from backend.services.minio_service import minio_service
@@ -42,6 +43,7 @@ from backend.services.semantic.curation.thresholds import (
 )
 from backend.services.semantic.registry.capabilities import evaluate_capabilities_from_db
 from backend.services.semantic.registry.stage_registry import get_stage_registry
+from backend.services.semantic.selection.resolver import SelectionError, SelectionResolver
 from backend.services.semantic.store.artifact_store import get_collection
 
 
@@ -335,3 +337,27 @@ async def get_curation_calibration_report(run_id: str) -> dict[str, Any]:
     if not run_doc:
         raise semantic_error(404, "NOT_FOUND", f"Không tìm thấy báo cáo hiệu chuẩn {run_id}")
     return run_doc
+
+
+@router.post("/selection/preview")
+async def preview_selection(body: SelectionPreviewRequest) -> dict[str, Any]:
+    """Deterministically resolve a Selection Spec v1 and return partitioned preview & reuse counts."""
+    sem_settings = SemanticSettings.from_app_settings(settings)
+    resolver = SelectionResolver(db=get_db_safe(), minio_svc=minio_service, sem_settings=sem_settings)
+    try:
+        return await resolver.preview(body.spec, stages=body.stages)
+    except SelectionError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message, hint=exc.hint, data=exc.data) from exc
+
+
+@router.get("/selection/pages")
+async def list_selection_grid_pages(
+    manga_id: str = Query(..., min_length=1),
+    chapter_id: str | None = None,
+    limit: int = Query(default=200, ge=1, le=500),
+    cursor: str | None = None,
+) -> dict[str, Any]:
+    """Return paginated pages for the Selection Grid UI with eligibility & extracted stage states."""
+    sem_settings = SemanticSettings.from_app_settings(settings)
+    resolver = SelectionResolver(db=get_db_safe(), minio_svc=minio_service, sem_settings=sem_settings)
+    return await resolver.list_grid_pages(manga_id=manga_id, chapter_id=chapter_id, limit=limit, cursor=cursor)
