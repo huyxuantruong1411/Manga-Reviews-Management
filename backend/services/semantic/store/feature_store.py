@@ -179,7 +179,7 @@ class FeatureStore:
         artifact_refs: list[dict[str, Any]] = []
         for idx, art in enumerate(result.artifacts):
             ext = art.ext or "bin"
-            key = self.artifact_store.build_artifact_key(
+            key = art.key or self.artifact_store.build_artifact_key(
                 subject_digest,
                 stage_key,
                 idempotency_key[:8],

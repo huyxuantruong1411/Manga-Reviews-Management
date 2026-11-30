@@ -68,7 +68,7 @@
 | SF-202 | P0 | Isolated subprocess runtime (`services/semantic-runtime`) | Verified | `pytest services/semantic-runtime/tests backend/tests/semantic/integration/test_subprocess_stage.py` passed (`15 passed` with `translator-runtime`, exit codes 0/2/3/4/130, UTF-8 VI paths, NaN guard, `cancel.token`; chunk subprocess spawn < 0.4s -> v1 retained) |
 | SF-203 | P0 | `bun.normalize`, `bun.layout`, `bun.order` | Verified | `pytest -k "bun_layout or bun_order"` 2 passed (panel IoU >= 0.80 on 100% of GT frames, V3/`cur.t2_layout` reuse, honest `faces`/`bodies` `unavailable`, RTL/LTR XY-cut + Top-K=2 alternatives) |
 | SF-204 | P0 | `txt.ocr` | Verified | `pytest -k txt_ocr` 2 passed (clean speech CER <= 0.05, VI diacritics NFKC preservation, pure noise pre-OCR rejection, verified V3 reuse with 0 duplicate OCR calls) |
-| SF-205 | P0 | `bun.layers` | Open | — |
+| SF-205 | P0 | `bun.layers` | Verified | `pytest -k bun_layers` 2 passed (512x512 GT simulation oracle: `dark_ink_ratio` delta <= 0.01, screentone IoU >= 0.90, text_mask coverage >= 0.95, 4 content-addressed layer artifacts, `COLOR_PAGE` null screentone + warning) |
 | SF-206 | P0 | `bun.links`, `bun.assemble` | Open | — |
 | SF-207 | P0 | `vis.tone_motion` | Open | — |
 | SF-208 | P0 | `txt.bubble_type`, `txt.sfx` | Open | — |

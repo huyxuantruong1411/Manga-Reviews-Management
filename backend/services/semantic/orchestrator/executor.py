@@ -325,6 +325,13 @@ class SemanticJobExecutor:
             )
             return "skipped"
 
+        if spec.uses:
+            soft_idems, soft_payloads, _ = await self._load_upstream_for_page(page_uid, spec.uses)
+            for sk, sidem in soft_idems.items():
+                up_idems.setdefault(sk, sidem)
+            for sk, spayload in soft_payloads.items():
+                up_payloads.setdefault(sk, spayload)
+
         model_records = await load_model_records(self.db)
         weights_list = sorted(
             str(model_records.get(mk, {}).get("weights_sha256", ""))

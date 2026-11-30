@@ -66,6 +66,7 @@ class ArtifactOut:
     data: bytes
     content_type: str
     ext: str = "bin"
+    key: str | None = None
 
 
 class UnitResult(BaseModel):
