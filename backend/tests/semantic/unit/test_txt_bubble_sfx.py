@@ -1,0 +1,198 @@
+"""Unit tests for `txt.bubble_type` (6 classes + cognitive constraints) & `txt.sfx` (`07B §2`, SF-208)."""
+
+from __future__ import annotations
+
+import io
+import json
+import math
+import tempfile
+import unittest
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image
+
+from backend.services.semantic.stages.base import ExecutionUnit
+
+
+def _make_ellipse_poly(cx: float, cy: float, rx: float, ry: float, n: int = 48) -> list[list[float]]:
+    return [
+        [round(cx + rx * math.cos(2.0 * math.pi * i / n), 6), round(cy + ry * math.sin(2.0 * math.pi * i / n), 6)]
+        for i in range(n)
+    ]
+
+
+def _make_spiky_shout_poly(cx: float, cy: float, r_in: float, r_out: float, spikes: int = 12) -> list[list[float]]:
+    pts: list[list[float]] = []
+    total = spikes * 2
+    for i in range(total):
+        r = r_out if (i % 2 == 0) else r_in
+        ang = 2.0 * math.pi * i / total
+        pts.append([round(cx + r * math.cos(ang), 6), round(cy + r * math.sin(ang), 6)])
+    return pts
+
+
+def _make_cloud_thought_poly(
+    cx: float, cy: float, r_base: float, lobes: int = 8, samples: int = 96
+) -> list[list[float]]:
+    pts: list[list[float]] = []
+    for i in range(samples):
+        ang = 2.0 * math.pi * i / samples
+        # Smooth rounded outward lobes (`|sin|` scallops, no acute outward spikes)
+        r = r_base + 0.022 * abs(math.sin(lobes * ang * 0.5))
+        pts.append([round(cx + r * math.cos(ang), 6), round(cy + r * math.sin(ang), 6)])
+    return pts
+
+
+def _bbox_of_poly(poly: list[list[float]]) -> list[float]:
+    xs = [p[0] for p in poly]
+    ys = [p[1] for p in poly]
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
+def _render_bubbles_page(balloons: list[dict]) -> bytes:
+    w, h = 800, 800
+    canvas = np.full((h, w), 255, dtype=np.uint8)
+    for b in balloons:
+        pts_px = np.array([[int(round(p[0] * w)), int(round(p[1] * h))] for p in b["polygon"]], dtype=np.int32)
+        bid = b["balloon_id"]
+        if bid == "b_electronic":
+            cv2.fillPoly(canvas, [pts_px], 20)
+        elif bid == "b_whisper":
+            # Draw dashed ellipse border
+            n = len(pts_px)
+            for i in range(0, n, 2):
+                p1 = tuple(pts_px[i])
+                p2 = tuple(pts_px[(i + 1) % n])
+                cv2.line(canvas, p1, p2, 0, thickness=2)
+        else:
+            cv2.polylines(canvas, [pts_px], isClosed=True, color=0, thickness=2)
+
+    buf = io.BytesIO()
+    Image.fromarray(canvas, mode="L").convert("RGB").save(buf, format="PNG")
+    return buf.getvalue()
+
+
+class TxtBubbleAndSfxTests(unittest.IsolatedAsyncioTestCase):
+    async def test_bubble_type_classifies_synthetic_shapes_and_enforces_cognitive_constraints(self) -> None:
+        from backend.services.semantic.stages.txt_bubble_sfx import TxtBubbleTypeStage
+
+        poly_normal = _make_ellipse_poly(0.20, 0.20, 0.10, 0.07)
+        poly_shout = _make_spiky_shout_poly(0.55, 0.20, 0.05, 0.12, spikes=12)
+        poly_thought = _make_cloud_thought_poly(0.82, 0.22, 0.08, lobes=8)
+        poly_whisper = _make_ellipse_poly(0.22, 0.58, 0.10, 0.07, n=32)
+        poly_narration = [[0.45, 0.50], [0.68, 0.50], [0.68, 0.66], [0.45, 0.66]]
+        poly_electronic = [[0.74, 0.50], [0.94, 0.50], [0.94, 0.66], [0.74, 0.66]]
+
+        balloons = [
+            {
+                "balloon_id": "b_normal",
+                "bbox": _bbox_of_poly(poly_normal),
+                "polygon": poly_normal,
+                "tail_tip": [0.20, 0.29],
+            },
+            {"balloon_id": "b_shout", "bbox": _bbox_of_poly(poly_shout), "polygon": poly_shout, "tail_tip": None},
+            {"balloon_id": "b_thought", "bbox": _bbox_of_poly(poly_thought), "polygon": poly_thought, "tail_tip": None},
+            {"balloon_id": "b_whisper", "bbox": _bbox_of_poly(poly_whisper), "polygon": poly_whisper, "tail_tip": None},
+            {
+                "balloon_id": "b_narration",
+                "bbox": _bbox_of_poly(poly_narration),
+                "polygon": poly_narration,
+                "tail_tip": None,
+            },
+            {
+                "balloon_id": "b_electronic",
+                "bbox": _bbox_of_poly(poly_electronic),
+                "polygon": poly_electronic,
+                "tail_tip": None,
+            },
+        ]
+        img_bytes = _render_bubbles_page(balloons)
+
+        stage = TxtBubbleTypeStage()
+        unit = ExecutionUnit(
+            unit_id="u-bub-1",
+            page_uid="u-bub-1",
+            content_sha256="b" * 64,
+            image_bytes=img_bytes,
+            inputs={"bun.assemble": {"bundle": {"schema": "sf-page-bundle/1", "balloons": balloons}}},
+        )
+        res = [r async for r in stage.run([unit], {})][0]
+        self.assertEqual(stage.validate(res), [])
+
+        by_id = {b["balloon_id"]: b for b in res.payload["balloons"]}
+        expected = {
+            "b_normal": "NORMAL",
+            "b_shout": "SHOUT",
+            "b_thought": "THOUGHT",
+            "b_whisper": "WHISPER",
+            "b_narration": "NARRATION_BOX",
+            "b_electronic": "ELECTRONIC",
+        }
+        correct = sum(1 for bid, cls in expected.items() if by_id[bid]["bubble_class"] == cls)
+        self.assertGreaterEqual(correct / len(expected), 0.90)
+
+        # Strict cognitive constraints (`07B §2`)
+        self.assertFalse(by_id["b_thought"]["audible"])
+        self.assertFalse(by_id["b_thought"]["visible_to_other_characters"])
+        self.assertEqual(by_id["b_whisper"]["volume"], "low")
+        self.assertEqual(by_id["b_shout"]["volume"], "high")
+        self.assertFalse(by_id["b_narration"]["audible"])
+        self.assertIsNone(by_id["b_narration"]["speaker_override"])
+
+    async def test_sfx_repetition_intensity_and_honest_dictionary_lookup(self) -> None:
+        from backend.services.semantic.stages.txt_bubble_sfx import TxtSfxStage
+
+        stage = TxtSfxStage()
+        bundle = {
+            "schema": "sf-page-bundle/1",
+            "text_elements": [
+                {"text_id": "t_long", "bbox": [0.10, 0.10, 0.55, 0.28], "layer_type": "sfx"},
+                {"text_id": "t_short", "bbox": [0.60, 0.10, 0.72, 0.16], "layer_type": "sfx"},
+            ],
+        }
+        ocr_doc = {
+            "texts": [
+                {
+                    "text_id": "t_long",
+                    "bbox": [0.10, 0.10, 0.55, 0.28],
+                    "role": "sfx",
+                    "ocr_raw": "ドドドド！！",
+                    "normalized": "ドドドド!!",
+                },
+                {
+                    "text_id": "t_short",
+                    "bbox": [0.60, 0.10, 0.72, 0.16],
+                    "role": "sfx",
+                    "ocr_raw": "ド",
+                    "normalized": "ド",
+                },
+            ]
+        }
+
+        # 1. Without user dictionary -> gloss MUST be None (never fabricated!)
+        u1 = ExecutionUnit(
+            unit_id="u-sfx-1",
+            page_uid="u-sfx-1",
+            content_sha256="c" * 64,
+            inputs={"bun.assemble": {"bundle": bundle}, "txt.ocr": ocr_doc},
+        )
+        res1 = [r async for r in stage.run([u1], {})][0]
+        self.assertEqual(stage.validate(res1), [])
+        by_tid1 = {s["text_id"]: s for s in res1.payload["sfx"]}
+        self.assertGreater(by_tid1["t_long"]["intensity"], by_tid1["t_short"]["intensity"])
+        self.assertIsNone(by_tid1["t_long"]["gloss"])
+        self.assertIsNone(by_tid1["t_short"]["gloss"])
+
+        # 2. With user-supplied `sfx_dictionary.json` -> resolves root `"ド"` gloss & giongo/gitaigo type!
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dict_path = Path(tmpdir) / "sfx_dictionary.json"
+            dict_path.write_text(
+                json.dumps({"ド": {"gloss": "menacing rumble / thud", "sfx_type": "giongo"}}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            res2 = [r async for r in stage.run([u1], {"config": {"sfx_dictionary_path": str(dict_path)}})][0]
+            by_tid2 = {s["text_id"]: s for s in res2.payload["sfx"]}
+            self.assertEqual(by_tid2["t_long"]["gloss"], "menacing rumble / thud")
+            self.assertEqual(by_tid2["t_long"]["sfx_type"], "giongo")
