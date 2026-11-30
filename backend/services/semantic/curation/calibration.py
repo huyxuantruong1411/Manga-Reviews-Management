@@ -251,23 +251,44 @@ async def run_curation_calibration(
 
     sampled: list[dict[str, Any]] = []
     if by_manga:
-        per_manga = max(1, math.ceil(sample_cap / len(by_manga)))
-        for mid in sorted(by_manga.keys()):
+        manga_keys = sorted(by_manga.keys())
+        rng.shuffle(manga_keys)
+        edges_by_manga: list[list[dict[str, Any]]] = []
+        mids_by_manga: list[list[dict[str, Any]]] = []
+        for mid in manga_keys:
             pool = by_manga[mid]
-            edges = [x for x in pool if x["stratum"] == "edge"]
-            mids = [x for x in pool if x["stratum"] == "middle"]
-            rng.shuffle(edges)
-            rng.shuffle(mids)
-            edge_take = min(len(edges), max(1, per_manga // 3))
-            mid_take = min(len(mids), max(0, per_manga - edge_take))
-            picked = edges[:edge_take] + mids[:mid_take]
-            if len(picked) < per_manga:
-                rem = edges[edge_take:] + mids[mid_take:]
-                picked.extend(rem[: per_manga - len(picked)])
-            sampled.extend(picked)
-        if len(sampled) > sample_cap:
-            rng.shuffle(sampled)
-            sampled = sampled[:sample_cap]
+            e_list = [x for x in pool if x["stratum"] == "edge"]
+            m_list = [x for x in pool if x["stratum"] == "middle"]
+            rng.shuffle(e_list)
+            rng.shuffle(m_list)
+            if e_list:
+                edges_by_manga.append(e_list)
+            if m_list:
+                mids_by_manga.append(m_list)
+
+        def _round_robin_take(
+            buckets: list[list[dict[str, Any]]], target: int
+        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+            taken: list[dict[str, Any]] = []
+            leftovers: list[dict[str, Any]] = []
+            max_len = max((len(b) for b in buckets), default=0)
+            for depth in range(max_len):
+                for b in buckets:
+                    if depth < len(b):
+                        if len(taken) < target:
+                            taken.append(b[depth])
+                        else:
+                            leftovers.append(b[depth])
+            return taken, leftovers
+
+        edge_target = min(sample_cap // 3, sum(len(b) for b in edges_by_manga))
+        mid_target = sample_cap - edge_target
+        edge_picked, edge_rem = _round_robin_take(edges_by_manga, edge_target)
+        mid_picked, mid_rem = _round_robin_take(mids_by_manga, mid_target)
+        sampled = edge_picked + mid_picked
+        if len(sampled) < sample_cap:
+            rem = edge_rem + mid_rem
+            sampled.extend(rem[: sample_cap - len(sampled)])
 
     existing_map: dict[str, dict[str, Any]] = {}
     if curation_col is not None and sampled:
@@ -313,15 +334,31 @@ async def run_curation_calibration(
                 if stats.get(mk) is not None:
                     bucket[mk].append(float(stats[mk]))
 
+        existing_tier2 = copy.deepcopy((existing or {}).get("tier2") or {})
+        layout_doc = existing_tier2.get("layout")
+        if layout_doc is None and raw_bytes is not None and bool((t1.get("integrity") or {}).get("ok")):
+            from backend.services.semantic.curation.tier2_layout import compute_tier2_layout
+
+            try:
+                layout_doc = await compute_tier2_layout(
+                    raw_bytes,
+                    page_number=item["page_number"],
+                    db=db,
+                    content_sha256=(t1.get("integrity") or {}).get("sha256"),
+                )
+                existing_tier2["layout"] = layout_doc
+            except Exception:
+                layout_doc = None
+
         fused = fuse_curation_signals(
             page_uid=uid,
             page_number=item["page_number"],
             chapter_page_count=item["chapter_page_count"],
             tier1=t1,
             dedup=(existing or {}).get("dedup"),
-            layout=((existing or {}).get("tier2") or {}).get("layout"),
-            ocr_lexicon=((existing or {}).get("tier2") or {}).get("ocr_lexicon"),
-            zeroshot=((existing or {}).get("tier2") or {}).get("zeroshot"),
+            layout=layout_doc,
+            ocr_lexicon=existing_tier2.get("ocr_lexicon"),
+            zeroshot=existing_tier2.get("zeroshot"),
             thresholds=cfg,
         )
         synth_doc = {
@@ -332,7 +369,7 @@ async def run_curation_calibration(
             "chapter_page_count": item["chapter_page_count"],
             "tier1": t1,
             "dedup": (existing or {}).get("dedup") or {},
-            "tier2": (existing or {}).get("tier2") or {},
+            "tier2": existing_tier2,
             "status": fused["status"],
             "effective_status": (existing or {}).get("effective_status", fused["status"]),
         }

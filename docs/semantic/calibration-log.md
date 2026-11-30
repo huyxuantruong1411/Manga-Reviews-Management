@@ -8,3 +8,12 @@
 - **Current defaults**: see [curation_thresholds.default.yaml](../../backend/services/semantic/schemas/curation_thresholds.default.yaml)
 - **Acceptance criteria**: `precision_eligible >= 0.95`, `junk_recall >= 0.85`, `false_exclude_rate <= 0.03` on at least 100 labeled pages (>= 30 junk)
 - **Status prior to Phase 1 real-library run**: `uncalibrated_insufficient_labels` (`conf_status: uncalibrated`)
+
+## Phase 1 Gate Dry-Run (`cal-cb928cba580e`, 2026-11-30)
+
+- **Command**: `uv run --project backend python scripts/semantic/calibrate_curation.py --sample 200 --dry-run`
+- **Sample size**: `200` pages stratified across local library mangas (`~1/3` chapter front/end edge stratum, `~2/3` interior narrative stratum; read-only `--dry-run`, zero writes to `manga_library` or `sf_curation_runs`)
+- **Observed `ELIGIBLE` ratio**: `83.5%` (`167 / 200` pages)
+- **Observed `EXCLUDED_*` + `REVIEW` ratio**: `16.5%` (`33 / 200` pages; intentionally enriched `1/3` edge stratum surfaces `THRESHOLD_TOO_STRICT_WARNING` at `16.5% > 15%`)
+- **Unsupervised Li threshold `what_if` delta**: `2 / 200` pages changed under proposed thresholds (not auto-applied)
+- **Labeled acceptance (`04 §8` item 6)**: `uncalibrated_insufficient_labels` (`n_labels = 0 / 100`, `n_junk = 0 / 30`, `accepted = false`) — recorded honestly as `Deferred(user): chưa có >= 100 nhãn người dùng` with `conf_status = "uncalibrated"`

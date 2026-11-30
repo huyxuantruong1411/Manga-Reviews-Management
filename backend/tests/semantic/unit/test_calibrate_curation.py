@@ -92,3 +92,43 @@ class CalibrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(w["code"] == "THRESHOLD_TOO_STRICT_WARNING" for w in report["warnings"]))
         # dry_run must NOT persist runs into sf_curation_runs
         self.assertEqual(await db.sf_curation_runs.count_documents({}), 0)
+
+    async def test_many_mangas_small_sample_preserves_middle_stratum_and_evaluates_layout(self) -> None:
+        from backend.services.semantic.curation.calibration import run_curation_calibration
+        from backend.services.semantic.curation.fusion import fuse_curation_signals
+        from backend.services.semantic.curation.tier1_stats import compute_tier1_stats
+
+        _, story_raw, _ = make_page("story_5panel", seed=9)
+        t1 = compute_tier1_stats(story_raw)
+        fused_no_layout = fuse_curation_signals(
+            page_uid="u-no-layout",
+            page_number=4,
+            chapter_page_count=10,
+            tier1=t1,
+            layout=None,
+        )
+        self.assertIn("layout", fused_no_layout["fusion"]["signals_missing"])
+        self.assertFalse(any(r["rule"] == "R_STRUCT_NO_PANEL" for r in fused_no_layout["fusion"]["rule_hits"]))
+
+        # 20 mangas, sample_n=12 (< n_manga): must sample both middle and edge pages and run t2_layout
+        db = InMemoryAsyncDB()
+        minio = InMemoryMinioService()
+        for m_idx in range(20):
+            mid = f"m-cal-{m_idx}"
+            cid = f"c-cal-{m_idx}"
+            await db.mangas.insert_one({"_id": mid, "title": f"Manga {m_idx}"})
+            pages = []
+            for pnum in range(1, 9):
+                key = f"pages/{cid}/{pnum}.png"
+                minio.put_object_bytes(key, story_raw, "image/png")
+                pages.append({"page_uid": f"{cid}:{pnum}", "page_number": pnum, "object_key": key})
+            await db.chapters.insert_one({"_id": cid, "manga_id": mid, "pages": pages, "page_count": 8})
+
+        report = await run_curation_calibration(
+            db=db,
+            minio_svc=minio,
+            sample_n=12,
+            dry_run=True,
+        )
+        self.assertEqual(report["sample_size"], 12)
+        self.assertLess(report["excluded_or_review_ratio"], 0.25)

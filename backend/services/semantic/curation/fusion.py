@@ -68,6 +68,9 @@ def fuse_curation_signals(
     rule_hits: list[dict[str, Any]] = []
     signals_missing: list[str] = []
 
+    has_layout = isinstance(layout, dict) and bool(layout)
+    if not has_layout:
+        signals_missing.append("layout")
     if not zeroshot:
         signals_missing.append("zeroshot")
     if not ocr_info or not ocr_info.get("ran"):
@@ -343,9 +346,9 @@ def fuse_curation_signals(
             {"code": "R_COVER_PROMO", "source": "cur.t2_ocr_lexicon", "detail": "Bìa/mục lục đầu chương không có thoại"}
         )
 
-    # Structural rules
+    # Structural rules (only when Tier-2 layout was actually computed)
     p_lo, p_hi = cfg.structure.narrative_panel_range
-    if panel_count == 0 and bubble_ratio < 0.3:
+    if has_layout and panel_count == 0 and bubble_ratio < 0.3:
         w_struct = fw.struct_no_panel
         logit += w_struct
         rule_hits.append({"rule": "R_STRUCT_NO_PANEL", "weight": w_struct})
@@ -361,7 +364,7 @@ def fuse_curation_signals(
                 "detail": "Không phát hiện khung truyện và bong bóng thoại",
             }
         )
-    elif p_lo <= panel_count <= p_hi and bubble_ratio >= cfg.structure.narrative_bubble_in_panel_min:
+    elif has_layout and p_lo <= panel_count <= p_hi and bubble_ratio >= cfg.structure.narrative_bubble_in_panel_min:
         logit -= fw.struct_narrative
         rule_hits.append({"rule": "R_STRUCT_NARRATIVE", "weight": -fw.struct_narrative})
 
@@ -370,14 +373,14 @@ def fuse_curation_signals(
     edge_dist = min(max(0, page_number - 1), max(0, total_p - page_number))
     ep = fw.edge_prior
     prior_w = ep.e0 if edge_dist == 0 else (ep.e1 if edge_dist == 1 else (ep.e2 if edge_dist == 2 else 0.0))
-    if prior_w > 0.0 and panel_count <= 1:
+    if prior_w > 0.0 and (not has_layout or panel_count <= 1):
         logit += prior_w
         rule_hits.append({"rule": "R_EDGE_PRIOR", "weight": prior_w})
 
     # Splash protection (R_SPLASH): 1 true framed panel, rich edges, zero scanlation/promo lexicon hits
     lex_sum = sum(float(hits.get(k, 0.0)) for k in ("credit", "recruit", "donate", "note", "cover_promo"))
     zs_ok = not isinstance(zeroshot, dict) or zeroshot.get("margin") is None or float(zeroshot["margin"]) > 0.0
-    if panel_count == 1 and canny_density >= 0.015 and lex_sum == 0.0 and zs_ok:
+    if has_layout and panel_count == 1 and canny_density >= 0.015 and lex_sum == 0.0 and zs_ok:
         logit -= fw.splash_protect
         rule_hits.append({"rule": "R_SPLASH", "weight": -fw.splash_protect})
         if "SPLASH_PAGE" not in flags:

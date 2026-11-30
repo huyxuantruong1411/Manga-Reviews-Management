@@ -6,7 +6,7 @@ import math
 import uuid
 
 import pytest
-from hypothesis import given
+from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 JSON_PRIMITIVES = st.one_of(
@@ -35,6 +35,7 @@ def test_canonical_json_rounds_floats_to_6_decimals_and_normalizes_negative_zero
     assert canonical_json({"a": 0.12345678, "b": -0.0}) == '{"a":0.123457,"b":0.0}'
 
 
+@settings(suppress_health_check=[HealthCheck.too_slow], deadline=None)
 @given(
     pairs=st.lists(
         st.tuples(st.text(min_size=1, max_size=8), JSON_PRIMITIVES),

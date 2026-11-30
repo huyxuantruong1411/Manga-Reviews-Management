@@ -56,7 +56,7 @@
 | SF-113 | P0 | Frontend Tab 2: Virtualized Page Selection UI | Verified | `biome check`, `tsc -b`, `vite build`, `playwright test semantic-lab.spec.ts` 10 passed (desktop 1440px & mobile 375px; locked cells mouse+Space+Shift+Click, Basket, PageSets) |
 | SF-114 | P1 | Frontend Review Queue (`sf_labels`) | Verified | `biome check`, `tsc -b`, `vite build`, `playwright test semantic-lab.spec.ts` passed (K/X shortcuts, input guard, junk chips, `labels_count`) |
 | SF-115 | P0 | Frontend E2E + A11y + Responsive (Tabs 1-2) | Verified | `pnpm --dir frontend run test:e2e -- semantic-lab.spec.ts` 10/10 passed across `desktop-chrome` (1440x900) & `mobile-chrome` (375x812); 0 overflow, 0 unlabeled controls |
-| SF-116 | P0 | Phase 1 Gate | Open | — |
+| SF-116 | P0 | Phase 1 Gate | Verified | `check_python.py`, `verify_indexes.py`, `check_docs.py`, `generate_api_routes.py --check` (274 routes), `pytest` 472 passed / 2 skipped / 0 failed, `biome check` / `tsc -b` / `vite build`, `playwright test semantic-lab.spec.ts` 10/10 passed; real-library `calibrate_curation.py --sample 200 --dry-run` (`cal-cb928cba580e`, 83.5% ELIGIBLE, 16.5% EXCLUDED/REVIEW); labeled `04 §8` acceptance `Deferred(user): <100 human labels` (`uncalibrated_insufficient_labels`); tagged `sf-phase-1-verified` |
 
 ## Phase 2 — Orchestrator + Bundle + CPU Features
 

@@ -3,7 +3,7 @@ import type {
 	CurationPageDTO,
 	PageSetDTO,
 	SelectionSpecV1,
-} from "../../src/types/semantic";
+} from "../src/types/semantic";
 import {
 	buildSelectionPreviewMock,
 	CAPABILITIES_MOCK,
@@ -549,9 +549,10 @@ test.describe("Semantic Lab Phase 1 (Curation, Selection, ReviewQueue, A11y & Re
 			await page.getByRole("button", { name: "Mở giỏ lựa chọn" }).click();
 		}
 
-		const basketScope = isMobileViewport
-			? page.getByRole("dialog", { name: "Giỏ trang đã chọn" })
-			: page;
+		const mobileDrawer = page.getByRole("dialog", {
+			name: "Giỏ trang đã chọn",
+		});
+		const basketScope = isMobileViewport ? mobileDrawer : page.locator("body");
 
 		await expect(basketScope.getByTestId("basket-selectable-count")).toHaveText(
 			"5",
@@ -568,7 +569,7 @@ test.describe("Semantic Lab Phase 1 (Curation, Selection, ReviewQueue, A11y & Re
 
 		// Save Page Set
 		if (isMobileViewport) {
-			const drawerVisible = await basketScope.isVisible().catch(() => false);
+			const drawerVisible = await mobileDrawer.isVisible().catch(() => false);
 			if (!drawerVisible) {
 				await page.getByRole("button", { name: "Mở giỏ lựa chọn" }).click();
 			}
@@ -582,8 +583,8 @@ test.describe("Semantic Lab Phase 1 (Curation, Selection, ReviewQueue, A11y & Re
 			page.getByRole("heading", { name: "Lưu thành tập trang" }),
 		).toBeHidden();
 		if (isMobileViewport) {
-			await basketScope.getByRole("button", { name: "Đóng ngăn kéo" }).click();
-			await expect(basketScope).toBeHidden();
+			await mobileDrawer.getByRole("button", { name: "Đóng ngăn kéo" }).click();
+			await expect(mobileDrawer).toBeHidden();
 		}
 		await expect(
 			page.getByRole("button", { name: "Tập đã lưu (2)" }),
