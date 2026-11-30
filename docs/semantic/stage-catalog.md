@@ -45,3 +45,15 @@
 | `cin.transition` | 6 | `panel_pair` | `inline` | `cpu` | `none` | `bun.assemble` |
 | `qa.grounding` | 6 | `page` | `subprocess` | `gpu6` | `verify` | `vlm.page`, `vis.siglip2` |
 | `seq.memory` | 6 | `sequence` | `remote` | `external_or_gpu24` | `verify` | `seq.scene`, `seq.coref` |
+
+## Fixed 64-d `vis.tone_motion` Vector Layout
+
+Each panel vector (`slot = "panel:{idx}"`, `dim = 64`, `normalized = false`) uses fixed `[0, 1]` group scaling:
+
+| Indices | Dim | Group | Components |
+|---|---|---|---|
+| `0..3` | 4 | Ink & Screentone | `tone_coverage`, `tone_mean_density`, `solid_ink_ratio`, `white_space_ratio` |
+| `4..13` | 10 | 2D Hann FFT Summary | `H_ang / ln(36)`, `top16_ratio`, `radial_energy[0..7]` |
+| `14..49` | 36 | Angular Power Profile | 36 conjugate-symmetric `5 deg` sector shares on `[0, 180) deg` |
+| `50..53` | 4 | Action-Line Geometry | `RCI`, `parallelism`, `0.5*(sin(2*dom_ang)+1)`, `0.5*(cos(2*dom_ang)+1)` |
+| `54..63` | 10 | Luminance & Contrast | `lum_hist[0..7]`, `edge_density`, `local_contrast_p95` |
