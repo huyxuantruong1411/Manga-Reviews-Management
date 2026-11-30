@@ -20,6 +20,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { semanticApi } from "@/api/semantic";
 import { CapabilityBar } from "@/components/semantic/CapabilityBar";
 import { CurationTab } from "@/components/semantic/curation/CurationTab";
+import { ReviewQueue } from "@/components/semantic/curation/ReviewQueue";
 import { StageBadge } from "@/components/semantic/StageBadge";
 import { SelectTab } from "@/components/semantic/select/SelectTab";
 import { Badge } from "@/components/ui/badge";
@@ -288,11 +289,12 @@ const SemanticLabShell: React.FC = () => {
 					/>
 				</TabsContent>
 
-				<TabsContent value="review">
+				<TabsContent value="review" className="space-y-4">
+					<ReviewQueue />
 					<PhasePendingNotice
-						title="Hàng đợi duyệt chất lượng"
-						phaseLabel="SF-114 / Pha 4"
-						description="Hàng đợi gắn nhãn curation REVIEW và kiểm duyệt HITL chất lượng sẽ sẵn sàng khi kết nối."
+						title="Hàng đợi duyệt chất lượng HITL (QA Gate)"
+						phaseLabel="Pha 4 (SF-406)"
+						description="Trình duyệt claims VLM bị tạm giữ (HELD/T2_HITL) và đối chiếu đa cảm biến sẽ mở khi hoàn thành Pha 4."
 					/>
 				</TabsContent>
 

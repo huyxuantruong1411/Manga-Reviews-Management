@@ -54,7 +54,7 @@
 | SF-111 | P0 | Page sets CRUD + freeze + algebra + cascade counts | Verified | `pytest -k page_sets` passed (CRUD, `409 SET_FROZEN`, duplicate, union/intersect/diff, JSON/CSV, cascade counts); 274 routes |
 | SF-112 | P0 | Frontend Tab 1: Curation UI | Verified | `biome check`, `tsc -b`, `vite build` passed (0 inline styles/raw hex in `semantic/` & new `ui/` primitives; Tab 1 overview/list/override/thresholds drawer) |
 | SF-113 | P0 | Frontend Tab 2: Virtualized Page Selection UI | Implemented | `biome check`, `tsc -b`, `vite build` passed (0 inline styles/hex; SourceTree, virtualized PageGrid w/ locked cells, SelectionBasket, PageSetList, PanelWords handoff; E2E in SF-115) |
-| SF-114 | P1 | Frontend Review Queue (`sf_labels`) | Open | — |
+| SF-114 | P1 | Frontend Review Queue (`sf_labels`) | Implemented | `biome check` (0 warnings), `tsc -b`, `vite build` passed (boundary/stratified/random queue, K/X/arrow shortcuts, input guard, junk chips; E2E in SF-115) |
 | SF-115 | P0 | Frontend E2E + A11y + Responsive (Tabs 1-2) | Open | — |
 | SF-116 | P0 | Phase 1 Gate | Open | — |
 

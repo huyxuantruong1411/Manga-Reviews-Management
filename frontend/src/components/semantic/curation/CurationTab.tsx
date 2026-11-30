@@ -1,13 +1,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ClipboardCheck, LayoutList } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useState } from "react";
 import { semanticApi } from "@/api/semantic";
+import { Button } from "@/components/ui/button";
 import type { CurationPageDTO } from "@/types/semantic";
 import { CurationList } from "./CurationList";
 import { CurationOverview } from "./CurationOverview";
+import { ReviewQueue } from "./ReviewQueue";
 
 export const CurationTab: React.FC = () => {
 	const queryClient = useQueryClient();
+	const [viewMode, setViewMode] = useState<"list" | "review">("list");
 	const [selectedMangaId, setSelectedMangaId] = useState("all");
 	const [statusFilter, setStatusFilter] = useState("all");
 	const [flagFilter, setFlagFilter] = useState("all");
@@ -101,23 +105,48 @@ export const CurationTab: React.FC = () => {
 				onScanFinished={refreshCuration}
 			/>
 
-			<CurationList
-				items={dedupedItems}
-				total={pagesQuery.data?.total ?? 0}
-				nextCursor={nextCursor}
-				isLoading={pagesQuery.isLoading || loadingMore}
-				isError={pagesQuery.isError}
-				statusFilter={statusFilter}
-				flagFilter={flagFilter}
-				searchText={searchText}
-				onStatusFilterChange={setStatusFilter}
-				onFlagFilterChange={setFlagFilter}
-				onSearchTextChange={setSearchText}
-				onLoadMore={() => void handleLoadMore()}
-				onRetry={() => void pagesQuery.refetch()}
-				onEmptyScanCta={() => void handleQuickScanFromEmpty()}
-				onPageUpdated={() => refreshCuration()}
-			/>
+			<div className="flex flex-wrap items-center gap-2">
+				<Button
+					type="button"
+					size="sm"
+					variant={viewMode === "list" ? "default" : "outline"}
+					onClick={() => setViewMode("list")}
+				>
+					<LayoutList className="mr-1.5 h-4 w-4" aria-hidden="true" />
+					Danh sách trang
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					variant={viewMode === "review" ? "default" : "outline"}
+					onClick={() => setViewMode("review")}
+				>
+					<ClipboardCheck className="mr-1.5 h-4 w-4" aria-hidden="true" />
+					Hàng đợi duyệt nhanh (REVIEW)
+				</Button>
+			</div>
+
+			{viewMode === "review" ? (
+				<ReviewQueue />
+			) : (
+				<CurationList
+					items={dedupedItems}
+					total={pagesQuery.data?.total ?? 0}
+					nextCursor={nextCursor}
+					isLoading={pagesQuery.isLoading || loadingMore}
+					isError={pagesQuery.isError}
+					statusFilter={statusFilter}
+					flagFilter={flagFilter}
+					searchText={searchText}
+					onStatusFilterChange={setStatusFilter}
+					onFlagFilterChange={setFlagFilter}
+					onSearchTextChange={setSearchText}
+					onLoadMore={() => void handleLoadMore()}
+					onRetry={() => void pagesQuery.refetch()}
+					onEmptyScanCta={() => void handleQuickScanFromEmpty()}
+					onPageUpdated={() => refreshCuration()}
+				/>
+			)}
 		</div>
 	);
 };
