@@ -62,7 +62,7 @@
 
 | ID | Pri | Task | Status | Evidence |
 |---|---|---|---|---|
-| SF-211 | P0 | QA foundation (`q` contract, calibration math, gate skeleton) | Open | — |
+| SF-211 | P0 | QA foundation (`q` contract, calibration math, gate skeleton) | Verified | `pytest -k "qa_contract or calibration"` 8 passed (5C §1.3 `n=2000` distorted-logit oracle: Temperature & Platt `ECE < 0.04` & `< 0.5*ECE_before`, Brier/BSS, PAVA, cold-start/VLM `HELD` invariants, `sf_calibration_tables`) |
 | SF-200 | P0 | Stage-major DAG planner + reuse + cost estimator | Open | — |
 | SF-201 | P0 | Chunk-lease CAS executor + fencing + WAP + SSE + 10 failure tests | Open | — |
 | SF-202 | P0 | Isolated subprocess runtime (`services/semantic-runtime`) | Open | — |
