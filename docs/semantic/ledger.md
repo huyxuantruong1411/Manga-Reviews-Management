@@ -72,7 +72,7 @@
 | SF-206 | P0 | `bun.links`, `bun.assemble` | Verified | `pytest -k "bun_links or bun_assemble"` 3 passed (Unassigned Text Protection `panel_id=None`, tail-tip spike geometry, Top-K=3 speaker candidates + honest `unavailable_no_entities`, `sf_page_bundles` persistence, all 5 bundle invariants + `OVER_SEGMENTED` guard) |
 | SF-207 | P0 | `vis.tone_motion` | Verified | `pytest -k tone_motion` passed (64-d unnormalized vector, periodic dots vs white noise FFT `top16_ratio`/`H_ang`, Structure Tensor radial `RCI > 0.80` vs parallel speedlines, <= 150ms/panel, shift stability & byte determinism) |
 | SF-208 | P0 | `txt.bubble_type`, `txt.sfx` | Verified | `pytest -k "bubble_type or sfx"` 2 passed (6-class bubble morphology >= 90% accuracy + cognitive constraints `audible`/`volume`/`visible_to_other_characters`; `txt.sfx` NFKC/root normalization, monotonic repetition intensity, optional user `sfx_dictionary.json` with `gloss=None` when absent) |
-| SF-209 | P1 | `cin.action_lines`, `cin.pacing`, `cin.shot_angle` | Open | — |
+| SF-209 | P1 | `cin.action_lines`, `cin.pacing`, `cin.shot_angle` | Verified | `pytest -k "action_lines or pacing or shot_angle"` 3 passed (`focus_lines`/`speed_lines`/`none` + scale invariance; Hypothesis PPS monotonicity + `formula_version`/`normalization_snapshot`; `ECU`/`CU`/`LS` + 20-deg Dutch tilt + honest `unavailable` without entities/tags) |
 | SF-210 | P0 | Page Record assembler + query endpoints + JSONL export + stale | Open | — |
 | SF-212 | P0 | Frontend Tabs 3-5 + Exports | Open | — |
 | SF-213 | P0 | Frontend E2E + A11y + Responsive (Tabs 3-5) | Open | — |
