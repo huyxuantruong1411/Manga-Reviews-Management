@@ -14,6 +14,8 @@ _BUILTIN_STAGE_MODULES: tuple[str, ...] = (
     "backend.services.semantic.bundle.layout",
     "backend.services.semantic.bundle.order",
     "backend.services.semantic.bundle.layers",
+    "backend.services.semantic.bundle.links",
+    "backend.services.semantic.bundle.assemble",
     "backend.services.semantic.stages.txt_ocr",
 )
 _LOADED = False

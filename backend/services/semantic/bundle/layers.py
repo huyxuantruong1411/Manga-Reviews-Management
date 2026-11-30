@@ -357,6 +357,9 @@ def compute_bundle_layers_sync(
         }
 
     payload = {
+        "reading_direction": str(normalize_doc.get("reading_direction", "rtl")),
+        "is_double_spread": bool(normalize_doc.get("is_double_spread", False)),
+        "geometry": dict(geom),
         "assets": assets,
         "panel_artistic_signals": panel_signals,
         "clean_art_patch_bbox_px": patch_bbox_px,
