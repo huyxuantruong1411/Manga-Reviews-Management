@@ -270,3 +270,30 @@ class CurationCalibrateRequest(StrictRequestModel):
 class SelectionPreviewRequest(StrictRequestModel):
     spec: dict[str, Any]
     stages: list[str] | None = None
+
+
+class PageSetCreateRequest(StrictRequestModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=1000)
+    kind: Literal["static", "dynamic"] = "static"
+    spec: dict[str, Any] | None = None
+    page_uids: list[str] | None = Field(default=None, max_length=50000)
+    freeze: bool = False
+    tags: list[str] = Field(default_factory=list, max_length=20)
+
+
+class PageSetUpdateRequest(StrictRequestModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=1000)
+    add_page_uids: list[str] | None = Field(default=None, max_length=50000)
+    remove_page_uids: list[str] | None = Field(default=None, max_length=50000)
+
+
+class PageSetDuplicateRequest(StrictRequestModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class PageSetCombineRequest(StrictRequestModel):
+    op: Literal["union", "intersect", "diff"]
+    other_set_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=200)

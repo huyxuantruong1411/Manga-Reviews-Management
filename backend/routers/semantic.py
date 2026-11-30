@@ -6,8 +6,8 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
 from backend.config import settings
@@ -25,6 +25,11 @@ from backend.models.semantic import (
     CurationSummaryDTO,
     CurationThresholdsResponseDTO,
     CurationThresholdsUpdateRequest,
+    PageSetCombineRequest,
+    PageSetCreateRequest,
+    PageSetDTO,
+    PageSetDuplicateRequest,
+    PageSetUpdateRequest,
     SelectionPreviewRequest,
     StageCatalogItemDTO,
 )
@@ -43,6 +48,7 @@ from backend.services.semantic.curation.thresholds import (
 )
 from backend.services.semantic.registry.capabilities import evaluate_capabilities_from_db
 from backend.services.semantic.registry.stage_registry import get_stage_registry
+from backend.services.semantic.selection.page_set_service import PageSetError, PageSetService
 from backend.services.semantic.selection.resolver import SelectionError, SelectionResolver
 from backend.services.semantic.store.artifact_store import get_collection
 
@@ -361,3 +367,136 @@ async def list_selection_grid_pages(
     sem_settings = SemanticSettings.from_app_settings(settings)
     resolver = SelectionResolver(db=get_db_safe(), minio_svc=minio_service, sem_settings=sem_settings)
     return await resolver.list_grid_pages(manga_id=manga_id, chapter_id=chapter_id, limit=limit, cursor=cursor)
+
+
+def _page_set_svc() -> PageSetService:
+    return PageSetService(
+        db=get_db_safe(),
+        minio_svc=minio_service,
+        sem_settings=SemanticSettings.from_app_settings(settings),
+    )
+
+
+@router.post("/page-sets", response_model=PageSetDTO)
+async def create_page_set(body: PageSetCreateRequest) -> PageSetDTO:
+    """Create a static or dynamic semantic page set from spec or manual page_uids."""
+    try:
+        doc = await _page_set_svc().create_set(
+            name=body.name,
+            description=body.description,
+            kind=body.kind,
+            spec=body.spec,
+            page_uids=body.page_uids,
+            freeze=body.freeze,
+            tags=body.tags,
+        )
+        return PageSetDTO(**doc)
+    except PageSetError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message, hint=exc.hint) from exc
+
+
+@router.get("/page-sets", response_model=list[PageSetDTO])
+async def list_page_sets(kind: str | None = None, tag: str | None = None) -> list[PageSetDTO]:
+    """List saved semantic page sets."""
+    docs = await _page_set_svc().list_sets(kind=kind, tag=tag)
+    return [PageSetDTO(**d) for d in docs]
+
+
+@router.get("/page-sets/{set_id}", response_model=PageSetDTO)
+async def get_page_set(set_id: str) -> PageSetDTO:
+    """Get metadata and counts for a saved page set."""
+    try:
+        return PageSetDTO(**await _page_set_svc().get_set(set_id))
+    except PageSetError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+
+
+@router.get("/page-sets/{set_id}/items")
+async def get_page_set_items(
+    set_id: str,
+    limit: int = Query(default=100, ge=1, le=500),
+    cursor: str | None = None,
+) -> dict[str, Any]:
+    """List paginated items in a static or dynamic page set."""
+    try:
+        return await _page_set_svc().list_items(set_id, limit=limit, cursor=cursor)
+    except PageSetError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+
+
+@router.put("/page-sets/{set_id}", response_model=PageSetDTO)
+async def update_page_set(set_id: str, body: PageSetUpdateRequest) -> PageSetDTO:
+    """Update name, description, or membership of an unfrozen page set (`409 SET_FROZEN`)."""
+    try:
+        doc = await _page_set_svc().update_set(
+            set_id,
+            name=body.name,
+            description=body.description,
+            add_page_uids=body.add_page_uids,
+            remove_page_uids=body.remove_page_uids,
+        )
+        return PageSetDTO(**doc)
+    except PageSetError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+
+
+@router.post("/page-sets/{set_id}/freeze", response_model=PageSetDTO)
+async def freeze_page_set(set_id: str) -> PageSetDTO:
+    """Freeze a page set to guarantee immutable reproducibility."""
+    try:
+        return PageSetDTO(**await _page_set_svc().freeze_set(set_id))
+    except PageSetError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+
+
+@router.post("/page-sets/{set_id}/duplicate", response_model=PageSetDTO)
+async def duplicate_page_set(
+    set_id: str,
+    body: PageSetDuplicateRequest | None = Body(default=None),
+) -> PageSetDTO:
+    """Create an editable unfrozen copy of an existing page set."""
+    try:
+        doc = await _page_set_svc().duplicate_set(set_id, name=body.name if body else None)
+        return PageSetDTO(**doc)
+    except PageSetError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+
+
+@router.post("/page-sets/{set_id}/combine", response_model=PageSetDTO)
+async def combine_page_sets(set_id: str, body: PageSetCombineRequest) -> PageSetDTO:
+    """Create a new static set from union, intersect, or diff of two page sets."""
+    try:
+        doc = await _page_set_svc().combine_sets(
+            set_id,
+            op=body.op,
+            other_set_id=body.other_set_id,
+            name=body.name,
+        )
+        return PageSetDTO(**doc)
+    except PageSetError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+
+
+@router.delete("/page-sets/{set_id}")
+async def delete_page_set(set_id: str) -> dict[str, Any]:
+    """Delete a page set definition without deleting extracted `sf_features`."""
+    try:
+        return await _page_set_svc().delete_set(set_id)
+    except PageSetError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+
+
+@router.get("/page-sets/{set_id}/export")
+async def export_page_set(set_id: str, format: str = Query(default="json", pattern="^(json|csv)$")) -> Any:
+    """Export `page_uid` membership of a page set as JSON or CSV."""
+    try:
+        ctype, payload = await _page_set_svc().export_set(set_id, fmt=format)
+    except PageSetError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+    if ctype == "text/csv":
+        return Response(
+            content=payload,
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{set_id}.csv"'},
+        )
+    return payload

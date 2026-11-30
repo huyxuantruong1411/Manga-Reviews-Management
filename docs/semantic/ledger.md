@@ -51,7 +51,7 @@
 | SF-106 | P0 | Curation background task + API endpoints | Verified | `pytest -k curation_api` 2 passed (all `/curation/*` endpoints, 503/409/422, no `object_key` leak); `api-routes.md` 262 routes |
 | SF-107 | P0 | `calibrate_curation.py` + `calibration-log.md` | Verified | `pytest -k calibrate_curation` 3 passed (Li thresholding, bimodal stats, `15%` sanity warning, dry-run); `check_docs.py` clean |
 | SF-110 | P0 | Selection DSL + deterministic resolver + eligibility invariant | Verified | `pytest -k selection_resolver` 6 passed (all modes, natural sort, 5,000 pages < 1.5s, eligibility invariant, Hypothesis) |
-| SF-111 | P0 | Page sets CRUD + freeze + algebra + cascade counts | Open | — |
+| SF-111 | P0 | Page sets CRUD + freeze + algebra + cascade counts | Verified | `pytest -k page_sets` passed (CRUD, `409 SET_FROZEN`, duplicate, union/intersect/diff, JSON/CSV, cascade counts); 274 routes |
 | SF-112 | P0 | Frontend Tab 1: Curation UI | Open | — |
 | SF-113 | P0 | Frontend Tab 2: Virtualized Page Selection UI | Open | — |
 | SF-114 | P1 | Frontend Review Queue (`sf_labels`) | Open | — |
