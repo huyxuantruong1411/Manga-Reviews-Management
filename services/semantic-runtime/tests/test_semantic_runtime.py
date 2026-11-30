@@ -1,0 +1,112 @@
+"""Unit & subprocess protocol tests for isolated `services/semantic-runtime` (SF-202)."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+RUNTIME_ROOT = Path(__file__).resolve().parents[1]
+if str(RUNTIME_ROOT) not in sys.path:
+    sys.path.insert(0, str(RUNTIME_ROOT))
+
+
+def test_envelope_validation_exit_codes_and_missing_model(tmp_path: Path) -> None:
+    from semantic_rt.protocol import (
+        EXIT_BAD_ENVELOPE,
+        EXIT_MISSING_MODEL,
+        RuntimeEnvelope,
+    )
+    from semantic_rt.runner import execute_envelope_raw
+
+    # Invalid JSON / missing required keys -> exit 2
+    code_bad, events_bad = execute_envelope_raw("{not-json")
+    assert code_bad == EXIT_BAD_ENVELOPE
+    assert events_bad == []
+
+    code_missing_key, _ = execute_envelope_raw('{"protocol": "sf-runtime/1"}')
+    assert code_missing_key == EXIT_BAD_ENVELOPE
+
+    # Valid envelope referencing unverified/missing model -> exit 3 (never fakes output!)
+    env = {
+        "protocol": "sf-runtime/1",
+        "stage_key": "vis.siglip2",
+        "stage_version": "1.0.0",
+        "config": {},
+        "paths": {
+            "workdir": str(tmp_path / "work"),
+            "models_dir": str(tmp_path / "models"),
+            "cancel_token": str(tmp_path / "work" / "cancel.token"),
+            "results_dir": str(tmp_path / "work" / "results"),
+        },
+        "models": [
+            {
+                "model_key": "siglip2_so400m_naflex",
+                "dir": str(tmp_path / "models" / "siglip2"),
+                "weights_sha256": "a" * 64,
+            }
+        ],
+        "units": [{"unit_id": "u1", "inputs": {}}],
+    }
+    parsed = RuntimeEnvelope.from_dict(env)
+    assert parsed.stage_key == "vis.siglip2"
+    code_m, events_m = execute_envelope_raw(parsed.to_json())
+    assert code_m == EXIT_MISSING_MODEL
+    assert any(ev.get("code") == "MODEL_MISSING" for ev in events_m)
+
+
+def test_common_utf8_vietnamese_path_nan_guard_and_cancel_token(tmp_path: Path) -> None:
+    from semantic_rt.protocol import EXIT_CANCELLED
+    from semantic_rt.runner import execute_envelope_raw
+    from semantic_rt.stages._common import guard_finite_array, load_rgb_image_safe
+
+    # Vietnamese filename path on Windows UTF-8
+    vi_dir = tmp_path / "Thư_mục_Tiếng_Việt"
+    vi_dir.mkdir(parents=True)
+    img_path = vi_dir / "trang_đặc_trưng_01.png"
+    Image.new("RGB", (64, 96), color=(220, 220, 220)).save(img_path)
+
+    arr = load_rgb_image_safe(img_path)
+    assert arr.shape == (96, 64, 3)
+
+    with pytest.raises(ValueError, match="Non-finite"):
+        guard_finite_array(np.array([1.0, np.nan, 0.5], dtype=np.float32))
+
+    # Pre-existing cancel_token stops execution cooperatively with exit 130
+    work = tmp_path / "work_cancel"
+    work.mkdir()
+    cancel_file = work / "cancel.token"
+    cancel_file.write_text("cancel", encoding="utf-8")
+
+    env_cancel = {
+        "protocol": "sf-runtime/1",
+        "stage_key": "test.echo",
+        "stage_version": "1.0.0",
+        "mode": "model",
+        "config": {"_test_echo": True},
+        "paths": {
+            "workdir": str(work),
+            "models_dir": str(tmp_path / "models"),
+            "cancel_token": str(cancel_file),
+            "results_dir": str(work / "results"),
+        },
+        "units": [{"unit_id": "u1", "image_path": str(img_path), "inputs": {"x": 1}}],
+    }
+    import json
+
+    code_c, events_c = execute_envelope_raw(json.dumps(env_cancel))
+    assert code_c == EXIT_CANCELLED
+    assert any(ev.get("type") == "cancelled" for ev in events_c)
+
+
+def test_probe_returns_structured_hardware_json() -> None:
+    from semantic_rt.probe import collect_runtime_probe
+
+    info = collect_runtime_probe()
+    assert "python" in info
+    assert "cuda" in info
+    assert "vram_mb" in info
+    assert isinstance(info["onnx_providers"], list)

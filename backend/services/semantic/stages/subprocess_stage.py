@@ -1,0 +1,271 @@
+"""Backend adapter spawning isolated `services/semantic-runtime` subprocesses (`08 §5`, SF-202)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, AsyncIterator, Callable
+
+import jsonschema
+import numpy as np
+
+from backend.services.semantic.config import REPO_ROOT, SCHEMAS_DIR, SemanticSettings, get_semantic_settings
+from backend.services.semantic.orchestrator.executor import OOMRetryError
+from backend.services.semantic.stages.base import (
+    ExecutionUnit,
+    Readiness,
+    UnitFailure,
+    UnitResult,
+    VectorOut,
+)
+
+logger = logging.getLogger("semantic_subprocess")
+
+RUNTIME_DIR = REPO_ROOT / "services" / "semantic-runtime"
+ENVELOPE_SCHEMA_PATH = SCHEMAS_DIR / "runtime_envelope.schema.json"
+_SECRET_RE = re.compile(r"(api[_-]?key|token|secret|password)\s*[:=]\s*\S+", re.IGNORECASE)
+
+
+class MissingRuntimeModelError(RuntimeError):
+    """Raised when the isolated runtime exits with code 3 (`MODEL_MISSING`)."""
+
+
+class RuntimeProtocolError(RuntimeError):
+    """Raised when envelope validation fails or subprocess exits abnormally."""
+
+
+def _load_envelope_schema() -> dict[str, Any]:
+    return json.loads(ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def _kill_process_tree(pid: int) -> None:
+    """Terminate a subprocess and all child processes cleanly on Windows and POSIX."""
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(pid)],
+            capture_output=True,
+            check=False,
+        )
+    else:
+        try:
+            os.kill(pid, 9)
+        except ProcessLookupError:
+            pass
+
+
+class SubprocessStageRunner:
+    """Executes a batch/chunk of `ExecutionUnit`s inside an isolated Python subprocess (`sf-runtime/1`)."""
+
+    def __init__(
+        self,
+        *,
+        stage_key: str,
+        stage_version: str = "1.0.0",
+        mode: str = "model",
+        models: list[dict[str, Any]] | None = None,
+        timeout_sec: float = 600.0,
+    ) -> None:
+        self.stage_key = stage_key
+        self.stage_version = stage_version
+        self.mode = mode
+        self.models = list(models or [])
+        self.timeout_sec = timeout_sec
+
+    def _resolve_python_executable(self, sem: SemanticSettings) -> str:
+        if sem.runtime_python_path and Path(sem.runtime_python_path).is_file():
+            return str(Path(sem.runtime_python_path))
+        venv_win = RUNTIME_DIR / ".venv" / "Scripts" / "python.exe"
+        if venv_win.is_file():
+            return str(venv_win)
+        venv_posix = RUNTIME_DIR / ".venv" / "bin" / "python"
+        if venv_posix.is_file():
+            return str(venv_posix)
+        return sys.executable
+
+    async def readiness(self, ctx: Any) -> Readiness:
+        if not self.models:
+            return Readiness(status="unavailable", reasons=["NO_RUNTIME_MODELS_CONFIGURED"])
+        for m in self.models:
+            mdir = Path(m.get("dir", ""))
+            if not (mdir / "manifest.json").is_file():
+                return Readiness(status="unavailable", reasons=[f"MODEL_NOT_VERIFIED:{m.get('model_key')}"])
+        return Readiness(status="ready", mode=self.mode)
+
+    async def run(
+        self,
+        units: list[ExecutionUnit],
+        ctx: Any,
+        *,
+        fence_check: Callable[[], bool] | None = None,
+    ) -> AsyncIterator[UnitResult | UnitFailure]:
+        ctx_dict = ctx if isinstance(ctx, dict) else {}
+        sem: SemanticSettings = ctx_dict.get("sem_settings") or get_semantic_settings()
+        cfg = dict(ctx_dict.get("config") or {})
+        batch_size = max(1, int(ctx_dict.get("batch_size", 8) or 8))
+        py_exe = self._resolve_python_executable(sem)
+
+        with tempfile.TemporaryDirectory(prefix="sf_rt_") as tmp_dir_str:
+            work_dir = Path(tmp_dir_str)
+            results_dir = work_dir / "results"
+            results_dir.mkdir(parents=True, exist_ok=True)
+            cancel_token = work_dir / "cancel.token"
+
+            unit_entries: list[dict[str, Any]] = []
+            for idx, u in enumerate(units):
+                img_path = u.image_path
+                if not img_path and u.image_bytes is not None:
+                    staged_img = work_dir / f"unit_{idx}.img"
+                    staged_img.write_bytes(u.image_bytes)
+                    img_path = str(staged_img)
+                entry: dict[str, Any] = {
+                    "unit_id": u.unit_id,
+                    "inputs": u.inputs or {},
+                }
+                if u.page_uid:
+                    entry["page_uid"] = u.page_uid
+                if img_path:
+                    entry["image_path"] = str(img_path)
+                if u.idempotency_key:
+                    entry["idempotency_key"] = u.idempotency_key
+                unit_entries.append(entry)
+
+            envelope: dict[str, Any] = {
+                "protocol": "sf-runtime/1",
+                "stage_key": self.stage_key,
+                "stage_version": self.stage_version,
+                "mode": self.mode,
+                "batch_size": batch_size,
+                "config": cfg,
+                "paths": {
+                    "workdir": str(work_dir),
+                    "models_dir": str(sem.resolved_models_dir),
+                    "cancel_token": str(cancel_token),
+                    "results_dir": str(results_dir),
+                },
+                "units": unit_entries,
+            }
+            if ctx_dict.get("job_id"):
+                envelope["job_id"] = str(ctx_dict["job_id"])
+            if self.models:
+                envelope["models"] = self.models
+
+            jsonschema.validate(instance=envelope, schema=_load_envelope_schema())
+            envelope_bytes = json.dumps(envelope, ensure_ascii=False).encode("utf-8")
+
+            env_vars = dict(os.environ)
+            env_vars["PYTHONUTF8"] = "1"
+
+            proc = await asyncio.create_subprocess_exec(
+                py_exe,
+                "-m",
+                "adapter.runner",
+                "--envelope-stdin",
+                cwd=str(RUNTIME_DIR),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                env=env_vars,
+            )
+
+            assert proc.stdin is not None
+            assert proc.stdout is not None
+            assert proc.stderr is not None
+
+            proc.stdin.write(envelope_bytes)
+            await proc.stdin.drain()
+            proc.stdin.close()
+
+            yielded_items: list[UnitResult | UnitFailure] = []
+            oom_message: str | None = None
+            missing_model_msg: str | None = None
+
+            try:
+                while True:
+                    if fence_check is not None and not fence_check():
+                        cancel_token.write_text("stale_fence", encoding="utf-8")
+                        _kill_process_tree(proc.pid)
+                        break
+
+                    raw_line = await asyncio.wait_for(proc.stdout.readline(), timeout=self.timeout_sec)
+                    if not raw_line:
+                        break
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line.startswith("EVENT:"):
+                        continue
+                    ev = json.loads(line[6:])
+                    ev_type = ev.get("type")
+
+                    if ev_type == "unit_result":
+                        payload = ev.get("payload")
+                        if payload is None and ev.get("payload_path"):
+                            payload = json.loads(Path(ev["payload_path"]).read_text(encoding="utf-8"))
+                        vectors: list[VectorOut] = []
+                        if ev.get("vectors_path"):
+                            arr = np.load(ev["vectors_path"])
+                            vectors.append(
+                                VectorOut(
+                                    slot="page",
+                                    data=[float(x) for x in arr.reshape(-1)],
+                                    dim=int(arr.size),
+                                    normalized=True,
+                                )
+                            )
+                        yielded_items.append(
+                            UnitResult(
+                                unit_id=str(ev["unit_id"]),
+                                payload=dict(payload or {}),
+                                mode=str(ev.get("mode", self.mode)),
+                                quality=dict(ev.get("quality") or {}),
+                                vectors=vectors,
+                                timings=dict(ev.get("timings") or {}),
+                            )
+                        )
+                    elif ev_type == "unit_failed":
+                        if ev.get("code") in {"CUDA_OOM", "INSUFFICIENT_MEMORY"}:
+                            oom_message = str(ev.get("message", "OOM"))
+                        else:
+                            yielded_items.append(
+                                UnitFailure(
+                                    unit_id=str(ev["unit_id"]),
+                                    code=str(ev.get("code", "RUNTIME_UNIT_ERROR")),
+                                    message=str(ev.get("message", "")),
+                                    retryable=bool(ev.get("retryable", False)),
+                                )
+                            )
+                    elif ev_type == "error":
+                        if ev.get("code") == "MODEL_MISSING":
+                            missing_model_msg = str(ev.get("message", "Missing model"))
+                        elif ev.get("code") == "INSUFFICIENT_MEMORY":
+                            oom_message = str(ev.get("message", "Insufficient memory"))
+
+                stderr_bytes = await proc.stderr.read()
+                if stderr_bytes:
+                    redacted = _SECRET_RE.sub(
+                        r"\1=***REDACTED***",
+                        stderr_bytes.decode("utf-8", errors="replace").strip(),
+                    )
+                    if redacted:
+                        logger.debug("semantic-runtime stderr (%s): %s", self.stage_key, redacted)
+
+                return_code = await asyncio.wait_for(proc.wait(), timeout=10.0)
+            except asyncio.TimeoutError as exc:
+                cancel_token.write_text("timeout", encoding="utf-8")
+                _kill_process_tree(proc.pid)
+                raise TimeoutError(f"Runtime timed out for stage '{self.stage_key}'") from exc
+
+            if return_code == 3 or missing_model_msg:
+                raise MissingRuntimeModelError(missing_model_msg or f"Missing model for '{self.stage_key}'")
+            if return_code == 4 or oom_message:
+                raise OOMRetryError(oom_message or f"Insufficient memory in runtime for '{self.stage_key}'")
+            if return_code not in (0, 130):
+                raise RuntimeProtocolError(f"Runtime exited with code {return_code} for '{self.stage_key}'")
+
+            for item in yielded_items:
+                yield item

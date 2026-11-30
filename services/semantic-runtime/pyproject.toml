@@ -1,0 +1,22 @@
+[project]
+name = "semantic-runtime"
+version = "0.1.0"
+description = "Isolated GPU/ML subprocess runtime for Manga Semantic Feature Extraction"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "numpy>=1.26.0",
+    "pillow>=10.0.0",
+    "opencv-python-headless>=4.9.0",
+]
+
+[project.optional-dependencies]
+gpu = [
+    "torch>=2.2.0",
+    "transformers>=4.46.0",
+    "onnxruntime-gpu>=1.18.0",
+    "huggingface_hub>=0.25.0",
+]
+test = [
+    "pytest>=8.0.0",
+]
