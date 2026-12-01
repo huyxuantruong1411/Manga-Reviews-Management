@@ -1,6 +1,7 @@
 import type {
 	CapabilitiesResponse,
 	ChapterListItem,
+	CoordMode,
 	CurationPageDTO,
 	CurationPagesResponse,
 	CurationReviewQueueResponse,
@@ -8,12 +9,19 @@ import type {
 	CurationSummaryDTO,
 	CurationThresholdsConfig,
 	CurationThresholdsResponse,
+	ExportFormat,
+	ExtractedPageListItem,
+	FeatureHeadItem,
 	MangaListItem,
 	PageSetDTO,
 	PageSetItemDTO,
 	SelectionGridPagesResponse,
 	SelectionPreviewResponse,
 	SelectionSpecV1,
+	SemanticExportItem,
+	SemanticJobDTO,
+	SemanticPageBundle,
+	SemanticPageRecord,
 	WhatIfReport,
 } from "../types/semantic";
 import client from "./client";
@@ -318,4 +326,185 @@ export const semanticApi = {
 	deletePageSet: async (setId: string): Promise<void> => {
 		await client.delete(`/api/semantic/page-sets/${setId}`);
 	},
+
+	// Jobs & Orchestration (Tab 3 & Tab 4)
+	previewJobPlan: async (body: {
+		name?: string;
+		selection_spec: SelectionSpecV1;
+		stages: string[];
+		options?: Record<string, unknown>;
+	}): Promise<SemanticJobDTO> => {
+		const res = await client.post<SemanticJobDTO>("/api/semantic/jobs", body, {
+			params: { dry_run: true },
+		});
+		return res.data;
+	},
+
+	createJob: async (body: {
+		name?: string;
+		selection_spec: SelectionSpecV1;
+		stages: string[];
+		options?: Record<string, unknown>;
+	}): Promise<SemanticJobDTO> => {
+		const res = await client.post<SemanticJobDTO>("/api/semantic/jobs", body);
+		return res.data;
+	},
+
+	listJobs: async (params?: {
+		state?: string;
+		limit?: number;
+	}): Promise<{ items: SemanticJobDTO[]; total: number }> => {
+		const res = await client.get<{ items: SemanticJobDTO[]; total: number }>(
+			"/api/semantic/jobs",
+			{ params },
+		);
+		return res.data;
+	},
+
+	getJob: async (jobId: string): Promise<SemanticJobDTO> => {
+		const res = await client.get<SemanticJobDTO>(
+			`/api/semantic/jobs/${encodeURIComponent(jobId)}`,
+		);
+		return res.data;
+	},
+
+	pauseJob: async (jobId: string): Promise<SemanticJobDTO> => {
+		const res = await client.post<SemanticJobDTO>(
+			`/api/semantic/jobs/${encodeURIComponent(jobId)}/pause`,
+		);
+		return res.data;
+	},
+
+	resumeJob: async (jobId: string): Promise<SemanticJobDTO> => {
+		const res = await client.post<SemanticJobDTO>(
+			`/api/semantic/jobs/${encodeURIComponent(jobId)}/resume`,
+		);
+		return res.data;
+	},
+
+	cancelJob: async (jobId: string): Promise<SemanticJobDTO> => {
+		const res = await client.post<SemanticJobDTO>(
+			`/api/semantic/jobs/${encodeURIComponent(jobId)}/cancel`,
+		);
+		return res.data;
+	},
+
+	retryJob: async (jobId: string): Promise<SemanticJobDTO> => {
+		const res = await client.post<SemanticJobDTO>(
+			`/api/semantic/jobs/${encodeURIComponent(jobId)}/retry`,
+		);
+		return res.data;
+	},
+
+	// Feature Library & Page Record (Tab 5)
+	listExtractedPages: async (params?: {
+		manga_id?: string;
+		chapter_id?: string;
+		stage_key?: string;
+		has_bundle?: boolean;
+		is_stale?: boolean;
+		limit?: number;
+		offset?: number;
+	}): Promise<{
+		items: ExtractedPageListItem[];
+		total: number;
+		limit: number;
+		offset: number;
+	}> => {
+		const res = await client.get<{
+			items: ExtractedPageListItem[];
+			total: number;
+			limit: number;
+			offset: number;
+		}>("/api/semantic/pages", { params });
+		return res.data;
+	},
+
+	getPageRecord: async (
+		pageUid: string,
+		params?: {
+			stages?: string;
+			include_payload?: boolean;
+			coords?: CoordMode;
+		},
+	): Promise<SemanticPageRecord> => {
+		const res = await client.get<SemanticPageRecord>(
+			`/api/semantic/pages/${encodeURIComponent(pageUid)}/record`,
+			{ params },
+		);
+		return res.data;
+	},
+
+	getPageFeatures: async (pageUid: string): Promise<FeatureHeadItem[]> => {
+		const res = await client.get<FeatureHeadItem[]>(
+			`/api/semantic/pages/${encodeURIComponent(pageUid)}/features`,
+		);
+		return res.data;
+	},
+
+	getPageBundle: async (
+		pageUid: string,
+		coords: CoordMode = "normalized",
+	): Promise<SemanticPageBundle> => {
+		const res = await client.get<SemanticPageBundle>(
+			`/api/semantic/pages/${encodeURIComponent(pageUid)}/bundle`,
+			{ params: { coords } },
+		);
+		return res.data;
+	},
+
+	invalidateFeatures: async (body: {
+		page_uids?: string[];
+		set_id?: string;
+		stage_keys: string[];
+		reason: string;
+	}): Promise<{
+		ok: boolean;
+		page_count: number;
+		invalidated_heads: number;
+	}> => {
+		const res = await client.post<{
+			ok: boolean;
+			page_count: number;
+			invalidated_heads: number;
+		}>("/api/semantic/features/invalidate", body);
+		return res.data;
+	},
+
+	// Exports (Tab 7)
+	createExport: async (body: {
+		set_id?: string;
+		job_id?: string;
+		format?: ExportFormat;
+		stages?: string[];
+		coords?: CoordMode;
+		include_vectors?: boolean;
+	}): Promise<SemanticExportItem> => {
+		const res = await client.post<SemanticExportItem>(
+			"/api/semantic/exports",
+			body,
+		);
+		return res.data;
+	},
+
+	listExports: async (): Promise<{
+		items: SemanticExportItem[];
+		total: number;
+	}> => {
+		const res = await client.get<{
+			items: SemanticExportItem[];
+			total: number;
+		}>("/api/semantic/exports");
+		return res.data;
+	},
+
+	getExport: async (exportId: string): Promise<SemanticExportItem> => {
+		const res = await client.get<SemanticExportItem>(
+			`/api/semantic/exports/${encodeURIComponent(exportId)}`,
+		);
+		return res.data;
+	},
+
+	getExportDownloadUrl: (exportId: string, fileName: string): string =>
+		`/api/semantic/exports/${encodeURIComponent(exportId)}/download/${encodeURIComponent(fileName)}`,
 };

@@ -465,3 +465,229 @@ export interface ChapterListItem {
 	scanlation_group?: string | null;
 	page_count?: number;
 }
+
+export type CoordMode = "normalized" | "pixel" | "lmm_1000";
+export type ExportFormat = "jsonl" | "jsonl+npy" | "parquet";
+
+export interface StagePlanItem {
+	key: string;
+	reason: "requested" | "required_by" | "optional";
+	mode: string | null;
+	units_total: number;
+	units_reused: number;
+	units_to_compute: number;
+	est_seconds: number | null;
+	est_confidence: string;
+}
+
+export type JobState =
+	| "queued"
+	| "planning"
+	| "running"
+	| "paused"
+	| "completed"
+	| "partial"
+	| "failed"
+	| "cancelled"
+	| "failed_precondition";
+
+export interface SemanticJobDTO {
+	ok?: boolean;
+	dry_run?: boolean;
+	job_id: string;
+	name: string;
+	state: JobState;
+	options: Record<string, unknown>;
+	stages_requested?: string[];
+	stages_planned: StagePlanItem[];
+	totals: {
+		pages_selected: number;
+		pages_context: number;
+		units_total: number;
+		units_reused: number;
+		units_to_compute: number;
+	};
+	progress?: {
+		done: number;
+		reused?: number;
+		failed: number;
+		skipped: number;
+		held?: number;
+		current_stage?: string | null;
+	};
+	warnings?: string[];
+	precondition_reasons?: string[];
+	error?: { code?: string; message?: string } | string | null;
+	created_at?: string;
+	started_at?: string | null;
+	finished_at?: string | null;
+}
+
+export interface SemanticJobEvent {
+	type: string;
+	job_id: string;
+	ts?: string;
+	stage_key?: string | null;
+	page_uid?: string | null;
+	state?: string | null;
+	message?: string | null;
+	progress?: SemanticJobDTO["progress"];
+}
+
+export interface ExtractedPageListItem {
+	page_uid: string;
+	manga_id: string;
+	manga_title: string;
+	chapter_id: string;
+	chapter_number: string;
+	page_number: number;
+	width: number;
+	height: number;
+	thumb_url: string | null;
+	stage_keys: string[];
+	stage_count: number;
+	has_bundle: boolean;
+	is_stale: boolean;
+	updated_at: string;
+}
+
+export interface FeatureHeadItem {
+	stage_key: string;
+	feature_id: string;
+	mode: string;
+	stage_version: string;
+	is_stale: boolean;
+	stale_reason: string | null;
+	q_summary: {
+		conf_status?: string;
+		qa_gate_tier?: string;
+		raw_conf?: number | null;
+	};
+	produced_at: string;
+}
+
+export interface BundlePanelItem {
+	panel_id: string;
+	order: number;
+	bbox: [number, number, number, number];
+	polygon?: Array<[number, number]>;
+	artistic_signals?: Record<string, number | null>;
+}
+
+export interface BundleBalloonItem {
+	balloon_id: string;
+	panel_id: string | null;
+	bbox: [number, number, number, number];
+	polygon?: Array<[number, number]>;
+	tail_tip?: [number, number] | null;
+	bubble_class?: string | null;
+}
+
+export interface BundleTextItem {
+	text_id: string;
+	panel_id: string | null;
+	balloon_id: string | null;
+	bbox: [number, number, number, number];
+	layer_type: string;
+	is_essential_text: boolean;
+	global_reading_order: number;
+	intra_panel_order: number;
+	normalized?: string;
+	ocr_raw?: string;
+}
+
+export interface BundleEntityItem {
+	entity_id: string;
+	kind: "face" | "body";
+	panel_id: string | null;
+	bbox: [number, number, number, number];
+}
+
+export interface SemanticPageBundle {
+	schema: string;
+	page_uid: string;
+	idempotency_key: string;
+	reading_direction: "rtl" | "ltr";
+	is_double_spread: boolean;
+	panels: BundlePanelItem[];
+	balloons: BundleBalloonItem[];
+	text_elements: BundleTextItem[];
+	entities: BundleEntityItem[];
+	missing_components: string[];
+	component_modes: Record<string, string>;
+	layer_urls?: Record<string, string>;
+}
+
+export interface SemanticPageRecord {
+	schema: string;
+	coords: CoordMode;
+	page: {
+		page_uid: string;
+		manga_id: string;
+		chapter_id: string;
+		page_number: number;
+		content_sha256: string;
+		width: number;
+		height: number;
+		image_url: string | null;
+	};
+	curation: {
+		status: CurationStatus;
+		effective_status: CurationStatus;
+		eligibility_source: string;
+		flags: string[];
+		reasons: ReasonDTO[];
+	};
+	bundle: SemanticPageBundle | null;
+	features: Record<
+		string,
+		{
+			feature_id?: string;
+			mode?: string;
+			stage_version?: string;
+			is_stale?: boolean;
+			stale_reason?: string | null;
+			status?: string;
+			reasons?: string[];
+			q_summary?: {
+				conf_status?: string;
+				qa_gate_tier?: string;
+			};
+			payload?: Record<string, unknown>;
+		}
+	>;
+	vectors: Record<
+		string,
+		Array<{ slot: string; table: string; vector_id: string; dim?: number }>
+	>;
+	provenance: {
+		models: Array<{
+			model_key: string;
+			weights_sha256: string;
+			license_class: string;
+		}>;
+		jobs: string[];
+		generated_at: string;
+		git_commit: string;
+	};
+}
+
+export interface SemanticExportFileItem {
+	name: string;
+	sha256: string;
+	bytes: number;
+	content_type?: string;
+}
+
+export interface SemanticExportItem {
+	export_id: string;
+	source: Record<string, unknown>;
+	format: ExportFormat;
+	coords: CoordMode;
+	record_count: number;
+	files: SemanticExportFileItem[];
+	manifest: Record<string, unknown>;
+	state: "queued" | "running" | "completed" | "failed";
+	created_at: string;
+	expires_at: string;
+}

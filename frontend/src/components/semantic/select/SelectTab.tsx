@@ -21,6 +21,7 @@ import type {
 	MangaListItem,
 	PageSetDTO,
 	SelectionGridPageItem,
+	SelectionSpecV1,
 } from "@/types/semantic";
 import { PageGrid } from "./PageGrid";
 import { PageSetList } from "./PageSetList";
@@ -30,7 +31,7 @@ import { SourceTree } from "./SourceTree";
 interface SelectTabProps {
 	initialSetId?: string | null;
 	fromSource?: string | null;
-	onProceedExtract: () => void;
+	onProceedExtract: (spec: SelectionSpecV1) => void;
 }
 
 const DEFAULT_SAMPLE: SampleDraft = {
@@ -410,7 +411,7 @@ export const SelectTab: React.FC<SelectTabProps> = ({
 						onSavePageSet={async (payload) => {
 							await pageSetsHook.createPageSet.mutateAsync(payload);
 						}}
-						onProceedExtract={onProceedExtract}
+						onProceedExtract={() => onProceedExtract(spec)}
 					/>
 				</div>
 			)}

@@ -16,11 +16,16 @@ import {
 	Sparkles,
 } from "lucide-react";
 import type React from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { semanticApi } from "@/api/semantic";
 import { CapabilityBar } from "@/components/semantic/CapabilityBar";
 import { CurationTab } from "@/components/semantic/curation/CurationTab";
 import { ReviewQueue } from "@/components/semantic/curation/ReviewQueue";
+import { ExportsTab } from "@/components/semantic/exports/ExportsTab";
+import { ExtractTab } from "@/components/semantic/extract/ExtractTab";
+import { LibraryTab } from "@/components/semantic/library/LibraryTab";
+import { RunsTab } from "@/components/semantic/runs/RunsTab";
 import { StageBadge } from "@/components/semantic/StageBadge";
 import { SelectTab } from "@/components/semantic/select/SelectTab";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { SelectionSpecV1 } from "@/types/semantic";
 
 const semanticQueryClient = new QueryClient({
 	defaultOptions: {
@@ -89,15 +95,28 @@ const PhasePendingNotice: React.FC<{
 const SemanticLabShell: React.FC = () => {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const activeTab = normalizeTab(searchParams.get("tab"));
+	const [basketSpec, setBasketSpec] = useState<SelectionSpecV1 | null>(null);
 
 	const { data, isLoading, isError, refetch } = useQuery({
 		queryKey: ["semantic", "capabilities"],
 		queryFn: semanticApi.getCapabilities,
 	});
 
-	const handleTabChange = (nextTab: string) => {
+	const handleTabChange = (
+		nextTab: string,
+		extraParams?: Record<string, string | null>,
+	) => {
 		const next = new URLSearchParams(searchParams);
 		next.set("tab", normalizeTab(nextTab));
+		if (extraParams) {
+			for (const [k, v] of Object.entries(extraParams)) {
+				if (v === null) {
+					next.delete(k);
+				} else {
+					next.set(k, v);
+				}
+			}
+		}
 		setSearchParams(next, { replace: true });
 	};
 
@@ -261,31 +280,38 @@ const SemanticLabShell: React.FC = () => {
 					<SelectTab
 						initialSetId={searchParams.get("set")}
 						fromSource={searchParams.get("from")}
-						onProceedExtract={() => handleTabChange("extract")}
+						onProceedExtract={(spec) => {
+							setBasketSpec(spec);
+							handleTabChange("extract");
+						}}
 					/>
 				</TabsContent>
 
 				<TabsContent value="extract">
-					<PhasePendingNotice
-						title="Chọn stage & Lập kế hoạch trích xuất"
-						phaseLabel="Pha 2 (SF-212)"
-						description="Chọn stage trích xuất, xem trước tái sử dụng và dự toán chi phí (dry-run) sẽ sẵn sàng ở Pha 2."
+					<ExtractTab
+						capabilities={data}
+						initialSetId={searchParams.get("set")}
+						basketSpec={basketSpec}
+						onGoSelect={() => handleTabChange("select")}
+						onJobStarted={(jobId) => handleTabChange("runs", { job: jobId })}
 					/>
 				</TabsContent>
 
 				<TabsContent value="runs">
-					<PhasePendingNotice
-						title="Theo dõi tiến trình job"
-						phaseLabel="Pha 2 (SF-212)"
-						description="Theo dõi chunk SSE, tạm dừng, hủy và thử lại đơn vị lỗi sẽ sẵn sàng ở Pha 2."
+					<RunsTab
+						selectedJobId={searchParams.get("job")}
+						onSelectJob={(jobId) => handleTabChange("runs", { job: jobId })}
+						onGoSelect={() => handleTabChange("select")}
 					/>
 				</TabsContent>
 
 				<TabsContent value="library">
-					<PhasePendingNotice
-						title="Thư viện đặc trưng & Kiểm tra trang"
-						phaseLabel="Pha 2 (SF-212)"
-						description="Trình xem Page Record kết hợp lớp phủ SVG (panel, balloon, reading order, lớp lineart/screentone) sẽ sẵn sàng ở Pha 2."
+					<LibraryTab
+						selectedPageUid={searchParams.get("page")}
+						onSelectPage={(pageUid) =>
+							handleTabChange("library", { page: pageUid })
+						}
+						onGoExtract={() => handleTabChange("extract")}
 					/>
 				</TabsContent>
 
@@ -299,11 +325,7 @@ const SemanticLabShell: React.FC = () => {
 				</TabsContent>
 
 				<TabsContent value="exports">
-					<PhasePendingNotice
-						title="Xuất dữ liệu JSONL & Manifest"
-						phaseLabel="Pha 2 (SF-212)"
-						description="Xuất Page Record theo chuẩn JSONL/CSV kèm provenance sẽ sẵn sàng ở Pha 2."
-					/>
+					<ExportsTab />
 				</TabsContent>
 			</Tabs>
 		</div>

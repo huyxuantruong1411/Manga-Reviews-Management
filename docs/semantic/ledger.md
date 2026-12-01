@@ -74,7 +74,7 @@
 | SF-208 | P0 | `txt.bubble_type`, `txt.sfx` | Verified | `pytest -k "bubble_type or sfx"` 2 passed (6-class bubble morphology >= 90% accuracy + cognitive constraints `audible`/`volume`/`visible_to_other_characters`; `txt.sfx` NFKC/root normalization, monotonic repetition intensity, optional user `sfx_dictionary.json` with `gloss=None` when absent) |
 | SF-209 | P1 | `cin.action_lines`, `cin.pacing`, `cin.shot_angle` | Verified | `pytest -k "action_lines or pacing or shot_angle"` 3 passed (`focus_lines`/`speed_lines`/`none` + scale invariance; Hypothesis PPS monotonicity + `formula_version`/`normalization_snapshot`; `ECU`/`CU`/`LS` + 20-deg Dutch tilt + honest `unavailable` without entities/tags) |
 | SF-210 | P0 | Page Record assembler + query endpoints + JSONL export + stale | Verified | `pytest -k "record or export or stale"` 6 passed (`sf-page-record/1`, `normalized`/`pixel`/`lmm_1000` coords, 0 `object_key`/MinIO key leaks, transitive `is_stale` + non-destructive `/features/invalidate`, JSONL + `manifest.json` SHA-256 & path-traversal rejection; 296 routes) |
-| SF-212 | P0 | Frontend Tabs 3-5 + Exports | Open | — |
+| SF-212 | P0 | Frontend Tabs 3-5 + Exports | Verified | `biome check` (0 warnings/errors in new files), `tsc -b`, `vite build` passed (0 inline styles/raw hex; `ExtractTab` stage picker/auto-deps/dry-run/Gemini confirm, `RunsTab` SSE+polling fallback, `LibraryTab` SVG overlay + layer switcher + stale/invalidate, `ExportsTab` JSONL+manifest) |
 | SF-213 | P0 | Frontend E2E + A11y + Responsive (Tabs 3-5) | Open | — |
 | SF-214 | P2 | `cur.t4_spread` | Verified | `pytest -k spread` passed (`NATIVE_SPREAD` / `SPLIT_PAIR_CANDIDATE` / `NONE` flag-only detection with 0 image artifacts) |
 | SF-215 | P0 | Phase 2 Gate | Open | — |
