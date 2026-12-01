@@ -7,12 +7,14 @@ Run command:
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any
 
 from backend.core.redis import close_redis_pool, get_redis_settings, init_redis_pool
 from backend.database.connection import close_mongo_connection, connect_to_mongo, get_db
 from backend.services.minio_service import minio_service
 from backend.services.semantic.orchestrator.executor import SemanticJobExecutor
+from backend.services.semantic.store.artifact_store import get_collection
 from backend.tasks.semantic import (
     run_calibration_job,
     run_curation_scan,
@@ -23,14 +25,35 @@ from backend.tasks.semantic import (
 logger = logging.getLogger("semantic_worker")
 
 
-async def recover_stuck_chunks(ctx: dict[str, Any]) -> None:
-    """Startup hook: connect Mongo & Redis, recover expired chunk leases, and clean expired staged docs."""
-    await connect_to_mongo()
-    await init_redis_pool()
-    db = get_db()
+async def recover_stuck_chunks(
+    ctx: dict[str, Any] | None = None,
+    *,
+    db: Any | None = None,
+    staged_ttl_min: int | None = None,
+) -> dict[str, int]:
+    """Startup hook: connect Mongo & Redis if needed, recover expired chunk leases, and clean expired staged docs."""
+    if db is None:
+        await connect_to_mongo()
+        await init_redis_pool()
+        db = get_db()
+
     executor = SemanticJobExecutor(db=db, minio_svc=minio_service)
-    recovered = await executor.recover_stuck_chunks()
-    logger.info("Semantic worker started; recovered %d expired chunk(s).", recovered)
+    chunks_col = get_collection(db, "sf_job_chunks")
+    recovered = 0
+    if chunks_col is not None:
+        res = await chunks_col.update_many(
+            {"state": "running", "lease_until": {"$lt": datetime.now(timezone.utc)}},
+            {"$set": {"state": "queued", "worker_id": None, "lease_until": None}},
+        )
+        recovered = int(getattr(res, "modified_count", 0))
+
+    ttl = int(staged_ttl_min if staged_ttl_min is not None else executor.sem.staged_ttl_min)
+    gc_report = await executor.feature_store.gc_staged_and_versions(staged_ttl_min=ttl, dry_run=False)
+    expired_staged = int(gc_report.get("staged_rejected", 0))
+    logger.info(
+        "Semantic worker started; recovered %d expired chunk(s), rejected %d staged doc(s).", recovered, expired_staged
+    )
+    return {"recovered_chunks": recovered, "expired_staged": expired_staged}
 
 
 async def release_resources(ctx: dict[str, Any]) -> None:

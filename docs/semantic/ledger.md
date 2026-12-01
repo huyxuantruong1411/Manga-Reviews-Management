@@ -76,7 +76,7 @@
 | SF-210 | P0 | Page Record assembler + query endpoints + JSONL export + stale | Open | — |
 | SF-212 | P0 | Frontend Tabs 3-5 + Exports | Open | — |
 | SF-213 | P0 | Frontend E2E + A11y + Responsive (Tabs 3-5) | Open | — |
-| SF-214 | P2 | `cur.t4_spread` | Open | — |
+| SF-214 | P2 | `cur.t4_spread` | Verified | `pytest -k spread` passed (`NATIVE_SPREAD` / `SPLIT_PAIR_CANDIDATE` / `NONE` flag-only detection with 0 image artifacts) |
 | SF-215 | P0 | Phase 2 Gate | Open | — |
 
 ## Phase 3 — GPU Encoders & Tagging

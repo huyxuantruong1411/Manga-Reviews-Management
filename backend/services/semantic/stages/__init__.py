@@ -10,6 +10,7 @@ _BUILTIN_STAGE_MODULES: tuple[str, ...] = (
     "backend.services.semantic.curation.tier2_layout",
     "backend.services.semantic.curation.ocr_lexicon",
     "backend.services.semantic.curation.fusion",
+    "backend.services.semantic.curation.tier4_spread",
     "backend.services.semantic.bundle.normalize",
     "backend.services.semantic.bundle.layout",
     "backend.services.semantic.bundle.order",
