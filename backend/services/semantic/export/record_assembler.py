@@ -1,0 +1,956 @@
+"""Page Record assembler, coordinate converter, stale detector & JSONL exporter (`03 §7, §10`, `09 §6-7`, SF-210)."""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import io
+import json
+import subprocess
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from typing import Any
+from uuid import uuid4
+
+from bson import ObjectId
+from PIL import Image, ImageDraw
+
+from backend.config import settings
+from backend.models.semantic import CoordMode, FeatureHeadDTO
+from backend.services.semantic.config import SemanticSettings
+from backend.services.semantic.registry.capabilities import evaluate_capabilities_from_db
+from backend.services.semantic.registry.model_registry import load_model_records
+from backend.services.semantic.registry.stage_registry import get_stage_registry
+from backend.services.semantic.stages.base import MAX_INLINE_PAYLOAD_BYTES
+from backend.services.semantic.store.artifact_store import get_collection
+from backend.services.semantic.store.idempotency import compute_sha256_bytes
+
+ALLOWED_LAYER_KINDS = {"text_mask", "clean_art_lite", "lineart", "screentone_map"}
+
+
+class SemanticRecordNotFoundError(LookupError):
+    """Raised when a requested page, bundle, feature, or export does not exist."""
+
+
+class ExportValidationError(ValueError):
+    """Raised on invalid export arguments or path-traversal attempts."""
+
+    def __init__(self, code: str, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+
+
+@lru_cache(maxsize=1)
+def _resolve_git_commit() -> str:
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "--short=12", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip()
+    except Exception:
+        pass
+    return "unknown"
+
+
+def _clean_bson(obj: Any) -> Any:
+    if isinstance(obj, ObjectId):
+        return str(obj)
+    if isinstance(obj, datetime):
+        if obj.tzinfo is None:
+            obj = obj.replace(tzinfo=timezone.utc)
+        return obj.isoformat().replace("+00:00", "Z")
+    if isinstance(obj, dict):
+        return {str(k): _clean_bson(v) for k, v in obj.items() if k != "_id"}
+    if isinstance(obj, list):
+        return [_clean_bson(v) for v in obj]
+    return obj
+
+
+def transform_coordinates(data: Any, *, coords: CoordMode, width: int, height: int) -> Any:
+    """Recursively convert `[0, 1]` coordinates into `normalized`, `pixel`, or `lmm_1000` (`03 §10`)."""
+    if coords == "normalized":
+        return data
+    sx = float(width) if coords == "pixel" else 1000.0
+    sy = float(height) if coords == "pixel" else 1000.0
+
+    def _walk(node: Any) -> Any:
+        if isinstance(node, dict):
+            out: dict[str, Any] = {}
+            for k, v in node.items():
+                if (
+                    k == "bbox"
+                    and isinstance(v, (list, tuple))
+                    and len(v) == 4
+                    and all(isinstance(x, (int, float)) for x in v)
+                ):
+                    out[k] = [
+                        round(float(v[0]) * sx, 2),
+                        round(float(v[1]) * sy, 2),
+                        round(float(v[2]) * sx, 2),
+                        round(float(v[3]) * sy, 2),
+                    ]
+                elif (
+                    k == "polygon"
+                    and isinstance(v, list)
+                    and all(isinstance(pt, (list, tuple)) and len(pt) >= 2 for pt in v)
+                ):
+                    out[k] = [[round(float(pt[0]) * sx, 2), round(float(pt[1]) * sy, 2)] for pt in v]
+                elif (
+                    k in {"tail_tip", "focus_center", "target_xy"}
+                    and isinstance(v, (list, tuple))
+                    and len(v) == 2
+                    and all(isinstance(x, (int, float)) for x in v)
+                ):
+                    out[k] = [round(float(v[0]) * sx, 2), round(float(v[1]) * sy, 2)]
+                else:
+                    out[k] = _walk(v)
+            return out
+        if isinstance(node, list):
+            return [_walk(x) for x in node]
+        return node
+
+    return _walk(copy.deepcopy(data))
+
+
+def sanitize_bundle_for_client(
+    bundle_doc: dict[str, Any],
+    *,
+    page_uid: str,
+    coords: CoordMode = "normalized",
+    width: int = 1000,
+    height: int = 1400,
+) -> dict[str, Any]:
+    """Strip internal MinIO `assets.*.key` and attach safe streaming `layer_urls`."""
+    cleaned = _clean_bson(bundle_doc)
+    raw_assets = cleaned.get("assets") or {}
+    safe_assets: dict[str, dict[str, Any]] = {}
+    layer_urls: dict[str, str] = {}
+    for kind, meta in raw_assets.items():
+        if isinstance(meta, dict):
+            safe_assets[kind] = {"sha256": meta.get("sha256", "")}
+            if kind in ALLOWED_LAYER_KINDS:
+                layer_urls[kind] = f"/api/semantic/pages/{page_uid}/layers/{kind}"
+    cleaned["assets"] = safe_assets
+    cleaned["layer_urls"] = layer_urls
+    return transform_coordinates(cleaned, coords=coords, width=width, height=height)
+
+
+def _validate_safe_export_filename(file_name: str) -> str:
+    cleaned = (file_name or "").strip()
+    if (
+        not cleaned
+        or ".." in cleaned
+        or "/" in cleaned
+        or "\\" in cleaned
+        or ":" in cleaned
+        or "\x00" in cleaned
+        or "%" in cleaned
+    ):
+        raise ExportValidationError(
+            "INVALID_EXPORT_PATH",
+            f"Tên tệp tải xuống không hợp lệ: '{file_name}'.",
+            status_code=400,
+        )
+    return cleaned
+
+
+class PageRecordAndExportService:
+    """Domain service for Page Records, Feature Heads, Bundles, Stale Invalidation & Exports (`SF-210`)."""
+
+    def __init__(self, db: Any, minio_svc: Any) -> None:
+        self.db = db
+        self.minio = minio_svc
+        self.reg = get_stage_registry()
+        self.sem = SemanticSettings.from_app_settings(settings)
+
+    async def _find_chapter_page_meta(self, page_uid: str) -> dict[str, Any] | None:
+        curation_col = get_collection(self.db, "sf_page_curation")
+        cdoc = await curation_col.find_one({"page_uid": page_uid}) if curation_col is not None else None
+
+        chapters_col = get_collection(self.db, "chapters")
+        found_ch: dict[str, Any] | None = None
+        found_p: dict[str, Any] | None = None
+
+        if chapters_col is not None:
+            if cdoc and cdoc.get("chapter_id"):
+                cid = str(cdoc["chapter_id"])
+                q_id = ObjectId(cid) if ObjectId.is_valid(cid) else cid
+                ch = await chapters_col.find_one({"_id": q_id})
+                if ch is not None:
+                    for p in ch.get("pages") or []:
+                        if isinstance(p, dict):
+                            puid = str(p.get("page_uid") or f"{cid}:{p.get('page_number')}")
+                            if puid == page_uid:
+                                found_ch = ch
+                                found_p = p
+                                break
+            if found_p is None:
+                async for ch in chapters_col.find({}):
+                    cid = str(ch["_id"])
+                    for p in ch.get("pages") or []:
+                        if isinstance(p, dict):
+                            puid = str(p.get("page_uid") or f"{cid}:{p.get('page_number')}")
+                            if puid == page_uid:
+                                found_ch = ch
+                                found_p = p
+                                break
+                    if found_p is not None:
+                        break
+
+        if found_p is None and cdoc is None:
+            return None
+
+        cid_str = str(found_ch["_id"]) if found_ch is not None else str((cdoc or {}).get("chapter_id", ""))
+        mid_str = str((found_ch or {}).get("manga_id") or (cdoc or {}).get("manga_id", ""))
+        pnum = int((found_p or {}).get("page_number") or (cdoc or {}).get("page_number") or 1)
+        sha = str((found_p or {}).get("sha256") or (cdoc or {}).get("content_sha256") or "")
+        t1_img = (((cdoc or {}).get("tier1") or {}).get("image")) or {}
+        width = int((found_p or {}).get("width") or t1_img.get("width") or 1000)
+        height = int((found_p or {}).get("height") or t1_img.get("height") or 1400)
+        obj_key = (found_p or {}).get("object_key")  # Internal only — NEVER return to API callers!
+
+        return {
+            "page_uid": page_uid,
+            "manga_id": mid_str,
+            "chapter_id": cid_str,
+            "chapter_number": str((found_ch or {}).get("chapter_number", "")),
+            "page_number": pnum,
+            "content_sha256": sha,
+            "width": width,
+            "height": height,
+            "_internal_object_key": obj_key,
+            "curation_doc": cdoc,
+        }
+
+    async def _load_heads_with_staleness(
+        self,
+        page_uid: str,
+        *,
+        current_sha: str,
+    ) -> list[tuple[dict[str, Any], dict[str, Any], bool, str | None]]:
+        """Load `(head_doc, feature_doc, is_stale, stale_reason)` for all published page heads in topo order."""
+        heads_col = get_collection(self.db, "sf_feature_heads")
+        features_col = get_collection(self.db, "sf_features")
+        bundles_col = get_collection(self.db, "sf_page_bundles")
+        if heads_col is None or features_col is None:
+            return []
+
+        raw_heads = await heads_col.find({"subject_type": "page", "subject_id": page_uid}).to_list(length=200)
+        if not raw_heads:
+            return []
+
+        model_records = await load_model_records(self.db)
+        head_by_stage: dict[str, dict[str, Any]] = {}
+        feat_by_stage: dict[str, dict[str, Any]] = {}
+
+        for h in raw_heads:
+            sk = str(h.get("stage_key", ""))
+            fid = h.get("feature_id")
+            if not sk or fid is None:
+                continue
+            fdoc = await features_col.find_one({"_id": fid})
+            if fdoc is None:
+                continue
+            head_by_stage[sk] = h
+            feat_by_stage[sk] = fdoc
+
+        # Also check latest bundle idempotency key if `bun.assemble` isn't in `sf_feature_heads`
+        latest_bundle_idem: str | None = None
+        if bundles_col is not None:
+            bdocs = await bundles_col.find({"page_uid": page_uid}).sort("produced_at", -1).limit(1).to_list(length=1)
+            if bdocs:
+                latest_bundle_idem = str(bdocs[0].get("idempotency_key", ""))
+
+        # Evaluate direct & transitive staleness in topological stage order (`03 §7`)
+        all_specs = {s.key: s for s in self.reg.list_stages()}
+        ordered_keys = sorted(
+            head_by_stage.keys(),
+            key=lambda k: (all_specs[k].phase if k in all_specs else 99, k),
+        )
+        # Multi-pass relaxation handles arbitrary DAG depth among present heads
+        stale_map: dict[str, tuple[bool, str | None]] = {}
+        for _ in range(3):
+            for sk in ordered_keys:
+                h = head_by_stage[sk]
+                fdoc = feat_by_stage[sk]
+                spec = all_specs.get(sk)
+
+                if bool(h.get("is_stale", False)) or bool(fdoc.get("is_stale", False)):
+                    reason = str(h.get("stale_reason") or fdoc.get("stale_reason") or "manual_invalidated")
+                    stale_map[sk] = (True, reason)
+                    continue
+
+                if spec is not None and str(fdoc.get("stage_version", "")) != spec.version:
+                    stale_map[sk] = (True, f"stage_version_changed:{fdoc.get('stage_version')}->{spec.version}")
+                    continue
+
+                if current_sha and fdoc.get("subject_digest") and str(fdoc["subject_digest"]) != current_sha:
+                    stale_map[sk] = (True, "content_sha256_changed")
+                    continue
+
+                if spec is not None and spec.model_keys:
+                    cur_weights = sorted(
+                        str(model_records.get(mk, {}).get("weights_sha256", ""))
+                        for mk in spec.model_keys
+                        if model_records.get(mk, {}).get("weights_sha256")
+                    )
+                    recorded_weights = sorted(
+                        str(w) for w in ((fdoc.get("provenance") or {}).get("weights_sha256") or []) if w
+                    )
+                    if cur_weights != recorded_weights:
+                        stale_map[sk] = (True, "model_weights_changed")
+                        continue
+
+                up_used = fdoc.get("upstream") or {}
+                up_stale: str | None = None
+                for up_sk, used_idem in up_used.items():
+                    if up_sk in head_by_stage:
+                        cur_up_idem = str(head_by_stage[up_sk].get("idempotency_key", ""))
+                        if cur_up_idem != str(used_idem):
+                            up_stale = f"upstream_changed:{up_sk}"
+                            break
+                        if stale_map.get(up_sk, (False, None))[0]:
+                            up_stale = f"upstream_stale:{up_sk}"
+                            break
+                    elif up_sk == "bun.assemble" and latest_bundle_idem and latest_bundle_idem != str(used_idem):
+                        up_stale = "upstream_changed:bun.assemble"
+                        break
+
+                if up_stale is not None:
+                    stale_map[sk] = (True, up_stale)
+                else:
+                    stale_map[sk] = (False, None)
+
+        return [(head_by_stage[sk], feat_by_stage[sk], *stale_map[sk]) for sk in ordered_keys]
+
+    async def list_extracted_pages(
+        self,
+        *,
+        manga_id: str | None = None,
+        chapter_id: str | None = None,
+        stage_key: str | None = None,
+        has_bundle: bool | None = None,
+        is_stale: bool | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        heads_col = get_collection(self.db, "sf_feature_heads")
+        bundles_col = get_collection(self.db, "sf_page_bundles")
+        mangas_col = get_collection(self.db, "mangas")
+
+        page_stages: dict[str, list[str]] = {}
+        page_updated: dict[str, datetime] = {}
+
+        if heads_col is not None:
+            async for h in heads_col.find({"subject_type": "page"}):
+                uid = str(h.get("subject_id", ""))
+                sk = str(h.get("stage_key", ""))
+                if not uid:
+                    continue
+                page_stages.setdefault(uid, []).append(sk)
+                upd = h.get("updated_at")
+                if isinstance(upd, datetime):
+                    prev = page_updated.get(uid)
+                    if prev is None or upd > prev:
+                        page_updated[uid] = upd
+
+        bundled_uids: set[str] = set()
+        if bundles_col is not None:
+            async for b in bundles_col.find({}):
+                buid = str(b.get("page_uid", ""))
+                if buid:
+                    bundled_uids.add(buid)
+                    page_stages.setdefault(buid, [])
+                    prod = b.get("produced_at")
+                    if isinstance(prod, datetime):
+                        prev = page_updated.get(buid)
+                        if prev is None or prod > prev:
+                            page_updated[buid] = prod
+
+        manga_titles: dict[str, str] = {}
+        if mangas_col is not None:
+            async for m in mangas_col.find({}):
+                manga_titles[str(m["_id"])] = str(m.get("title", ""))
+
+        rows: list[dict[str, Any]] = []
+        for uid in sorted(page_stages.keys()):
+            meta = await self._find_chapter_page_meta(uid)
+            if meta is None:
+                continue
+            if manga_id and meta["manga_id"] != manga_id:
+                continue
+            if chapter_id and meta["chapter_id"] != chapter_id:
+                continue
+            skeys = sorted(set(page_stages.get(uid, [])))
+            if stage_key and stage_key not in skeys:
+                continue
+            b_flag = uid in bundled_uids or ("bun.assemble" in skeys)
+            if has_bundle is not None and b_flag != has_bundle:
+                continue
+
+            evaluated = await self._load_heads_with_staleness(uid, current_sha=meta["content_sha256"])
+            stale_flag = any(st for _, _, st, _ in evaluated)
+            if is_stale is not None and stale_flag != is_stale:
+                continue
+
+            cid = meta["chapter_id"]
+            pnum = meta["page_number"]
+            thumb_url = f"/api/chapters/{cid}/pages/{pnum}/image" if cid else None
+            upd_dt = page_updated.get(uid) or datetime.now(timezone.utc)
+            if upd_dt.tzinfo is None:
+                upd_dt = upd_dt.replace(tzinfo=timezone.utc)
+
+            rows.append(
+                {
+                    "page_uid": uid,
+                    "manga_id": meta["manga_id"],
+                    "manga_title": manga_titles.get(meta["manga_id"], ""),
+                    "chapter_id": cid,
+                    "chapter_number": meta["chapter_number"],
+                    "page_number": pnum,
+                    "width": meta["width"],
+                    "height": meta["height"],
+                    "thumb_url": thumb_url,
+                    "stage_keys": skeys,
+                    "stage_count": len(skeys),
+                    "has_bundle": b_flag,
+                    "is_stale": stale_flag,
+                    "updated_at": upd_dt.isoformat().replace("+00:00", "Z"),
+                }
+            )
+
+        rows.sort(key=lambda r: r["updated_at"], reverse=True)
+        total = len(rows)
+        sliced = rows[offset : offset + limit]
+        return {"items": sliced, "total": total, "limit": limit, "offset": offset}
+
+    async def get_page_feature_heads(self, page_uid: str) -> list[FeatureHeadDTO]:
+        meta = await self._find_chapter_page_meta(page_uid)
+        if meta is None:
+            raise SemanticRecordNotFoundError(f"Page '{page_uid}' not found")
+
+        evaluated = await self._load_heads_with_staleness(page_uid, current_sha=meta["content_sha256"])
+        out: list[FeatureHeadDTO] = []
+        for _h, fdoc, is_st, st_reason in evaluated:
+            q = fdoc.get("quality") or {}
+            q_summary = {
+                "conf_status": q.get("conf_status", "uncalibrated"),
+                "qa_gate_tier": q.get("qa_gate_tier", "T0_UNCALIBRATED"),
+                "raw_conf": q.get("raw_conf"),
+            }
+            prod = fdoc.get("produced_at") or datetime.now(timezone.utc)
+            if isinstance(prod, datetime) and prod.tzinfo is None:
+                prod = prod.replace(tzinfo=timezone.utc)
+            out.append(
+                FeatureHeadDTO(
+                    stage_key=str(fdoc["stage_key"]),
+                    feature_id=str(fdoc["_id"]),
+                    mode=str(fdoc.get("mode", "exact")),
+                    stage_version=str(fdoc.get("stage_version", "1.0.0")),
+                    is_stale=is_st,
+                    stale_reason=st_reason,
+                    q_summary=q_summary,
+                    produced_at=prod,
+                )
+            )
+        return out
+
+    async def get_feature_detail(self, feature_id: str) -> dict[str, Any]:
+        features_col = get_collection(self.db, "sf_features")
+        if features_col is None or not ObjectId.is_valid(feature_id):
+            raise SemanticRecordNotFoundError(f"Feature '{feature_id}' not found")
+        fdoc = await features_col.find_one({"_id": ObjectId(feature_id)})
+        if fdoc is None:
+            raise SemanticRecordNotFoundError(f"Feature '{feature_id}' not found")
+
+        cleaned = _clean_bson(fdoc)
+        cleaned["feature_id"] = str(fdoc["_id"])
+        # Strip any internal MinIO keys from `artifact_refs`
+        safe_arts = []
+        for aref in cleaned.get("artifact_refs") or []:
+            if isinstance(aref, dict):
+                safe_arts.append({"kind": aref.get("kind"), "sha256": aref.get("sha256"), "bytes": aref.get("bytes")})
+        cleaned["artifact_refs"] = safe_arts
+
+        raw_payload_bytes = len(json.dumps(cleaned.get("payload") or {}, ensure_ascii=False).encode("utf-8"))
+        if raw_payload_bytes > MAX_INLINE_PAYLOAD_BYTES:
+            cleaned["payload"] = None
+            cleaned["payload_omitted_reason"] = "exceeds_1mb"
+        return cleaned
+
+    async def get_page_bundle(self, page_uid: str, *, coords: CoordMode = "normalized") -> dict[str, Any]:
+        meta = await self._find_chapter_page_meta(page_uid)
+        if meta is None:
+            raise SemanticRecordNotFoundError(f"Page '{page_uid}' not found")
+
+        bundles_col = get_collection(self.db, "sf_page_bundles")
+        bdoc: dict[str, Any] | None = None
+        if bundles_col is not None:
+            bdocs = await bundles_col.find({"page_uid": page_uid}).sort("produced_at", -1).limit(1).to_list(length=1)
+            if bdocs:
+                bdoc = bdocs[0]
+
+        if bdoc is None:
+            # Check `bun.assemble` head payload fallback
+            evaluated = await self._load_heads_with_staleness(page_uid, current_sha=meta["content_sha256"])
+            for _h, fdoc, _, _ in evaluated:
+                if fdoc.get("stage_key") == "bun.assemble" and isinstance(
+                    (fdoc.get("payload") or {}).get("bundle"), dict
+                ):
+                    bdoc = fdoc["payload"]["bundle"]
+                    break
+
+        if bdoc is None:
+            raise SemanticRecordNotFoundError(f"Bundle for page '{page_uid}' not found")
+
+        return sanitize_bundle_for_client(
+            bdoc,
+            page_uid=page_uid,
+            coords=coords,
+            width=meta["width"],
+            height=meta["height"],
+        )
+
+    async def get_page_layer_bytes(self, page_uid: str, layer_kind: str) -> tuple[bytes, str]:
+        if layer_kind not in ALLOWED_LAYER_KINDS:
+            raise ExportValidationError("INVALID_LAYER_KIND", f"Layer '{layer_kind}' không hợp lệ.", status_code=400)
+
+        bundles_col = get_collection(self.db, "sf_page_bundles")
+        bdoc = None
+        if bundles_col is not None:
+            bdocs = await bundles_col.find({"page_uid": page_uid}).sort("produced_at", -1).limit(1).to_list(length=1)
+            if bdocs:
+                bdoc = bdocs[0]
+        if bdoc is None:
+            raise SemanticRecordNotFoundError(f"Bundle for page '{page_uid}' not found")
+
+        asset_entry = (bdoc.get("assets") or {}).get(layer_kind)
+        if not isinstance(asset_entry, dict) or not asset_entry.get("key"):
+            raise SemanticRecordNotFoundError(f"Layer '{layer_kind}' not available on page '{page_uid}'")
+
+        key = str(asset_entry["key"])
+        try:
+            data, content_type = await asyncio.to_thread(self.minio.get_object_stream, key)
+            return data, content_type
+        except Exception as exc:
+            raise SemanticRecordNotFoundError(f"Layer artifact not found in storage: {layer_kind}") from exc
+
+    async def render_overlay_png(self, page_uid: str, *, layers: set[str] | None = None) -> bytes:
+        meta = await self._find_chapter_page_meta(page_uid)
+        if meta is None:
+            raise SemanticRecordNotFoundError(f"Page '{page_uid}' not found")
+
+        enabled_layers = layers or {"panels", "balloons", "text", "entities"}
+        obj_key = meta.get("_internal_object_key")
+        im: Image.Image | None = None
+        if obj_key and self.minio is not None:
+            try:
+                raw_bytes, _ = await asyncio.to_thread(self.minio.get_object_stream, str(obj_key))
+                im = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+            except Exception:
+                im = None
+        if im is None:
+            im = Image.new("RGB", (max(64, meta["width"]), max(64, meta["height"])), color=(250, 250, 250))
+
+        w, h = im.size
+        try:
+            bundle = await self.get_page_bundle(page_uid, coords="normalized")
+        except SemanticRecordNotFoundError:
+            bundle = {}
+
+        draw = ImageDraw.Draw(im)
+        if "panels" in enabled_layers:
+            for p in bundle.get("panels") or []:
+                bx1, by1, bx2, by2 = [float(c) for c in (p.get("bbox") or [0, 0, 0, 0])]
+                draw.rectangle([bx1 * w, by1 * h, bx2 * w, by2 * h], outline=(249, 115, 22), width=3)
+        if "balloons" in enabled_layers:
+            for b in bundle.get("balloons") or []:
+                bx1, by1, bx2, by2 = [float(c) for c in (b.get("bbox") or [0, 0, 0, 0])]
+                draw.rectangle([bx1 * w, by1 * h, bx2 * w, by2 * h], outline=(14, 165, 233), width=2)
+        if "text" in enabled_layers:
+            for t in bundle.get("text_elements") or []:
+                bx1, by1, bx2, by2 = [float(c) for c in (t.get("bbox") or [0, 0, 0, 0])]
+                draw.rectangle([bx1 * w, by1 * h, bx2 * w, by2 * h], outline=(34, 197, 94), width=2)
+        if "entities" in enabled_layers:
+            for e in bundle.get("entities") or []:
+                bx1, by1, bx2, by2 = [float(c) for c in (e.get("bbox") or [0, 0, 0, 0])]
+                draw.rectangle([bx1 * w, by1 * h, bx2 * w, by2 * h], outline=(168, 85, 247), width=2)
+
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        return buf.getvalue()
+
+    async def assemble_page_record(
+        self,
+        page_uid: str,
+        *,
+        stages: list[str] | None = None,
+        include_payload: bool = True,
+        coords: CoordMode = "normalized",
+    ) -> dict[str, Any]:
+        """Assemble canonical `sf-page-record/1` JSON (`03 §10`, `schemas/semantic_page_record_v1.example.json`)."""
+        meta = await self._find_chapter_page_meta(page_uid)
+        if meta is None:
+            raise SemanticRecordNotFoundError(f"Page '{page_uid}' not found")
+
+        w, h = meta["width"], meta["height"]
+        cdoc = meta.get("curation_doc") or {}
+        cid = meta["chapter_id"]
+        pnum = meta["page_number"]
+
+        curation_block = {
+            "status": cdoc.get("status", "PENDING"),
+            "effective_status": cdoc.get("effective_status", cdoc.get("status", "PENDING")),
+            "eligibility_source": cdoc.get("eligibility_source", "computed"),
+            "flags": list(cdoc.get("flags") or []),
+            "reasons": _clean_bson(list(cdoc.get("reasons") or [])),
+        }
+
+        try:
+            bundle_block: dict[str, Any] | None = await self.get_page_bundle(page_uid, coords=coords)
+        except SemanticRecordNotFoundError:
+            bundle_block = None
+
+        evaluated = await self._load_heads_with_staleness(page_uid, current_sha=meta["content_sha256"])
+        wanted_set = set(stages) if stages else None
+
+        features_out: dict[str, Any] = {}
+        vectors_out: dict[str, list[dict[str, Any]]] = {}
+        seen_models: dict[str, dict[str, Any]] = {}
+        seen_jobs: set[str] = set()
+
+        for _h, fdoc, is_st, st_reason in evaluated:
+            sk = str(fdoc["stage_key"])
+            if wanted_set is not None and sk not in wanted_set:
+                continue
+
+            q = fdoc.get("quality") or {}
+            entry: dict[str, Any] = {
+                "feature_id": str(fdoc["_id"]),
+                "mode": str(fdoc.get("mode", "exact")),
+                "stage_version": str(fdoc.get("stage_version", "1.0.0")),
+                "is_stale": is_st,
+                "stale_reason": st_reason,
+                "q_summary": {
+                    "conf_status": q.get("conf_status", "uncalibrated"),
+                    "qa_gate_tier": q.get("qa_gate_tier", "T0_UNCALIBRATED"),
+                },
+            }
+            if include_payload:
+                entry["payload"] = transform_coordinates(
+                    _clean_bson(fdoc.get("payload") or {}),
+                    coords=coords,
+                    width=w,
+                    height=h,
+                )
+            features_out[sk] = entry
+
+            vrefs = fdoc.get("vector_refs") or []
+            if vrefs:
+                vectors_out[sk] = [
+                    {
+                        "slot": vr.get("slot"),
+                        "table": vr.get("table"),
+                        "vector_id": vr.get("vector_id"),
+                        "dim": vr.get("dim"),
+                    }
+                    for vr in vrefs
+                    if isinstance(vr, dict)
+                ]
+
+            for m in fdoc.get("models") or []:
+                if isinstance(m, dict) and m.get("model_key"):
+                    seen_models[str(m["model_key"])] = {
+                        "model_key": m["model_key"],
+                        "weights_sha256": m.get("weights_sha256", ""),
+                        "license_class": m.get("license_class", "permissive"),
+                    }
+            jid = (fdoc.get("run") or {}).get("job_id")
+            if jid:
+                seen_jobs.add(str(jid))
+
+        # Report truthful capability status for explicitly requested stages that have no head on this page
+        if wanted_set:
+            missing_requested = [sk for sk in (stages or []) if sk not in features_out]
+            if missing_requested:
+                caps = await evaluate_capabilities_from_db(self.db, sem_settings=self.sem)
+                cap_by_key = {c.key: c for c in caps.stages}
+                for m_sk in missing_requested:
+                    c_info = cap_by_key.get(m_sk)
+                    if c_info is not None and c_info.status in {"unavailable", "disabled_by_policy", "not_implemented"}:
+                        features_out[m_sk] = {"status": c_info.status, "reasons": list(c_info.reasons)}
+                    else:
+                        features_out[m_sk] = {"status": "not_computed", "reasons": ["HEAD_NOT_FOUND"]}
+
+        now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        return {
+            "schema": "sf-page-record/1",
+            "coords": coords,
+            "page": {
+                "page_uid": page_uid,
+                "manga_id": meta["manga_id"],
+                "chapter_id": cid,
+                "page_number": pnum,
+                "content_sha256": meta["content_sha256"],
+                "width": w,
+                "height": h,
+                "image_url": f"/api/chapters/{cid}/pages/{pnum}/image" if cid else None,
+            },
+            "curation": curation_block,
+            "bundle": bundle_block,
+            "features": features_out,
+            "vectors": vectors_out,
+            "provenance": {
+                "models": list(seen_models.values()),
+                "jobs": sorted(seen_jobs),
+                "generated_at": now_iso,
+                "git_commit": _resolve_git_commit(),
+            },
+        }
+
+    async def invalidate_features(
+        self,
+        *,
+        page_uids: list[str] | None,
+        set_id: str | None,
+        stage_keys: list[str],
+        reason: str,
+    ) -> dict[str, Any]:
+        """Mark matching `sf_feature_heads` stale without deleting `sf_features` (`09 §6`)."""
+        target_uids: set[str] = set(page_uids or [])
+        if set_id:
+            items_col = get_collection(self.db, "sf_page_set_items")
+            if items_col is not None:
+                async for it in items_col.find({"set_id": set_id}):
+                    if it.get("page_uid"):
+                        target_uids.add(str(it["page_uid"]))
+
+        if not target_uids:
+            raise ExportValidationError(
+                "EMPTY_INVALIDATION_TARGETS",
+                "Cần cung cấp `page_uids` hoặc `set_id` có chứa trang để đánh dấu cũ.",
+                status_code=400,
+            )
+
+        heads_col = get_collection(self.db, "sf_feature_heads")
+        now = datetime.now(timezone.utc)
+        modified = 0
+        if heads_col is not None:
+            for uid in sorted(target_uids):
+                for sk in stage_keys:
+                    res = await heads_col.update_many(
+                        {"subject_type": "page", "subject_id": uid, "stage_key": sk},
+                        {"$set": {"is_stale": True, "stale_reason": reason, "invalidated_at": now}},
+                    )
+                    modified += int(getattr(res, "modified_count", 0))
+
+        # Best-effort audit record (`09 §11`)
+        audit_col = get_collection(self.db, "audit_logs")
+        if audit_col is not None:
+            await audit_col.insert_one(
+                {
+                    "entity_type": "semantic_features",
+                    "entity_id": set_id or (sorted(target_uids)[0] if len(target_uids) == 1 else "batch"),
+                    "action": "semantic.features.invalidated",
+                    "actor": "local_user",
+                    "new_value": {
+                        "page_count": len(target_uids),
+                        "stage_keys": list(stage_keys),
+                        "reason": reason,
+                        "invalidated_heads": modified,
+                    },
+                    "timestamp": now,
+                }
+            )
+
+        return {
+            "ok": True,
+            "page_count": len(target_uids),
+            "stage_keys": list(stage_keys),
+            "invalidated_heads": modified,
+            "reason": reason,
+        }
+
+    async def create_export(
+        self,
+        *,
+        set_id: str | None = None,
+        job_id: str | None = None,
+        export_format: str = "jsonl",
+        stages: list[str] | None = None,
+        coords: CoordMode = "normalized",
+        include_vectors: bool = False,
+    ) -> dict[str, Any]:
+        """Build JSONL (+ optional NPY) package & `manifest.json` in MinIO `semantic/exports/{id}/` (`09 §7`)."""
+        if not set_id and not job_id:
+            raise ExportValidationError(
+                "MISSING_EXPORT_SOURCE",
+                "Cần chọn `set_id` hoặc `job_id` để xuất dữ liệu.",
+                status_code=400,
+            )
+        if export_format == "parquet":
+            raise ExportValidationError(
+                "PARQUET_NOT_ENABLED",
+                "Định dạng Parquet chưa bật trong cấu hình nhẹ hiện tại; vui lòng dùng `jsonl` hoặc `jsonl+npy`.",
+                status_code=422,
+            )
+
+        page_uids: list[str] = []
+        source_meta: dict[str, Any] = {}
+        if set_id:
+            sets_col = get_collection(self.db, "sf_page_sets")
+            sdoc = await sets_col.find_one({"set_id": set_id}) if sets_col is not None else None
+            if sdoc is None:
+                raise SemanticRecordNotFoundError(f"Page set '{set_id}' not found")
+            source_meta = {"type": "page_set", "set_id": set_id, "name": sdoc.get("name", ""), "spec": sdoc.get("spec")}
+            items_col = get_collection(self.db, "sf_page_set_items")
+            if items_col is not None:
+                items = await items_col.find({"set_id": set_id}).sort("order", 1).to_list(length=50000)
+                page_uids = [str(it["page_uid"]) for it in items if it.get("page_uid")]
+        elif job_id:
+            jobs_col = get_collection(self.db, "sf_jobs")
+            jdoc = await jobs_col.find_one({"job_id": job_id}) if jobs_col is not None else None
+            if jdoc is None:
+                raise SemanticRecordNotFoundError(f"Job '{job_id}' not found")
+            source_meta = {
+                "type": "job",
+                "job_id": job_id,
+                "name": jdoc.get("name", ""),
+                "selection_snapshot": _clean_bson(jdoc.get("selection_snapshot") or {}),
+            }
+            jp_col = get_collection(self.db, "sf_job_pages")
+            if jp_col is not None:
+                jpages = await jp_col.find({"job_id": job_id}).to_list(length=50000)
+                page_uids = sorted(
+                    str(jp["page_uid"])
+                    for jp in jpages
+                    if jp.get("page_uid") and jp.get("role", "selected") == "selected"
+                )
+
+        export_id = f"exp-{uuid4().hex[:12]}"
+        now = datetime.now(timezone.utc)
+        expires_at = now + timedelta(days=int(self.sem.export_ttl_days))
+        prefix = f"{self.sem.artifact_prefix.rstrip('/')}/exports/{export_id}"
+
+        jsonl_lines: list[str] = []
+        for uid in page_uids:
+            try:
+                rec = await self.assemble_page_record(
+                    uid,
+                    stages=stages,
+                    include_payload=True,
+                    coords=coords,
+                )
+                jsonl_lines.append(json.dumps(rec, ensure_ascii=False, separators=(",", ":")))
+            except SemanticRecordNotFoundError:
+                continue
+
+        records_bytes = ("\n".join(jsonl_lines) + ("\n" if jsonl_lines else "")).encode("utf-8")
+        records_sha = compute_sha256_bytes(records_bytes)
+
+        files_meta: list[dict[str, Any]] = [
+            {
+                "name": "records.jsonl",
+                "sha256": records_sha,
+                "bytes": len(records_bytes),
+                "content_type": "application/x-ndjson",
+            }
+        ]
+        await asyncio.to_thread(
+            self.minio.put_object_bytes,
+            f"{prefix}/records.jsonl",
+            records_bytes,
+            "application/x-ndjson",
+        )
+
+        model_records = await load_model_records(self.db)
+        manifest = {
+            "schema": "sf-export-manifest/1",
+            "export_id": export_id,
+            "format": export_format,
+            "coords": coords,
+            "stages_filter": stages,
+            "record_count": len(jsonl_lines),
+            "source": source_meta,
+            "files": files_meta,
+            "model_registry_snapshot": _clean_bson(model_records),
+            "git_commit": _resolve_git_commit(),
+            "created_at": now.isoformat().replace("+00:00", "Z"),
+            "expires_at": expires_at.isoformat().replace("+00:00", "Z"),
+        }
+        manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+        manifest_sha = compute_sha256_bytes(manifest_bytes)
+        await asyncio.to_thread(
+            self.minio.put_object_bytes,
+            f"{prefix}/manifest.json",
+            manifest_bytes,
+            "application/json",
+        )
+
+        stored_files = [
+            *files_meta,
+            {
+                "name": "manifest.json",
+                "sha256": manifest_sha,
+                "bytes": len(manifest_bytes),
+                "content_type": "application/json",
+            },
+        ]
+
+        export_doc = {
+            "export_id": export_id,
+            "source": source_meta,
+            "format": export_format,
+            "coords": coords,
+            "record_count": len(jsonl_lines),
+            "files": stored_files,
+            "manifest": manifest,
+            "state": "completed",
+            "created_at": now,
+            "expires_at": expires_at,
+        }
+        exports_col = get_collection(self.db, "sf_exports")
+        if exports_col is not None:
+            await exports_col.insert_one(dict(export_doc))
+
+        return _clean_bson(export_doc)
+
+    async def list_exports(self, *, limit: int = 50) -> dict[str, Any]:
+        exports_col = get_collection(self.db, "sf_exports")
+        if exports_col is None:
+            return {"items": [], "total": 0}
+        docs = await exports_col.find({}).sort("created_at", -1).limit(limit).to_list(length=limit)
+        cleaned = [_clean_bson(d) for d in docs]
+        return {"items": cleaned, "total": len(cleaned)}
+
+    async def get_export(self, export_id: str) -> dict[str, Any]:
+        exports_col = get_collection(self.db, "sf_exports")
+        doc = await exports_col.find_one({"export_id": export_id}) if exports_col is not None else None
+        if doc is None:
+            raise SemanticRecordNotFoundError(f"Export '{export_id}' not found")
+        return _clean_bson(doc)
+
+    async def download_export_file(self, export_id: str, file_name: str) -> tuple[bytes, str, str]:
+        safe_name = _validate_safe_export_filename(file_name)
+        exports_col = get_collection(self.db, "sf_exports")
+        doc = await exports_col.find_one({"export_id": export_id}) if exports_col is not None else None
+        if doc is None:
+            raise SemanticRecordNotFoundError(f"Export '{export_id}' not found")
+
+        allowed_files = {str(f["name"]): f for f in (doc.get("files") or []) if isinstance(f, dict) and f.get("name")}
+        if safe_name not in allowed_files:
+            raise SemanticRecordNotFoundError(f"File '{safe_name}' not found in export '{export_id}'")
+
+        key = f"{self.sem.artifact_prefix.rstrip('/')}/exports/{export_id}/{safe_name}"
+        try:
+            data, ctype = await asyncio.to_thread(self.minio.get_object_stream, key)
+            return data, (allowed_files[safe_name].get("content_type") or ctype), safe_name
+        except Exception as exc:
+            raise SemanticRecordNotFoundError(f"Export object missing in storage: {safe_name}") from exc

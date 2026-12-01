@@ -304,3 +304,23 @@ class JobCreateRequest(StrictRequestModel):
     selection_spec: dict[str, Any]
     stages: list[str] = Field(min_length=1, max_length=64)
     options: dict[str, Any] = Field(default_factory=dict)
+
+
+CoordMode = Literal["normalized", "pixel", "lmm_1000"]
+ExportFormat = Literal["jsonl", "jsonl+npy", "parquet"]
+
+
+class FeatureInvalidateRequest(StrictRequestModel):
+    page_uids: list[str] | None = Field(default=None, max_length=50000)
+    set_id: str | None = Field(default=None, max_length=128)
+    stage_keys: list[str] = Field(min_length=1, max_length=64)
+    reason: str = Field(default="manual_invalidated", min_length=1, max_length=300)
+
+
+class ExportCreateRequest(StrictRequestModel):
+    set_id: str | None = Field(default=None, max_length=128)
+    job_id: str | None = Field(default=None, max_length=128)
+    format: ExportFormat = "jsonl"
+    stages: list[str] | None = Field(default=None, max_length=64)
+    coords: CoordMode = "normalized"
+    include_vectors: bool = False

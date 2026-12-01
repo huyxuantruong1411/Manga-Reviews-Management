@@ -1,0 +1,395 @@
+"""Integration & security tests for Page Record assembler, exports, and stale invalidation (`03 §7, §10`, `09 §6-7`, SF-210)."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import unittest
+from datetime import datetime, timezone
+from unittest.mock import patch
+
+from bson import ObjectId
+from httpx import ASGITransport, AsyncClient
+from PIL import Image
+
+from backend.config import settings
+from backend.main import app
+from backend.tests.fixtures.semantic.in_memory_infra import InMemoryAsyncDB, InMemoryMinioService
+
+
+def _tiny_png_bytes(w: int = 100, h: int = 200) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (w, h), color=(245, 245, 245)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.db = InMemoryAsyncDB()
+        self.minio = InMemoryMinioService()
+        self.prev_enabled = settings.semantic_enabled
+        settings.semantic_enabled = True
+
+        self.chap_oid = ObjectId()
+        self.chap_id = str(self.chap_oid)
+        self.manga_id = str(ObjectId())
+        self.page_uid = "11111111-2222-4333-8444-555555555555"
+        self.sha = "a" * 64
+        self.secret_obj_key = "pages/secret_internal_bucket_key/007.png"
+        self.minio.put_object_bytes(self.secret_obj_key, _tiny_png_bytes(100, 200), "image/png")
+
+        await self.db.mangas.insert_one({"_id": ObjectId(self.manga_id), "title": "Test Manga"})
+        await self.db.chapters.insert_one(
+            {
+                "_id": self.chap_oid,
+                "manga_id": self.manga_id,
+                "chapter_number": "1",
+                "pages_revision": 1,
+                "pages": [
+                    {
+                        "page_uid": self.page_uid,
+                        "page_number": 7,
+                        "sha256": self.sha,
+                        "width": 1000,
+                        "height": 2000,
+                        "object_key": self.secret_obj_key,
+                    }
+                ],
+            }
+        )
+        await self.db.sf_page_curation.insert_one(
+            {
+                "page_uid": self.page_uid,
+                "manga_id": self.manga_id,
+                "chapter_id": self.chap_id,
+                "page_number": 7,
+                "content_sha256": self.sha,
+                "status": "ELIGIBLE",
+                "effective_status": "ELIGIBLE",
+                "effective_eligible": True,
+                "eligibility_source": "computed",
+                "flags": [],
+                "reasons": [],
+            }
+        )
+
+        # Layer artifact in MinIO
+        self.layer_key = f"semantic/layers/{self.sha[:2]}/{self.sha}/text_mask.12345678.png"
+        self.layer_bytes = _tiny_png_bytes(50, 100)
+        self.minio.put_object_bytes(self.layer_key, self.layer_bytes, "image/png")
+
+        self.bundle_idem = "b" * 64
+        await self.db.sf_page_bundles.insert_one(
+            {
+                "schema": "sf-page-bundle/1",
+                "page_uid": self.page_uid,
+                "content_sha256": self.sha,
+                "bundle_schema": "1.0.0",
+                "idempotency_key": self.bundle_idem,
+                "reading_direction": "rtl",
+                "is_double_spread": False,
+                "geometry": {"orig_w": 1000, "orig_h": 2000},
+                "assets": {
+                    "text_mask": {
+                        "key": self.layer_key,
+                        "sha256": hashlib.sha256(self.layer_bytes).hexdigest(),
+                    }
+                },
+                "panels": [
+                    {
+                        "panel_id": "p0",
+                        "order": 0,
+                        "bbox": [0.1, 0.2, 0.9, 0.8],
+                        "polygon": [[0.1, 0.2], [0.9, 0.2], [0.9, 0.8], [0.1, 0.8]],
+                    }
+                ],
+                "balloons": [
+                    {
+                        "balloon_id": "b0",
+                        "panel_id": "p0",
+                        "bbox": [0.2, 0.25, 0.5, 0.4],
+                        "polygon": [[0.2, 0.25], [0.5, 0.25], [0.5, 0.4], [0.2, 0.4]],
+                        "tail_tip": [0.35, 0.45],
+                        "bubble_class": "SHOUT",
+                    }
+                ],
+                "text_elements": [
+                    {
+                        "text_id": "t0",
+                        "panel_id": "p0",
+                        "balloon_id": "b0",
+                        "bbox": [0.22, 0.27, 0.48, 0.38],
+                        "layer_type": "speech_balloon",
+                        "is_essential_text": True,
+                        "global_reading_order": 0,
+                        "intra_panel_order": 0,
+                    }
+                ],
+                "entities": [],
+                "graph_edges": {
+                    "panel_dag": [],
+                    "text_to_panel": [{"text_id": "t0", "panel_id": "p0", "score": 0.99}],
+                    "text_to_balloon": [{"text_id": "t0", "balloon_id": "b0", "score": 0.98}],
+                    "text_to_tail": [{"text_id": "t0", "tail_tip": [0.35, 0.45]}],
+                    "text_to_speaker": [
+                        {"text_id": "t0", "speaker_candidates": [], "method": "unavailable_no_entities"}
+                    ],
+                },
+                "missing_components": ["faces", "bodies", "speaker_links"],
+                "component_modes": {
+                    "layout": "heuristic",
+                    "faces": "unavailable",
+                    "bodies": "unavailable",
+                    "tails": "heuristic",
+                    "layers": "lite",
+                },
+                "upstream": {},
+                "produced_at": datetime.now(timezone.utc),
+            }
+        )
+
+        # Published features: `txt.ocr` -> downstream `cin.pacing`
+        now = datetime.now(timezone.utc)
+        self.ocr_fid = ObjectId()
+        self.ocr_idem = "c" * 64
+        await self.db.sf_features.insert_one(
+            {
+                "_id": self.ocr_fid,
+                "unit_type": "page",
+                "subject_digest": self.sha,
+                "page_uid": self.page_uid,
+                "manga_id": self.manga_id,
+                "chapter_id": self.chap_id,
+                "stage_key": "txt.ocr",
+                "stage_version": "1.0.0",
+                "idempotency_key": self.ocr_idem,
+                "mode": "model",
+                "quality": {"raw_conf": 0.95, "conf_status": "uncalibrated", "qa_gate_tier": "T0_UNCALIBRATED"},
+                "quality_history": [],
+                "payload": {
+                    "texts": [
+                        {
+                            "text_id": "t0",
+                            "bbox": [0.22, 0.27, 0.48, 0.38],
+                            "ocr_raw": "GO!",
+                            "normalized": "GO!",
+                        }
+                    ]
+                },
+                "vector_refs": [],
+                "artifact_refs": [],
+                "models": [],
+                "upstream": {},
+                "publish_state": "published",
+                "run": {"job_id": "job-demo-1"},
+                "provenance": {"stage_version": "1.0.0", "weights_sha256": []},
+                "produced_at": now,
+            }
+        )
+        await self.db.sf_feature_heads.insert_one(
+            {
+                "subject_type": "page",
+                "subject_id": self.page_uid,
+                "stage_key": "txt.ocr",
+                "feature_id": self.ocr_fid,
+                "idempotency_key": self.ocr_idem,
+                "version": 1,
+                "updated_at": now,
+            }
+        )
+
+        self.pacing_fid = ObjectId()
+        self.pacing_idem = "d" * 64
+        await self.db.sf_features.insert_one(
+            {
+                "_id": self.pacing_fid,
+                "unit_type": "page",
+                "subject_digest": self.sha,
+                "page_uid": self.page_uid,
+                "manga_id": self.manga_id,
+                "chapter_id": self.chap_id,
+                "stage_key": "cin.pacing",
+                "stage_version": "1.0.0",
+                "idempotency_key": self.pacing_idem,
+                "mode": "proposed_formula",
+                "quality": {"raw_conf": 0.85, "conf_status": "heuristic", "qa_gate_tier": "T0_UNCALIBRATED"},
+                "quality_history": [],
+                "payload": {"pps": 0.42, "formula_version": "pps-proposed-1.0.0"},
+                "vector_refs": [],
+                "artifact_refs": [],
+                "models": [],
+                "upstream": {"txt.ocr": self.ocr_idem, "bun.assemble": self.bundle_idem},
+                "publish_state": "published",
+                "run": {"job_id": "job-demo-1"},
+                "provenance": {"stage_version": "1.0.0", "weights_sha256": []},
+                "produced_at": now,
+            }
+        )
+        await self.db.sf_feature_heads.insert_one(
+            {
+                "subject_type": "page",
+                "subject_id": self.page_uid,
+                "stage_key": "cin.pacing",
+                "feature_id": self.pacing_fid,
+                "idempotency_key": self.pacing_idem,
+                "version": 1,
+                "updated_at": now,
+            }
+        )
+
+        # Create a page set containing this page for export testing
+        self.set_id = "set-export-1"
+        await self.db.sf_page_sets.insert_one(
+            {
+                "set_id": self.set_id,
+                "name": "Export Set",
+                "kind": "static",
+                "frozen": True,
+                "counts": {"total": 1, "eligible": 1, "review": 0, "blocked": 0},
+                "created_at": now,
+                "updated_at": now,
+            }
+        )
+        await self.db.sf_page_set_items.insert_one(
+            {
+                "set_id": self.set_id,
+                "order": 0,
+                "page_uid": self.page_uid,
+                "manga_id": self.manga_id,
+                "chapter_id": self.chap_id,
+                "page_number": 7,
+                "added_by": "manual",
+            }
+        )
+
+    async def asyncTearDown(self) -> None:
+        settings.semantic_enabled = self.prev_enabled
+
+    async def test_page_record_coords_scaling_no_object_key_leak_and_layer_streaming(self) -> None:
+        with (
+            patch("backend.routers.semantic.get_db_safe", return_value=self.db),
+            patch("backend.routers.semantic.minio_service", self.minio),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8000") as client:
+                # 1. Extracted pages browser endpoint (`Tab 5`)
+                r_pages = await client.get("/api/semantic/pages")
+                self.assertEqual(r_pages.status_code, 200)
+                pages_body = r_pages.json()
+                self.assertEqual(pages_body["total"], 1)
+                self.assertNotIn(self.secret_obj_key, json.dumps(pages_body))
+
+                # 2. Record with normalized vs pixel vs lmm_1000 coords + uncomputed `vlm.page`
+                r_norm = await client.get(
+                    f"/api/semantic/pages/{self.page_uid}/record?stages=txt.ocr,cin.pacing,vlm.page&coords=normalized"
+                )
+                self.assertEqual(r_norm.status_code, 200)
+                rec_norm = r_norm.json()
+                self.assertEqual(rec_norm["schema"], "sf-page-record/1")
+                self.assertNotIn(self.secret_obj_key, json.dumps(rec_norm))
+                self.assertNotIn(self.layer_key, json.dumps(rec_norm))
+                self.assertIn(rec_norm["features"]["vlm.page"]["status"], {"not_implemented", "unavailable"})
+                self.assertEqual(rec_norm["bundle"]["panels"][0]["bbox"], [0.1, 0.2, 0.9, 0.8])
+
+                r_px = await client.get(f"/api/semantic/pages/{self.page_uid}/record?coords=pixel")
+                self.assertEqual(r_px.status_code, 200)
+                rec_px = r_px.json()
+                # width=1000, height=2000 -> [0.1*1000, 0.2*2000, 0.9*1000, 0.8*2000] = [100.0, 400.0, 900.0, 1600.0]
+                self.assertEqual(rec_px["bundle"]["panels"][0]["bbox"], [100.0, 400.0, 900.0, 1600.0])
+                self.assertEqual(rec_px["bundle"]["balloons"][0]["tail_tip"], [350.0, 900.0])
+
+                r_lmm = await client.get(f"/api/semantic/pages/{self.page_uid}/record?coords=lmm_1000")
+                self.assertEqual(r_lmm.status_code, 200)
+                rec_lmm = r_lmm.json()
+                self.assertEqual(rec_lmm["bundle"]["panels"][0]["bbox"], [100.0, 200.0, 900.0, 800.0])
+
+                # 3. Feature heads, single feature detail, bundle, layer stream, and server overlay.png
+                r_heads = await client.get(f"/api/semantic/pages/{self.page_uid}/features")
+                self.assertEqual(r_heads.status_code, 200)
+                self.assertEqual(len(r_heads.json()), 2)
+
+                r_feat = await client.get(f"/api/semantic/features/{self.ocr_fid}")
+                self.assertEqual(r_feat.status_code, 200)
+                self.assertEqual(r_feat.json()["stage_key"], "txt.ocr")
+
+                r_bun = await client.get(f"/api/semantic/pages/{self.page_uid}/bundle")
+                self.assertEqual(r_bun.status_code, 200)
+                self.assertNotIn(self.layer_key, json.dumps(r_bun.json()))
+                self.assertIn("text_mask", r_bun.json()["layer_urls"])
+
+                r_layer = await client.get(f"/api/semantic/pages/{self.page_uid}/layers/text_mask")
+                self.assertEqual(r_layer.status_code, 200)
+                self.assertEqual(r_layer.content, self.layer_bytes)
+
+                r_ov = await client.get(f"/api/semantic/pages/{self.page_uid}/overlay.png")
+                self.assertEqual(r_ov.status_code, 200)
+                self.assertEqual(r_ov.headers["content-type"], "image/png")
+
+    async def test_stale_propagation_and_non_destructive_invalidate(self) -> None:
+        with (
+            patch("backend.routers.semantic.get_db_safe", return_value=self.db),
+            patch("backend.routers.semantic.minio_service", self.minio),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8000") as client:
+                r0 = await client.get(f"/api/semantic/pages/{self.page_uid}/features")
+                self.assertTrue(all(not h["is_stale"] for h in r0.json()))
+
+                # Invalidate `txt.ocr` -> marks `txt.ocr` stale AND cascades stale detection to `cin.pacing` without deleting docs!
+                r_inv = await client.post(
+                    "/api/semantic/features/invalidate",
+                    json={"page_uids": [self.page_uid], "stage_keys": ["txt.ocr"], "reason": "manual_recheck"},
+                )
+                self.assertEqual(r_inv.status_code, 200)
+                self.assertEqual(r_inv.json()["invalidated_heads"], 1)
+
+                r1 = await client.get(f"/api/semantic/pages/{self.page_uid}/features")
+                by_stage = {h["stage_key"]: h for h in r1.json()}
+                self.assertTrue(by_stage["txt.ocr"]["is_stale"])
+                self.assertEqual(by_stage["txt.ocr"]["stale_reason"], "manual_recheck")
+                self.assertTrue(by_stage["cin.pacing"]["is_stale"])
+                self.assertIn("txt.ocr", by_stage["cin.pacing"]["stale_reason"] or "")
+
+                # Feature documents MUST remain intact in `sf_features` (`09 §6`)
+                self.assertIsNotNone(await self.db.sf_features.find_one({"_id": self.ocr_fid}))
+                self.assertIsNotNone(await self.db.sf_features.find_one({"_id": self.pacing_fid}))
+
+    async def test_jsonl_export_manifest_sha256_and_path_traversal_guard(self) -> None:
+        with (
+            patch("backend.routers.semantic.get_db_safe", return_value=self.db),
+            patch("backend.routers.semantic.minio_service", self.minio),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8000") as client:
+                r_create = await client.post(
+                    "/api/semantic/exports",
+                    json={"set_id": self.set_id, "format": "jsonl", "coords": "lmm_1000"},
+                )
+                self.assertEqual(r_create.status_code, 202)
+                export_id = r_create.json()["export_id"]
+
+                r_list = await client.get("/api/semantic/exports")
+                self.assertEqual(r_list.status_code, 200)
+                self.assertGreaterEqual(len(r_list.json()["items"]), 1)
+
+                r_meta = await client.get(f"/api/semantic/exports/{export_id}")
+                self.assertEqual(r_meta.status_code, 200)
+                meta = r_meta.json()
+                self.assertEqual(meta["state"], "completed")
+                manifest = meta["manifest"]
+                self.assertIn("git_commit", manifest)
+                self.assertIn("files", manifest)
+
+                # Download `records.jsonl` and verify SHA-256 matches `manifest.json`
+                r_dl = await client.get(f"/api/semantic/exports/{export_id}/download/records.jsonl")
+                self.assertEqual(r_dl.status_code, 200)
+                expected_sha = next(f["sha256"] for f in manifest["files"] if f["name"] == "records.jsonl")
+                self.assertEqual(hashlib.sha256(r_dl.content).hexdigest(), expected_sha)
+
+                lines = [json.loads(ln) for ln in r_dl.text.strip().splitlines()]
+                self.assertEqual(len(lines), 1)
+                self.assertEqual(lines[0]["schema"], "sf-page-record/1")
+                self.assertEqual(lines[0]["bundle"]["panels"][0]["bbox"], [100.0, 200.0, 900.0, 800.0])
+
+                # Security: path traversal & unlisted filenames MUST be rejected (`09 §12`)
+                for attack in ("../secret.env", "..%2F..%2Fetc%2Fpasswd", "sub/records.jsonl", "nonexistent.jsonl"):
+                    r_bad = await client.get(f"/api/semantic/exports/{export_id}/download/{attack}")
+                    self.assertIn(r_bad.status_code, {400, 404})

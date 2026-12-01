@@ -15,6 +15,7 @@ from backend.core.redis import get_arq_pool
 from backend.database.connection import get_db
 from backend.models.semantic import (
     CapabilitiesResponseDTO,
+    CoordMode,
     CurationCalibrateRequest,
     CurationLabelRequest,
     CurationOverrideRequest,
@@ -25,6 +26,9 @@ from backend.models.semantic import (
     CurationSummaryDTO,
     CurationThresholdsResponseDTO,
     CurationThresholdsUpdateRequest,
+    ExportCreateRequest,
+    FeatureHeadDTO,
+    FeatureInvalidateRequest,
     JobCreateRequest,
     PageSetCombineRequest,
     PageSetCreateRequest,
@@ -46,6 +50,11 @@ from backend.services.semantic.curation.thresholds import (
     get_curation_version,
     load_effective_thresholds,
     save_local_thresholds,
+)
+from backend.services.semantic.export.record_assembler import (
+    ExportValidationError,
+    PageRecordAndExportService,
+    SemanticRecordNotFoundError,
 )
 from backend.services.semantic.orchestrator.events import get_event_broker
 from backend.services.semantic.orchestrator.executor import (
@@ -666,3 +675,179 @@ async def retry_semantic_job(job_id: str) -> dict[str, Any]:
 async def get_semantic_stage_metrics() -> dict[str, Any]:
     """Return aggregated p50/p95 durations and failure rates per stage (`08 §11`)."""
     return await _job_executor().get_stage_metrics()
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 (`SF-210`): Page Records, Feature Heads, Bundles, Stale & Exports
+# ---------------------------------------------------------------------------
+
+
+def _record_export_svc() -> PageRecordAndExportService:
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở dữ liệu.")
+    return PageRecordAndExportService(db=db, minio_svc=minio_service)
+
+
+@router.get("/pages")
+async def list_extracted_semantic_pages(
+    manga_id: str | None = Query(default=None),
+    chapter_id: str | None = Query(default=None),
+    stage_key: str | None = Query(default=None),
+    has_bundle: bool | None = Query(default=None),
+    is_stale: bool | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    """List pages with extracted semantic features or bundles for Tab 5 Library browser."""
+    return await _record_export_svc().list_extracted_pages(
+        manga_id=manga_id,
+        chapter_id=chapter_id,
+        stage_key=stage_key,
+        has_bundle=has_bundle,
+        is_stale=is_stale,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/pages/{page_uid}/record")
+async def get_semantic_page_record(
+    page_uid: str,
+    stages: str | None = Query(default=None),
+    include_payload: bool = Query(default=True),
+    coords: CoordMode = Query(default="normalized"),
+    recalibrate: bool = Query(default=False),
+) -> dict[str, Any]:
+    """Assemble `Semantic Page Record` (`sf-page-record/1`, `03 §10`, `09 §6`)."""
+    _ = recalibrate
+    stage_list = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
+    try:
+        return await _record_export_svc().assemble_page_record(
+            page_uid,
+            stages=stage_list,
+            include_payload=include_payload,
+            coords=coords,
+        )
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "PAGE_NOT_FOUND", str(exc)) from exc
+
+
+@router.get("/pages/{page_uid}/features", response_model=list[FeatureHeadDTO])
+async def get_semantic_page_features(page_uid: str) -> list[FeatureHeadDTO]:
+    """List current published feature heads and staleness status on `page_uid` (`09 §6`)."""
+    try:
+        return await _record_export_svc().get_page_feature_heads(page_uid)
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "PAGE_NOT_FOUND", str(exc)) from exc
+
+
+@router.get("/features/{feature_id}")
+async def get_semantic_feature_by_id(feature_id: str) -> dict[str, Any]:
+    """Fetch a single immutable `sf_features` document with provenance and quality history (`09 §6`)."""
+    try:
+        return await _record_export_svc().get_feature_detail(feature_id)
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "FEATURE_NOT_FOUND", str(exc)) from exc
+
+
+@router.get("/pages/{page_uid}/bundle")
+async def get_semantic_page_bundle(
+    page_uid: str,
+    coords: CoordMode = Query(default="normalized"),
+) -> dict[str, Any]:
+    """Fetch sanitized `Structured Page Bundle` v1 with safe `layer_urls` (`09 §6`)."""
+    try:
+        return await _record_export_svc().get_page_bundle(page_uid, coords=coords)
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "BUNDLE_NOT_FOUND", str(exc)) from exc
+
+
+@router.get("/pages/{page_uid}/layers/{layer_kind}")
+async def stream_semantic_page_layer(page_uid: str, layer_kind: str) -> Response:
+    """Stream content-addressed layer image (`text_mask`, `clean_art_lite`, `lineart`, `screentone_map`)."""
+    try:
+        data, content_type = await _record_export_svc().get_page_layer_bytes(page_uid, layer_kind)
+    except ExportValidationError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "LAYER_NOT_FOUND", str(exc)) from exc
+    return Response(content=data, media_type=content_type)
+
+
+@router.get("/pages/{page_uid}/overlay.png")
+async def get_semantic_page_overlay_png(
+    page_uid: str,
+    layers: str = Query(default="panels,balloons,text,entities"),
+) -> Response:
+    """Render server-side debug PNG overlay (`09 §6`)."""
+    layer_set = {s.strip() for s in layers.split(",") if s.strip()}
+    try:
+        png_bytes = await _record_export_svc().render_overlay_png(page_uid, layers=layer_set)
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "PAGE_NOT_FOUND", str(exc)) from exc
+    return Response(content=png_bytes, media_type="image/png")
+
+
+@router.post("/features/invalidate")
+@router.post("/invalidate")
+async def invalidate_semantic_features(body: FeatureInvalidateRequest) -> dict[str, Any]:
+    """Mark matching feature heads `is_stale=True` without deleting feature records (`09 §6`)."""
+    try:
+        return await _record_export_svc().invalidate_features(
+            page_uids=body.page_uids,
+            set_id=body.set_id,
+            stage_keys=body.stage_keys,
+            reason=body.reason,
+        )
+    except ExportValidationError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+
+
+@router.post("/exports", status_code=202)
+async def create_semantic_export(body: ExportCreateRequest) -> dict[str, Any]:
+    """Create a JSONL (+ manifest.json) semantic dataset export (`09 §7`)."""
+    try:
+        return await _record_export_svc().create_export(
+            set_id=body.set_id,
+            job_id=body.job_id,
+            export_format=body.format,
+            stages=body.stages,
+            coords=body.coords,
+            include_vectors=body.include_vectors,
+        )
+    except ExportValidationError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "EXPORT_SOURCE_NOT_FOUND", str(exc)) from exc
+
+
+@router.get("/exports")
+async def list_semantic_exports(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
+    """List generated semantic dataset exports."""
+    return await _record_export_svc().list_exports(limit=limit)
+
+
+@router.get("/exports/{export_id}")
+async def get_semantic_export(export_id: str) -> dict[str, Any]:
+    """Fetch export status, file checksums, and `manifest.json` (`09 §7`)."""
+    try:
+        return await _record_export_svc().get_export(export_id)
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "EXPORT_NOT_FOUND", str(exc)) from exc
+
+
+@router.get("/exports/{export_id}/download/{file_name:path}")
+async def download_semantic_export_file(export_id: str, file_name: str) -> Response:
+    """Safely stream an exported file with path-traversal protection (`09 §7, §12`)."""
+    try:
+        data, content_type, safe_name = await _record_export_svc().download_export_file(export_id, file_name)
+    except ExportValidationError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "EXPORT_FILE_NOT_FOUND", str(exc)) from exc
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
