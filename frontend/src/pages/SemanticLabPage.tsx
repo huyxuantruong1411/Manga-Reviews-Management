@@ -16,16 +16,12 @@ import {
 	Sparkles,
 } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { semanticApi } from "@/api/semantic";
 import { CapabilityBar } from "@/components/semantic/CapabilityBar";
 import { CurationTab } from "@/components/semantic/curation/CurationTab";
 import { ReviewQueue } from "@/components/semantic/curation/ReviewQueue";
-import { ExportsTab } from "@/components/semantic/exports/ExportsTab";
-import { ExtractTab } from "@/components/semantic/extract/ExtractTab";
-import { LibraryTab } from "@/components/semantic/library/LibraryTab";
-import { RunsTab } from "@/components/semantic/runs/RunsTab";
 import { StageBadge } from "@/components/semantic/StageBadge";
 import { SelectTab } from "@/components/semantic/select/SelectTab";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +30,27 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SelectionSpecV1 } from "@/types/semantic";
+
+const ExtractTab = lazy(() =>
+	import("@/components/semantic/extract/ExtractTab").then((m) => ({
+		default: m.ExtractTab,
+	})),
+);
+const RunsTab = lazy(() =>
+	import("@/components/semantic/runs/RunsTab").then((m) => ({
+		default: m.RunsTab,
+	})),
+);
+const LibraryTab = lazy(() =>
+	import("@/components/semantic/library/LibraryTab").then((m) => ({
+		default: m.LibraryTab,
+	})),
+);
+const ExportsTab = lazy(() =>
+	import("@/components/semantic/exports/ExportsTab").then((m) => ({
+		default: m.ExportsTab,
+	})),
+);
 
 const semanticQueryClient = new QueryClient({
 	defaultOptions: {
@@ -288,31 +305,37 @@ const SemanticLabShell: React.FC = () => {
 				</TabsContent>
 
 				<TabsContent value="extract">
-					<ExtractTab
-						capabilities={data}
-						initialSetId={searchParams.get("set")}
-						basketSpec={basketSpec}
-						onGoSelect={() => handleTabChange("select")}
-						onJobStarted={(jobId) => handleTabChange("runs", { job: jobId })}
-					/>
+					<Suspense fallback={<Skeleton className="h-64 w-full" />}>
+						<ExtractTab
+							capabilities={data}
+							initialSetId={searchParams.get("set")}
+							basketSpec={basketSpec}
+							onGoSelect={() => handleTabChange("select")}
+							onJobStarted={(jobId) => handleTabChange("runs", { job: jobId })}
+						/>
+					</Suspense>
 				</TabsContent>
 
 				<TabsContent value="runs">
-					<RunsTab
-						selectedJobId={searchParams.get("job")}
-						onSelectJob={(jobId) => handleTabChange("runs", { job: jobId })}
-						onGoSelect={() => handleTabChange("select")}
-					/>
+					<Suspense fallback={<Skeleton className="h-64 w-full" />}>
+						<RunsTab
+							selectedJobId={searchParams.get("job")}
+							onSelectJob={(jobId) => handleTabChange("runs", { job: jobId })}
+							onGoSelect={() => handleTabChange("select")}
+						/>
+					</Suspense>
 				</TabsContent>
 
 				<TabsContent value="library">
-					<LibraryTab
-						selectedPageUid={searchParams.get("page")}
-						onSelectPage={(pageUid) =>
-							handleTabChange("library", { page: pageUid })
-						}
-						onGoExtract={() => handleTabChange("extract")}
-					/>
+					<Suspense fallback={<Skeleton className="h-64 w-full" />}>
+						<LibraryTab
+							selectedPageUid={searchParams.get("page")}
+							onSelectPage={(pageUid) =>
+								handleTabChange("library", { page: pageUid })
+							}
+							onGoExtract={() => handleTabChange("extract")}
+						/>
+					</Suspense>
 				</TabsContent>
 
 				<TabsContent value="review" className="space-y-4">
@@ -325,7 +348,9 @@ const SemanticLabShell: React.FC = () => {
 				</TabsContent>
 
 				<TabsContent value="exports">
-					<ExportsTab />
+					<Suspense fallback={<Skeleton className="h-64 w-full" />}>
+						<ExportsTab />
+					</Suspense>
 				</TabsContent>
 			</Tabs>
 		</div>

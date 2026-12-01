@@ -3,10 +3,14 @@ import type {
 	CurationPageDTO,
 	CurationSummaryDTO,
 	CurationThresholdsResponse,
+	ExtractedPageListItem,
 	PageSetDTO,
 	SelectionGridPageItem,
 	SelectionPreviewResponse,
 	SelectionSpecV1,
+	SemanticExportItem,
+	SemanticJobDTO,
+	SemanticPageRecord,
 	WhatIfReport,
 } from "../../../src/types/semantic";
 
@@ -45,6 +49,54 @@ export const CAPABILITIES_MOCK: CapabilitiesResponse = {
 			license_class: "none",
 			min_profile: "cpu",
 			requires: ["cur.t1_stats"],
+			uses: [],
+			requires_ok: true,
+			models: [],
+		},
+		{
+			key: "bun.assemble",
+			title: "Đóng gói Structured Page Bundle v1",
+			phase: 2,
+			scope: "page",
+			runtime: "inline",
+			status: "ready",
+			mode: "exact",
+			reasons: [],
+			license_class: "none",
+			min_profile: "cpu",
+			requires: ["cur.t1_stats"],
+			uses: [],
+			requires_ok: true,
+			models: [],
+		},
+		{
+			key: "vis.tone_motion",
+			title: "Vector kết cấu-điện ảnh 64-d",
+			phase: 2,
+			scope: "panel",
+			runtime: "inline",
+			status: "ready",
+			mode: "exact",
+			reasons: [],
+			license_class: "none",
+			min_profile: "cpu",
+			requires: ["bun.assemble"],
+			uses: [],
+			requires_ok: true,
+			models: [],
+		},
+		{
+			key: "txt.ocr",
+			title: "OCR theo vùng + định tuyến ngôn ngữ",
+			phase: 2,
+			scope: "page",
+			runtime: "subprocess",
+			status: "degraded",
+			mode: "model",
+			reasons: ["MODEL_NOT_INSTALLED:manga_ocr_base"],
+			license_class: "permissive",
+			min_profile: "cpu",
+			requires: ["bun.assemble"],
 			uses: [],
 			requires_ok: true,
 			models: [],
@@ -584,3 +636,180 @@ export function buildSelectionPreviewMock(
 		hint: null,
 	};
 }
+
+export const INITIAL_JOBS_MOCK: SemanticJobDTO[] = [
+	{
+		job_id: "job-e2e-1",
+		name: "Job CPU mẫu",
+		state: "running",
+		options: { context_policy: "none", force: false },
+		stages_planned: [
+			{
+				key: "bun.assemble",
+				reason: "required_by",
+				mode: "exact",
+				units_total: 4,
+				units_reused: 2,
+				units_to_compute: 2,
+				est_seconds: 1.5,
+				est_confidence: "prior",
+			},
+			{
+				key: "vis.tone_motion",
+				reason: "requested",
+				mode: "exact",
+				units_total: 4,
+				units_reused: 1,
+				units_to_compute: 3,
+				est_seconds: 0.8,
+				est_confidence: "prior",
+			},
+		],
+		totals: {
+			pages_selected: 4,
+			pages_context: 0,
+			units_total: 8,
+			units_reused: 3,
+			units_to_compute: 5,
+		},
+		progress: {
+			done: 2,
+			reused: 3,
+			failed: 0,
+			skipped: 0,
+			current_stage: "vis.tone_motion",
+		},
+		created_at: "2026-12-01T00:00:00Z",
+	},
+];
+
+export const INITIAL_EXTRACTED_PAGES_MOCK: ExtractedPageListItem[] = [
+	{
+		page_uid: "uid-csm-1",
+		manga_id: "manga-csm",
+		manga_title: "Chainsaw Man",
+		chapter_id: "ch-csm-1",
+		chapter_number: "1",
+		page_number: 1,
+		width: 1000,
+		height: 1400,
+		thumb_url: TINY_PNG_DATA_URL,
+		stage_keys: ["bun.assemble", "vis.tone_motion", "txt.ocr"],
+		stage_count: 3,
+		has_bundle: true,
+		is_stale: false,
+		updated_at: "2026-12-01T00:00:00Z",
+	},
+];
+
+export function buildPageRecordMock(
+	pageUid: string,
+	isStale: boolean,
+	coords: "normalized" | "pixel" | "lmm_1000" = "normalized",
+): SemanticPageRecord {
+	const sx = coords === "pixel" ? 1000 : coords === "lmm_1000" ? 1000 : 1;
+	const sy = coords === "pixel" ? 1400 : coords === "lmm_1000" ? 1000 : 1;
+	return {
+		schema: "sf-page-record/1",
+		coords,
+		page: {
+			page_uid: pageUid,
+			manga_id: "manga-csm",
+			chapter_id: "ch-csm-1",
+			page_number: 1,
+			content_sha256: "a".repeat(64),
+			width: 1000,
+			height: 1400,
+			image_url: TINY_PNG_DATA_URL,
+		},
+		curation: {
+			status: "ELIGIBLE",
+			effective_status: "ELIGIBLE",
+			eligibility_source: "computed",
+			flags: [],
+			reasons: [],
+		},
+		bundle: {
+			schema: "sf-page-bundle/1",
+			page_uid: pageUid,
+			idempotency_key: "b".repeat(64),
+			reading_direction: "rtl",
+			is_double_spread: false,
+			panels: [
+				{
+					panel_id: "p0",
+					order: 0,
+					bbox: [0.1 * sx, 0.1 * sy, 0.9 * sx, 0.45 * sy],
+				},
+			],
+			balloons: [
+				{
+					balloon_id: "b0",
+					panel_id: "p0",
+					bbox: [0.55 * sx, 0.14 * sy, 0.82 * sx, 0.28 * sy],
+					polygon: [
+						[0.55 * sx, 0.14 * sy],
+						[0.82 * sx, 0.14 * sy],
+						[0.82 * sx, 0.28 * sy],
+						[0.55 * sx, 0.28 * sy],
+					],
+					tail_tip: [0.68 * sx, 0.34 * sy],
+					bubble_class: "SHOUT",
+				},
+			],
+			text_elements: [
+				{
+					text_id: "t0",
+					panel_id: "p0",
+					balloon_id: "b0",
+					bbox: [0.58 * sx, 0.16 * sy, 0.78 * sx, 0.25 * sy],
+					layer_type: "speech_balloon",
+					is_essential_text: true,
+					global_reading_order: 0,
+					intra_panel_order: 0,
+					normalized: "Never give up!",
+				},
+			],
+			entities: [],
+			missing_components: ["faces", "bodies", "speaker_links"],
+			component_modes: {
+				layout: "heuristic",
+				faces: "unavailable",
+				bodies: "unavailable",
+				tails: "heuristic",
+				layers: "lite",
+			},
+			layer_urls: {
+				lineart: TINY_PNG_DATA_URL,
+				screentone_map: TINY_PNG_DATA_URL,
+				text_mask: TINY_PNG_DATA_URL,
+				clean_art_lite: TINY_PNG_DATA_URL,
+			},
+		},
+		features: {
+			"vis.tone_motion": {
+				feature_id: "feat-tm-1",
+				mode: "exact",
+				stage_version: "1.0.0",
+				is_stale: isStale,
+				stale_reason: isStale ? "manual_marked_stale_from_ui" : null,
+				q_summary: {
+					conf_status: "heuristic",
+					qa_gate_tier: "T0_UNCALIBRATED",
+				},
+				payload: {
+					panels: [{ panel_id: "p0", named: { RCI: 0.84, top16_ratio: 0.51 } }],
+				},
+			},
+		},
+		vectors: {},
+		provenance: {
+			models: [],
+			jobs: ["job-e2e-1"],
+			generated_at: "2026-12-01T00:00:00Z",
+			git_commit: "deadbeef1234",
+		},
+	};
+}
+
+export const INITIAL_EXPORTS_MOCK: SemanticExportItem[] = [];

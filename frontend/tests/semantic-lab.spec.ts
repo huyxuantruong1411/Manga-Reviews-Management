@@ -1,16 +1,24 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
 import type {
+	CoordMode,
 	CurationPageDTO,
+	ExtractedPageListItem,
 	PageSetDTO,
 	SelectionSpecV1,
+	SemanticExportItem,
+	SemanticJobDTO,
 } from "../src/types/semantic";
 import {
+	buildPageRecordMock,
 	buildSelectionPreviewMock,
 	CAPABILITIES_MOCK,
 	CHAPTERS_MOCK,
 	CURATION_PAGES_MOCK,
 	CURATION_SUMMARY_MOCK,
 	GRID_PAGES_BY_MANGA,
+	INITIAL_EXPORTS_MOCK,
+	INITIAL_EXTRACTED_PAGES_MOCK,
+	INITIAL_JOBS_MOCK,
 	INITIAL_PAGE_SETS_MOCK,
 	MANGAS_MOCK,
 	REVIEW_QUEUE_ITEMS_MOCK,
@@ -47,11 +55,19 @@ async function setupSemanticMockRoutes(
 	let failedPagesCount = 0;
 	const curationPages: CurationPageDTO[] = structuredClone(CURATION_PAGES_MOCK);
 	const pageSets: PageSetDTO[] = structuredClone(INITIAL_PAGE_SETS_MOCK);
+	const jobs: SemanticJobDTO[] = structuredClone(INITIAL_JOBS_MOCK);
+	const extractedPages: ExtractedPageListItem[] = structuredClone(
+		INITIAL_EXTRACTED_PAGES_MOCK,
+	);
+	const exportsList: SemanticExportItem[] =
+		structuredClone(INITIAL_EXPORTS_MOCK);
+	let pageMarkedStale = false;
 	const overrideCalls: Array<{
 		pageUid: string;
 		body: Record<string, unknown>;
 	}> = [];
 	const labelCalls: Array<Record<string, unknown>> = [];
+	const cancelCalls: string[] = [];
 	let scanCalls = 0;
 
 	await page.route(
@@ -302,6 +318,170 @@ async function setupSemanticMockRoutes(
 				}
 			}
 
+			// Phase 2: Jobs & SSE
+			if (path === "/api/semantic/jobs") {
+				if (req.method() === "GET") {
+					return reply(route, { items: jobs, total: jobs.length });
+				}
+				if (req.method() === "POST") {
+					const dryRun = parsedUrl.searchParams.get("dry_run") === "true";
+					const body = (req.postDataJSON() ?? {}) as {
+						name?: string;
+						stages?: string[];
+						options?: Record<string, unknown>;
+					};
+					const planned: SemanticJobDTO = {
+						ok: true,
+						dry_run: dryRun,
+						job_id: dryRun ? "dry-run" : `job-e2e-${jobs.length + 1}`,
+						name: body.name || "Job mới",
+						state: "queued",
+						options: body.options ?? {},
+						stages_planned: [
+							{
+								key: "bun.assemble",
+								reason: "required_by",
+								mode: "exact",
+								units_total: 3,
+								units_reused: 1,
+								units_to_compute: 2,
+								est_seconds: 1.2,
+								est_confidence: "prior",
+							},
+							{
+								key: "vis.tone_motion",
+								reason: "requested",
+								mode: "exact",
+								units_total: 3,
+								units_reused: 0,
+								units_to_compute: 3,
+								est_seconds: 0.9,
+								est_confidence: "prior",
+							},
+						],
+						totals: {
+							pages_selected: 3,
+							pages_context: 0,
+							units_total: 6,
+							units_reused: 1,
+							units_to_compute: 5,
+						},
+						progress: { done: 0, reused: 1, failed: 0, skipped: 0 },
+					};
+					if (!dryRun) {
+						jobs.unshift(planned);
+					}
+					return reply(route, planned);
+				}
+			}
+
+			const jobEventsMatch = /^\/api\/semantic\/jobs\/([^/]+)\/events$/.exec(
+				path,
+			);
+			if (jobEventsMatch) {
+				// Simulate SSE connection drop so `useSemanticJob` exercises automatic polling fallback (`10 §9` #4)
+				return route.fulfill({ status: 502, body: "SSE closed" });
+			}
+
+			const jobCancelMatch = /^\/api\/semantic\/jobs\/([^/]+)\/cancel$/.exec(
+				path,
+			);
+			if (jobCancelMatch && req.method() === "POST") {
+				const jid = decodeURIComponent(jobCancelMatch[1]);
+				cancelCalls.push(jid);
+				const found = jobs.find((j) => j.job_id === jid);
+				if (found) found.state = "cancelled";
+				return reply(route, found ?? jobs[0]);
+			}
+
+			const jobDetailMatch = /^\/api\/semantic\/jobs\/([^/]+)$/.exec(path);
+			if (jobDetailMatch && req.method() === "GET") {
+				const jid = decodeURIComponent(jobDetailMatch[1]);
+				const found = jobs.find((j) => j.job_id === jid) ?? jobs[0];
+				return reply(route, found);
+			}
+
+			// Phase 2: Library & Page Record
+			if (path === "/api/semantic/pages" && req.method() === "GET") {
+				const staleFilter = parsedUrl.searchParams.get("is_stale");
+				const items = extractedPages
+					.map((it) => ({ ...it, is_stale: pageMarkedStale }))
+					.filter((it) =>
+						staleFilter === "true" ? it.is_stale === true : true,
+					);
+				return reply(route, {
+					items,
+					total: items.length,
+					limit: 60,
+					offset: 0,
+				});
+			}
+
+			const recordMatch = /^\/api\/semantic\/pages\/([^/]+)\/record$/.exec(
+				path,
+			);
+			if (recordMatch && req.method() === "GET") {
+				const uid = decodeURIComponent(recordMatch[1]);
+				const coords = (parsedUrl.searchParams.get("coords") ??
+					"normalized") as CoordMode;
+				return reply(route, buildPageRecordMock(uid, pageMarkedStale, coords));
+			}
+
+			if (
+				path === "/api/semantic/features/invalidate" &&
+				req.method() === "POST"
+			) {
+				pageMarkedStale = true;
+				return reply(route, {
+					ok: true,
+					page_count: 1,
+					invalidated_heads: 1,
+				});
+			}
+
+			// Phase 2: Exports
+			if (path === "/api/semantic/exports") {
+				if (req.method() === "GET") {
+					return reply(route, {
+						items: exportsList,
+						total: exportsList.length,
+					});
+				}
+				if (req.method() === "POST") {
+					const body = (req.postDataJSON() ?? {}) as {
+						coords?: CoordMode;
+					};
+					const createdExp: SemanticExportItem = {
+						export_id: `exp-e2e-${exportsList.length + 1}`,
+						source: { type: "page_set", set_id: "set-init-1" },
+						format: "jsonl",
+						coords: body.coords ?? "normalized",
+						record_count: 3,
+						files: [
+							{
+								name: "records.jsonl",
+								sha256: "1234567890abcdef".repeat(4),
+								bytes: 2048,
+							},
+							{
+								name: "manifest.json",
+								sha256: "abcdef1234567890".repeat(4),
+								bytes: 512,
+							},
+						],
+						manifest: {
+							schema: "sf-export-manifest/1",
+							git_commit: "deadbeef1234",
+						},
+						state: "completed",
+						created_at: "2026-12-01T00:00:00Z",
+						expires_at: "2026-12-15T00:00:00Z",
+					};
+					exportsList.unshift(createdExp);
+					return reply(route, createdExp, 202);
+				}
+			}
+
 			return reply(route, {});
 		},
 	);
@@ -311,7 +491,15 @@ async function setupSemanticMockRoutes(
 		getLabelCalls: () => labelCalls,
 		getScanCalls: () => scanCalls,
 		getPageSets: () => pageSets,
+		getCancelCalls: () => cancelCalls,
 	};
+}
+
+async function openSemanticLab(page: Page, urlPath: string) {
+	await page.goto(urlPath);
+	await expect(
+		page.getByRole("status", { name: "Đang tải trang..." }),
+	).toHaveCount(0, { timeout: 15000 });
 }
 
 async function assertNoHorizontalOverflowAndAccessibleControls(page: Page) {
@@ -361,7 +549,7 @@ test.describe("Semantic Lab Phase 1 (Curation, Selection, ReviewQueue, A11y & Re
 		page,
 	}) => {
 		await setupSemanticMockRoutes(page, { semanticEnabled: false });
-		await page.goto("/semantic-lab");
+		await openSemanticLab(page, "/semantic-lab");
 
 		await expect(page.locator('a[href="/semantic-lab"]')).toHaveCount(0);
 		await expect(page.getByText("Phòng đặc trưng chưa khả dụng")).toBeVisible();
@@ -375,7 +563,7 @@ test.describe("Semantic Lab Phase 1 (Curation, Selection, ReviewQueue, A11y & Re
 			semanticEnabled: true,
 			failFirstCurationLoad: true,
 		});
-		await page.goto("/semantic-lab");
+		await openSemanticLab(page, "/semantic-lab");
 
 		await expect(page.locator('a[href="/semantic-lab"]')).toHaveCount(1);
 		await expect(page.getByText("Hồ sơ: gpu6")).toBeVisible();
@@ -428,7 +616,7 @@ test.describe("Semantic Lab Phase 1 (Curation, Selection, ReviewQueue, A11y & Re
 			semanticEnabled: true,
 			emptyCuration: true,
 		});
-		await page.goto("/semantic-lab");
+		await openSemanticLab(page, "/semantic-lab");
 
 		await expect(
 			page.getByText("Chưa có trang nào được tinh tuyển"),
@@ -444,7 +632,7 @@ test.describe("Semantic Lab Phase 1 (Curation, Selection, ReviewQueue, A11y & Re
 		const tracker = await setupSemanticMockRoutes(page, {
 			semanticEnabled: true,
 		});
-		await page.goto("/semantic-lab?tab=review");
+		await openSemanticLab(page, "/semantic-lab?tab=review");
 
 		await expect(page.getByText("uid-review-1")).toBeVisible();
 		await assertNoHorizontalOverflowAndAccessibleControls(page);
@@ -482,7 +670,7 @@ test.describe("Semantic Lab Phase 1 (Curation, Selection, ReviewQueue, A11y & Re
 		const tracker = await setupSemanticMockRoutes(page, {
 			semanticEnabled: true,
 		});
-		await page.goto("/semantic-lab?tab=select");
+		await openSemanticLab(page, "/semantic-lab?tab=select");
 
 		// Focus Chainsaw Man in SourceTree without bulk-selecting all pages yet
 		await page.getByRole("button", { name: "Chainsaw Man" }).click();
@@ -589,5 +777,99 @@ test.describe("Semantic Lab Phase 1 (Curation, Selection, ReviewQueue, A11y & Re
 		await expect(
 			page.getByRole("button", { name: "Tập đã lưu (2)" }),
 		).toBeVisible();
+	});
+});
+
+test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Overlay, Exports, A11y & Responsive)", () => {
+	test("validates Tab 3 disabled unavailable stage + reason popover, auto-dependencies, Gemini confirm gate, dry-run & job start -> Tab 4 SSE fallback & cancel", async ({
+		page,
+	}) => {
+		const tracker = await setupSemanticMockRoutes(page, {
+			semanticEnabled: true,
+		});
+		await openSemanticLab(page, "/semantic-lab?tab=extract");
+
+		// 1. Unavailable stage (`vis.siglip2`) must be disabled and expose reason popover
+		const siglipCheckbox = page.locator("#stage-pick-vis\\.siglip2");
+		await expect(siglipCheckbox).toBeDisabled({ timeout: 10000 });
+		await page
+			.getByRole("button", {
+				name: "Xem lý do trạng thái của vis.siglip2",
+			})
+			.click();
+		await expect(
+			page.getByText("model_not_verified:siglip2_so400m_naflex"),
+		).toBeVisible();
+		await page.keyboard.press("Escape");
+
+		// 2. Clear all, then pick `vis.tone_motion` -> `bun.assemble` auto-locks as required dependency
+		await page.getByRole("button", { name: "Bỏ chọn hết" }).click();
+		await page.locator("#stage-pick-vis\\.tone_motion").click();
+		await expect(
+			page.getByText("Bắt buộc bởi vis.tone_motion").first(),
+		).toBeVisible();
+		await expect(page.locator("#stage-pick-bun\\.assemble")).toBeDisabled();
+
+		// 3. Gemini VLM backend requires explicit external upload confirmation before starting
+		await page.getByLabel("Chọn Backend VLM").click();
+		await page
+			.getByRole("option", { name: "Gemini API ngoài (cần xác nhận)" })
+			.click();
+		const startBtn = page.getByRole("button", { name: "Bắt đầu trích xuất" });
+		await expect(startBtn).toBeDisabled();
+		await page.locator("#opt-external-vlm-confirm").click();
+		await expect(startBtn).toBeEnabled();
+
+		// 4. Dry-run preview renders planned stage table
+		await page.getByRole("button", { name: "Xem kế hoạch (Dry-Run)" }).click();
+		await expect(page.getByText("Tái sử dụng: 1")).toBeVisible();
+		await assertNoHorizontalOverflowAndAccessibleControls(page);
+
+		// 5. Launch job -> redirects to Tab 4 (`Runs`) where SSE drop activates polling fallback & cancel works
+		await startBtn.click();
+		await expect(page.getByText("ID: job-e2e-2")).toBeVisible({
+			timeout: 10000,
+		});
+		await expect(
+			page.getByText(
+				"Luồng SSE tạm gián đoạn — đã tự động chuyển sang chế độ hỏi vòng (polling) mỗi 2.5 giây.",
+			),
+		).toBeVisible();
+		await assertNoHorizontalOverflowAndAccessibleControls(page);
+
+		await page.getByRole("button", { name: "Hủy job" }).click();
+		await expect.poll(() => tracker.getCancelCalls().length).toBe(1);
+	});
+
+	test("renders Tab 5 SVG overlay toggles, stale invalidation & Tab 7 JSONL export with zero overflow", async ({
+		page,
+	}) => {
+		await setupSemanticMockRoutes(page, { semanticEnabled: true });
+		await openSemanticLab(page, "/semantic-lab?tab=library");
+
+		const svgOverlay = page.getByRole("img", {
+			name: "Lớp phủ cấu trúc ngữ nghĩa của trang",
+		});
+		await expect(svgOverlay).toBeVisible({ timeout: 10000 });
+		await expect(svgOverlay.locator("rect")).toHaveCount(2); // 1 panel + 1 text
+		await assertNoHorizontalOverflowAndAccessibleControls(page);
+
+		// Toggle off Panels -> only text rect remains
+		await page.locator("#ov-show-panels").click();
+		await expect(svgOverlay.locator("rect")).toHaveCount(1);
+
+		// Mark features stale -> updates badge to `Cũ`
+		await page.getByRole("button", { name: "Đánh dấu cũ" }).click();
+		await expect(
+			page.getByText("Cũ (manual_marked_stale_from_ui)"),
+		).toBeVisible();
+
+		// Navigate to Tab 7 (`Exports`) and create JSONL + manifest package
+		await page.getByRole("tab", { name: "7. Xuất dữ liệu" }).click();
+		await assertNoHorizontalOverflowAndAccessibleControls(page);
+		await page.getByRole("button", { name: "Tạo gói xuất bản" }).click();
+		await expect(page.getByText("exp-e2e-1")).toBeVisible();
+		await expect(page.getByText(/records\.jsonl/)).toBeVisible();
+		await assertNoHorizontalOverflowAndAccessibleControls(page);
 	});
 });
