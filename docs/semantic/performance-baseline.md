@@ -1,0 +1,45 @@
+# Semantic Feature Extraction — Performance & Readiness Baseline
+
+> Measured on `2026-12-01` (`SF-215` Phase 2 Gate) against the local hardware profile `gpu6` (`NVIDIA GeForce GTX 1660 Ti`, `6144 MB` VRAM) and real local MongoDB/MinIO manga pages (`scripts/semantic/smoke_phase2.py --pages-per-manga 3`).
+
+---
+
+## 1. Stage Readiness Summary (End of Phase 2)
+
+| Readiness Status | Count (of 41) | Notes |
+|---|---:|---|
+| `ready` | 15 | Tier-1/3/4 curation, `bun.normalize`, `bun.order`, `bun.layers`, `bun.links`, `bun.assemble`, `vis.tone_motion`, `txt.bubble_type`, `cin.action_lines`, `cin.pacing`, `cur.t2_ocr_lexicon` |
+| `degraded` | 4 | `cur.t2_layout`, `bun.layout` (heuristic V3 fallback without `manga109_yolo`), `txt.ocr` & `txt.sfx` (RapidOCR active; `manga_ocr_base` pending Phase 3), `cin.shot_angle` (heuristic without `dinov2_vitl14_reg`) |
+| `not_implemented` | 22 | Phase 3–6 GPU encoders, VLM, QA consistency, and sequence stages |
+
+---
+
+## 2. Real-Library Multi-Stage CPU Smoke & Idempotent Reuse
+
+- **Scope**: 2 real mangas, 6 `ELIGIBLE` high-resolution pages, 16 planned DAG stages (`96` stage-page units).
+- **Run #1 (`sfjob-c3e7757bab7a`)**: `96 / 96` units succeeded (`0` failed, `0` DLQ) in `107.285 s`.
+- **Run #2 (`sfjob-5841a28ac9e1`)**: `96 / 96` units reused (`units_to_compute = 0`, `reuse_ratio = 1.0000`) in **`0.045 s`**.
+- **Hermetic 205-Page Soak (`test_phase2_soak.py`)**: `205` `ELIGIBLE` pages (`5` `EXCLUDED_JUNK_CREDIT` skipped) completed with `0` failures, `100%` reuse on second run, and `205` valid `sf-page-record/1` JSONL lines exported.
+
+---
+
+## 3. Measured Stage Latencies (`ms / page` on Real High-Res Pages)
+
+| Stage | Runs | Failure Rate | `p50_ms` | `p95_ms` |
+|---|---:|---:|---:|---:|
+| `cur.t1_stats` | 6 | `0.0%` | `166.39` | `447.05` |
+| `cur.t2_layout` | 6 | `0.0%` | `151.06` | `186.96` |
+| `cur.t4_spread` | 6 | `0.0%` | `30.48` | `50.07` |
+| `bun.normalize` | 6 | `0.0%` | `65.87` | `122.19` |
+| `bun.layout` (reusing `cur.t2_layout`) | 6 | `0.0%` | `0.76` | `1.61` |
+| `bun.order` | 6 | `0.0%` | `8.67` | `11.06` |
+| `bun.layers` (4 lossless layers + FFT) | 6 | `0.0%` | `2646.19` | `5515.37` |
+| `txt.ocr` (full-page RapidOCR CPU) | 6 | `0.0%` | `10337.15` | `13483.77` |
+| `bun.links` | 6 | `0.0%` | `0.66` | `1.81` |
+| `bun.assemble` | 6 | `0.0%` | `7.31` | `9.35` |
+| `vis.tone_motion` (all panels / page) | 6 | `0.0%` | `208.19` | `500.45` |
+| `txt.bubble_type` | 6 | `0.0%` | `156.35` | `272.13` |
+| `txt.sfx` | 6 | `0.0%` | `29.43` | `57.20` |
+| `cin.action_lines` | 6 | `0.0%` | `169.50` | `354.56` |
+| `cin.pacing` | 6 | `0.0%` | `0.12` | `0.30` |
+| `cin.shot_angle` | 6 | `0.0%` | `54.07` | `86.92` |

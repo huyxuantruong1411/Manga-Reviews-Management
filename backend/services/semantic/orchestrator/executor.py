@@ -29,6 +29,7 @@ from backend.services.semantic.store.artifact_store import ArtifactStore, get_co
 from backend.services.semantic.store.feature_store import FeatureStore, StaleFenceError
 from backend.services.semantic.store.idempotency import compute_config_hash, compute_idempotency_key
 from backend.services.semantic.store.lance_store import LanceVectorStore
+from backend.services.semantic.store.vector_store import VectorStore
 
 logger = logging.getLogger("semantic_executor")
 
@@ -60,6 +61,7 @@ class SemanticJobExecutor:
         sem_settings: SemanticSettings | None = None,
         event_broker: SemanticEventBroker | None = None,
         worker_id: str | None = None,
+        vector_store: VectorStore | None = None,
     ) -> None:
         self.db = db
         self.minio = minio_svc
@@ -69,7 +71,7 @@ class SemanticJobExecutor:
         self.worker_id = worker_id or f"worker-{uuid4().hex[:8]}"
 
         self.artifact_store = ArtifactStore(db=self.db, minio_svc=self.minio)
-        self.vector_store = LanceVectorStore(base_dir=self.sem.resolved_lance_dir)
+        self.vector_store = vector_store or LanceVectorStore(base_dir=self.sem.resolved_lance_dir)
         self.feature_store = FeatureStore(
             db=self.db,
             artifact_store=self.artifact_store,

@@ -36,6 +36,10 @@ uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
   ```bash
   uv run --project backend python scripts/semantic/reconcile_vectors.py --dry-run
   ```
+- Non-destructive Phase 2 smoke & reuse verification (see measured timings in [performance-baseline.md](performance-baseline.md)):
+  ```bash
+  uv run --project backend python scripts/semantic/smoke_phase2.py --pages-per-manga 3
+  ```
 
 ## 4. Backup & Recovery
 

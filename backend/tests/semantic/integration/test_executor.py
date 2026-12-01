@@ -29,6 +29,9 @@ from backend.tests.fixtures.semantic.synthetic_pages import make_page
 
 class ExecutorAndFailureInjectionTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
+        from backend.services.semantic.stages import ensure_builtin_stages_registered
+
+        ensure_builtin_stages_registered()
         self._saved_runners = dict(_STAGE_RUNNERS)
         self.db = InMemoryAsyncDB()
         self.minio = InMemoryMinioService()

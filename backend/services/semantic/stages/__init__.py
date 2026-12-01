@@ -23,13 +23,20 @@ _BUILTIN_STAGE_MODULES: tuple[str, ...] = (
     "backend.services.semantic.stages.cin_stages",
 )
 _LOADED = False
+_INITIAL_RUNNERS: dict[str, object] = {}
 
 
 def ensure_builtin_stages_registered(*, force_reload: bool = False) -> None:
     """Import implemented stage modules so `@register_stage` decorators populate the runner registry."""
     global _LOADED
+    from backend.services.semantic.stages.base import _STAGE_RUNNERS
+
     if _LOADED and not force_reload:
+        for k, runner in _INITIAL_RUNNERS.items():
+            if k not in _STAGE_RUNNERS:
+                _STAGE_RUNNERS[k] = runner  # type: ignore[assignment]
         return
     for mod_path in _BUILTIN_STAGE_MODULES:
         importlib.import_module(mod_path)
+    _INITIAL_RUNNERS.update(_STAGE_RUNNERS)
     _LOADED = True

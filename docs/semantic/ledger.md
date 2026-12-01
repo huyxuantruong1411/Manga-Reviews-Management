@@ -77,7 +77,7 @@
 | SF-212 | P0 | Frontend Tabs 3-5 + Exports | Verified | `biome check` (0 warnings/errors in new files), `tsc -b`, `vite build` passed (0 inline styles/raw hex; `ExtractTab` stage picker/auto-deps/dry-run/Gemini confirm, `RunsTab` SSE+polling fallback, `LibraryTab` SVG overlay + layer switcher + stale/invalidate, `ExportsTab` JSONL+manifest) |
 | SF-213 | P0 | Frontend E2E + A11y + Responsive (Tabs 3-5) | Verified | `pnpm --dir frontend run test:e2e -- semantic-lab.spec.ts` 14/14 passed across `desktop-chrome` (1440x900) & `mobile-chrome` (375x812); 0 horizontal overflow, 0 unlabeled controls, lazy tab chunks verified |
 | SF-214 | P2 | `cur.t4_spread` | Verified | `pytest -k spread` passed (`NATIVE_SPREAD` / `SPLIT_PAIR_CANDIDATE` / `NONE` flag-only detection with 0 image artifacts) |
-| SF-215 | P0 | Phase 2 Gate | Open | — |
+| SF-215 | P0 | Phase 2 Gate | Verified | `check_python.py`, `verify_indexes.py`, `check_docs.py`, `generate_api_routes.py --check` (296 routes), `pytest` 506 passed / 2 skipped / 0 failed (incl. 210-page soak & 10 failure injections), `biome check` / `tsc -b` / `vite build`, `playwright test semantic-lab.spec.ts` 14/14 passed; real-library `smoke_phase2.py` (`96/96` units in `107.29s`, Run #2 `96/96` 100% reuse in `0.045s`); tagged `sf-phase-2-verified` |
 
 ## Phase 3 — GPU Encoders & Tagging
 

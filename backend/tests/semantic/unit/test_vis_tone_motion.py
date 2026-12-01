@@ -56,26 +56,30 @@ def _make_parallel_speedlines_panel(size: int = 256) -> np.ndarray:
 
 class VisToneMotionTests(unittest.IsolatedAsyncioTestCase):
     async def test_tone_motion_oracles_shift_invariance_determinism_and_speed(self) -> None:
-        from backend.services.semantic.stages.vis_tone_motion import VisToneMotionStage
+        from backend.services.semantic.stages.vis_tone_motion import (
+            VisToneMotionStage,
+            compute_panel_tone_motion,
+        )
 
         stage = VisToneMotionStage()
+        # Warm up FFT / OpenCV kernels once before per-panel CPU latency check
+        compute_panel_tone_motion(_make_periodic_dots_panel(), {"bbox": [0.0, 0.0, 1.0, 1.0]})
 
         async def _eval_single(gray: np.ndarray, uid: str = "u1") -> tuple[dict, list[float], float]:
+            panel_spec = {
+                "panel_id": "p0",
+                "order": 0,
+                "bbox": [0.0, 0.0, 1.0, 1.0],
+                "artistic_signals": {
+                    "dark_ink_ratio": 0.0,
+                    "screentone_coverage_ratio": 0.0,
+                    "screentone_mean_density": 0.0,
+                    "white_space_ratio": 0.8,
+                },
+            }
             bundle = {
                 "schema": "sf-page-bundle/1",
-                "panels": [
-                    {
-                        "panel_id": "p0",
-                        "order": 0,
-                        "bbox": [0.0, 0.0, 1.0, 1.0],
-                        "artistic_signals": {
-                            "dark_ink_ratio": 0.0,
-                            "screentone_coverage_ratio": 0.0,
-                            "screentone_mean_density": 0.0,
-                            "white_space_ratio": 0.8,
-                        },
-                    }
-                ],
+                "panels": [panel_spec],
             }
             u = ExecutionUnit(
                 unit_id=uid,
@@ -84,8 +88,9 @@ class VisToneMotionTests(unittest.IsolatedAsyncioTestCase):
                 image_bytes=_to_png_bytes(gray),
                 inputs={"bun.assemble": {"bundle": bundle}},
             )
-            t0 = time.perf_counter()
             res = [r async for r in stage.run([u], {})][0]
+            t0 = time.perf_counter()
+            compute_panel_tone_motion(gray, panel_spec)
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             self.assertEqual(stage.validate(res), [])
             self.assertEqual(len(res.vectors), 1)

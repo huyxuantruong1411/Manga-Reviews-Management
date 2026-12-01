@@ -338,6 +338,8 @@ class SemanticJobPlanner:
         heads_col = get_collection(self.db, "sf_feature_heads")
         features_col = get_collection(self.db, "sf_features")
 
+        soft_use_keys = {u for k in topo_keys for u in self.reg.get(k).uses}
+        preload_stage_keys = sorted(set(topo_keys) | soft_use_keys)
         existing_heads: dict[tuple[str, str], dict[str, Any]] = {}
         if heads_col is not None and all_job_uids:
             for i in range(0, len(all_job_uids), 1000):
@@ -345,7 +347,7 @@ class SemanticJobPlanner:
                     {
                         "subject_type": "page",
                         "subject_id": {"$in": all_job_uids[i : i + 1000]},
-                        "stage_key": {"$in": topo_keys},
+                        "stage_key": {"$in": preload_stage_keys},
                     }
                 ):
                     existing_heads[(str(h["subject_id"]), str(h["stage_key"]))] = h
@@ -369,7 +371,11 @@ class SemanticJobPlanner:
         force_opt = opts.get("force", False)
         cfg_overrides: dict[str, dict[str, Any]] = opts.get("config_overrides") or {}
 
+        topo_set = set(topo_keys)
         known_idem_by_uid: dict[str, dict[str, str]] = {u: {} for u in all_job_uids}
+        for (h_uid, h_sk), h_doc in existing_heads.items():
+            if h_sk not in topo_set and not h_doc.get("is_stale") and h_doc.get("idempotency_key"):
+                known_idem_by_uid[h_uid][h_sk] = str(h_doc["idempotency_key"])
         per_page_stage_state: dict[str, dict[str, dict[str, Any]]] = {u: {} for u in all_job_uids}
         cross_uid_links_to_flip: list[tuple[str, str, ObjectId, str]] = []
 
@@ -408,12 +414,17 @@ class SemanticJobPlanner:
                         ctx_vals[ck] = pctx[ck]
                 cfg_hash = compute_config_hash(stage_cfg, ctx_vals)
 
-                upstream_ok = all(dep in known_idem_by_uid[uid] for dep in spec.requires)
+                upstream_ok = all(dep in known_idem_by_uid[uid] for dep in spec.requires) and not any(
+                    u_dep in topo_set and u_dep not in known_idem_by_uid[uid] for u_dep in spec.uses
+                )
                 reused_feature_oid: ObjectId | None = None
                 expected_idem = ""
 
                 if not is_forced and sha and upstream_ok:
                     up_map = {dep: known_idem_by_uid[uid][dep] for dep in spec.requires}
+                    for u_dep in spec.uses:
+                        if u_dep in known_idem_by_uid[uid]:
+                            up_map[u_dep] = known_idem_by_uid[uid][u_dep]
                     expected_idem = compute_idempotency_key(
                         subject_digest=sha,
                         stage_key=sk,
@@ -486,6 +497,18 @@ class SemanticJobPlanner:
             "profile": caps.profile,
         }
 
+        total_units = sum(sp.units_total for sp in stage_plans)
+        total_reused = sum(sp.units_reused for sp in stage_plans)
+        total_to_compute = sum(sp.units_to_compute for sp in stage_plans)
+        job_totals = {
+            **resolved["totals"],
+            "pages_selected": len(selected_uids),
+            "pages_context": max(0, len(all_job_uids) - len(selected_uids)),
+            "units_total": total_units,
+            "units_reused": total_reused,
+            "units_to_compute": total_to_compute,
+        }
+
         if dry_run:
             return JobPlanResult(
                 ok=True,
@@ -493,7 +516,7 @@ class SemanticJobPlanner:
                 state="planning",
                 dry_run=True,
                 stages_planned=stage_plans,
-                totals=resolved["totals"],
+                totals=job_totals,
                 estimates=estimates,
                 warnings=warnings,
                 needs_confirmation=needs_confirmation,
@@ -586,9 +609,11 @@ class SemanticJobPlanner:
         if chunks_col is not None and chunk_docs:
             await chunks_col.insert_many(chunk_docs)
 
-        total_reused = sum(sp.units_reused for sp in stage_plans)
-        total_to_compute = sum(sp.units_to_compute for sp in stage_plans)
         initial_state: JobState = "completed" if len(chunk_docs) == 0 else "queued"
+        persisted_totals = {
+            **job_totals,
+            "chunks_total": len(chunk_docs),
+        }
 
         if jobs_col is not None:
             await jobs_col.insert_one(
@@ -601,12 +626,7 @@ class SemanticJobPlanner:
                     "stages_requested": req_keys,
                     "stages_planned": [sp.model_dump() for sp in stage_plans],
                     "options": opts,
-                    "totals": {
-                        **resolved["totals"],
-                        "units_reused": total_reused,
-                        "units_to_compute": total_to_compute,
-                        "chunks_total": len(chunk_docs),
-                    },
+                    "totals": persisted_totals,
                     "estimates": estimates,
                     "progress": {
                         "done": 0,
@@ -632,7 +652,7 @@ class SemanticJobPlanner:
             state=initial_state,
             dry_run=False,
             stages_planned=stage_plans,
-            totals=resolved["totals"],
+            totals=persisted_totals,
             estimates=estimates,
             warnings=warnings,
             needs_confirmation=needs_confirmation,
