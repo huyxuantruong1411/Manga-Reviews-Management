@@ -27,6 +27,7 @@ _BUILTIN_STAGE_MODULES: tuple[str, ...] = (
     "backend.services.semantic.stages.chr_stages",
     "backend.services.semantic.stages.cin_stages",
     "backend.services.semantic.stages.cin_depth",
+    "backend.services.semantic.stages.cin_transition",
     "backend.services.semantic.vlm.vlm_page",
     "backend.services.semantic.qa.vlm_consistency",
     "backend.services.semantic.stages.rag_page_doc",
