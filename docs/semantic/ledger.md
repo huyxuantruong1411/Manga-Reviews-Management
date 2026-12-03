@@ -128,12 +128,12 @@
 | SF-602 | P2 | `qa.grounding` | Verified | `pytest -k qa_grounding` passed (`QaGroundingStage` `siglip_crop`/optional `vqascore` visual-sensitivity ablation verifier, `LOW_VISUAL_SENSITIVITY` flagging when black ablation drop `<0.25`) |
 | SF-603 | P2 | `seq.memory` | Verified | `pytest -k seq_memory` passed (4-tier `panel->scene->chapter->arc` narrative memory builder & `SeqMemoryStage` preserving flashback tags) |
 | SF-604 | P2 | Hybrid RRF search | Verified | `pytest -k semantic_search` 2 passed (`mode="hybrid"` Reciprocal Rank Fusion `1/(60+r)` fusing dense vectors + `ctx.tags` + OCR/RAG text + MNKG graph `sf_graph_nodes`/`sf_graph_edges` co-occurrence boost) |
-| SF-605 | P2 | Linear heads trainer (`shot_angle`/`bubble`) | Open | — |
-| SF-606 | P2 | PCA-whitening / MRL 256-d | Open | — |
-| SF-607 | P2 | Active testing (`LURE`) | Open | — |
-| SF-608 | P2 | OpenLineage JSONL exporter | Open | — |
+| SF-605 | P2 | Linear heads trainer (`shot_angle`/`bubble`) | Deferred (user) | Tooling verified (`pytest -k test_sf605` passed: `scripts/semantic/train_linear_heads.py` enforces `INSUFFICIENT_HUMAN_LABELS < 300` & trains held-out linear heads when `>= 300`); trained weights deployment `Deferred (user)` until `>= 300` human labels are curated |
+| SF-606 | P2 | PCA-whitening / MRL 256-d | Verified | `pytest -k test_sf606` passed (`fit_pca_whiten`, `apply_pca_whiten`, `sq8_quantize`/`sq8_dequantize` cosine delta `< 0.08`) |
+| SF-607 | P2 | Active testing (`LURE`) | Verified | `pytest -k test_sf607` passed (`lure_risk_estimate` importance-weighted estimator + effective sample size) |
+| SF-608 | P2 | OpenLineage JSONL exporter | Verified | `pytest -k test_sf608` passed (`build_openlineage_events` START/COMPLETE `RunEvent` + `semanticFeatureProvenance` facet + JSONL writer) |
 | SF-609 | P2 | Feature-flagged `MangaReaderPage` overlay | Open | — |
-| SF-610 | P2 | DuckDB/Parquet export + index tuning | Open | — |
+| SF-610 | P2 | DuckDB/Parquet export + index tuning | Deferred (user) | Parquet export verified (`pytest -k test_sf610` passed: `create_export(..., export_format="parquet")` writes Snappy `records.parquet` + checksum manifest + `build_qdrant_collection_spec`); external Qdrant server `Deferred (user)` until `> 1M` pages |
 
 ## Phase 7 — Release
 

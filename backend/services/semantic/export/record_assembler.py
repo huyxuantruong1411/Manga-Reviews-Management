@@ -795,10 +795,10 @@ class PageRecordAndExportService:
                 "Cần chọn `set_id` hoặc `job_id` để xuất dữ liệu.",
                 status_code=400,
             )
-        if export_format == "parquet":
+        if export_format not in {"jsonl", "jsonl+npy", "parquet"}:
             raise ExportValidationError(
-                "PARQUET_NOT_ENABLED",
-                "Định dạng Parquet chưa bật trong cấu hình nhẹ hiện tại; vui lòng dùng `jsonl` hoặc `jsonl+npy`.",
+                "UNSUPPORTED_EXPORT_FORMAT",
+                f"Định dạng xuất không hỗ trợ: '{export_format}'.",
                 status_code=422,
             )
 
@@ -839,6 +839,7 @@ class PageRecordAndExportService:
         expires_at = now + timedelta(days=int(self.sem.export_ttl_days))
         prefix = f"{self.sem.artifact_prefix.rstrip('/')}/exports/{export_id}"
 
+        records: list[dict[str, Any]] = []
         jsonl_lines: list[str] = []
         for uid in page_uids:
             try:
@@ -848,27 +849,63 @@ class PageRecordAndExportService:
                     include_payload=True,
                     coords=coords,
                 )
+                records.append(rec)
                 jsonl_lines.append(json.dumps(rec, ensure_ascii=False, separators=(",", ":")))
             except SemanticRecordNotFoundError:
                 continue
 
-        records_bytes = ("\n".join(jsonl_lines) + ("\n" if jsonl_lines else "")).encode("utf-8")
-        records_sha = compute_sha256_bytes(records_bytes)
+        files_meta: list[dict[str, Any]] = []
+        if export_format == "parquet":
+            import io
 
-        files_meta: list[dict[str, Any]] = [
-            {
-                "name": "records.jsonl",
-                "sha256": records_sha,
-                "bytes": len(records_bytes),
-                "content_type": "application/x-ndjson",
-            }
-        ]
-        await asyncio.to_thread(
-            self.minio.put_object_bytes,
-            f"{prefix}/records.jsonl",
-            records_bytes,
-            "application/x-ndjson",
-        )
+            import pyarrow as pa
+            import pyarrow.parquet as pq
+
+            table = pa.Table.from_pydict(
+                {
+                    "page_uid": [str((r.get("page") or {}).get("page_uid") or "") for r in records],
+                    "manga_id": [str((r.get("page") or {}).get("manga_id") or "") for r in records],
+                    "chapter_id": [str((r.get("page") or {}).get("chapter_id") or "") for r in records],
+                    "page_number": [int((r.get("page") or {}).get("page_number") or 0) for r in records],
+                    "content_sha256": [str((r.get("page") or {}).get("content_sha256") or "") for r in records],
+                    "record_json": jsonl_lines,
+                }
+            )
+            buf = io.BytesIO()
+            pq.write_table(table, buf, compression="snappy")
+            pq_bytes = buf.getvalue()
+            pq_sha = compute_sha256_bytes(pq_bytes)
+            files_meta.append(
+                {
+                    "name": "records.parquet",
+                    "sha256": pq_sha,
+                    "bytes": len(pq_bytes),
+                    "content_type": "application/vnd.apache.parquet",
+                }
+            )
+            await asyncio.to_thread(
+                self.minio.put_object_bytes,
+                f"{prefix}/records.parquet",
+                pq_bytes,
+                "application/vnd.apache.parquet",
+            )
+        else:
+            records_bytes = ("\n".join(jsonl_lines) + ("\n" if jsonl_lines else "")).encode("utf-8")
+            records_sha = compute_sha256_bytes(records_bytes)
+            files_meta.append(
+                {
+                    "name": "records.jsonl",
+                    "sha256": records_sha,
+                    "bytes": len(records_bytes),
+                    "content_type": "application/x-ndjson",
+                }
+            )
+            await asyncio.to_thread(
+                self.minio.put_object_bytes,
+                f"{prefix}/records.jsonl",
+                records_bytes,
+                "application/x-ndjson",
+            )
 
         model_records = await load_model_records(self.db)
         manifest = {
