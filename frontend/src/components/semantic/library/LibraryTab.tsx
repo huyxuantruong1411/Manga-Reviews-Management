@@ -15,6 +15,7 @@ import type React from "react";
 import { useState } from "react";
 import { semanticApi } from "@/api/semantic";
 import { ComparePages } from "@/components/semantic/library/ComparePages";
+import { GraphExplorer } from "@/components/semantic/library/GraphExplorer";
 import { SimilarGrid } from "@/components/semantic/library/SimilarGrid";
 import { ModeBadge } from "@/components/semantic/ModeBadge";
 import { Badge } from "@/components/ui/badge";
@@ -705,6 +706,15 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 				leftRecord={rec}
 				rightPageUid={compareUid}
 				onClose={() => setCompareUid(null)}
+			/>
+
+			<GraphExplorer
+				mangaId={rec?.page.manga_id}
+				onOpenPage={(uid) => {
+					setImgLoaded(false);
+					setImgFailed(false);
+					onSelectPage(uid);
+				}}
 			/>
 		</div>
 	);

@@ -827,3 +827,35 @@ export interface DriftListResponseDTO {
 	total: number;
 	publish_locked: boolean;
 }
+
+export interface MnkgNodeDTO {
+	node_id: string;
+	node_type: string;
+	label: string;
+	manga_id?: string;
+	chapter_id?: string;
+	page_uid?: string;
+	page_uids?: string[];
+	members?: string[];
+}
+
+export interface MnkgEdgeDTO {
+	edge_id: string;
+	src_id: string;
+	dst_id: string;
+	relation: string;
+	page_uid?: string;
+	order_index?: number;
+}
+
+export interface GraphCharactersResponse {
+	items: MnkgNodeDTO[];
+	total: number;
+}
+
+export interface GraphNeighborsResponse {
+	center: string;
+	hops: number;
+	nodes: MnkgNodeDTO[];
+	edges: MnkgEdgeDTO[];
+}

@@ -14,6 +14,8 @@ import type {
 	ExportFormat,
 	ExtractedPageListItem,
 	FeatureHeadItem,
+	GraphCharactersResponse,
+	GraphNeighborsResponse,
 	HitlClaimItem,
 	HitlItemDTO,
 	HitlListResponseDTO,
@@ -598,6 +600,31 @@ export const semanticApi = {
 			reason: string;
 			action: string;
 		}>("/api/semantic/qa/publish-hold", body);
+		return res.data;
+	},
+
+	// Phase 5 (`SF-503` / `SF-506`): MNKG Graph & Characters
+	listGraphCharacters: async (params?: {
+		manga_id?: string;
+		chapter_id?: string;
+		limit?: number;
+	}): Promise<GraphCharactersResponse> => {
+		const res = await client.get<GraphCharactersResponse>(
+			"/api/semantic/graph/characters",
+			{ params },
+		);
+		return res.data;
+	},
+
+	getGraphNeighbors: async (params: {
+		node_id: string;
+		hops?: number;
+		limit?: number;
+	}): Promise<GraphNeighborsResponse> => {
+		const res = await client.get<GraphNeighborsResponse>(
+			"/api/semantic/graph/neighbors",
+			{ params },
+		);
 		return res.data;
 	},
 };

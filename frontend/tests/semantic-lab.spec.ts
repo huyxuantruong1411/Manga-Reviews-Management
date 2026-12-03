@@ -675,6 +675,52 @@ async function setupSemanticMockRoutes(
 				});
 			}
 
+			if (path === "/api/semantic/graph/characters") {
+				return reply(route, {
+					items: [
+						{
+							node_id: "char:c-1:char_1",
+							node_type: "character",
+							label: "char_1",
+							manga_id: "m-1",
+							chapter_id: "c-1",
+							page_uids: ["p-e2e-1"],
+							members: ["ent-1"],
+						},
+					],
+					total: 1,
+				});
+			}
+
+			if (path === "/api/semantic/graph/neighbors") {
+				return reply(route, {
+					center: "char:c-1:char_1",
+					hops: 1,
+					nodes: [
+						{
+							node_id: "char:c-1:char_1",
+							node_type: "character",
+							label: "char_1",
+						},
+						{
+							node_id: "concept:katana",
+							node_type: "concept",
+							label: "katana",
+						},
+					],
+					edges: [
+						{
+							edge_id: "ed-e2e-1",
+							src_id: "char:c-1:char_1",
+							dst_id: "concept:katana",
+							relation: "holding",
+							page_uid: "p-e2e-1",
+							order_index: 0,
+						},
+					],
+				});
+			}
+
 			return reply(route, {});
 		},
 	);
@@ -1067,6 +1113,8 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		await page.getByRole("button", { name: "Đóng chế độ so sánh" }).click();
 
 		// Navigate to Tab 7 (`Exports`) and create JSONL + manifest package
+		await expect(page.getByText("Cụm nhân vật (1)")).toBeVisible();
+		await expect(page.getByText("concept:katana")).toBeVisible();
 		await page.getByRole("tab", { name: "7. Xuất dữ liệu" }).click();
 		await assertNoHorizontalOverflowAndAccessibleControls(page);
 		await page.getByRole("button", { name: "Tạo gói xuất bản" }).click();

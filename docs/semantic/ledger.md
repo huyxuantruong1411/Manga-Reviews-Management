@@ -116,7 +116,7 @@
 | SF-503 | P1 | `seq.mnkg` + graph indexes + `/graph/*` | Verified | `pytest -k "mnkg or semantic_cascade"` 5 passed (`sf_graph_nodes`/`sf_graph_edges` ordered edges & k-hop neighbor queries, `GET /graph/{characters,neighbors}`, `SEMANTIC_GRAPH_INDEXES` + `m_20261203_semantic_graph_indexes` up/down/dry_run + `verify_indexes.py` + page/chapter cascade) |
 | SF-504 | P2 | `seq.coref` | Verified | `pytest -k coref` passed (`W=2` sliding-window resolution for omitted subjects `UNKNOWN`/`PRO_DROP` and unresolved speaker links via `vlm.page` + `seq.reid` + `chr.gaze`) |
 | SF-505 | P2 | `seq.flashback` | Verified | `pytest -k flashback` passed (analepsis/dream detection via dark gutter + baseline tone shift + bilingual OCR/VLM cues) |
-| SF-506 | P2 | Frontend Graph/Character Explorer | Open | — |
+| SF-506 | P2 | Frontend Graph/Character Explorer | Verified | `biome`/`tsc -b`/`vite build` clean & `playwright test semantic-lab.spec.ts` **16/16 passed** (`GraphExplorer` character cluster list, 1/2-hop neighbor edges, page jump CTA, desktop 1440px & mobile 375px) |
 | SF-507 | P1 | Phase 5 Gate | Open | — |
 
 ## Phase 6 — Advanced & Hardening
