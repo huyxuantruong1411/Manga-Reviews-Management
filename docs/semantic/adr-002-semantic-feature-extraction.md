@@ -1,6 +1,6 @@
 # ADR-002: Semantic Feature Extraction Architecture
 
-> **Status**: Accepted (Phase 0 Baseline)  
+> **Status**: Accepted — Release Candidate (Phases 0–7 Implemented & Locally Verified)  
 > **Hardware Target**: Personal Windows workstation (`gpu6`: GTX 1660 Ti 6 GB VRAM) + CPU/External VLM fallback  
 > **Supersedes / Extends**: Extends Vision Pipeline V3 and ADR-001 isolated runtime pattern without altering legacy modules.
 

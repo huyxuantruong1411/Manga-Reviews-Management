@@ -139,6 +139,6 @@
 
 | ID | Pri | Task | Status | Evidence |
 |---|---|---|---|---|
-| SF-700 | P0 | Full docs synchronization + runbook + CHANGELOG | Open | — |
+| SF-700 | P0 | Full docs synchronization + runbook + CHANGELOG | Verified | Synchronized `docs/semantic/{adr-002,operational-runbook,baselines,readiness-report}`, `docs/code-map.md`, `docs/ai-context.md`, `docs/development.md`, `docs/CHANGELOG.md`; `check_docs.py` PASS (`ai-context` 2372/2400 tokens, 0 link errors) & `generate_api_routes.py --check` (315 routes) |
 | SF-701 | P0 | Full regression + real-library soak | Open | — |
 | SF-702 | P0 | Release Gate | Open | — |

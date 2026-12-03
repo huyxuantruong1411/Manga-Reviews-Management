@@ -142,7 +142,12 @@ uv run --project backend python -m pytest backend/tests/test_log_*.py backend/te
 # Medallion OLAP Analytics (Arrow delivery router + offline pipeline tests)
 uv run --project backend python -m pytest backend/tests/test_analytics_lab.py
 uv run --project analytics python -m pytest analytics/tests/
+
+# Semantic Feature Extraction Lab (unit/integration/soak + isolated runtime)
+uv run --project backend python -m pytest backend/tests/semantic services/semantic-runtime/tests
 ```
+
+Runbook & release soak: [`docs/semantic/operational-runbook.md`](./semantic/operational-runbook.md) (`scripts/semantic/soak_release.py`).
 
 To refresh offline Medallion Parquet/DuckDB/Arrow snapshots locally, see [`analytics/RUNBOOK.md`](../analytics/RUNBOOK.md) (renders inside `/analytics?tab=olap-lab`).
 

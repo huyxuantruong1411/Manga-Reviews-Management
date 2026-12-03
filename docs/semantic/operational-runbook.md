@@ -1,18 +1,25 @@
 # Semantic Feature Extraction — Operational Runbook
 
-> **Status**: Phase 0 Baseline (expanded as runtime, models, and QA workers come online).
+> **Status**: Release Candidate (`SF-700`, Phases 0–7 verified locally). Covers model setup, workers, stuck jobs/DLQ recovery, GC/reconcile/backfill, and backup/restore (`11 §12` item 8).
 
 ---
 
-## 1. Prerequisites & Configuration
+## 1. Prerequisites & Installing Models
 
 - Ensure MongoDB (`27017`), Redis (`6379`), and MinIO (`9000`) are running (`docker compose -f backend/docker-compose.yml up -d redis minio`).
 - Semantic Lab is **disabled by default** (`SEMANTIC_ENABLED=false`). To enable locally in `backend/.env`:
   ```env
   SEMANTIC_ENABLED=true
   SEMANTIC_PROFILE=auto
+  SEMANTIC_ALLOW_NONCOMMERCIAL_MODELS=false
+  SEMANTIC_VLM_ALLOW_EXTERNAL_UPLOAD=false
   ```
-- Keep `SEMANTIC_ALLOW_NONCOMMERCIAL_MODELS=false` and `SEMANTIC_VLM_ALLOW_EXTERNAL_UPLOAD=false` unless explicitly opting in.
+- Inspect & install permissive (Apache-2.0 / MIT) local checkpoints pinned to 40-char commit revisions (`manifest.json` written to `SEMANTIC_MODELS_DIR`):
+  ```bash
+  uv run --project backend python scripts/semantic/install_models.py --list
+  uv run --project backend python scripts/semantic/install_models.py --models wd_swinv2_v3 dwpose_onnx
+  ```
+- Non-commercial models (`depth_anything_v2_base`, `depth_anything_v2_large`, `magi_v2`) remain blocked by default unless both `SEMANTIC_ALLOW_NONCOMMERCIAL_MODELS=true` and `--i-understand-license` are explicitly supplied. `emonet` is permanently excluded.
 
 ## 2. Starting the Semantic ARQ Worker
 
@@ -21,30 +28,47 @@ uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
 ```
 
 - **GPU Mutual Exclusion**: Do **not** run GPU-intensive Translation Studio jobs concurrently with Semantic GPU jobs on 6 GB VRAM (`SEMANTIC_RESPECT_TRANSLATION_GPU=true` checks active `translation_jobs`).
-
-## 3. Environment & Index Diagnostics
-
-- Hardware / service probe:
+- Verify runtime readiness & honest stage statuses (`ready | degraded | unavailable`):
   ```bash
-  uv run --project backend python scripts/semantic/probe_env.py
+  uv run --project backend python scripts/semantic/report_readiness.py
   ```
-- Verify mandatory indexes:
-  ```bash
-  uv run --project backend python .antigravity/skills/verify_indexes.py
-  ```
-- Vector / Mongo reconciliation:
+
+## 3. Handling Stuck Jobs, Cancel & DLQ Recovery
+
+- **Cancel a running/queued job** cooperatively (sets cancel token checked between chunks & subprocess units):
+  - API: `POST /api/semantic/jobs/{job_id}/cancel`
+  - UI: Semantic Lab -> Tab 4 (`Runs`) -> `Hủy job`
+- **Lease Expiration & Orphaned Chunks**: Chunks hold CAS leases (`lease_seconds_cpu=90`, `lease_seconds_gpu=180`). If a worker crashes mid-batch, re-running queued/resumed jobs reclaims expired leases idempotently without duplicating `sf_features` rows (content-addressed via `idempotency_key`).
+- **DLQ & Failed Units**: Inspect failed page units and error codes (`MODEL_NOT_INSTALLED`, `NC_MODEL_POLICY_BLOCKED`, `VLM_PRIVACY_OPT_IN_REQUIRED`) via `GET /api/semantic/jobs/{job_id}` and DLQ endpoints; resolve missing weights or opt-in policy, then create a resume/re-run job (completed units reuse at 100%).
+- **PSI Publish Lock & HITL Review**: When population drift triggers `PSI >= 0.25`, `vlm.page` promotions pause until calibration refit (`POST /api/semantic/qa/calibration/fit`) or explicit audited operator override via `"Xuất bản dù sao"` (`POST /api/semantic/qa/publish-hold`). Pending claims reside in `sf_hitl_items` (`/semantic-lab?tab=review`).
+
+## 4. GC, Reconcile & Backfill Operations
+
+- **Garbage Collection (Expired Exports & Staged Objects)**:
+  - `POST /api/semantic/admin/gc` (`dry_run=true` supported) removes expired `sf_exports` packages past `SEMANTIC_EXPORT_TTL_DAYS` (14d default) and unreferenced staged intermediates without touching `pages/*`.
+- **MongoDB ↔ LanceDB Vector Reconciliation**:
   ```bash
   uv run --project backend python scripts/semantic/reconcile_vectors.py --dry-run
   ```
-- Non-destructive Phase 2 smoke & reuse verification (see measured timings in [performance-baseline.md](performance-baseline.md)):
-  ```bash
-  uv run --project backend python scripts/semantic/smoke_phase2.py --pages-per-manga 3
-  ```
+  Or via API `POST /api/semantic/admin/reconcile` to detect or prune orphaned `sf_vec__*` rows whose page/feature head was deleted.
+- **Stage Backfill / Re-index**:
+  - Use `POST /api/semantic/admin/backfill` with target `stage_keys` to mark outdated feature heads stale and enqueue incremental recomputation.
+- **Scale Optimization & Exports**:
+  - Export page records cleanly in `jsonl`, `jsonl+npy`, or Snappy `parquet` (`records.parquet` + `manifest.json` SHA-256) via `POST /api/semantic/exports` or Tab 7 (`Exports`).
+  - Optional linear heads trainer (`scripts/semantic/train_linear_heads.py`) enforces `>= 300` human labels (`INSUFFICIENT_HUMAN_LABELS` below 300).
 
-## 4. Backup & Recovery
+## 5. Diagnostics, Index Verification & Real-Library Soak
 
-- Always include user-created semantic collections (`sf_labels`, `sf_page_sets`, `sf_page_curation` overrides) in metadata backups:
+- Hardware / service probe: `uv run --project backend python scripts/semantic/probe_env.py`
+- Verify mandatory MongoDB indexes: `uv run --project backend python .antigravity/skills/verify_indexes.py`
+- Non-destructive Phase 2 multi-stage reuse check: `uv run --project backend python scripts/semantic/smoke_phase2.py --pages-per-manga 3`
+- Non-destructive `>= 1,000`-page release soak: `uv run --project backend python scripts/semantic/soak_release.py`
+
+## 6. Backup & Recovery (`sf_labels`, `sf_page_sets`, Overrides)
+
+- Always include user-created semantic collections (`sf_labels`, `sf_page_sets`, `sf_page_set_items`, `sf_page_curation` manual overrides, `sf_calibration_tables`, `sf_hitl_items`) in metadata backups:
   ```bash
   uv run --project backend python scripts/backup_metadata.py backup D:/backups/manga-meta
   uv run --project backend python scripts/backup_metadata.py verify D:/backups/manga-meta
   ```
+- **Restoring Human Work**: Restore `sf_labels`, `sf_page_sets`, and `sf_page_curation` (`override` fields) first via `mongorestore` before re-running automated curation/extraction so operator decisions remain intact.

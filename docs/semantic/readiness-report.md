@@ -36,13 +36,13 @@
 | `chr.emotion_manpu` | P3 | `degraded` | `tag_mapped` | `permissive` | siglip2_so400m_naflex(not_installed) | CPU deterministic / rule / heuristic test passed |
 | `rag.page_doc` | P4 | `ready` | `compose` | `none` | — | CPU deterministic / rule / heuristic test passed |
 | `vlm.page` | P4 | `unavailable` | `off` | `verify` | — | VLM_BACKEND_OFF |
-| `cin.depth` | P6 | `not_implemented` | `—` | `verify` | depth_anything_v2_small(not_installed) | STAGE_NOT_IMPLEMENTED |
-| `cin.transition` | P6 | `not_implemented` | `—` | `none` | — | STAGE_NOT_IMPLEMENTED |
+| `cin.depth` | P6 | `unavailable` | `—` | `verify` | depth_anything_v2_small(not_installed) | MODEL_NOT_INSTALLED:depth_anything_v2_small |
+| `cin.transition` | P6 | `ready` | `heuristic` | `none` | — | CPU deterministic / rule / heuristic test passed |
 | `qa.vlm_consistency` | P4 | `ready` | `rules` | `none` | — | CPU deterministic / rule / heuristic test passed |
-| `qa.grounding` | P6 | `not_implemented` | `—` | `verify` | siglip2_so400m_naflex(not_installed) | STAGE_NOT_IMPLEMENTED |
+| `qa.grounding` | P6 | `unavailable` | `—` | `verify` | siglip2_so400m_naflex(not_installed) | MODEL_NOT_INSTALLED:siglip2_so400m_naflex |
 | `seq.coref` | P5 | `unavailable` | `off` | `verify` | — | VLM_BACKEND_OFF |
 | `seq.reid` | P5 | `unavailable` | `—` | `permissive` | dinov2_vitl14_reg(not_installed) | MODEL_NOT_INSTALLED:dinov2_vitl14_reg |
 | `seq.scene` | P5 | `ready` | `dp_heuristic` | `none` | — | CPU deterministic / rule / heuristic test passed |
 | `seq.flashback` | P6 | `ready` | `heuristic` | `none` | — | CPU deterministic / rule / heuristic test passed |
 | `seq.mnkg` | P5 | `ready` | `graph` | `none` | — | CPU deterministic / rule / heuristic test passed |
-| `seq.memory` | P6 | `not_implemented` | `—` | `verify` | — | STAGE_NOT_IMPLEMENTED |
+| `seq.memory` | P6 | `unavailable` | `off` | `verify` | — | VLM_BACKEND_OFF |
