@@ -384,3 +384,24 @@ class AdminBackfillRequest(StrictRequestModel):
     stage_key: str = Field(min_length=1, max_length=64)
     manga_id: str | None = Field(default=None, max_length=128)
     dry_run: bool = True
+
+
+class CalibrationFitRequest(StrictRequestModel):
+    stage_key: str = Field(min_length=1, max_length=64)
+    field_name: str = Field(default="raw_conf", min_length=1, max_length=64)
+    method: Literal["temperature", "platt", "isotonic"] = "temperature"
+    scores: list[float] | None = Field(default=None, max_length=20000)
+    labels: list[int] | None = Field(default=None, max_length=20000)
+
+
+class DriftCheckRequest(StrictRequestModel):
+    stage_key: str = Field(min_length=1, max_length=64)
+    baseline_scores: list[float] = Field(min_length=10, max_length=50000)
+    current_scores: list[float] = Field(min_length=10, max_length=50000)
+    bins: int = Field(default=10, ge=2, le=50)
+
+
+class PublishHoldRequest(StrictRequestModel):
+    action: Literal["lock", "override"]
+    reason: str = Field(min_length=3, max_length=1000)
+    actor: str = Field(default="qa-admin", min_length=1, max_length=128)

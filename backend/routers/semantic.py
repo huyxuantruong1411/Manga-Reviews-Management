@@ -16,6 +16,7 @@ from backend.database.connection import get_db
 from backend.models.semantic import (
     AdminBackfillRequest,
     AdminDryRunRequest,
+    CalibrationFitRequest,
     CapabilitiesResponseDTO,
     CoordMode,
     CurationCalibrateRequest,
@@ -28,6 +29,7 @@ from backend.models.semantic import (
     CurationSummaryDTO,
     CurationThresholdsResponseDTO,
     CurationThresholdsUpdateRequest,
+    DriftCheckRequest,
     ExportCreateRequest,
     FeatureHeadDTO,
     FeatureInvalidateRequest,
@@ -38,6 +40,7 @@ from backend.models.semantic import (
     PageSetDTO,
     PageSetDuplicateRequest,
     PageSetUpdateRequest,
+    PublishHoldRequest,
     SelectionPreviewRequest,
     SemanticSearchRequest,
     SemanticSearchResponse,
@@ -69,6 +72,11 @@ from backend.services.semantic.orchestrator.executor import (
 )
 from backend.services.semantic.orchestrator.planner import PlanningError, SemanticJobPlanner
 from backend.services.semantic.qa.admin_service import AdminService
+from backend.services.semantic.qa.drift import (
+    list_drift_snapshots,
+    override_publish_hold,
+    record_drift_snapshot,
+)
 from backend.services.semantic.qa.hitl_service import (
     HitlConflictError,
     HitlNotFoundError,
@@ -988,4 +996,72 @@ async def run_semantic_backfill(body: AdminBackfillRequest) -> dict[str, Any]:
         stage_key=body.stage_key,
         manga_id=body.manga_id,
         dry_run=body.dry_run,
+    )
+
+
+@router.get("/qa/calibration")
+async def list_qa_calibration(stage_key: str | None = Query(default=None)) -> dict[str, Any]:
+    """List versioned probability calibration tables."""
+    return await _qa_svc().list_calibration_tables(stage_key=stage_key)
+
+
+@router.post("/qa/calibration/fit")
+async def fit_qa_calibration(body: CalibrationFitRequest) -> dict[str, Any]:
+    """Fit and activate a versioned calibration table from golden labels or explicit scores."""
+    try:
+        return await _qa_svc().fit_calibration(
+            stage_key=body.stage_key,
+            field_name=body.field_name,
+            method=body.method,
+            scores=body.scores,
+            labels=body.labels,
+        )
+    except ValueError as exc:
+        raise semantic_error(422, "CALIBRATION_FIT_ERROR", str(exc)) from exc
+
+
+@router.get("/qa/drift")
+async def get_qa_drift(
+    stage_key: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    """List PSI drift snapshots and publish hold status."""
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
+    return await list_drift_snapshots(
+        db,
+        stage_key=stage_key,
+        limit=limit,
+        sem_settings=SemanticSettings.from_app_settings(settings),
+    )
+
+
+@router.post("/qa/drift/check")
+async def check_qa_drift(body: DriftCheckRequest) -> dict[str, Any]:
+    """Compute 10-bin PSI drift snapshot and auto-engage lock when PSI >= 0.25."""
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
+    return await record_drift_snapshot(
+        db=db,
+        stage_key=body.stage_key,
+        baseline_scores=body.baseline_scores,
+        current_scores=body.current_scores,
+        bins=body.bins,
+        sem_settings=SemanticSettings.from_app_settings(settings),
+    )
+
+
+@router.post("/qa/publish-hold")
+async def manage_qa_publish_hold(body: PublishHoldRequest) -> dict[str, Any]:
+    """Engage or override (`Xuất bản dù sao`) the PSI publish lock with audit logging."""
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
+    return await override_publish_hold(
+        db=db,
+        action=body.action,
+        reason=body.reason,
+        actor=body.actor,
     )

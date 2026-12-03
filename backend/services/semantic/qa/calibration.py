@@ -394,6 +394,7 @@ class CalibrationTableRepository:
             "metrics_after": metrics_after,
             "sample_manifest_hash": sample_manifest_hash,
             "active": True,
+            "needs_refit": False,
             "created_at": now,
         }
         if col is not None:
@@ -410,7 +411,7 @@ class CalibrationTableRepository:
             return None
         docs = (
             await col.find({"stage_key": stage_key, "field_name": field_name, "active": True})
-            .sort([("version", -1)])
+            .sort("version", -1)
             .limit(1)
             .to_list(length=1)
         )
