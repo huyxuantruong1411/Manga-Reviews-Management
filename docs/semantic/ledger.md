@@ -90,7 +90,7 @@
 | SF-304 | P0 | `ctx.tags` | Verified | `pytest -k wd_preproc_contract` 2 passed (alpha->white, square white pad, bicubic 448x448, RGB->BGR, NHWC float32 self-test + `cin.shot_angle` `tag_mapped`) AND `pytest -m model` (`test_ctx_tags_model.py`) **1 passed in 3.83s** running REAL `wd_swinv2_v3` ONNX via subprocess runtime (panels + `1.25x` entity crops + `scene` mapping) |
 | SF-305 | P1 | `chr.pose`, `chr.gaze`, `chr.emotion_manpu` | Verified | `pytest -k chr_stages` 2 passed (`chr.gaze` honest `unavailable` without `gazelle`, EmoNet permanently excluded, `chr.emotion_manpu` `tag_mapped` VA+manpu & chibi ratio) AND `pytest -m model` (`test_chr_pose_real_dwpose_onnx`) **1 passed in 2.03s** running REAL `dwpose_onnx` (133 COCO-Wholebody keypoints + `c_hand_mean`) via subprocess runtime |
 | SF-306 | P1 | `/search` + Similar/Compare UI | Verified | `pytest -k search` passed (`POST /api/semantic/search` vector_similar/tags/text/hybrid RRF, self-exclusion, presigned `thumb_url` with 0 `object_key` leaks, strict DTO 422); `biome check` / `tsc -b` / `vite build` & `playwright test semantic-lab.spec.ts` 14/14 passed (`SimilarGrid`, `ComparePages`, desktop 1440px & mobile 375px) |
-| SF-308 | P0 | Phase 3 Gate | Open | — |
+| SF-308 | P0 | Phase 3 Gate | Verified | `check_python.py`, `verify_indexes.py`, `check_docs.py`, `generate_api_routes.py --check` (298 routes), semantic `pytest` + `pytest -m model` (`ctx.tags` 3.83s, `chr.pose` 2.03s), `biome`/`tsc`/`build`/`playwright` 14/14 passed; `report_readiness.py` (`readiness-report.md`) & real-library `smoke_phase3.py` (`60/60` Run #2 reuse in `0.0461s`, `/search` verified); tagged `sf-phase-3-verified` |
 
 ## Phase 4 — VLM & Full QA Gate
 

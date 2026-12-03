@@ -83,14 +83,21 @@ class StageRegistry:
                     stack.append(dep)
         return visited
 
-    def topological_sort(self, target_keys: Iterable[str], *, include_uses: bool = False) -> list[str]:
+    def topological_sort(
+        self,
+        target_keys: Iterable[str],
+        *,
+        include_uses: bool = False,
+        order_uses_in_subset: bool = False,
+    ) -> list[str]:
         subset = self.dependency_closure(target_keys, include_uses=include_uses)
         in_degree: dict[str, int] = {k: 0 for k in subset}
         dependents: dict[str, list[str]] = {k: [] for k in subset}
 
+        use_edges = include_uses or order_uses_in_subset
         for k in subset:
             spec = self._stages[k]
-            deps = list(spec.requires) + ([u for u in spec.uses if u in subset] if include_uses else [])
+            deps = list(spec.requires) + ([u for u in spec.uses if u in subset] if use_edges else [])
             for dep in deps:
                 if dep in subset:
                     in_degree[k] += 1

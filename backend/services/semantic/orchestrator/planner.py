@@ -311,7 +311,9 @@ class SemanticJobPlanner:
             )
 
         topo_keys = self.reg.topological_sort(
-            active_keys, include_uses=bool(opts.get("include_optional_inputs", False))
+            active_keys,
+            include_uses=bool(opts.get("include_optional_inputs", False)),
+            order_uses_in_subset=True,
         )
         topo_keys = [k for k in topo_keys if k in active_keys]
 

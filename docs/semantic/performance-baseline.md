@@ -43,3 +43,15 @@
 | `cin.action_lines` | 6 | `0.0%` | `169.50` | `354.56` |
 | `cin.pacing` | 6 | `0.0%` | `0.12` | `0.30` |
 | `cin.shot_angle` | 6 | `0.0%` | `54.07` | `86.92` |
+
+---
+
+## 4. Phase 3 Readiness, Real ONNX Smoke & Search Baseline (`SF-308`)
+
+- **Real Local Verified Checkpoints**: `wd_swinv2_v3` (`rev=627aef956386`, `num_tags=10861`, ONNXRuntime), `dwpose_onnx` (`rev=1a7144101628`, 133 COCO-Wholebody keypoints, ONNXRuntime).
+- **Readiness Report**: Generated in [`readiness-report.md`](readiness-report.md) covering all 41 stages honestly (`ctx.tags` & `chr.pose` -> `ready/model`; `chr.emotion_manpu` -> `degraded/tag_mapped`; `vis.siglip2`, `vis.dino`, `txt.embed`, `cur.t2_zeroshot`, `chr.gaze` -> `unavailable` until optional weights are installed).
+- **Real-Library Phase 3 Smoke (`scripts/semantic/smoke_phase3.py`)**:
+  - Scope: `2` real mangas, `4` eligible high-res pages, `15` DAG stages (`60` stage-page units including real `ctx.tags`, `chr.pose`, `chr.emotion_manpu`, `txt.affect`, `vis.tone_motion`).
+  - **Run #1 (`sfjob-bb99a494eaa4`)**: `completed` in `153.647 s` (`ctx.tags` CPU ONNX EP latency on 1st cold vs warm high-res panels: `[418.46, 936.26, 15912.97, 36015.86] ms/page`).
+  - **Run #2 (`sfjob-70b136076ebf`)**: `60 / 60` units reused (`units_to_compute = 0`) in **`0.0461 s`**.
+  - **Search Verified**: `vector_similar` (`sf_vec__vis_tone_motion__v1`) returned `3` hits; `tags(["monochrome"])` returned `2` hits.
