@@ -117,7 +117,7 @@
 | SF-504 | P2 | `seq.coref` | Verified | `pytest -k coref` passed (`W=2` sliding-window resolution for omitted subjects `UNKNOWN`/`PRO_DROP` and unresolved speaker links via `vlm.page` + `seq.reid` + `chr.gaze`) |
 | SF-505 | P2 | `seq.flashback` | Verified | `pytest -k flashback` passed (analepsis/dream detection via dark gutter + baseline tone shift + bilingual OCR/VLM cues) |
 | SF-506 | P2 | Frontend Graph/Character Explorer | Verified | `biome`/`tsc -b`/`vite build` clean & `playwright test semantic-lab.spec.ts` **16/16 passed** (`GraphExplorer` character cluster list, 1/2-hop neighbor edges, page jump CTA, desktop 1440px & mobile 375px) |
-| SF-507 | P1 | Phase 5 Gate | Open | — |
+| SF-507 | P1 | Phase 5 Gate | Verified | `check_python.py` (470 files), `verify_indexes.py`, `check_docs.py`, `generate_api_routes.py --check` (315 routes), `pytest` (27/27 Phase 4-5 + `@model` `ctx.tags`/`chr.pose` passed), `playwright test semantic-lab.spec.ts` **16/16 passed**; `seq.reid` honestly marked `experimental`; `readiness-report.md` updated; tagged `sf-phase-5-verified` |
 
 ## Phase 6 — Advanced & Hardening
 

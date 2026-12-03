@@ -40,9 +40,9 @@
 | `cin.transition` | P6 | `not_implemented` | `—` | `none` | — | STAGE_NOT_IMPLEMENTED |
 | `qa.vlm_consistency` | P4 | `ready` | `rules` | `none` | — | CPU deterministic / rule / heuristic test passed |
 | `qa.grounding` | P6 | `not_implemented` | `—` | `verify` | siglip2_so400m_naflex(not_installed) | STAGE_NOT_IMPLEMENTED |
-| `seq.coref` | P5 | `not_implemented` | `—` | `verify` | — | STAGE_NOT_IMPLEMENTED |
-| `seq.reid` | P5 | `not_implemented` | `—` | `permissive` | dinov2_vitl14_reg(not_installed) | STAGE_NOT_IMPLEMENTED |
-| `seq.scene` | P5 | `not_implemented` | `—` | `none` | — | STAGE_NOT_IMPLEMENTED |
-| `seq.flashback` | P6 | `not_implemented` | `—` | `none` | — | STAGE_NOT_IMPLEMENTED |
-| `seq.mnkg` | P5 | `not_implemented` | `—` | `none` | — | STAGE_NOT_IMPLEMENTED |
+| `seq.coref` | P5 | `unavailable` | `off` | `verify` | — | VLM_BACKEND_OFF |
+| `seq.reid` | P5 | `unavailable` | `—` | `permissive` | dinov2_vitl14_reg(not_installed) | MODEL_NOT_INSTALLED:dinov2_vitl14_reg |
+| `seq.scene` | P5 | `ready` | `dp_heuristic` | `none` | — | CPU deterministic / rule / heuristic test passed |
+| `seq.flashback` | P6 | `ready` | `heuristic` | `none` | — | CPU deterministic / rule / heuristic test passed |
+| `seq.mnkg` | P5 | `ready` | `graph` | `none` | — | CPU deterministic / rule / heuristic test passed |
 | `seq.memory` | P6 | `not_implemented` | `—` | `verify` | — | STAGE_NOT_IMPLEMENTED |
