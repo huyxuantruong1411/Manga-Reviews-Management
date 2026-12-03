@@ -67,6 +67,7 @@ from backend.services.semantic.export.record_assembler import (
     PageRecordAndExportService,
     SemanticRecordNotFoundError,
 )
+from backend.services.semantic.graph.mnkg_service import MnkgService
 from backend.services.semantic.orchestrator.events import get_event_broker
 from backend.services.semantic.orchestrator.executor import (
     JobNotFoundError,
@@ -1104,3 +1105,30 @@ async def add_golden_label(body: GoldenLabelRequest) -> dict[str, Any]:
         annotator=body.annotator,
         payload=body.payload,
     )
+
+
+def _mnkg_svc() -> MnkgService:
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
+    return MnkgService(db=db)
+
+
+@router.get("/graph/characters")
+async def list_graph_characters(
+    manga_id: str | None = Query(default=None),
+    chapter_id: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    """List extracted MNKG character cluster nodes (`09`, `SF-503`)."""
+    return await _mnkg_svc().list_characters(manga_id=manga_id, chapter_id=chapter_id, limit=limit)
+
+
+@router.get("/graph/neighbors")
+async def get_graph_neighbors(
+    node_id: str = Query(..., min_length=1),
+    hops: int = Query(default=1, ge=1, le=3),
+    limit: int = Query(default=200, ge=1, le=1000),
+) -> dict[str, Any]:
+    """Fetch k-hop neighborhood subgraph around a character or scene node (`09`, `SF-503`)."""
+    return await _mnkg_svc().get_neighbors(node_id=node_id, hops=hops, limit=limit)

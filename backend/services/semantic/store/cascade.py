@@ -155,6 +155,11 @@ async def delete_for_pages(db: Any, page_uids: Iterable[str]) -> dict[str, int]:
     if hitl_col is not None:
         await hitl_col.delete_many({"page_uid": {"$in": uids}})
 
+    for gcol_name in ("sf_graph_nodes", "sf_graph_edges"):
+        gcol = get_collection(db, gcol_name)
+        if gcol is not None:
+            await gcol.delete_many({"page_uid": {"$in": uids}})
+
     if job_pages_col is not None:
         await job_pages_col.update_many(
             {"page_uid": {"$in": uids}, "state": {"$in": ["pending", "queued", "running"]}},
@@ -224,9 +229,10 @@ async def delete_for_chapter(db: Any, chapter_id: str) -> dict[str, int]:
             {"$set": {"is_stale": True, "stale_reason": "chapter_deleted", "orphaned_at": now}},
         )
     if heads_col is not None:
-        # Remove sequence heads belonging to this chapter (`subject_id` prefixed by `chapter_id:`)
+        # Remove sequence heads belonging to this chapter (`subject_id == chapter_id` or prefixed)
         async for h in heads_col.find({"subject_type": "sequence"}):
-            if str(h.get("subject_id", "")).startswith(f"{chapter_id}:"):
+            sid = str(h.get("subject_id", ""))
+            if sid == chapter_id or sid.startswith(f"{chapter_id}:"):
                 await heads_col.delete_one({"_id": h["_id"]})
 
     # Clean up MNKG graph nodes/edges if present (Phase 5 collections)

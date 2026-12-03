@@ -148,9 +148,23 @@ SEMANTIC_QA_INDEXES = (
     ("sf_golden_labels", [("manga_id", 1), ("label_level", 1)], "sf_golden_manga_level", {}),
 )
 
+# Semantic Narrative Graph (MNKG) collections (`SF-503`).
+SEMANTIC_GRAPH_INDEXES = (
+    # sf_graph_nodes
+    ("sf_graph_nodes", [("node_id", 1)], "sf_graph_nodes_id_uniq", {"unique": True}),
+    ("sf_graph_nodes", [("manga_id", 1), ("node_type", 1)], "sf_graph_nodes_manga_type", {}),
+    ("sf_graph_nodes", [("chapter_id", 1), ("node_type", 1)], "sf_graph_nodes_chapter_type", {}),
+    ("sf_graph_nodes", [("page_uid", 1)], "sf_graph_nodes_page", {}),
+    # sf_graph_edges
+    ("sf_graph_edges", [("edge_id", 1)], "sf_graph_edges_id_uniq", {"unique": True}),
+    ("sf_graph_edges", [("src_id", 1), ("relation", 1), ("order_index", 1)], "sf_graph_edges_src_rel", {}),
+    ("sf_graph_edges", [("dst_id", 1), ("relation", 1)], "sf_graph_edges_dst_rel", {}),
+    ("sf_graph_edges", [("chapter_id", 1), ("order_index", 1)], "sf_graph_edges_chapter_order", {}),
+)
+
 
 async def ensure_semantic_indexes(db):
-    for collection, keys, name, kwargs in SEMANTIC_CORE_INDEXES + SEMANTIC_QA_INDEXES:
+    for collection, keys, name, kwargs in SEMANTIC_CORE_INDEXES + SEMANTIC_QA_INDEXES + SEMANTIC_GRAPH_INDEXES:
         await db[collection].create_index(keys, name=name, **kwargs)
 
 
