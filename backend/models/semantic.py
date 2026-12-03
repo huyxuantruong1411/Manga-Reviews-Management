@@ -324,3 +324,45 @@ class ExportCreateRequest(StrictRequestModel):
     stages: list[str] | None = Field(default=None, max_length=64)
     coords: CoordMode = "normalized"
     include_vectors: bool = False
+
+
+SearchMode = Literal["vector_similar", "text", "tags", "hybrid"]
+
+
+class SearchScopeFilter(StrictRequestModel):
+    manga_ids: list[str] | None = Field(default=None, max_length=200)
+    chapter_ids: list[str] | None = Field(default=None, max_length=1000)
+
+
+class SemanticSearchRequest(StrictRequestModel):
+    mode: SearchMode = "vector_similar"
+    page_uid: str | None = Field(default=None, min_length=1, max_length=128)
+    slot: str | None = Field(default=None, max_length=64)
+    vector_stage: str | None = Field(default=None, max_length=64)
+    text: str | None = Field(default=None, max_length=1000)
+    tags: list[str] | None = Field(default=None, max_length=50)
+    scope: SearchScopeFilter = Field(default_factory=SearchScopeFilter)
+    k: int = Field(default=12, ge=1, le=100)
+    filters: dict[str, Any] = Field(default_factory=dict)
+
+
+class SemanticSearchHitDTO(BaseModel):
+    page_uid: str
+    manga_id: str = ""
+    manga_title: str = ""
+    chapter_id: str = ""
+    chapter_number: str = ""
+    page_number: int = 0
+    panel: str | None = None
+    score: float
+    why: list[str] = Field(default_factory=list)
+    matched_tags: list[str] = Field(default_factory=list)
+    snippet: str | None = None
+    thumb_url: str | None = None
+
+
+class SemanticSearchResponse(BaseModel):
+    mode: SearchMode
+    vector_table: str | None = None
+    total: int
+    hits: list[SemanticSearchHitDTO] = Field(default_factory=list)

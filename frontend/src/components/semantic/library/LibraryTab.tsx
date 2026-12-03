@@ -9,15 +9,19 @@ import {
 	Layers,
 	RefreshCw,
 	RotateCcw,
+	Search,
 } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { semanticApi } from "@/api/semantic";
+import { ComparePages } from "@/components/semantic/library/ComparePages";
+import { SimilarGrid } from "@/components/semantic/library/SimilarGrid";
 import { ModeBadge } from "@/components/semantic/ModeBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
 	Select,
 	SelectContent,
@@ -27,7 +31,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useExtractedPages, usePageRecord } from "@/hooks/usePageRecord";
-import type { CoordMode } from "@/types/semantic";
+import type { CoordMode, SearchMode } from "@/types/semantic";
 
 interface LibraryTabProps {
 	selectedPageUid: string | null;
@@ -57,6 +61,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 	const [showEntities, setShowEntities] = useState(true);
 	const [imgLoaded, setImgLoaded] = useState(false);
 	const [imgFailed, setImgFailed] = useState(false);
+	const [searchMode, setSearchMode] = useState<SearchMode>("vector_similar");
+	const [searchInput, setSearchInput] = useState("");
+	const [hasSearched, setHasSearched] = useState(false);
+	const [compareUid, setCompareUid] = useState<string | null>(null);
 
 	const pagesQuery = useExtractedPages({
 		is_stale: onlyStale ? true : undefined,
@@ -87,6 +95,36 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 			});
 			void queryClient.invalidateQueries({
 				queryKey: ["semantic", "page-record", effectiveUid],
+			});
+		},
+	});
+
+	const searchMutation = useMutation({
+		mutationFn: async (overrideMode?: SearchMode) => {
+			const mode = overrideMode ?? searchMode;
+			setHasSearched(true);
+			if (mode === "vector_similar") {
+				return semanticApi.searchFeatures({
+					mode: "vector_similar",
+					page_uid: effectiveUid ?? undefined,
+					k: 8,
+				});
+			}
+			if (mode === "tags") {
+				const tagList = searchInput
+					.split(",")
+					.map((t) => t.trim())
+					.filter(Boolean);
+				return semanticApi.searchFeatures({
+					mode: "tags",
+					tags: tagList.length > 0 ? tagList : ["monochrome"],
+					k: 8,
+				});
+			}
+			return semanticApi.searchFeatures({
+				mode: "text",
+				text: searchInput.trim() || "chapter",
+				k: 8,
 			});
 		},
 	});
@@ -213,6 +251,48 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 					</div>
 
 					<div className="flex flex-wrap items-center gap-2">
+						<Select
+							value={searchMode}
+							onValueChange={(v) => setSearchMode(v as SearchMode)}
+						>
+							<SelectTrigger
+								className="w-36 h-9 text-xs"
+								aria-label="Chế độ tìm kiếm đặc trưng"
+							>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="vector_similar">Tương tự ảnh</SelectItem>
+								<SelectItem value="tags">Theo thẻ WD</SelectItem>
+								<SelectItem value="text">Theo thoại OCR</SelectItem>
+							</SelectContent>
+						</Select>
+						{searchMode !== "vector_similar" && (
+							<Input
+								value={searchInput}
+								onChange={(e) => setSearchInput(e.target.value)}
+								placeholder={
+									searchMode === "tags"
+										? "sword, night, outdoors…"
+										: "Từ khóa thoại/SFX…"
+								}
+								aria-label="Từ khóa tìm kiếm đặc trưng"
+								className="w-48 h-9 text-xs"
+							/>
+						)}
+						<Button
+							type="button"
+							size="sm"
+							variant="secondary"
+							disabled={
+								searchMutation.isPending ||
+								(searchMode === "vector_similar" && !effectiveUid)
+							}
+							onClick={() => searchMutation.mutate(undefined)}
+						>
+							<Search className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+							Tìm trang giống
+						</Button>
 						<Select
 							value={coordsMode}
 							onValueChange={(v) => setCoordsMode(v as CoordMode)}
@@ -605,6 +685,27 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 					</CardContent>
 				</Card>
 			</div>
+
+			<SimilarGrid
+				hits={searchMutation.data?.hits}
+				vectorTable={searchMutation.data?.vector_table}
+				isLoading={searchMutation.isPending}
+				isError={searchMutation.isError}
+				hasSearched={hasSearched}
+				onRetry={() => searchMutation.mutate(undefined)}
+				onOpenPage={(uid) => {
+					setImgLoaded(false);
+					setImgFailed(false);
+					onSelectPage(uid);
+				}}
+				onComparePage={(uid) => setCompareUid(uid)}
+			/>
+
+			<ComparePages
+				leftRecord={rec}
+				rightPageUid={compareUid}
+				onClose={() => setCompareUid(null)}
+			/>
 		</div>
 	);
 };

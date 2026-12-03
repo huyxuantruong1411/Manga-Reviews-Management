@@ -36,6 +36,8 @@ from backend.models.semantic import (
     PageSetDuplicateRequest,
     PageSetUpdateRequest,
     SelectionPreviewRequest,
+    SemanticSearchRequest,
+    SemanticSearchResponse,
     StageCatalogItemDTO,
 )
 from backend.services.minio_service import minio_service
@@ -65,9 +67,11 @@ from backend.services.semantic.orchestrator.executor import (
 from backend.services.semantic.orchestrator.planner import PlanningError, SemanticJobPlanner
 from backend.services.semantic.registry.capabilities import evaluate_capabilities_from_db
 from backend.services.semantic.registry.stage_registry import get_stage_registry
+from backend.services.semantic.search.search_service import SearchValidationError, SemanticSearchService
 from backend.services.semantic.selection.page_set_service import PageSetError, PageSetService
 from backend.services.semantic.selection.resolver import SelectionError, SelectionResolver
 from backend.services.semantic.store.artifact_store import get_collection
+from backend.services.semantic.store.lance_store import LanceVectorStore
 from backend.tasks.semantic import enqueue_semantic_task
 
 
@@ -851,3 +855,33 @@ async def download_semantic_export_file(export_id: str, file_name: str) -> Respo
         media_type=content_type,
         headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
     )
+
+
+def get_vector_store_safe():
+    return LanceVectorStore()
+
+
+def _search_svc() -> SemanticSearchService:
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
+    return SemanticSearchService(db=db, minio_svc=minio_service, vector_store=get_vector_store_safe())
+
+
+@router.post("/search", response_model=SemanticSearchResponse)
+async def semantic_search(body: SemanticSearchRequest) -> dict[str, Any]:
+    """Multi-modal semantic search across vector similarity, WD tags, and OCR/RAG text (`09 §6`)."""
+    try:
+        return await _search_svc().search(
+            mode=body.mode,
+            page_uid=body.page_uid,
+            slot=body.slot,
+            vector_stage=body.vector_stage,
+            text=body.text,
+            tags=body.tags,
+            scope=body.scope.model_dump(exclude_none=True),
+            k=body.k,
+            filters=body.filters,
+        )
+    except SearchValidationError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc

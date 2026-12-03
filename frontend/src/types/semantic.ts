@@ -691,3 +691,27 @@ export interface SemanticExportItem {
 	created_at: string;
 	expires_at: string;
 }
+
+export type SearchMode = "vector_similar" | "text" | "tags" | "hybrid";
+
+export interface SemanticSearchHitDTO {
+	page_uid: string;
+	manga_id: string;
+	manga_title: string;
+	chapter_id: string;
+	chapter_number: string;
+	page_number: number;
+	panel: string | null;
+	score: number;
+	why: string[];
+	matched_tags: string[];
+	snippet: string | null;
+	thumb_url: string | null;
+}
+
+export interface SemanticSearchResponse {
+	mode: SearchMode;
+	vector_table: string | null;
+	total: number;
+	hits: SemanticSearchHitDTO[];
+}

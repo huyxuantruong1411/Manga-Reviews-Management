@@ -15,6 +15,7 @@ import type {
 	MangaListItem,
 	PageSetDTO,
 	PageSetItemDTO,
+	SearchMode,
 	SelectionGridPagesResponse,
 	SelectionPreviewResponse,
 	SelectionSpecV1,
@@ -22,6 +23,7 @@ import type {
 	SemanticJobDTO,
 	SemanticPageBundle,
 	SemanticPageRecord,
+	SemanticSearchResponse,
 	WhatIfReport,
 } from "../types/semantic";
 import client from "./client";
@@ -507,4 +509,22 @@ export const semanticApi = {
 
 	getExportDownloadUrl: (exportId: string, fileName: string): string =>
 		`/api/semantic/exports/${encodeURIComponent(exportId)}/download/${encodeURIComponent(fileName)}`,
+
+	// Phase 3 (`SF-306`): Multi-modal Search
+	searchFeatures: async (body: {
+		mode: SearchMode;
+		page_uid?: string;
+		slot?: string;
+		vector_stage?: string;
+		text?: string;
+		tags?: string[];
+		scope?: { manga_ids?: string[]; chapter_ids?: string[] };
+		k?: number;
+	}): Promise<SemanticSearchResponse> => {
+		const res = await client.post<SemanticSearchResponse>(
+			"/api/semantic/search",
+			body,
+		);
+		return res.data;
+	},
 };

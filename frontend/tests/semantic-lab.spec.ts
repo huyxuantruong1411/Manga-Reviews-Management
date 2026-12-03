@@ -439,6 +439,31 @@ async function setupSemanticMockRoutes(
 				});
 			}
 
+			// Phase 3: Multi-modal search
+			if (path === "/api/semantic/search" && req.method() === "POST") {
+				return reply(route, {
+					mode: "vector_similar",
+					vector_table: "sf_vec__vis_tone_motion__v1",
+					total: 1,
+					hits: [
+						{
+							page_uid: "uid-frieren-1",
+							manga_id: "manga-frieren",
+							manga_title: "Frieren: Beyond Journey's End",
+							chapter_id: "ch-fri-1",
+							chapter_number: "1",
+							page_number: 5,
+							panel: "panel:0",
+							score: 0.94,
+							why: ["Tương đồng cosine (sf_vec__vis_tone_motion__v1) = 0.940"],
+							matched_tags: ["monochrome"],
+							snippet: null,
+							thumb_url: INITIAL_EXTRACTED_PAGES_MOCK[0]?.thumb_url ?? null,
+						},
+					],
+				});
+			}
+
 			// Phase 2: Exports
 			if (path === "/api/semantic/exports") {
 				if (req.method() === "GET") {
@@ -863,6 +888,15 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		await expect(
 			page.getByText("Cũ (manual_marked_stale_from_ui)"),
 		).toBeVisible();
+
+		// Similarity search + side-by-side compare (`SF-306`)
+		await page.getByRole("button", { name: "Tìm trang giống" }).click();
+		await expect(page.getByText("Kết quả tìm kiếm (1)")).toBeVisible();
+		await expect(page.getByText("94.0%")).toBeVisible();
+		await page.getByRole("button", { name: "So sánh" }).first().click();
+		await expect(page.getByText("So sánh hai trang song song")).toBeVisible();
+		await assertNoHorizontalOverflowAndAccessibleControls(page);
+		await page.getByRole("button", { name: "Đóng chế độ so sánh" }).click();
 
 		// Navigate to Tab 7 (`Exports`) and create JSONL + manifest package
 		await page.getByRole("tab", { name: "7. Xuất dữ liệu" }).click();

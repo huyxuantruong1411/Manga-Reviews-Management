@@ -89,7 +89,7 @@
 | SF-303 | P1 | `txt.embed`, `txt.affect` | Verified | `pytest -k "bge or affect or txt_embed"` 2 passed (`txt.affect` `mode="rules"` question/exclamation/monologue/VI-EN affect + speaker emotion fusion; `txt.embed` empty-string skip + dense L2 + sparse top-64 contract + transitive input hydration in executor; `@model` skipped: `MODEL_NOT_INSTALLED: bge_m3`) |
 | SF-304 | P0 | `ctx.tags` | Verified | `pytest -k wd_preproc_contract` 2 passed (alpha->white, square white pad, bicubic 448x448, RGB->BGR, NHWC float32 self-test + `cin.shot_angle` `tag_mapped`) AND `pytest -m model` (`test_ctx_tags_model.py`) **1 passed in 3.83s** running REAL `wd_swinv2_v3` ONNX via subprocess runtime (panels + `1.25x` entity crops + `scene` mapping) |
 | SF-305 | P1 | `chr.pose`, `chr.gaze`, `chr.emotion_manpu` | Verified | `pytest -k chr_stages` 2 passed (`chr.gaze` honest `unavailable` without `gazelle`, EmoNet permanently excluded, `chr.emotion_manpu` `tag_mapped` VA+manpu & chibi ratio) AND `pytest -m model` (`test_chr_pose_real_dwpose_onnx`) **1 passed in 2.03s** running REAL `dwpose_onnx` (133 COCO-Wholebody keypoints + `c_hand_mean`) via subprocess runtime |
-| SF-306 | P1 | `/search` + Similar/Compare UI | Open | — |
+| SF-306 | P1 | `/search` + Similar/Compare UI | Verified | `pytest -k search` passed (`POST /api/semantic/search` vector_similar/tags/text/hybrid RRF, self-exclusion, presigned `thumb_url` with 0 `object_key` leaks, strict DTO 422); `biome check` / `tsc -b` / `vite build` & `playwright test semantic-lab.spec.ts` 14/14 passed (`SimilarGrid`, `ComparePages`, desktop 1440px & mobile 375px) |
 | SF-308 | P0 | Phase 3 Gate | Open | — |
 
 ## Phase 4 — VLM & Full QA Gate
