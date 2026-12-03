@@ -110,7 +110,7 @@
 
 | ID | Pri | Task | Status | Evidence |
 |---|---|---|---|---|
-| SF-500 | P1 | `SequenceExecutor` + context policy | Open | — |
+| SF-500 | P1 | `SequenceExecutor` + context policy | Verified | `pytest -k sequence_executor` passed (`selected_only`/`window`/`chapter` expansion, `context_complete` detection on skipped pages, `sequence_pages` ordering, chapter-level commit & idempotent resume) |
 | SF-501 | P1 | `seq.reid` (experimental) | Open | — |
 | SF-502 | P1 | `seq.scene` | Open | — |
 | SF-503 | P1 | `seq.mnkg` + graph indexes + `/graph/*` | Open | — |
