@@ -132,7 +132,7 @@
 | SF-606 | P2 | PCA-whitening / MRL 256-d | Verified | `pytest -k test_sf606` passed (`fit_pca_whiten`, `apply_pca_whiten`, `sq8_quantize`/`sq8_dequantize` cosine delta `< 0.08`) |
 | SF-607 | P2 | Active testing (`LURE`) | Verified | `pytest -k test_sf607` passed (`lure_risk_estimate` importance-weighted estimator + effective sample size) |
 | SF-608 | P2 | OpenLineage JSONL exporter | Verified | `pytest -k test_sf608` passed (`build_openlineage_events` START/COMPLETE `RunEvent` + `semanticFeatureProvenance` facet + JSONL writer) |
-| SF-609 | P2 | Feature-flagged `MangaReaderPage` overlay | Open | — |
+| SF-609 | P2 | Feature-flagged `MangaReaderPage` overlay | Verified | `biome`/`tsc -b`/`vite build` clean & `playwright test semantic-lab.spec.ts` **18/18 passed** (`ReaderSemanticOverlay` default OFF triggers 0 `/api/semantic/*` calls, toggle ON loads panel/tag summary on desktop & mobile) |
 | SF-610 | P2 | DuckDB/Parquet export + index tuning | Deferred (user) | Parquet export verified (`pytest -k test_sf610` passed: `create_export(..., export_format="parquet")` writes Snappy `records.parquet` + checksum manifest + `build_qdrant_collection_spec`); external Qdrant server `Deferred (user)` until `> 1M` pages |
 
 ## Phase 7 — Release

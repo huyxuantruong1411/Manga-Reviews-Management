@@ -23,6 +23,7 @@ import client, { apiErrorMessage } from "../api/client";
 import { saveReadingProgress } from "../api/readingProgress";
 import { ReaderTranslationPanel } from "../components/manga/ReaderTranslationPanel";
 import { TranslatedPageImage } from "../components/manga/TranslatedPageImage";
+import { ReaderSemanticOverlay } from "../components/semantic/reader/ReaderSemanticOverlay";
 import { Skeleton } from "../components/ui/skeleton";
 import { useMangaPreloadQueue } from "../hooks/useMangaPreloadQueue";
 import { useTranslation } from "../hooks/useTranslation";
@@ -1555,6 +1556,12 @@ export const MangaReaderPage: React.FC = () => {
 								onTranslateChapter={translation.translateChapter}
 							/>
 						</div>
+
+						{/* Optional Feature-Flagged Semantic Overlay (Default OFF) */}
+						<ReaderSemanticOverlay
+							currentPageUid={pages[currentPage - 1]?.page_uid}
+							currentPage={currentPage}
+						/>
 
 						{/* Language Switcher in Sidebar */}
 						{availableLanguages.length > 1 && (

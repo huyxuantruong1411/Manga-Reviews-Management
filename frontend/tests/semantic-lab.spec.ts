@@ -1158,4 +1158,96 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		).toBeVisible();
 		await assertNoHorizontalOverflowAndAccessibleControls(page);
 	});
+
+	test("keeps MangaReaderPage semantic overlay off by default (0 semantic calls) and loads on toggle (SF-609)", async ({
+		page,
+	}) => {
+		let semanticCalls = 0;
+		await setupSemanticMockRoutes(page, { semanticEnabled: true });
+		await page.route("**/api/semantic/**", async (route) => {
+			semanticCalls += 1;
+			await route.fallback();
+		});
+		await page.route("**/api/manga/m1", (route) =>
+			reply(route, { id: "m1", title: "Mock Manga" }),
+		);
+		await page.route("**/api/manga/m1/chapters*", (route) =>
+			reply(route, [
+				{
+					id: "ch1",
+					chapter_number: "1",
+					title: "First Chapter",
+					pages: [],
+				},
+			]),
+		);
+		await page.route("**/api/chapters/ch1*", (route) =>
+			reply(route, {
+				id: "ch1",
+				manga_id: "m1",
+				chapter_number: "1",
+				title: "First Chapter",
+				pages: [
+					{
+						page_number: 1,
+						page_uid: "uid-ext-1",
+						image_url:
+							"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+					},
+				],
+			}),
+		);
+		await page.route("**/api/manga/m1/reading-progress*", (route) =>
+			reply(route, { ok: true }),
+		);
+		await page.route("**/api/translation/**", (route) => reply(route, {}));
+		await page.route("**/api/translation/capabilities*", (route) =>
+			reply(route, { available: false, reason: "mock" }),
+		);
+		await page.route("**/api/translation/bindings/*", (route) =>
+			reply(route, { chapter_id: "ch1", bindings: [] }),
+		);
+		await page.route("**/api/translation/jobs*", (route) => reply(route, []));
+		await page.route("**/api/translation/profiles*", (route) =>
+			reply(route, []),
+		);
+
+		await page.goto("/manga/m1/read/ch1");
+		await expect(
+			page.getByTitle("Cài đặt đọc truyện (MangaDex Reader Settings)"),
+		).toBeVisible({ timeout: 10000 });
+		expect(semanticCalls).toBe(0);
+
+		await page
+			.getByTitle("Cài đặt đọc truyện (MangaDex Reader Settings)")
+			.click();
+		const toggle = page.getByTestId("semantic-overlay-toggle");
+		await expect(toggle).toHaveAttribute("aria-checked", "false");
+		expect(semanticCalls).toBe(0);
+
+		await toggle.click();
+		await expect(toggle).toHaveAttribute("aria-checked", "true");
+		await expect(page.getByTestId("semantic-overlay-body")).toBeVisible({
+			timeout: 10000,
+		});
+		expect(semanticCalls).toBe(1);
+		await expect(page.getByText("1 panel")).toBeVisible();
+		const readerA11yOk = await page.evaluate(() => {
+			const noOverflow =
+				document.documentElement.scrollWidth <= window.innerWidth + 1;
+			const overlay = document.querySelector(
+				'[data-testid="reader-semantic-overlay"]',
+			);
+			const controls = overlay
+				? Array.from(overlay.querySelectorAll("button, a"))
+				: [];
+			const labeled = controls.every((el) => {
+				const txt = (el.textContent || "").trim();
+				const aria = (el.getAttribute("aria-label") || "").trim();
+				return Boolean(txt || aria);
+			});
+			return noOverflow && Boolean(overlay) && labeled;
+		});
+		expect(readerA11yOk).toBe(true);
+	});
 });
