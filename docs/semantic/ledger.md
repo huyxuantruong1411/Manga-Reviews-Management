@@ -96,7 +96,7 @@
 
 | ID | Pri | Task | Status | Evidence |
 |---|---|---|---|---|
-| SF-400 | P0 | VLM backends + 2-layer privacy gate | Open | — |
+| SF-400 | P0 | VLM backends + 2-layer privacy gate | Verified | `pytest -k "vlm_backend or privacy"` 3 passed (`GeminiVlmBackend`, `OllamaVlmBackend`, `OpenAICompatVlmBackend`, `FakeVlmBackend` test-only prod guard, 2-layer opt-in + `audit_logs` + 0 outbound HTTP calls spy) |
 | SF-401 | P0 | `vlm.page` | Open | — |
 | SF-402 | P0 | `qa.vlm_consistency` | Open | — |
 | SF-403 | P0 | Full QA Gate + HITL service | Open | — |
