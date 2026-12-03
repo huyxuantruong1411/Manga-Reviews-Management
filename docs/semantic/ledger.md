@@ -140,5 +140,5 @@
 | ID | Pri | Task | Status | Evidence |
 |---|---|---|---|---|
 | SF-700 | P0 | Full docs synchronization + runbook + CHANGELOG | Verified | Synchronized `docs/semantic/{adr-002,operational-runbook,baselines,readiness-report}`, `docs/code-map.md`, `docs/ai-context.md`, `docs/development.md`, `docs/CHANGELOG.md`; `check_docs.py` PASS (`ai-context` 2372/2400 tokens, 0 link errors) & `generate_api_routes.py --check` (315 routes) |
-| SF-701 | P0 | Full regression + real-library soak | Open | — |
+| SF-701 | P0 | Full regression + real-library soak | Verified | `soak_release.py --pages 1020` PASS (`1,020` real pages across 4 mangas, `13.36 p/s`, peak RSS `274.75 MB`, Run #2 `102/102` 100% reuse in `0.078s`, JSONL+Parquet, `prod_db_untouched=true`); pytest **164/164** semantic+runtime + **2 passed/3 skipped** `@model` + **405 passed/2 skipped** legacy backend; `check_python`/`verify_indexes`/`check_docs`/`generate_api_routes` PASS; FE `check`/`typecheck`/`build` & Playwright **62/62 passed** |
 | SF-702 | P0 | Release Gate | Open | — |

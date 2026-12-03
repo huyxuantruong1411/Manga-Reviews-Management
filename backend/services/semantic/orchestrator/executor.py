@@ -197,8 +197,8 @@ class SemanticJobExecutor:
 
         chapters_col = get_collection(self.db, "chapters")
         if chapters_col is not None and cid:
-            q_id = ObjectId(cid) if ObjectId.is_valid(cid) else cid
-            ch = await chapters_col.find_one({"_id": q_id})
+            q_filter = {"_id": {"$in": [ObjectId(cid), cid]}} if ObjectId.is_valid(cid) else {"_id": cid}
+            ch = await chapters_col.find_one(q_filter)
             if ch is None:
                 return False, "page_deleted"
             found_page = None

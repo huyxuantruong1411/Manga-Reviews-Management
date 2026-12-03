@@ -55,3 +55,18 @@
   - **Run #1 (`sfjob-bb99a494eaa4`)**: `completed` in `153.647 s` (`ctx.tags` CPU ONNX EP latency on 1st cold vs warm high-res panels: `[418.46, 936.26, 15912.97, 36015.86] ms/page`).
   - **Run #2 (`sfjob-70b136076ebf`)**: `60 / 60` units reused (`units_to_compute = 0`) in **`0.0461 s`**.
   - **Search Verified**: `vector_similar` (`sf_vec__vis_tone_motion__v1`) returned `3` hits; `tags(["monochrome"])` returned `2` hits.
+
+---
+
+## 5. Phase 7 Release Soak (`>= 1,000` Real Pages) & Multi-Manga Vertical Slice (`SF-701`)
+
+> Measured on `2026-12-03` via `uv run --project backend python scripts/semantic/soak_release.py --pages 1020` (isolated `InMemoryAsyncDB` + read-only MinIO proxy + temporary `LanceVectorStore`, asserting `prod_db_untouched = true`).
+
+- **Part A (`>= 1,000`-Page Real-Library Soak)**:
+  - **Sample**: `1,020` real MinIO pages across `4` mangas (`t1_integrity_ok = 1020 / 1020`).
+  - **Throughput & Memory**: Completed in `76.359 s` (`13.36 pages/s`, 4 CPU threads) with peak working-set RSS **`274.75 MB`** (`rss_start = 105.57 MB`, `rss_end = 274.75 MB`, well under `< 1.5 GB`).
+- **Part B (Multi-Manga Vertical Slice & 100% Idempotent Reuse)**:
+  - **Selection & DAG**: `6` real `ELIGIBLE` pages across multiple mangas spanning `9` requested stages (`17` planned DAG stages, `102` total stage-page units).
+  - **Run #1**: `completed` (`102 / 102` done, `0` failed, `0` skipped) in `114.875 s`.
+  - **Run #2 (Reuse Check)**: `completed` (**`102 / 102` reused**, `units_to_compute = 0`, reuse ratio `1.0000`) in **`0.078 s`**.
+  - **Export & Reopen**: Both `records.jsonl` (`6` records) and Snappy `records.parquet` (`6` records) exported cleanly; `assemble_page_record` reopened valid `sf-page-record/1`; production `mangas`/`chapters`/`pages/*` completely untouched.
