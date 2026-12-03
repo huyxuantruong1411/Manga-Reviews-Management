@@ -339,6 +339,16 @@ class SemanticJobExecutor:
             for sk, spayload in soft_payloads.items():
                 up_payloads.setdefault(sk, spayload)
 
+        # Hydrate transitive published payloads (e.g., txt.ocr / bun.assemble) without changing `up_idems`
+        try:
+            trans_deps = [d for d in self.reg.closure([stage_key]) if d != stage_key and d not in up_payloads]
+        except KeyError:
+            trans_deps = []
+        if trans_deps:
+            _, trans_payloads, _ = await self._load_upstream_for_page(page_uid, trans_deps)
+            for dk, dpayload in trans_payloads.items():
+                up_payloads.setdefault(dk, dpayload)
+
         model_records = await load_model_records(self.db)
         weights_list = sorted(
             str(model_records.get(mk, {}).get("weights_sha256", ""))
