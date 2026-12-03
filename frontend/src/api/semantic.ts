@@ -1,4 +1,5 @@
 import type {
+	CalibrationTableDTO,
 	CapabilitiesResponse,
 	ChapterListItem,
 	CoordMode,
@@ -9,12 +10,18 @@ import type {
 	CurationSummaryDTO,
 	CurationThresholdsConfig,
 	CurationThresholdsResponse,
+	DriftListResponseDTO,
 	ExportFormat,
 	ExtractedPageListItem,
 	FeatureHeadItem,
+	HitlClaimItem,
+	HitlItemDTO,
+	HitlListResponseDTO,
+	HitlSpeakerLink,
 	MangaListItem,
 	PageSetDTO,
 	PageSetItemDTO,
+	QaSummaryDTO,
 	SearchMode,
 	SelectionGridPagesResponse,
 	SelectionPreviewResponse,
@@ -525,6 +532,72 @@ export const semanticApi = {
 			"/api/semantic/search",
 			body,
 		);
+		return res.data;
+	},
+
+	// Phase 4 (`SF-403` / `SF-404` / `SF-406`): QA Gate, HITL & Drift
+	getQaSummary: async (): Promise<QaSummaryDTO> => {
+		const res = await client.get<QaSummaryDTO>("/api/semantic/qa/summary");
+		return res.data;
+	},
+
+	listHitlItems: async (params?: {
+		status?: string;
+		reason?: string;
+		manga_id?: string;
+		limit?: number;
+	}): Promise<HitlListResponseDTO> => {
+		const res = await client.get<HitlListResponseDTO>("/api/semantic/qa/hitl", {
+			params,
+		});
+		return res.data;
+	},
+
+	resolveHitlItem: async (
+		itemId: string,
+		body: {
+			decision: "accept" | "edit" | "reject";
+			edited_claims?: HitlClaimItem[];
+			edited_speaker_links?: HitlSpeakerLink[];
+			note?: string;
+			actor?: string;
+		},
+	): Promise<HitlItemDTO> => {
+		const res = await client.post<HitlItemDTO>(
+			`/api/semantic/qa/hitl/${encodeURIComponent(itemId)}/resolve`,
+			body,
+		);
+		return res.data;
+	},
+
+	listCalibrationTables: async (): Promise<{
+		tables: CalibrationTableDTO[];
+		total: number;
+	}> => {
+		const res = await client.get<{
+			tables: CalibrationTableDTO[];
+			total: number;
+		}>("/api/semantic/qa/calibration");
+		return res.data;
+	},
+
+	getDrift: async (): Promise<DriftListResponseDTO> => {
+		const res = await client.get<DriftListResponseDTO>(
+			"/api/semantic/qa/drift",
+		);
+		return res.data;
+	},
+
+	managePublishHold: async (body: {
+		action: "lock" | "override";
+		reason: string;
+		actor?: string;
+	}): Promise<{ publish_locked: boolean; reason: string; action: string }> => {
+		const res = await client.post<{
+			publish_locked: boolean;
+			reason: string;
+			action: string;
+		}>("/api/semantic/qa/publish-hold", body);
 		return res.data;
 	},
 };

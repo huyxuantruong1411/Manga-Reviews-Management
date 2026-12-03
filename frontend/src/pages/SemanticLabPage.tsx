@@ -24,7 +24,6 @@ import { CurationTab } from "@/components/semantic/curation/CurationTab";
 import { ReviewQueue } from "@/components/semantic/curation/ReviewQueue";
 import { StageBadge } from "@/components/semantic/StageBadge";
 import { SelectTab } from "@/components/semantic/select/SelectTab";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -49,6 +48,11 @@ const LibraryTab = lazy(() =>
 const ExportsTab = lazy(() =>
 	import("@/components/semantic/exports/ExportsTab").then((m) => ({
 		default: m.ExportsTab,
+	})),
+);
+const ReviewTab = lazy(() =>
+	import("@/components/semantic/review/ReviewTab").then((m) => ({
+		default: m.ReviewTab,
 	})),
 );
 
@@ -86,28 +90,6 @@ function normalizeTab(raw: string | null): SemanticTabKey {
 	}
 	return "curation";
 }
-
-const PhasePendingNotice: React.FC<{
-	title: string;
-	phaseLabel: string;
-	description: string;
-}> = ({ title, phaseLabel, description }) => (
-	<Card>
-		<CardHeader>
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<CardTitle className="text-base">{title}</CardTitle>
-				<Badge variant="outline">{phaseLabel}</Badge>
-			</div>
-		</CardHeader>
-		<CardContent className="text-sm text-muted-foreground space-y-2">
-			<p>{description}</p>
-			<p className="text-xs">
-				Các nút điều khiển chỉ mở khi backend &amp; worker của pha tương ứng đã
-				được triển khai và xác minh.
-			</p>
-		</CardContent>
-	</Card>
-);
 
 const SemanticLabShell: React.FC = () => {
 	const [searchParams, setSearchParams] = useSearchParams();
@@ -339,12 +321,10 @@ const SemanticLabShell: React.FC = () => {
 				</TabsContent>
 
 				<TabsContent value="review" className="space-y-4">
+					<Suspense fallback={<Skeleton className="h-64 w-full" />}>
+						<ReviewTab />
+					</Suspense>
 					<ReviewQueue />
-					<PhasePendingNotice
-						title="Hàng đợi duyệt chất lượng HITL (QA Gate)"
-						phaseLabel="Pha 4 (SF-406)"
-						description="Trình duyệt claims VLM bị tạm giữ (HELD/T2_HITL) và đối chiếu đa cảm biến sẽ mở khi hoàn thành Pha 4."
-					/>
 				</TabsContent>
 
 				<TabsContent value="exports">

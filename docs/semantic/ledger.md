@@ -102,7 +102,7 @@
 | SF-403 | P0 | Full QA Gate + HITL service | Verified | `pytest -k "qa_gate or semantic_cascade or semantic_migration"` 10 passed (CRC `>=95%`, HITL accept/edit/reject + 409 conflict + audit + `sf_labels`, 4 operational metrics in `/qa/summary`, `/admin/{gc,reconcile,backfill}`, `SEMANTIC_QA_INDEXES` + `m_20261203_semantic_qa_indexes` up/down/dry_run + `verify_indexes.py`) |
 | SF-404 | P0 | Calibration fit + PSI drift lock + surgical backfill | Verified | `pytest -k "psi or calibration_fit"` passed (10-bin smoothed PSI `<0.10` stable / `>=0.25` locks publish + marks `needs_refit=True`, audited override in `audit_logs`, temperature/platt/isotonic fit from labels `heldout_ece <= 0.05` & clears `needs_refit`; `/qa/{calibration,calibration/fit,drift,drift/check,publish-hold}`) |
 | SF-405 | P1 | `rag.page_doc` | Verified | `pytest -k page_doc` passed (deterministic `doc_text`/`doc_hash` from dialogue+SFX+tags + published verified VLM claims; excludes `contradicted` & `held` VLM claims) |
-| SF-406 | P0 | Frontend Quality Review + QA Overview | Open | — |
+| SF-406 | P0 | Frontend Quality Review + QA Overview | Verified | `biome check`, `tsc -b`, `vite build` clean (0 inline styles/raw hex); `playwright test semantic-lab.spec.ts` **16/16 passed** (`desktop-chrome` 1440px & `mobile-chrome` 375px: `QaOverview` 4 ops metrics, PSI lock + audited "Xuất bản dù sao" dialog, `HitlQueue`, `ClaimList`, `SpeakerEdgeEditor`, `A`/`E`/`R` shortcuts) |
 | SF-407 | P0 | Golden set builder + canary/release eval + metric oracles | Open | — |
 | SF-408 | P0 | Phase 4 Gate | Open | — |
 

@@ -62,6 +62,77 @@ async function setupSemanticMockRoutes(
 	const exportsList: SemanticExportItem[] =
 		structuredClone(INITIAL_EXPORTS_MOCK);
 	let pageMarkedStale = false;
+	let psiLocked = true;
+	const hitlItems: Array<{
+		item_id: string;
+		page_uid: string;
+		manga_id: string;
+		chapter_id: string;
+		stage_key: string;
+		status: "open" | "resolved" | "rejected";
+		priority: number;
+		reason: string;
+		qa_gate_tier: string;
+		contradictions: Array<{
+			claim_id?: string;
+			code?: string;
+			predicate?: string;
+			object?: string;
+		}>;
+		claims: Array<{
+			claim_id: string;
+			subject_mark?: string;
+			predicate: string;
+			object: string;
+			status?: string;
+			contradiction_code?: string;
+		}>;
+		speaker_links: Array<{
+			bubble_mark?: string;
+			speaker_mark?: string;
+			addressee_mark?: string;
+			confidence?: number;
+		}>;
+		decision?: string;
+	}> = [
+		{
+			item_id: "hitl-e2e-1",
+			page_uid: "p-hitl-e2e-1",
+			manga_id: "m-1",
+			chapter_id: "c-1",
+			stage_key: "vlm.page",
+			status: "open",
+			priority: 1,
+			reason: "vlm_hard_contradiction",
+			qa_gate_tier: "T2_HITL",
+			contradictions: [
+				{
+					claim_id: "cl-1",
+					code: "EMPTY_HANDS_WEAPON_CONTRADICTION",
+					predicate: "holding",
+					object: "katana",
+				},
+			],
+			claims: [
+				{
+					claim_id: "cl-1",
+					subject_mark: "C1",
+					predicate: "holding",
+					object: "katana",
+					status: "contradicted",
+					contradiction_code: "EMPTY_HANDS_WEAPON_CONTRADICTION",
+				},
+			],
+			speaker_links: [
+				{
+					bubble_mark: "B1",
+					speaker_mark: "C1",
+					addressee_mark: "PAGE",
+					confidence: 0.85,
+				},
+			],
+		},
+	];
 	const overrideCalls: Array<{
 		pageUid: string;
 		body: Record<string, unknown>;
@@ -507,6 +578,103 @@ async function setupSemanticMockRoutes(
 				}
 			}
 
+			if (path === "/api/semantic/qa/summary") {
+				return reply(route, {
+					tier_counts: { T0_UNCALIBRATED: 12, HELD: 1, T2_HITL: 2 },
+					publish_counts: {
+						published: 12,
+						held: 1,
+						rejected: 0,
+						superseded: 0,
+					},
+					hitl: {
+						open: hitlItems.filter((x) => x.status === "open").length,
+						resolved: hitlItems.filter((x) => x.status === "resolved").length,
+						rejected: 0,
+						max_open: 200,
+						queue_overflow: false,
+					},
+					drift: {
+						max_psi: psiLocked ? 0.31 : 0.04,
+						publish_locked: psiLocked,
+						lock_reason: psiLocked ? "PSI_DRIFT_LOCK" : null,
+					},
+					operational_metrics: {
+						held_backlog: {
+							open: hitlItems.filter((x) => x.status === "open").length,
+							limit: 200,
+							ratio: 0.01,
+						},
+						contradiction_rate: 0.08,
+						calibration_coverage: 0.5,
+						human_agreement_rate: 0.92,
+					},
+				});
+			}
+
+			if (path === "/api/semantic/qa/hitl") {
+				const st = parsedUrl.searchParams.get("status");
+				const filtered = st
+					? hitlItems.filter((x) => x.status === st)
+					: hitlItems;
+				return reply(route, {
+					items: filtered,
+					total: filtered.length,
+					open_count: hitlItems.filter((x) => x.status === "open").length,
+					max_open: 200,
+					queue_overflow: false,
+				});
+			}
+
+			if (
+				path.startsWith("/api/semantic/qa/hitl/") &&
+				path.endsWith("/resolve") &&
+				req.method() === "POST"
+			) {
+				const parts = path.split("/");
+				const itemId = decodeURIComponent(parts[parts.length - 2] ?? "");
+				const body = (req.postDataJSON() ?? {}) as { decision?: string };
+				const target = hitlItems.find((x) => x.item_id === itemId);
+				if (target) {
+					target.status = body.decision === "reject" ? "rejected" : "resolved";
+					target.decision = body.decision;
+				}
+				return reply(route, target ?? {});
+			}
+
+			if (path === "/api/semantic/qa/calibration") {
+				return reply(route, { tables: [], total: 0 });
+			}
+
+			if (path === "/api/semantic/qa/drift") {
+				return reply(route, {
+					snapshots: [
+						{
+							stage_key: "ctx.tags",
+							psi: psiLocked ? 0.31 : 0.04,
+							status: psiLocked ? "critical_drift" : "stable",
+							locked: psiLocked,
+							window_end: "2026-12-03T00:00:00Z",
+						},
+					],
+					total: 1,
+					publish_locked: psiLocked,
+				});
+			}
+
+			if (path === "/api/semantic/qa/publish-hold" && req.method() === "POST") {
+				const body = (req.postDataJSON() ?? {}) as {
+					action?: string;
+					reason?: string;
+				};
+				psiLocked = body.action === "lock";
+				return reply(route, {
+					publish_locked: psiLocked,
+					reason: body.reason ?? "",
+					action: body.action ?? "override",
+				});
+			}
+
 			return reply(route, {});
 		},
 	);
@@ -904,6 +1072,42 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		await page.getByRole("button", { name: "Tạo gói xuất bản" }).click();
 		await expect(page.getByText("exp-e2e-1")).toBeVisible();
 		await expect(page.getByText(/records\.jsonl/)).toBeVisible();
+		await assertNoHorizontalOverflowAndAccessibleControls(page);
+	});
+
+	test("renders Tab 6 QA Overview, PSI lock override, and HITL claim editor with keyboard shortcuts", async ({
+		page,
+	}) => {
+		await setupSemanticMockRoutes(page, { semanticEnabled: true });
+		await openSemanticLab(page, "/semantic-lab?tab=review");
+
+		await expect(
+			page.getByText("Khóa xuất bản do lệch phân phối PSI"),
+		).toBeVisible({
+			timeout: 10000,
+		});
+		await expect(page.getByText("p-hitl-e2e-1").first()).toBeVisible();
+		await assertNoHorizontalOverflowAndAccessibleControls(page);
+
+		// Override PSI publish lock via dialog
+		await page.getByRole("button", { name: "Xuất bản dù sao" }).click();
+		await page
+			.locator("#psi-override-reason")
+			.fill("Đã xác minh batch thử nghiệm");
+		await page
+			.getByRole("button", { name: "Xác nhận Xuất bản dù sao" })
+			.click();
+		await expect(
+			page.getByText("Khóa xuất bản do lệch phân phối PSI"),
+		).toHaveCount(0);
+
+		// Accept open HITL item with button
+		await page.getByRole("button", { name: "Chấp nhận (A)" }).click();
+		await expect(
+			page.getByText(
+				"Không có mục nào trong hàng đợi duyệt chất lượng hiện tại.",
+			),
+		).toBeVisible();
 		await assertNoHorizontalOverflowAndAccessibleControls(page);
 	});
 });

@@ -715,3 +715,115 @@ export interface SemanticSearchResponse {
 	total: number;
 	hits: SemanticSearchHitDTO[];
 }
+
+export interface QaOperationalMetricsDTO {
+	held_backlog: {
+		open: number;
+		limit: number;
+		ratio: number;
+	};
+	contradiction_rate: number;
+	calibration_coverage: number;
+	human_agreement_rate: number;
+}
+
+export interface QaSummaryDTO {
+	tier_counts: Record<string, number>;
+	publish_counts: Record<string, number>;
+	hitl: {
+		open: number;
+		resolved: number;
+		rejected: number;
+		max_open: number;
+		queue_overflow: boolean;
+	};
+	drift: {
+		max_psi: number;
+		publish_locked: boolean;
+		lock_reason: string | null;
+	};
+	operational_metrics: QaOperationalMetricsDTO;
+}
+
+export interface HitlClaimItem {
+	claim_id: string;
+	subject_mark?: string;
+	subject_id?: string;
+	predicate: string;
+	object: string;
+	raw_conf?: number;
+	grounding_panel_mark?: string;
+	status?: string;
+	contradiction_code?: string;
+}
+
+export interface HitlSpeakerLink {
+	bubble_mark?: string;
+	bubble_id?: string;
+	speaker_mark?: string;
+	speaker_entity_id?: string;
+	addressee_mark?: string;
+	confidence?: number;
+}
+
+export interface HitlItemDTO {
+	item_id: string;
+	page_uid: string;
+	manga_id: string;
+	chapter_id: string;
+	stage_key: string;
+	vlm_feature_id?: string;
+	status: "open" | "resolved" | "rejected";
+	priority: number;
+	reason: string;
+	qa_gate_tier?: string;
+	contradictions: Array<{
+		claim_id?: string;
+		code?: string;
+		predicate?: string;
+		object?: string;
+	}>;
+	claims: HitlClaimItem[];
+	speaker_links: HitlSpeakerLink[];
+	decision?: string;
+	resolution_note?: string;
+	thumb_url?: string | null;
+	created_at?: string;
+	updated_at?: string;
+}
+
+export interface HitlListResponseDTO {
+	items: HitlItemDTO[];
+	total: number;
+	open_count: number;
+	max_open: number;
+	queue_overflow: boolean;
+}
+
+export interface CalibrationTableDTO {
+	table_id: string;
+	stage_key: string;
+	field_name: string;
+	version: number;
+	method: string;
+	n_samples: number;
+	active: boolean;
+	needs_refit?: boolean;
+	metrics_before?: Record<string, number>;
+	metrics_after?: Record<string, number>;
+	created_at?: string;
+}
+
+export interface DriftSnapshotDTO {
+	stage_key: string;
+	psi: number;
+	status: "stable" | "moderate_drift" | "critical_drift";
+	locked: boolean;
+	window_end: string;
+}
+
+export interface DriftListResponseDTO {
+	snapshots: DriftSnapshotDTO[];
+	total: number;
+	publish_locked: boolean;
+}
