@@ -26,6 +26,7 @@ _BUILTIN_STAGE_MODULES: tuple[str, ...] = (
     "backend.services.semantic.stages.ctx_tags",
     "backend.services.semantic.stages.chr_stages",
     "backend.services.semantic.stages.cin_stages",
+    "backend.services.semantic.vlm.vlm_page",
 )
 _LOADED = False
 _INITIAL_RUNNERS: dict[str, object] = {}

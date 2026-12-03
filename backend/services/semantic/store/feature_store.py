@@ -288,6 +288,8 @@ class FeatureStore:
                     now=now,
                 )
                 return existing
+            if existing is not None and existing.get("publish_state") == "held":
+                return existing
             raise
 
         # Step 4: Validate (WAP Audit)
@@ -302,6 +304,11 @@ class FeatureStore:
             raise ValueError(f"Feature validation failed: {issues[0].code}: {issues[0].message}")
 
         if target_publish_state == "held":
+            await features.update_one(
+                {"_id": feature_oid},
+                {"$set": {"publish_state": "held"}},
+            )
+            doc["publish_state"] = "held"
             return doc
 
         # Fencing check immediately prior to CAS head flip
@@ -341,6 +348,54 @@ class FeatureStore:
         doc["publish_state"] = "published"
         doc["supersedes"] = superseded_id
         return doc
+
+    async def promote_held_feature(
+        self,
+        feature_id: Any,
+        *,
+        quality_updates: dict[str, Any] | None = None,
+        by: str = "qa.vlm_consistency",
+        reason: str = "consistency_verified",
+    ) -> dict[str, Any] | None:
+        """Promote a `held` (or re-verify `published`) feature via CAS `sf_feature_heads`."""
+        features = get_collection(self.db, "sf_features")
+        if features is None:
+            return None
+        oid = ObjectId(feature_id) if isinstance(feature_id, str) and ObjectId.is_valid(feature_id) else feature_id
+        doc = await features.find_one({"_id": oid})
+        if doc is None:
+            return None
+        if quality_updates:
+            updated = await self.update_quality_with_history(
+                oid,
+                updates=quality_updates,
+                by=by,
+                reason=reason,
+            )
+            if updated is not None:
+                doc = updated
+        now = datetime.now(timezone.utc)
+        unit_type = str(doc.get("unit_type") or "page")
+        subject_id = str(doc.get("page_uid") or doc.get("subject_digest") or "")
+        stage_key = str(doc["stage_key"])
+        superseded_id = await self._cas_flip_head(
+            subject_type=unit_type,
+            subject_id=subject_id,
+            stage_key=stage_key,
+            feature_id=oid,
+            idempotency_key=str(doc["idempotency_key"]),
+            now=now,
+        )
+        if superseded_id is not None and superseded_id != oid:
+            await features.update_one(
+                {"_id": superseded_id, "publish_state": "published"},
+                {"$set": {"publish_state": "superseded"}},
+            )
+        await features.update_one(
+            {"_id": oid},
+            {"$set": {"publish_state": "published", "supersedes": superseded_id if superseded_id != oid else None}},
+        )
+        return await features.find_one({"_id": oid})
 
     async def update_quality_with_history(
         self,

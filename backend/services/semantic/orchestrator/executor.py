@@ -62,6 +62,7 @@ class SemanticJobExecutor:
         event_broker: SemanticEventBroker | None = None,
         worker_id: str | None = None,
         vector_store: VectorStore | None = None,
+        vlm_backend: Any | None = None,
     ) -> None:
         self.db = db
         self.minio = minio_svc
@@ -69,6 +70,7 @@ class SemanticJobExecutor:
         self.sem = sem_settings or get_semantic_settings()
         self.events = event_broker or get_event_broker()
         self.worker_id = worker_id or f"worker-{uuid4().hex[:8]}"
+        self.vlm_backend = vlm_backend
 
         self.artifact_store = ArtifactStore(db=self.db, minio_svc=self.minio)
         self.vector_store = vector_store or LanceVectorStore(base_dir=self.sem.resolved_lance_dir)
@@ -232,6 +234,8 @@ class SemanticJobExecutor:
         self,
         page_uid: str,
         required_stages: list[str],
+        *,
+        allow_held_for: set[str] | None = None,
     ) -> tuple[dict[str, str], dict[str, dict[str, Any]], list[str]]:
         """Load current upstream `(idempotency_key, payload)` from `sf_feature_heads` -> `sf_features`."""
         idem_map: dict[str, str] = {}
@@ -242,21 +246,35 @@ class SemanticJobExecutor:
 
         heads_col = get_collection(self.db, "sf_feature_heads")
         features_col = get_collection(self.db, "sf_features")
+        held_allowed = allow_held_for or set()
         for dep in required_stages:
             h = (
                 await heads_col.find_one({"subject_type": "page", "subject_id": page_uid, "stage_key": dep})
                 if heads_col is not None
                 else None
             )
-            if h is None or h.get("feature_id") is None:
-                missing.append(dep)
-                continue
-            fdoc = await features_col.find_one({"_id": h["feature_id"]}) if features_col is not None else None
-            if fdoc is None or fdoc.get("publish_state") != "published":
+            fdoc = None
+            if h is not None and h.get("feature_id") is not None and features_col is not None:
+                cand = await features_col.find_one({"_id": h["feature_id"]})
+                if cand is not None and cand.get("publish_state") == "published":
+                    fdoc = cand
+            if fdoc is None and dep in held_allowed and features_col is not None:
+                held_docs = (
+                    await features_col.find(
+                        {"page_uid": page_uid, "stage_key": dep, "publish_state": {"$in": ["held", "published"]}}
+                    )
+                    .sort("produced_at", -1)
+                    .to_list(1)
+                )
+                fdoc = held_docs[0] if held_docs else None
+            if fdoc is None:
                 missing.append(dep)
                 continue
             idem_map[dep] = str(fdoc["idempotency_key"])
             dep_payload = dict(fdoc.get("payload") or {})
+            if dep in held_allowed:
+                dep_payload["_feature_id"] = str(fdoc["_id"])
+                dep_payload["_publish_state"] = str(fdoc.get("publish_state") or "")
             if fdoc.get("vector_refs"):
                 dep_payload["_vector_refs"] = list(fdoc.get("vector_refs") or [])
             if fdoc.get("artifact_refs"):
@@ -322,7 +340,12 @@ class SemanticJobExecutor:
             )
             return "skipped"
 
-        up_idems, up_payloads, missing_deps = await self._load_upstream_for_page(page_uid, spec.requires)
+        allow_held = {"vlm.page"} if stage_key in {"qa.vlm_consistency", "qa.grounding"} else None
+        up_idems, up_payloads, missing_deps = await self._load_upstream_for_page(
+            page_uid,
+            spec.requires,
+            allow_held_for=allow_held,
+        )
         if missing_deps:
             await self._mark_job_page_stage(
                 job_id,
@@ -333,7 +356,11 @@ class SemanticJobExecutor:
             return "skipped"
 
         if spec.uses:
-            soft_idems, soft_payloads, _ = await self._load_upstream_for_page(page_uid, spec.uses)
+            soft_idems, soft_payloads, _ = await self._load_upstream_for_page(
+                page_uid,
+                spec.uses,
+                allow_held_for=allow_held,
+            )
             for sk, sidem in soft_idems.items():
                 up_idems.setdefault(sk, sidem)
             for sk, spayload in soft_payloads.items():
@@ -341,11 +368,17 @@ class SemanticJobExecutor:
 
         # Hydrate transitive published payloads (e.g., txt.ocr / bun.assemble) without changing `up_idems`
         try:
-            trans_deps = [d for d in self.reg.closure([stage_key]) if d != stage_key and d not in up_payloads]
+            trans_deps = [
+                d for d in self.reg.dependency_closure([stage_key]) if d != stage_key and d not in up_payloads
+            ]
         except KeyError:
             trans_deps = []
         if trans_deps:
-            _, trans_payloads, _ = await self._load_upstream_for_page(page_uid, trans_deps)
+            _, trans_payloads, _ = await self._load_upstream_for_page(
+                page_uid,
+                trans_deps,
+                allow_held_for=allow_held,
+            )
             for dk, dpayload in trans_payloads.items():
                 up_payloads.setdefault(dk, dpayload)
 
@@ -511,11 +544,24 @@ class SemanticJobExecutor:
         t_start = time.perf_counter()
         stage_item: UnitResult | UnitFailure | None = None
 
+        jobs_col = get_collection(self.db, "sf_jobs")
+        job_doc = (
+            await jobs_col.find_one({"_id": ObjectId(job_id)})
+            if jobs_col is not None and ObjectId.is_valid(job_id)
+            else None
+        )
+        job_options = dict((job_doc or {}).get("options") or {})
+        pages_count = int(((job_doc or {}).get("totals") or {}).get("pages_selected") or 1)
+
         while True:
             ctx = {
                 "db": self.db,
                 "minio": self.minio,
                 "vector_store": self.vector_store,
+                "feature_store": self.feature_store,
+                "vlm_backend": self.vlm_backend,
+                "job_options": job_options,
+                "pages_count": pages_count,
                 "config": stage_cfg or {},
                 "batch_size": eff_batch,
                 "job_id": job_id,
