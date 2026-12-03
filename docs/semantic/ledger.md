@@ -125,7 +125,7 @@
 |---|---|---|---|---|
 | SF-600 | P2 | `cin.depth` | Verified | `pytest -k cin_depth` passed (`semantic_rt.stages.depth` ONNX handler + `CinDepthStage` Apache-2.0 Depth Anything V2 Small default, honest `unavailable` without weights, `NC_MODEL_POLICY_BLOCKED` for Base/Large NC variants, `compute_panel_depth_tiers` fg/mid/bg ratios) |
 | SF-601 | P2 | `cin.transition` | Verified | `pytest -k cin_transition` passed (McCloud 6-class classifier across all 6 transition types + `CinTransitionStage` `heuristic` runner using `bun.assemble` + `vis.siglip2` + `chr.pose`) |
-| SF-602 | P2 | `qa.grounding` | Open | — |
+| SF-602 | P2 | `qa.grounding` | Verified | `pytest -k qa_grounding` passed (`QaGroundingStage` `siglip_crop`/optional `vqascore` visual-sensitivity ablation verifier, `LOW_VISUAL_SENSITIVITY` flagging when black ablation drop `<0.25`) |
 | SF-603 | P2 | `seq.memory` | Open | — |
 | SF-604 | P2 | Hybrid RRF search | Open | — |
 | SF-605 | P2 | Linear heads trainer (`shot_angle`/`bubble`) | Open | — |
