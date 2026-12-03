@@ -1,8 +1,8 @@
 # 📜 Changelog — Manga Reviews Management & AI Vision Lexis System
 
-> **Phiên bản tài liệu**: 1.0.0  
-> **Cập nhật lần cuối**: 28/11/2026  
-> **Tổng số commit**: 179 (single contributor: **Huy1411**)  
+> **Phiên bản tài liệu**: 1.1.0  
+> **Cập nhật lần cuối**: 03/12/2026  
+> **Tổng số commit**: 230+ (single contributor: **Huy1411**)  
 > **Giai đoạn**: 24/05/2026 → 14/10/2026 (~5 tháng phát triển liên tục)  
 > **Nhánh chính**: `main` (trước đó: `master`)
 
@@ -28,6 +28,7 @@
 
 | Phiên bản (Version) | Ngày cập nhật | Hạng mục / Tính năng | Loại thay đổi | Mô tả chi tiết công việc | Người thực hiện | Trạng thái |
 |---|---|---|---|---|---|---|
+| **v0.17.1** | 03/12/2026 | MangaDex Cover Proxy, Sync Error Handling & Recommendation Cover Fallbacks | 🔧 Changed | Bổ sung `GET /api/mangadex/cover-proxy` với kiểm soát URL an toàn (`uploads.mangadex.org/covers/`), chuẩn hóa lỗi `MangaDexSyncError` (HTTP 502) khi đồng bộ metadata, fallback ảnh bìa cục bộ trong `RecommendationService` & `RecommendationsPanel.tsx`, cùng kiểm thử hồi quy `test_mangadex_sync_regressions.py` và `test_recommendations_covers.py`. | Huy1411 | ✅ Đã hoàn thành |
 | **v0.17.0** | 03/12/2026 | Semantic Feature Extraction System (Phases 0–7) | 🚀 Release | Triển khai toàn diện phân hệ **Semantic Feature Extraction** (`SF-000`–`SF-702`, mặc định tắt `SEMANTIC_ENABLED=false`, không làm biến đổi thư viện `pages/*`): nền tảng 41 stages + `services/semantic-runtime` ONNX/PyTorch tách biệt, LanceDB + MongoDB `sf_*` + MinIO `semantic/*` 6-step WAP idempotent, tinh tuyển đa tầng (`cur.*`), chọn trang đa-manga & Page Sets, Page Bundle v1 + trích xuất CPU (`vis.tone_motion`, `cin.*`, `txt.*`), ONNX GPU (`ctx.tags` WD-SwinV2 v3, `chr.pose` DWPose 133-kpt), VLM privacy opt-in 2 lớp + `qa.vlm_consistency` + `qa.grounding` + QA Gate (CRC, PSI drift lock `>=0.25`, HITL, Golden Set, LURE), chuỗi tự sự (`seq.reid` `experimental`, `seq.scene`, `seq.mnkg`, `seq.coref`, `seq.flashback`, `seq.memory`), `cin.depth` (Apache-2.0 Small + NC gate), `cin.transition` McCloud 6 lớp, Hybrid RRF + MNKG search, OpenLineage JSONL + Parquet export, PCA/SQ8 compression, UI `/semantic-lab` 7 tab & lớp phủ đọc truyện mặc định tắt `ReaderSemanticOverlay`. | Huy1411 | ✅ Đã hoàn thành |
 | **v0.16.0** | 28/11/2026 | Medallion Analytics Lakehouse & Native OLAP Tab | 🆕 Added | Xây dựng pipeline phân tích ngoại tuyến `analytics/` (Bronze Parquet -> DuckDB/dbt 21 Silver & 9 Gold marts -> PyArrow IPC stream với privacy guard và immutable manifest), bổ sung `/api/analytics-lab/*` read-only serving (`analytics_lab.py`, `analytics_lab_service.py`) và tích hợp **Perspective WASM** bản địa thành tab riêng **Medallion OLAP Lab** (`/analytics?tab=olap-lab`) trong `AnalyticsPage.tsx` (1 sidebar `Analytics` duy nhất, không ảnh hưởng các tab cũ). | Huy1411 | ✅ Đã hoàn thành |
 | **v0.15.0** | 25/11/2026 | Remove Embedded Manga Reader Subsystem | 🔧 Changed | Gỡ bỏ hoàn toàn phân hệ đọc truyện nhúng `manga-reader/` (backend FastAPI/PostgreSQL, Web SPA, Android Kotlin/Java, Docker stack `mr_*`) khỏi repository; hệ thống đọc truyện tách độc lập và tiêu thụ dữ liệu qua External Source Connector. Dọn `.gitignore` và cập nhật tài liệu hệ thống. | Huy1411 | ✅ Đã hoàn thành |

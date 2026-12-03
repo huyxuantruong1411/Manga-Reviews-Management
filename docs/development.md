@@ -26,6 +26,7 @@ Key configuration parameters:
 - `MINIO_ENDPOINT`: `localhost:9000` (Access: `admin`, Secret: `password`, Bucket: `manga-library`)
 - `REDIS_URL`: `redis://127.0.0.1:6379/0`
 - `DOWNLOAD_DIR`: `./downloads`
+- `SEMANTIC_ENABLED`: Set `true` (and restart `uvicorn`) to expose the **Phòng đặc trưng** (`/semantic-lab`) navigation tab (default `false`).
 
 ### Step 2: Start MinIO and Redis Containers
 MinIO and Redis are defined in [`backend/docker-compose.yml`](../backend/docker-compose.yml):

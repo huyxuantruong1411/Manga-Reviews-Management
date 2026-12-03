@@ -77,8 +77,12 @@ See the [operational runbook](docs/translation/operational-runbook.md) for readi
 - **External Reviews Hub**: Scrape and compare MAL reviews/metadata alongside personal scores.
 
 ### 7. ⚡ Caching, Async Workers & ELK Observability
-- **Redis & ARQ**: Sub-millisecond caching with MongoDB fallback plus decoupled ARQ workers (`ocr`, `translation`).
+- **Redis & ARQ**: Sub-millisecond caching with MongoDB fallback plus decoupled ARQ workers (`ocr`, `translation`, `semantic`).
 - **Audit Logs & ELK**: Redacted ECS NDJSON logs (`logs/manga-*.ndjson`), Elasticsearch search, and embedded Kibana in `/audit-logs` (see [`docs/logging.md`](docs/logging.md)).
+
+### 8. 🔬 Semantic Feature Extraction Lab (`/semantic-lab`, Optional)
+- **Feature-Flagged Sidebar Tab**: Disabled by default (`SEMANTIC_ENABLED=false`). Set `SEMANTIC_ENABLED=true` in `backend/.env` and restart backend to unlock **Phòng đặc trưng** (`/semantic-lab`) and the opt-in reader overlay (`ReaderSemanticOverlay`, default OFF).
+- **Non-Destructive 41-Stage Pipeline**: Multi-tier page curation (`cur.*`), Page Sets, CPU/ONNX visual/text/cinematic/sequence extractors (`services/semantic-runtime`), LanceDB hybrid RRF search, MNKG character graph, CRC/PSI drift QA Gate & HITL review ([`docs/semantic/adr-002-semantic-feature-extraction.md`](docs/semantic/adr-002-semantic-feature-extraction.md)).
 
 ---
 
@@ -91,8 +95,9 @@ flowchart TD
     API -->|Metadata & Panels| Mongo[("MongoDB 6.0+")]
     API -->|"Media & Exports"| MinIO[("MinIO S3")]
     API -->|"Cache & Queues"| Redis[("Redis 7.0+")]
-    Redis --> Workers["ARQ Workers (OCR & Translation)"]
-    Workers --> Runtime["Translator Runtime (services/translator-runtime)"]
+    Redis --> Workers["ARQ Workers (OCR, Translation & Semantic)"]
+    Workers --> Runtime["Translator & Semantic Runtimes"]
+    API -->|"Semantic Vectors"| Lance[("LanceDB")]
     Mongo -->|"Read-Only Extract"| Lake["Medallion Lakehouse (analytics/ · DuckDB + dbt)"]
     Lake -->|"Gold .arrow Releases"| API
     API -->|"Data Lake Sync"| Connector["Connector Gateway (:8001)"]
@@ -179,6 +184,9 @@ uv run --project backend arq backend.tasks.worker.WorkerSettings
 
 # Translation Worker (Manga AI chapter translation pipeline)
 uv run --project backend arq backend.tasks.translation_worker.WorkerSettings
+
+# Semantic Worker (Optional feature extraction when SEMANTIC_ENABLED=true)
+uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
 ```
 
 ---

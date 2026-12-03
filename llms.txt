@@ -13,5 +13,7 @@
 - [Coding Guidelines for Agents](AGENTS.md): Governance rules for AI agents, including TDD workflow, layer boundaries, and linting standards.
 - [Translation Studio ADR](docs/translation/adr-001-translation-studio-architecture.md): Architectural decisions, envelope isolation, and storage lifecycles for manga translation.
 - [Translation Operational Runbook](docs/translation/operational-runbook.md): Operations guide, runtime setup, reference-aware GC, and rollback procedures.
+- [Semantic Architecture ADR](docs/semantic/adr-002-semantic-feature-extraction.md): 41-stage non-destructive semantic pipeline, LanceDB, VLM privacy, QA gate.
+- [Semantic Operational Runbook](docs/semantic/operational-runbook.md): Enabling `SEMANTIC_ENABLED=true`, models, `semantic_worker`, recovery & backups.
 - [Project Readme](README.md): Human-oriented project presentation and feature overview.
 

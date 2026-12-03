@@ -1,7 +1,7 @@
 # System Architecture & Technical Flow
 
 > **Source Reference**: [`docs/ai-context.md`](./ai-context.md)  
-> **Source Commit Verified**: `72c8f0c` (`main`)
+> **Source Updated**: `2026-12-03` (`main` release candidate)
 
 ---
 
@@ -281,4 +281,12 @@ The deep analytics pipeline ([`analytics/`](../analytics/)) runs out-of-band fro
 - **Bronze Extraction**: Read-only snapshot extraction from MongoDB (`manga_library`) into daily Partitioned Parquet (`dt=YYYY-MM-DD`) plus safe review aspect/lexical feature extraction without exposing raw prose to browser exports.
 - **Silver & Gold Transformations**: DuckDB + `dbt-duckdb` builds 21 Silver normalized models and 9 curated Gold insight marts (`gld_*`) with statistical shrinkage and minimum-support guardrails (details in [`analytics/RUNBOOK.md`](../analytics/RUNBOOK.md)).
 - **Arrow IPC Delivery & Privacy Guard**: [`analytics/scripts/export_arrow.py`](../analytics/scripts/export_arrow.py) strips banned raw-text columns and publishes immutable releases under `.local/analytics/releases/<release_id>/`; [`backend/routers/analytics_lab.py`](../backend/routers/analytics_lab.py) serves allow-listed `.arrow` streams directly into client-side Perspective WASM (`@perspective-dev/*`).
+
+---
+
+## 8. Semantic Feature Extraction Lab (`/semantic-lab`)
+
+- **Feature Gate (`SEMANTIC_ENABLED=false` default)**: Backend router [`backend/routers/semantic.py`](../backend/routers/semantic.py) returns HTTP `503` on `/api/semantic/capabilities` unless `SEMANTIC_ENABLED=true` is configured in `backend/.env` and loaded by the backend process; the sidebar link **Phòng đặc trưng** (`/semantic-lab`) is dynamically hidden when disabled.
+- **Orchestration & Isolated Runtimes**: Dedicated ARQ queue (`arq:semantic` via [`backend/tasks/semantic_worker.py`](../backend/tasks/semantic_worker.py)) executes chunked 41-stage DAG pipelines, offloading heavy ONNX/PyTorch inference to [`services/semantic-runtime/`](../services/semantic-runtime/) via JSONL envelopes (`SEMANTIC_RESPECT_TRANSLATION_GPU=true` enforces GPU mutual exclusion with `translation_jobs`).
+- **Storage & QA Gate**: Writes strictly to `sf_*` collections in MongoDB, embedded LanceDB (`sf_vec__*`), and `semantic/*` keys in MinIO without mutating raw `pages/*` scans, enforced by 6-step WAP idempotency, CRC/PSI drift locks (`>= 0.25`), cross-modal `qa.vlm_consistency` + `qa.grounding`, and HITL review queues (full design in [`docs/semantic/adr-002-semantic-feature-extraction.md`](./semantic/adr-002-semantic-feature-extraction.md)).
 
