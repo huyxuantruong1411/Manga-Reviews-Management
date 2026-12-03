@@ -115,7 +115,7 @@
 | SF-502 | P1 | `seq.scene` | Verified | `pytest -k scene` passed (DP segmentation `mode="dp_heuristic"`, `L_min=2` invariant strictly enforced, disjoint page coverage & multi-scene boundary detection) |
 | SF-503 | P1 | `seq.mnkg` + graph indexes + `/graph/*` | Verified | `pytest -k "mnkg or semantic_cascade"` 5 passed (`sf_graph_nodes`/`sf_graph_edges` ordered edges & k-hop neighbor queries, `GET /graph/{characters,neighbors}`, `SEMANTIC_GRAPH_INDEXES` + `m_20261203_semantic_graph_indexes` up/down/dry_run + `verify_indexes.py` + page/chapter cascade) |
 | SF-504 | P2 | `seq.coref` | Verified | `pytest -k coref` passed (`W=2` sliding-window resolution for omitted subjects `UNKNOWN`/`PRO_DROP` and unresolved speaker links via `vlm.page` + `seq.reid` + `chr.gaze`) |
-| SF-505 | P2 | `seq.flashback` | Open | — |
+| SF-505 | P2 | `seq.flashback` | Verified | `pytest -k flashback` passed (analepsis/dream detection via dark gutter + baseline tone shift + bilingual OCR/VLM cues) |
 | SF-506 | P2 | Frontend Graph/Character Explorer | Open | — |
 | SF-507 | P1 | Phase 5 Gate | Open | — |
 

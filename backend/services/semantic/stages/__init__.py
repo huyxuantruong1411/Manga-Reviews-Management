@@ -33,6 +33,7 @@ _BUILTIN_STAGE_MODULES: tuple[str, ...] = (
     "backend.services.semantic.stages.seq_scene",
     "backend.services.semantic.stages.seq_mnkg",
     "backend.services.semantic.stages.seq_coref",
+    "backend.services.semantic.stages.seq_flashback",
 )
 _LOADED = False
 _INITIAL_RUNNERS: dict[str, object] = {}
