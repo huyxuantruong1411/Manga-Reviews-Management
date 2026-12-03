@@ -112,7 +112,7 @@
 |---|---|---|---|---|
 | SF-500 | P1 | `SequenceExecutor` + context policy | Verified | `pytest -k sequence_executor` passed (`selected_only`/`window`/`chapter` expansion, `context_complete` detection on skipped pages, `sequence_pages` ordering, chapter-level commit & idempotent resume) |
 | SF-501 | P1 | `seq.reid` (experimental) | Verified | `pytest -k reid` passed (`mode="experimental"`, hard same-panel cannot-link invariant `violations=0`, conservative Bank gate, BCubed F1 >= 0.95 on synthetic cast) |
-| SF-502 | P1 | `seq.scene` | Open | — |
+| SF-502 | P1 | `seq.scene` | Verified | `pytest -k scene` passed (DP segmentation `mode="dp_heuristic"`, `L_min=2` invariant strictly enforced, disjoint page coverage & multi-scene boundary detection) |
 | SF-503 | P1 | `seq.mnkg` + graph indexes + `/graph/*` | Open | — |
 | SF-504 | P2 | `seq.coref` | Open | — |
 | SF-505 | P2 | `seq.flashback` | Open | — |
