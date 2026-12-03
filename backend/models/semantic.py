@@ -405,3 +405,18 @@ class PublishHoldRequest(StrictRequestModel):
     action: Literal["lock", "override"]
     reason: str = Field(min_length=3, max_length=1000)
     actor: str = Field(default="qa-admin", min_length=1, max_length=128)
+
+
+class GoldenBuildRequest(StrictRequestModel):
+    target_n: int | None = Field(default=None, ge=1, le=5000)
+    unseen_author_ratio: float = Field(default=0.25, ge=0.05, le=0.5)
+    seed: int = Field(default=42, ge=0)
+
+
+class GoldenLabelRequest(StrictRequestModel):
+    page_uid: str = Field(min_length=1, max_length=128)
+    manga_id: str = Field(default="", max_length=128)
+    label_level: Literal["L1", "L2", "L3"] = "L2"
+    stage_key: str = Field(default="cur.fusion", min_length=1, max_length=64)
+    annotator: str = Field(default="annotator-1", min_length=1, max_length=128)
+    payload: dict[str, Any] = Field(default_factory=dict)

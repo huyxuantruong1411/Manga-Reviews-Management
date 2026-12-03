@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
+from scipy.stats import beta
+
 
 def fit_crc_threshold(
     scores: Sequence[float],
@@ -11,14 +13,13 @@ def fit_crc_threshold(
     *,
     alpha: float = 0.05,
     loss_bound: float = 1.0,
+    delta: float = 0.05,
 ) -> dict[str, Any]:
-    """Select minimum confidence cutoff `lambda_hat` bounding expected selective risk <= `alpha`.
+    """Select minimum confidence cutoff `lambda_hat` bounding selective risk <= `alpha`.
 
-    Uses Angelopoulos et al. finite-sample Conformal Risk Control:
-        R_hat(lam) = (sum_{i: s_i >= lam} loss_i + B) / (n + 1)
-    Wait — conditional risk on retained predictions or selective empirical risk; ensures
-    retained precision >= `1 - alpha` when empirical loss on kept items + finite-sample
-    margin fits inside budget.
+    Uses Angelopoulos & Bates (RCPS / Clopper-Pearson UCB at `1 - delta`) when `m >= 40`
+    so repeated Monte Carlo calibration draws satisfy `P(R(lambda_hat) <= alpha) >= 1 - delta`,
+    with a small-sample finite buffer for `m < 40`.
     """
     n = len(scores)
     if n == 0 or len(losses) != n:
@@ -38,10 +39,18 @@ def fit_crc_threshold(
         m = len(kept)
         if m == 0:
             continue
-        emp_risk = sum(kept) / m
-        # Finite-sample CRC selective risk bound over kept predictions
-        crc_risk = (sum(kept) + loss_bound * alpha) / (m + 1)
-        if emp_risk <= alpha and crc_risk <= alpha + (1.0 / (m + 1)):
+        sum_kept = sum(kept)
+        emp_risk = sum_kept / m
+        if m >= 40:
+            k_eff = min(float(m), sum_kept / max(1e-9, loss_bound))
+            if k_eff >= m:
+                ucb_risk = loss_bound
+            else:
+                ucb_risk = float(beta.ppf(1.0 - delta, k_eff + 1.0, max(1e-9, m - k_eff))) * loss_bound
+        else:
+            buffer = loss_bound if n >= 20 else 0.5 * loss_bound
+            ucb_risk = (sum_kept + buffer) / (m + 1)
+        if emp_risk <= alpha and ucb_risk <= alpha:
             chosen = lam
             chosen_risk = emp_risk
             chosen_cov = m / n

@@ -33,6 +33,8 @@ from backend.models.semantic import (
     ExportCreateRequest,
     FeatureHeadDTO,
     FeatureInvalidateRequest,
+    GoldenBuildRequest,
+    GoldenLabelRequest,
     HitlResolveRequest,
     JobCreateRequest,
     PageSetCombineRequest,
@@ -59,6 +61,7 @@ from backend.services.semantic.curation.thresholds import (
     load_effective_thresholds,
     save_local_thresholds,
 )
+from backend.services.semantic.evaluation.golden_service import GoldenService
 from backend.services.semantic.export.record_assembler import (
     ExportValidationError,
     PageRecordAndExportService,
@@ -1064,4 +1067,40 @@ async def manage_qa_publish_hold(body: PublishHoldRequest) -> dict[str, Any]:
         action=body.action,
         reason=body.reason,
         actor=body.actor,
+    )
+
+
+def _golden_svc() -> GoldenService:
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
+    return GoldenService(db=db)
+
+
+@router.get("/qa/golden")
+async def get_golden_summary() -> dict[str, Any]:
+    """Retrieve Golden Set split metadata, label level counts & test-retest kappa."""
+    return await _golden_svc().get_summary()
+
+
+@router.post("/qa/golden/build")
+async def build_golden_set(body: GoldenBuildRequest = Body(default_factory=GoldenBuildRequest)) -> dict[str, Any]:
+    """Generate stratified + Unseen-Author golden evaluation split."""
+    return await _golden_svc().build_golden_set(
+        target_n=body.target_n,
+        unseen_author_ratio=body.unseen_author_ratio,
+        seed=body.seed,
+    )
+
+
+@router.post("/qa/golden/labels")
+async def add_golden_label(body: GoldenLabelRequest) -> dict[str, Any]:
+    """Record an L1-L3 golden annotation label (supporting double-annotation retest)."""
+    return await _golden_svc().add_label(
+        page_uid=body.page_uid,
+        manga_id=body.manga_id,
+        label_level=body.label_level,
+        stage_key=body.stage_key,
+        annotator=body.annotator,
+        payload=body.payload,
     )

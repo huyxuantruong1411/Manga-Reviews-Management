@@ -103,7 +103,7 @@
 | SF-404 | P0 | Calibration fit + PSI drift lock + surgical backfill | Verified | `pytest -k "psi or calibration_fit"` passed (10-bin smoothed PSI `<0.10` stable / `>=0.25` locks publish + marks `needs_refit=True`, audited override in `audit_logs`, temperature/platt/isotonic fit from labels `heldout_ece <= 0.05` & clears `needs_refit`; `/qa/{calibration,calibration/fit,drift,drift/check,publish-hold}`) |
 | SF-405 | P1 | `rag.page_doc` | Verified | `pytest -k page_doc` passed (deterministic `doc_text`/`doc_hash` from dialogue+SFX+tags + published verified VLM claims; excludes `contradicted` & `held` VLM claims) |
 | SF-406 | P0 | Frontend Quality Review + QA Overview | Verified | `biome check`, `tsc -b`, `vite build` clean (0 inline styles/raw hex); `playwright test semantic-lab.spec.ts` **16/16 passed** (`desktop-chrome` 1440px & `mobile-chrome` 375px: `QaOverview` 4 ops metrics, PSI lock + audited "Xuất bản dù sao" dialog, `HitlQueue`, `ClaimList`, `SpeakerEdgeEditor`, `A`/`E`/`R` shortcuts) |
-| SF-407 | P0 | Golden set builder + canary/release eval + metric oracles | Open | — |
+| SF-407 | P0 | Golden set builder + canary/release eval + metric oracles | Verified | `pytest -k "metrics or golden"` 6 passed (ALL `11 §8` numeric oracles: CER `0.80->0.10`, Retrieval `0.8889/0.5833`, MOT `0.75/0.7778/0.7638/0.7143`, Cochran `370`, Neyman `[111,116,24,17,32]`, ECE `<0.04`, RCPS CRC `>=95%`; `GoldenService` Unseen-Author split + L1-L3 labels + `/qa/golden*` + `eval_canary`/`eval_release` + `baselines.md`) |
 | SF-408 | P0 | Phase 4 Gate | Open | — |
 
 ## Phase 5 — Sequence & Narrative
