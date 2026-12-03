@@ -1,0 +1,179 @@
+"""`seq.reid` sequence stage runner (`07C`, `SF-501`): experimental Bank-gated Re-ID with cannot-link."""
+
+from __future__ import annotations
+
+import math
+from typing import Any, AsyncIterator
+
+from backend.services.semantic.qa.contract import build_quality_block
+from backend.services.semantic.stages.base import (
+    ExecutionUnit,
+    Readiness,
+    UnitFailure,
+    UnitResult,
+    ValidationIssue,
+    register_stage,
+)
+
+
+def _l2_normalize(vec: list[float]) -> list[float]:
+    norm = math.sqrt(sum(v * v for v in vec))
+    if norm <= 1e-12:
+        return [0.0 for _ in vec]
+    return [v / norm for v in vec]
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    if not a or len(a) != len(b):
+        return 0.0
+    return sum(x * y for x, y in zip(a, b, strict=True))
+
+
+def _fallback_descriptor(ent: dict[str, Any]) -> list[float]:
+    bbox = ent.get("bbox_norm") or ent.get("bbox") or [0.0, 0.0, 1.0, 1.0]
+    x1, y1, x2, y2 = [float(bbox[i]) for i in range(4)]
+    w = max(1e-4, x2 - x1)
+    h = max(1e-4, y2 - y1)
+    return _l2_normalize([(x1 + x2) * 0.5, (y1 + y2) * 0.5, w, h, w / h])
+
+
+@register_stage("seq.reid")
+class SeqReidStage:
+    """Chapter-level conservative character clusterer (`experimental`, `SF-501`)."""
+
+    stage_key = "seq.reid"
+    version = "1.0.0"
+
+    async def readiness(self, ctx: Any) -> Readiness:
+        _ = ctx
+        return Readiness(status="degraded", mode="experimental", reasons=["NO_CANONICAL_ANIME_REID_CHECKPOINT"])
+
+    async def run(self, units: list[ExecutionUnit], ctx: dict[str, Any]) -> AsyncIterator[UnitResult | UnitFailure]:
+        cfg = dict((ctx or {}).get("config") or {})
+        merge_threshold = float(cfg.get("merge_threshold", 0.80))
+        margin_threshold = float(cfg.get("margin_threshold", 0.05))
+
+        for unit in units:
+            bundles = dict(unit.inputs.get("bun.assemble") or {})
+            dino_map = dict(unit.inputs.get("vis.dino") or {})
+            siglip_map = dict(unit.inputs.get("vis.siglip2") or {})
+            seq_pages = list((unit.context or {}).get("sequence_pages") or [])
+            ordered_uids = [str(p["page_uid"]) for p in seq_pages] if seq_pages else sorted(bundles.keys())
+
+            entities: list[dict[str, Any]] = []
+            for p_idx, uid in enumerate(ordered_uids):
+                raw_b = bundles.get(uid) or {}
+                b = raw_b.get("bundle") if isinstance(raw_b.get("bundle"), dict) else raw_b
+                dino_ents = dict((dino_map.get(uid) or {}).get("entity_vectors") or {})
+                sig_ents = dict((siglip_map.get(uid) or {}).get("entity_vectors") or {})
+
+                for ent in b.get("entities") or b.get("characters") or []:
+                    if not isinstance(ent, dict):
+                        continue
+                    eid = str(ent.get("entity_id") or ent.get("id") or "")
+                    pid = str(ent.get("panel_id") or "")
+                    if not eid:
+                        continue
+                    vec_raw = ent.get("embedding") or dino_ents.get(eid) or sig_ents.get(eid)
+                    vec = (
+                        _l2_normalize([float(x) for x in vec_raw])
+                        if isinstance(vec_raw, list) and vec_raw
+                        else _fallback_descriptor(ent)
+                    )
+                    entities.append(
+                        {
+                            "entity_id": eid,
+                            "page_uid": uid,
+                            "page_order": p_idx,
+                            "panel_id": pid,
+                            "panel_key": f"{uid}::{pid}" if pid else f"{uid}::{eid}",
+                            "vec": vec,
+                        }
+                    )
+
+            clusters: list[dict[str, Any]] = []
+            entity_to_cluster: dict[str, str] = {}
+
+            for ent in entities:
+                pkey = ent["panel_key"]
+                evec = ent["vec"]
+                candidates: list[tuple[float, int]] = []
+                for idx, cl in enumerate(clusters):
+                    if pkey in cl["panel_keys"]:
+                        continue  # Hard same-panel cannot-link guard
+                    sim = _cosine(evec, cl["centroid"])
+                    candidates.append((sim, idx))
+                candidates.sort(key=lambda t: t[0], reverse=True)
+
+                assigned_idx: int | None = None
+                if candidates and candidates[0][0] >= merge_threshold:
+                    best_sim, best_idx = candidates[0]
+                    second_sim = candidates[1][0] if len(candidates) >= 2 else -1.0
+                    if len(candidates) < 2 or (best_sim - second_sim) >= margin_threshold:
+                        assigned_idx = best_idx
+
+                if assigned_idx is None:
+                    cid = f"char_{len(clusters) + 1}"
+                    clusters.append(
+                        {
+                            "cluster_id": cid,
+                            "members": [ent["entity_id"]],
+                            "panel_keys": {pkey},
+                            "page_uids": [ent["page_uid"]],
+                            "centroid": list(evec),
+                        }
+                    )
+                    entity_to_cluster[ent["entity_id"]] = cid
+                else:
+                    cl = clusters[assigned_idx]
+                    cl["members"].append(ent["entity_id"])
+                    cl["panel_keys"].add(pkey)
+                    if ent["page_uid"] not in cl["page_uids"]:
+                        cl["page_uids"].append(ent["page_uid"])
+                    n_m = float(len(cl["members"]))
+                    if len(cl["centroid"]) == len(evec):
+                        blended = [((cl["centroid"][i] * (n_m - 1.0)) + evec[i]) / n_m for i in range(len(evec))]
+                        cl["centroid"] = _l2_normalize(blended)
+                    entity_to_cluster[ent["entity_id"]] = cl["cluster_id"]
+
+            # Audit cannot-link invariant (must strictly equal 0)
+            by_panel: dict[str, list[str]] = {}
+            for ent in entities:
+                by_panel.setdefault(ent["panel_key"], []).append(entity_to_cluster[ent["entity_id"]])
+            violations = sum(len(cids) - len(set(cids)) for cids in by_panel.values())
+
+            public_clusters = [
+                {
+                    "cluster_id": c["cluster_id"],
+                    "members": list(c["members"]),
+                    "page_uids": list(c["page_uids"]),
+                    "size": len(c["members"]),
+                }
+                for c in clusters
+            ]
+
+            yield UnitResult(
+                unit_id=unit.unit_id,
+                mode="experimental",
+                payload={
+                    "clusters": public_clusters,
+                    "entity_to_cluster": entity_to_cluster,
+                    "entity_count": len(entities),
+                    "cluster_count": len(public_clusters),
+                    "cannot_link_violations": violations,
+                    "gate_params": {"merge_threshold": merge_threshold, "margin_threshold": margin_threshold},
+                    "experimental_notice": "Experimental feature-bank Re-ID (no canonical AnimeReID checkpoint).",
+                },
+                quality=build_quality_block(raw_conf=0.72, conf_status="uncalibrated", qa_gate_tier="T0_UNCALIBRATED"),
+            )
+
+    def validate(self, result: UnitResult) -> list[ValidationIssue]:
+        if int(result.payload.get("cannot_link_violations", 0)) != 0:
+            return [
+                ValidationIssue(
+                    code="REID_CANNOT_LINK_VIOLATION",
+                    message="Same-panel characters were illegally merged",
+                    path="payload.cannot_link_violations",
+                )
+            ]
+        return []

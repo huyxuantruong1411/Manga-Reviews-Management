@@ -1,0 +1,115 @@
+"""RED->GREEN unit tests for SF-501 `seq.reid` (experimental, cannot-link, conservative Bank gate)."""
+
+from __future__ import annotations
+
+import math
+import unittest
+
+from backend.services.semantic.evaluation.metrics import compute_bcubed
+from backend.services.semantic.stages.base import ExecutionUnit
+
+
+def _norm(vec: list[float]) -> list[float]:
+    n = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [v / n for v in vec]
+
+
+class TestSeqReid(unittest.IsolatedAsyncioTestCase):
+    async def test_cannot_link_hard_invariant_and_conservative_bank_gate(self) -> None:
+        from backend.services.semantic.stages import ensure_builtin_stages_registered
+        from backend.services.semantic.stages.base import get_stage_runner
+
+        ensure_builtin_stages_registered()
+        runner = get_stage_runner("seq.reid")
+        self.assertIsNotNone(runner)
+
+        # Page 1 Panel 1 has TWO characters with almost IDENTICAL vectors (co-occurring in same panel -> CANNOT LINK!)
+        # Page 2 Panel 1 has Character A again (matches ent-a via Bank gate)
+        # Page 2 Panel 2 has Character B (ambiguous margin between A & B or closer to B -> must respect cannot-link & gate)
+        # Page 3 Panel 1 has ambiguous newcomer with low sim 0.50 -> MUST NOT merge (conservative gate)
+        v_hero = _norm([1.0, 0.2, 0.0, 0.0])
+        v_rival = _norm([0.99, 0.21, 0.0, 0.0])  # very close, but in SAME panel on Page 1!
+        v_newcomer = _norm([0.0, 0.0, 1.0, 0.0])
+
+        unit = ExecutionUnit(
+            unit_id="chap-reid-1",
+            chapter_id="chap-reid-1",
+            inputs={
+                "bun.assemble": {
+                    "p1": {
+                        "bundle": {
+                            "entities": [
+                                {"entity_id": "p1-ent-a", "panel_id": "p1-pan-1", "embedding": v_hero},
+                                {"entity_id": "p1-ent-b", "panel_id": "p1-pan-1", "embedding": v_rival},
+                            ]
+                        }
+                    },
+                    "p2": {
+                        "bundle": {
+                            "entities": [
+                                {
+                                    "entity_id": "p2-ent-a",
+                                    "panel_id": "p2-pan-1",
+                                    "embedding": _norm([0.995, 0.19, 0.0, 0.0]),
+                                },
+                                {
+                                    "entity_id": "p2-ent-b",
+                                    "panel_id": "p2-pan-2",
+                                    "embedding": _norm([0.985, 0.22, 0.0, 0.0]),
+                                },
+                            ]
+                        }
+                    },
+                    "p3": {
+                        "bundle": {
+                            "entities": [
+                                {"entity_id": "p3-ent-new", "panel_id": "p3-pan-1", "embedding": v_newcomer},
+                            ]
+                        }
+                    },
+                }
+            },
+            context={"sequence_pages": [{"page_uid": "p1"}, {"page_uid": "p2"}, {"page_uid": "p3"}]},
+        )
+
+        res = None
+        async for item in runner.run([unit], {"config": {"merge_threshold": 0.80, "margin_threshold": 0.01}}):
+            res = item
+        self.assertIsNotNone(res)
+        self.assertEqual(res.mode, "experimental")
+        self.assertEqual(res.payload["cannot_link_violations"], 0)
+        e2c = res.payload["entity_to_cluster"]
+        # Hard same-panel cannot-link MUST hold
+        self.assertNotEqual(e2c["p1-ent-a"], e2c["p1-ent-b"])
+        # Newcomer stays separate
+        self.assertNotEqual(e2c["p3-ent-new"], e2c["p1-ent-a"])
+        self.assertNotEqual(e2c["p3-ent-new"], e2c["p1-ent-b"])
+
+        # Synthetic clean cast across 3 pages achieves high BCubed F1 >= 0.85
+        v_c1 = _norm([1.0, 0.0, 0.0, 0.0])
+        v_c2 = _norm([0.0, 1.0, 0.0, 0.0])
+        clean_unit = ExecutionUnit(
+            unit_id="chap-clean",
+            chapter_id="chap-clean",
+            inputs={
+                "bun.assemble": {
+                    "p1": {
+                        "bundle": {
+                            "entities": [
+                                {"entity_id": "e1", "panel_id": "pa1", "embedding": v_c1},
+                                {"entity_id": "e2", "panel_id": "pa1", "embedding": v_c2},
+                            ]
+                        }
+                    },
+                    "p2": {"bundle": {"entities": [{"entity_id": "e3", "panel_id": "pb1", "embedding": v_c1}]}},
+                    "p3": {"bundle": {"entities": [{"entity_id": "e4", "panel_id": "pc1", "embedding": v_c2}]}},
+                }
+            },
+            context={"sequence_pages": [{"page_uid": "p1"}, {"page_uid": "p2"}, {"page_uid": "p3"}]},
+        )
+        res_clean = None
+        async for item in runner.run([clean_unit], {}):
+            res_clean = item
+        gt = {"e1": "A", "e2": "B", "e3": "A", "e4": "B"}
+        bc = compute_bcubed(gt, res_clean.payload["entity_to_cluster"])
+        self.assertGreaterEqual(bc["f1"], 0.95)
