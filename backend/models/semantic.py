@@ -366,3 +366,21 @@ class SemanticSearchResponse(BaseModel):
     vector_table: str | None = None
     total: int
     hits: list[SemanticSearchHitDTO] = Field(default_factory=list)
+
+
+class HitlResolveRequest(StrictRequestModel):
+    decision: Literal["accept", "edit", "reject"]
+    edited_claims: list[dict[str, Any]] | None = Field(default=None, max_length=200)
+    edited_speaker_links: list[dict[str, Any]] | None = Field(default=None, max_length=200)
+    note: str = Field(default="", max_length=1000)
+    actor: str = Field(default="reviewer", min_length=1, max_length=128)
+
+
+class AdminDryRunRequest(StrictRequestModel):
+    dry_run: bool = True
+
+
+class AdminBackfillRequest(StrictRequestModel):
+    stage_key: str = Field(min_length=1, max_length=64)
+    manga_id: str | None = Field(default=None, max_length=128)
+    dry_run: bool = True

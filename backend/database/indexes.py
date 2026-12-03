@@ -134,9 +134,23 @@ SEMANTIC_CORE_INDEXES = (
     ("sf_exports", [("created_at", -1)], "sf_exports_created", {}),
 )
 
+# Semantic QA, HITL & Drift collections (`07D`, `SF-403`).
+SEMANTIC_QA_INDEXES = (
+    # sf_hitl_items
+    ("sf_hitl_items", [("status", 1), ("priority", 1), ("created_at", 1)], "sf_hitl_status_prio_created", {}),
+    ("sf_hitl_items", [("page_uid", 1), ("status", 1)], "sf_hitl_page_status", {}),
+    ("sf_hitl_items", [("manga_id", 1), ("status", 1)], "sf_hitl_manga_status", {}),
+    # sf_drift_snapshots
+    ("sf_drift_snapshots", [("stage_key", 1), ("window_end", -1)], "sf_drift_stage_window", {}),
+    ("sf_drift_snapshots", [("psi", -1)], "sf_drift_psi", {}),
+    # sf_golden_labels
+    ("sf_golden_labels", [("page_uid", 1), ("label_level", 1), ("created_at", -1)], "sf_golden_page_level_created", {}),
+    ("sf_golden_labels", [("manga_id", 1), ("label_level", 1)], "sf_golden_manga_level", {}),
+)
+
 
 async def ensure_semantic_indexes(db):
-    for collection, keys, name, kwargs in SEMANTIC_CORE_INDEXES:
+    for collection, keys, name, kwargs in SEMANTIC_CORE_INDEXES + SEMANTIC_QA_INDEXES:
         await db[collection].create_index(keys, name=name, **kwargs)
 
 

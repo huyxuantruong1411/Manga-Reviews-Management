@@ -14,6 +14,8 @@ from backend.config import settings
 from backend.core.redis import get_arq_pool
 from backend.database.connection import get_db
 from backend.models.semantic import (
+    AdminBackfillRequest,
+    AdminDryRunRequest,
     CapabilitiesResponseDTO,
     CoordMode,
     CurationCalibrateRequest,
@@ -29,6 +31,7 @@ from backend.models.semantic import (
     ExportCreateRequest,
     FeatureHeadDTO,
     FeatureInvalidateRequest,
+    HitlResolveRequest,
     JobCreateRequest,
     PageSetCombineRequest,
     PageSetCreateRequest,
@@ -65,12 +68,20 @@ from backend.services.semantic.orchestrator.executor import (
     SemanticJobExecutor,
 )
 from backend.services.semantic.orchestrator.planner import PlanningError, SemanticJobPlanner
+from backend.services.semantic.qa.admin_service import AdminService
+from backend.services.semantic.qa.hitl_service import (
+    HitlConflictError,
+    HitlNotFoundError,
+    HitlService,
+)
+from backend.services.semantic.qa.qa_service import QaService
 from backend.services.semantic.registry.capabilities import evaluate_capabilities_from_db
 from backend.services.semantic.registry.stage_registry import get_stage_registry
 from backend.services.semantic.search.search_service import SearchValidationError, SemanticSearchService
 from backend.services.semantic.selection.page_set_service import PageSetError, PageSetService
 from backend.services.semantic.selection.resolver import SelectionError, SelectionResolver
-from backend.services.semantic.store.artifact_store import get_collection
+from backend.services.semantic.store.artifact_store import ArtifactStore, get_collection
+from backend.services.semantic.store.feature_store import FeatureStore
 from backend.services.semantic.store.lance_store import LanceVectorStore
 from backend.tasks.semantic import enqueue_semantic_task
 
@@ -885,3 +896,96 @@ async def semantic_search(body: SemanticSearchRequest) -> dict[str, Any]:
         )
     except SearchValidationError as exc:
         raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+
+
+def _qa_svc() -> QaService:
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
+    return QaService(db=db, sem_settings=SemanticSettings.from_app_settings(settings))
+
+
+def _hitl_svc() -> HitlService:
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
+    fstore = FeatureStore(
+        db=db,
+        artifact_store=ArtifactStore(db=db, minio_svc=minio_service),
+        vector_store=get_vector_store_safe(),
+    )
+    return HitlService(db=db, feature_store=fstore, sem_settings=SemanticSettings.from_app_settings(settings))
+
+
+def _admin_svc() -> AdminService:
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
+    return AdminService(db=db, vector_store=get_vector_store_safe())
+
+
+@router.get("/qa/summary")
+async def get_qa_summary() -> dict[str, Any]:
+    """Aggregate QA tiers, HITL backlog, PSI drift & 4 operational metrics (`07D`, `09`)."""
+    return await _qa_svc().get_summary()
+
+
+@router.get("/qa/hitl")
+async def list_hitl_items(
+    status: str | None = Query(default="open"),
+    reason: str | None = Query(default=None),
+    manga_id: str | None = Query(default=None),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    """List HITL quality review queue items."""
+    return await _hitl_svc().list_items(status=status, reason=reason, manga_id=manga_id, skip=skip, limit=limit)
+
+
+@router.get("/qa/hitl/{item_id}")
+async def get_hitl_item(item_id: str) -> dict[str, Any]:
+    """Retrieve a single HITL queue item by ID."""
+    try:
+        return await _hitl_svc().get_item(item_id)
+    except HitlNotFoundError as exc:
+        raise semantic_error(404, "HITL_ITEM_NOT_FOUND", str(exc)) from exc
+
+
+@router.post("/qa/hitl/{item_id}/resolve")
+async def resolve_hitl_item(item_id: str, body: HitlResolveRequest) -> dict[str, Any]:
+    """Accept, edit, or reject an open HITL item (`09`, `SF-403`)."""
+    try:
+        return await _hitl_svc().resolve_item(
+            item_id,
+            decision=body.decision,
+            edited_claims=body.edited_claims,
+            edited_speaker_links=body.edited_speaker_links,
+            note=body.note,
+            actor=body.actor,
+        )
+    except HitlNotFoundError as exc:
+        raise semantic_error(404, "HITL_ITEM_NOT_FOUND", str(exc)) from exc
+    except HitlConflictError as exc:
+        raise semantic_error(409, "HITL_CONFLICT", str(exc)) from exc
+
+
+@router.post("/admin/gc")
+async def run_semantic_gc(body: AdminDryRunRequest = Body(default_factory=AdminDryRunRequest)) -> dict[str, Any]:
+    """Run (or preview with `dry_run=true`) orphaned feature/artifact garbage collection."""
+    return await _admin_svc().gc_orphaned(dry_run=body.dry_run)
+
+
+@router.post("/admin/reconcile")
+async def run_semantic_reconcile(body: AdminDryRunRequest = Body(default_factory=AdminDryRunRequest)) -> dict[str, Any]:
+    """Check or repair dangling `sf_feature_heads` pointers."""
+    return await _admin_svc().reconcile(dry_run=body.dry_run)
+
+
+@router.post("/admin/backfill")
+async def run_semantic_backfill(body: AdminBackfillRequest) -> dict[str, Any]:
+    """Identify pages eligible for surgical single-stage backfill."""
+    return await _admin_svc().backfill_stage(
+        stage_key=body.stage_key,
+        manga_id=body.manga_id,
+        dry_run=body.dry_run,
+    )

@@ -99,7 +99,7 @@
 | SF-400 | P0 | VLM backends + 2-layer privacy gate | Verified | `pytest -k "vlm_backend or privacy"` 3 passed (`GeminiVlmBackend`, `OllamaVlmBackend`, `OpenAICompatVlmBackend`, `FakeVlmBackend` test-only prod guard, 2-layer opt-in + `audit_logs` + 0 outbound HTTP calls spy) |
 | SF-401 | P0 | `vlm.page` | Verified | `pytest -k vlm_page` passed (`render_som_image` P*/C*/B* marks + JSON Schema + atomic claims + MANGO-lite speaker_links + strict `HELD` invariant without `sf_feature_heads` flip; `qa_contract or calibration or executor` 11 passed) |
 | SF-402 | P0 | `qa.vlm_consistency` | Verified | `pytest -k vlm_consistency` 3 passed (empty-hands+katana hard contradiction keeps `vlm.page` `held` & creates `sf_hitl_items`; visible-sword via implication closure promotes `vlm.page` to `published`; chibi mismatch triggers `hard_contradiction`) |
-| SF-403 | P0 | Full QA Gate + HITL service | Open | — |
+| SF-403 | P0 | Full QA Gate + HITL service | Verified | `pytest -k "qa_gate or semantic_cascade or semantic_migration"` 10 passed (CRC `>=95%`, HITL accept/edit/reject + 409 conflict + audit + `sf_labels`, 4 operational metrics in `/qa/summary`, `/admin/{gc,reconcile,backfill}`, `SEMANTIC_QA_INDEXES` + `m_20261203_semantic_qa_indexes` up/down/dry_run + `verify_indexes.py`) |
 | SF-404 | P0 | Calibration fit + PSI drift lock + surgical backfill | Open | — |
 | SF-405 | P1 | `rag.page_doc` | Open | — |
 | SF-406 | P0 | Frontend Quality Review + QA Overview | Open | — |

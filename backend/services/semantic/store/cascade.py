@@ -137,6 +137,7 @@ async def delete_for_pages(db: Any, page_uids: Iterable[str]) -> dict[str, int]:
     bundles_col = get_collection(db, "sf_page_bundles")
     job_pages_col = get_collection(db, "sf_job_pages")
     set_items_col = get_collection(db, "sf_page_set_items")
+    hitl_col = get_collection(db, "sf_hitl_items")
 
     candidate_fids: list[Any] = []
     if heads_col is not None:
@@ -150,6 +151,9 @@ async def delete_for_pages(db: Any, page_uids: Iterable[str]) -> dict[str, int]:
 
     if bundles_col is not None:
         await bundles_col.delete_many({"page_uid": {"$in": uids}})
+
+    if hitl_col is not None:
+        await hitl_col.delete_many({"page_uid": {"$in": uids}})
 
     if job_pages_col is not None:
         await job_pages_col.update_many(
