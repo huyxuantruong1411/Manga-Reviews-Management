@@ -1,0 +1,91 @@
+"""RED->GREEN unit tests for SF-405 `rag.page_doc` (deterministic composition & contradicts/held exclusion)."""
+
+from __future__ import annotations
+
+import unittest
+
+from backend.services.semantic.stages.base import ExecutionUnit
+
+
+class TestRagPageDoc(unittest.IsolatedAsyncioTestCase):
+    async def test_rag_page_doc_is_deterministic_and_excludes_held_or_contradicted_vlm_claims(self) -> None:
+        from backend.services.semantic.stages import ensure_builtin_stages_registered
+        from backend.services.semantic.stages.base import get_stage_runner
+
+        ensure_builtin_stages_registered()
+        runner = get_stage_runner("rag.page_doc")
+        self.assertIsNotNone(runner)
+
+        unit_clean = ExecutionUnit(
+            unit_id="p-rag-1",
+            page_uid="p-rag-1",
+            manga_id="m1",
+            chapter_id="c1",
+            inputs={
+                "txt.embed": {"page_text": "Watch out behind you!", "sparse_top": {"watch": 0.9}},
+                "ctx.tags": {"top_tags": [{"tag": "katana", "score": 0.95}, {"tag": "corridor", "score": 0.80}]},
+                "txt.sfx": {"items": [{"raw": "GOOO", "gloss": "rumble"}]},
+                "vlm.page": {
+                    "_publish_state": "published",
+                    "summary": "Warrior draws a katana in a dark corridor.",
+                    "claims": [
+                        {
+                            "claim_id": "c1",
+                            "subject_mark": "C1",
+                            "predicate": "holding",
+                            "object": "katana",
+                            "status": "verified",
+                        },
+                        {
+                            "claim_id": "c2",
+                            "subject_mark": "C1",
+                            "predicate": "wearing",
+                            "object": "fake_crown",
+                            "status": "contradicted",
+                        },
+                    ],
+                    "speaker_links": [{"bubble_id": "b1", "speaker_entity_id": "C1", "confidence": 0.9}],
+                },
+            },
+        )
+
+        out1 = None
+        async for item in runner.run([unit_clean], {}):
+            out1 = item
+        out2 = None
+        async for item in runner.run([unit_clean], {}):
+            out2 = item
+
+        self.assertIsNotNone(out1)
+        self.assertEqual(out1.payload["doc_hash"], out2.payload["doc_hash"])
+        self.assertEqual(out1.payload["doc_text"], out2.payload["doc_text"])
+        self.assertIn("katana", out1.payload["doc_text"])
+        self.assertIn("Watch out behind you!", out1.payload["doc_text"])
+        self.assertNotIn("fake_crown", out1.payload["doc_text"])
+        self.assertEqual(len(out1.payload["included_claims"]), 1)
+        self.assertEqual(out1.payload["excluded_claim_count"], 1)
+
+        # Held vlm.page MUST exclude ALL vlm summary/claims even if somehow passed in unit.inputs
+        unit_held = ExecutionUnit(
+            unit_id="p-rag-2",
+            page_uid="p-rag-2",
+            manga_id="m1",
+            chapter_id="c1",
+            inputs={
+                "txt.embed": {"page_text": "Hello", "sparse_top": {}},
+                "ctx.tags": {"top_tags": [{"tag": "standing", "score": 0.9}]},
+                "vlm.page": {
+                    "_publish_state": "held",
+                    "summary": "SECRET HELD SUMMARY MUST NOT LEAK",
+                    "claims": [
+                        {"claim_id": "c-held", "predicate": "holding", "object": "secret_sword", "status": "verified"}
+                    ],
+                },
+            },
+        )
+        out_held = None
+        async for item in runner.run([unit_held], {}):
+            out_held = item
+        self.assertNotIn("SECRET HELD SUMMARY", out_held.payload["doc_text"])
+        self.assertNotIn("secret_sword", out_held.payload["doc_text"])
+        self.assertEqual(out_held.payload["included_claims"], [])
