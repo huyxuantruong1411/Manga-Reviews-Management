@@ -256,7 +256,12 @@ class SemanticJobExecutor:
                 missing.append(dep)
                 continue
             idem_map[dep] = str(fdoc["idempotency_key"])
-            payload_map[dep] = dict(fdoc.get("payload") or {})
+            dep_payload = dict(fdoc.get("payload") or {})
+            if fdoc.get("vector_refs"):
+                dep_payload["_vector_refs"] = list(fdoc.get("vector_refs") or [])
+            if fdoc.get("artifact_refs"):
+                dep_payload["_artifact_refs"] = list(fdoc.get("artifact_refs") or [])
+            payload_map[dep] = dep_payload
 
         return idem_map, payload_map, missing
 
@@ -500,6 +505,7 @@ class SemanticJobExecutor:
             ctx = {
                 "db": self.db,
                 "minio": self.minio,
+                "vector_store": self.vector_store,
                 "config": stage_cfg or {},
                 "batch_size": eff_batch,
                 "job_id": job_id,
