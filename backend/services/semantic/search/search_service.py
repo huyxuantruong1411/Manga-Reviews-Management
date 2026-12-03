@@ -325,6 +325,94 @@ class SemanticSearchService:
         out = sorted(by_page.values(), key=lambda r: r["score"], reverse=True)
         return out[:k]
 
+    async def _search_mnkg_graph(
+        self,
+        *,
+        page_uid: str | None,
+        text: str | None,
+        tags: list[str] | None,
+        scope: dict[str, Any],
+        k: int,
+    ) -> list[dict[str, Any]]:
+        """Score pages connected in MNKG (`sf_graph_nodes` / `sf_graph_edges`) for hybrid RRF."""
+        if self.db is None:
+            return []
+        nodes_col = get_collection(self.db, "sf_graph_nodes")
+        edges_col = get_collection(self.db, "sf_graph_edges")
+        if nodes_col is None and edges_col is None:
+            return []
+
+        query_terms: set[str] = set()
+        if text:
+            query_terms.update(_norm_tokens(text))
+        if tags:
+            for t in tags:
+                query_terms.update(_norm_tokens(t))
+
+        base_filter: dict[str, Any] = {}
+        if scope.get("manga_ids"):
+            base_filter["manga_id"] = {"$in": list(scope["manga_ids"])}
+
+        page_scores: dict[str, float] = {}
+        page_reasons: dict[str, set[str]] = {}
+        seed_node_ids: set[str] = set()
+
+        if nodes_col is not None:
+            nodes = await nodes_col.find(base_filter).to_list(length=2000)
+            for nd in nodes:
+                puids = [str(p) for p in (nd.get("page_uids") or []) if p]
+                nid = str(nd.get("node_id") or "")
+                label = str(nd.get("label") or nid)
+                tokens = set(_norm_tokens(label))
+                for al in nd.get("aliases") or []:
+                    tokens.update(_norm_tokens(str(al)))
+                has_seed_page = bool(page_uid and page_uid in puids)
+                term_hits = query_terms & tokens if query_terms else set()
+                if not has_seed_page and not term_hits:
+                    continue
+                if nid:
+                    seed_node_ids.add(nid)
+                boost = (1.5 if has_seed_page else 0.0) + 0.8 * len(term_hits)
+                for p in puids:
+                    if page_uid and p == page_uid:
+                        continue
+                    page_scores[p] = page_scores.get(p, 0.0) + boost
+                    page_reasons.setdefault(p, set()).add(label)
+
+        if edges_col is not None:
+            edges = await edges_col.find(base_filter).to_list(length=4000)
+            for ed in edges:
+                puids = [str(p) for p in (ed.get("page_uids") or []) if p]
+                src = str(ed.get("src_id") or "")
+                dst = str(ed.get("dst_id") or "")
+                rel = str(ed.get("relation") or "")
+                edge_tokens = set(_norm_tokens(src)) | set(_norm_tokens(dst)) | set(_norm_tokens(rel))
+                term_hits = query_terms & edge_tokens if query_terms else set()
+                connected = (src in seed_node_ids) or (dst in seed_node_ids) or bool(page_uid and page_uid in puids)
+                if not connected and not term_hits:
+                    continue
+                weight = float(ed.get("weight", 1.0) or 1.0)
+                boost = weight * ((1.2 if connected else 0.0) + 0.6 * len(term_hits))
+                for p in puids:
+                    if page_uid and p == page_uid:
+                        continue
+                    page_scores[p] = page_scores.get(p, 0.0) + boost
+                    page_reasons.setdefault(p, set()).add(f"{src}->{dst}")
+
+        ranked = [
+            {
+                "page_uid": uid,
+                "panel": None,
+                "score": round(sc, 6),
+                "why": [f"MNKG graph co-occurrence ({', '.join(sorted(page_reasons.get(uid) or [])[:3])})"],
+                "matched_tags": [],
+                "snippet": None,
+            }
+            for uid, sc in sorted(page_scores.items(), key=lambda kv: kv[1], reverse=True)
+            if sc > 0.0
+        ]
+        return ranked[:k]
+
     async def search(
         self,
         *,
@@ -372,6 +460,15 @@ class SemanticSearchService:
                 xh = await self._search_text(text=text, scope=sc, k=max(k * 2, 20))
                 if xh:
                     lists.append(xh)
+            gh = await self._search_mnkg_graph(
+                page_uid=page_uid,
+                text=text,
+                tags=tags,
+                scope=sc,
+                k=max(k * 2, 20),
+            )
+            if gh:
+                lists.append(gh)
             # Reciprocal Rank Fusion (k_rrf = 60)
             rrf: dict[str, dict[str, Any]] = {}
             for ranked in lists:

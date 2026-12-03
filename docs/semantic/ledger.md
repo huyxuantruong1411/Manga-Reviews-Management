@@ -127,7 +127,7 @@
 | SF-601 | P2 | `cin.transition` | Verified | `pytest -k cin_transition` passed (McCloud 6-class classifier across all 6 transition types + `CinTransitionStage` `heuristic` runner using `bun.assemble` + `vis.siglip2` + `chr.pose`) |
 | SF-602 | P2 | `qa.grounding` | Verified | `pytest -k qa_grounding` passed (`QaGroundingStage` `siglip_crop`/optional `vqascore` visual-sensitivity ablation verifier, `LOW_VISUAL_SENSITIVITY` flagging when black ablation drop `<0.25`) |
 | SF-603 | P2 | `seq.memory` | Verified | `pytest -k seq_memory` passed (4-tier `panel->scene->chapter->arc` narrative memory builder & `SeqMemoryStage` preserving flashback tags) |
-| SF-604 | P2 | Hybrid RRF search | Open | — |
+| SF-604 | P2 | Hybrid RRF search | Verified | `pytest -k semantic_search` 2 passed (`mode="hybrid"` Reciprocal Rank Fusion `1/(60+r)` fusing dense vectors + `ctx.tags` + OCR/RAG text + MNKG graph `sf_graph_nodes`/`sf_graph_edges` co-occurrence boost) |
 | SF-605 | P2 | Linear heads trainer (`shot_angle`/`bubble`) | Open | — |
 | SF-606 | P2 | PCA-whitening / MRL 256-d | Open | — |
 | SF-607 | P2 | Active testing (`LURE`) | Open | — |

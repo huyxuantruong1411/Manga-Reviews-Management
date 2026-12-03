@@ -217,3 +217,54 @@ class SemanticSearchTests(unittest.IsolatedAsyncioTestCase):
                     json={"mode": "tags", "tags": ["sword"], "unknown_field": 1},
                 )
                 self.assertEqual(r_bad.status_code, 422)
+
+    async def test_hybrid_rrf_search_includes_mnkg_graph_boost(self) -> None:
+        # Insert MNKG graph node & co-occurrence edge linking Kuro & sword to p2 and p3
+        await self.db.sf_graph_nodes.insert_one(
+            {
+                "node_id": "char:kuro",
+                "node_type": "character",
+                "label": "Kuro",
+                "aliases": ["kuro"],
+                "manga_id": "m1",
+                "page_uids": ["p1", "p2"],
+            }
+        )
+        await self.db.sf_graph_edges.insert_one(
+            {
+                "src_id": "char:kuro",
+                "dst_id": "concept:blade",
+                "relation": "WIELDS",
+                "manga_id": "m1",
+                "page_uids": ["p2"],
+                "weight": 2.0,
+            }
+        )
+        transport = httpx.ASGITransport(app=app)
+        with (
+            patch.object(settings, "semantic_enabled", True),
+            patch("backend.routers.semantic.get_db_safe", return_value=self.db),
+            patch("backend.routers.semantic.minio_service", self.minio),
+            patch("backend.routers.semantic.get_vector_store_safe", return_value=self.vstore),
+        ):
+            async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as client:
+                res = await client.post(
+                    "/api/semantic/search",
+                    json={
+                        "mode": "hybrid",
+                        "page_uid": "p1",
+                        "tags": ["sword"],
+                        "text": "Kuro blade",
+                        "scope": {"manga_ids": ["m1"]},
+                        "k": 5,
+                    },
+                )
+                self.assertEqual(res.status_code, 200, res.text)
+                hits = res.json()["hits"]
+                self.assertTrue(hits)
+                p2_hit = next((h for h in hits if h["page_uid"] == "p2"), None)
+                self.assertIsNotNone(p2_hit)
+                self.assertTrue(
+                    any("MNKG" in reason for reason in p2_hit["why"]),
+                    f"Expected MNKG graph boost reason in {p2_hit['why']}",
+                )
