@@ -405,7 +405,8 @@ class CinShotAngleStage:
                 tags_doc = u.inputs.get("ctx.tags") or {}
                 tags_by_pid = {
                     str(p.get("panel_id")): {
-                        str(tg.get("tag", "")).lower(): float(tg.get("p", 0.0)) for tg in (p.get("general") or [])
+                        str(tg.get("tag", "")).lower().replace("_", " "): float(tg.get("p", 0.0))
+                        for tg in (p.get("general") or [])
                     }
                     for p in (tags_doc.get("panels") or [])
                 }

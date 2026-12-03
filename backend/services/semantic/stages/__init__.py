@@ -23,6 +23,7 @@ _BUILTIN_STAGE_MODULES: tuple[str, ...] = (
     "backend.services.semantic.stages.vis_encoders",
     "backend.services.semantic.stages.txt_bubble_sfx",
     "backend.services.semantic.stages.txt_embed_affect",
+    "backend.services.semantic.stages.ctx_tags",
     "backend.services.semantic.stages.cin_stages",
 )
 _LOADED = False
