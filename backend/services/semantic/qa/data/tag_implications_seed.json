@@ -1,0 +1,31 @@
+{
+  "version": "1.0.0",
+  "implications": {
+    "katana": ["sword", "weapon", "blade", "holding"],
+    "longsword": ["sword", "weapon", "blade", "holding"],
+    "sword": ["weapon", "blade", "holding"],
+    "dagger": ["knife", "weapon", "blade", "holding"],
+    "knife": ["weapon", "blade", "holding"],
+    "gun": ["firearm", "weapon", "holding"],
+    "rifle": ["firearm", "weapon", "holding"],
+    "pistol": ["firearm", "weapon", "holding"],
+    "wand": ["staff", "holding"],
+    "lantern": ["light_source", "holding"],
+    "book": ["reading_item", "holding"],
+    "chibi": ["super_deformed", "small_proportion"],
+    "super_deformed": ["chibi"],
+    "tears": ["crying", "sadness"],
+    "crying": ["tears", "sadness"],
+    "laughing": ["smiling", "happy"],
+    "smiling": ["happy"],
+    "anger_vein": ["angry", "manpu"],
+    "sweatdrop": ["nervous", "manpu"]
+  },
+  "contradiction_pairs": [
+    ["holding", "empty_hands"],
+    ["weapon", "unarmed"],
+    ["sword", "empty_hands"],
+    ["crying", "laughing_cheerfully"],
+    ["chibi", "realistic_adult_proportions"]
+  ]
+}
