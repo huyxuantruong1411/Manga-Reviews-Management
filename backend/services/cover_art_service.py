@@ -4,6 +4,7 @@ from typing import Any, Dict, List
 
 from bson import ObjectId
 
+from backend.core.redis import delete_cache, delete_cache_pattern
 from backend.database.connection import get_db
 from backend.services.content_deletion_service import source_object_is_shared
 from backend.services.manga_service import serialize_doc
@@ -11,6 +12,28 @@ from backend.services.mangadex_service import mangadex_service
 from backend.services.minio_service import minio_service
 
 logger = logging.getLogger(__name__)
+
+
+def _select_latest_cover_key(synced_covers: List[Dict[str, Any]]) -> str | None:
+    """Pick the highest-volume synced cover key as fallback when MangaDex details lack cover_id."""
+    if not synced_covers:
+        return None
+
+    def _sort_key(item: Dict[str, Any]) -> tuple[int, float, str]:
+        vol = item.get("volume")
+        vol_rank = 0
+        vol_num = -1.0
+        if vol is not None and str(vol).strip() != "":
+            try:
+                vol_num = float(str(vol).strip())
+                vol_rank = 1
+            except ValueError:
+                pass
+        ts = str(item.get("updated_at") or item.get("created_at") or "")
+        return (vol_rank, vol_num, ts)
+
+    best = max(synced_covers, key=_sort_key)
+    return best.get("minio_key")
 
 
 class CoverArtService:
@@ -49,6 +72,8 @@ class CoverArtService:
         synced_count = 0
         failed_count = 0
         errors = []
+        synced_covers: List[Dict[str, Any]] = []
+        synced_keys: set[str] = set()
 
         for cover in covers_metadata:
             try:
@@ -118,13 +143,59 @@ class CoverArtService:
                 await db.cover_arts.update_one(
                     {"manga_id": manga_id, "mangadex_cover_id": cover_id}, {"$set": cover_doc}, upsert=True
                 )
+                synced_keys.add(minio_key)
+                synced_covers.append(cover_doc)
                 synced_count += 1
             except Exception as e:
                 logger.error(f"Failed to sync cover {cover.get('mangadex_cover_id')} for manga {manga_id}: {e}")
                 failed_count += 1
                 errors.append(f"Cover {cover.get('mangadex_cover_id')}: {str(e)}")
 
-        return {"covers_synced": synced_count, "covers_failed": failed_count, "errors": errors}
+        # Keep primary manga cover synced to MangaDex's latest primary cover art unless locked
+        locks = manga.get("metadata_locks") or {}
+        cover_locked = bool(locks.get("minio_cover_key", False) or locks.get("cover_url", False))
+        current_cover_key = manga.get("minio_cover_key")
+        primary_cover_updated = False
+
+        if not cover_locked:
+            primary_cover_key = None
+            try:
+                details = await mangadex_service.get_manga_details(mangadex_id)
+            except Exception as detail_err:
+                logger.warning(f"Failed fetching MangaDex details during cover sync for {manga_id}: {detail_err}")
+                details = None
+
+            if details and details.get("cover_id"):
+                candidate_key = f"cover-arts/{mangadex_id}/{details['cover_id']}.jpg"
+                if candidate_key in synced_keys or minio_service.object_exists(candidate_key):
+                    primary_cover_key = candidate_key
+                elif details.get("cover_url"):
+                    fallback_bytes = await mangadex_service.download_cover_with_fallback(details["cover_url"])
+                    if fallback_bytes:
+                        minio_service.upload_cover(candidate_key, fallback_bytes)
+                        primary_cover_key = candidate_key
+
+            if not primary_cover_key and synced_covers:
+                primary_cover_key = _select_latest_cover_key(synced_covers)
+
+            if primary_cover_key and primary_cover_key != current_cover_key:
+                await db.mangas.update_one(
+                    {"_id": ObjectId(manga_id)},
+                    {"$set": {"minio_cover_key": primary_cover_key, "updated_at": datetime.utcnow()}},
+                )
+                await delete_cache(f"manga:detail:{manga_id}")
+                await delete_cache_pattern("analytics:*")
+                current_cover_key = primary_cover_key
+                primary_cover_updated = True
+
+        return {
+            "covers_synced": synced_count,
+            "covers_failed": failed_count,
+            "errors": errors,
+            "primary_cover_updated": primary_cover_updated,
+            "minio_cover_key": current_cover_key,
+            "cover_url": minio_service.get_presigned_url(current_cover_key) if current_cover_key else None,
+        }
 
     async def get_covers_for_manga(self, manga_id: str) -> List[Dict[str, Any]]:
         """

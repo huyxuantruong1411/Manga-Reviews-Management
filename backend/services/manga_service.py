@@ -1257,26 +1257,34 @@ class MangaService:
                 if tag_id_str not in local_tag_ids:
                     local_tag_ids.append(tag_id_str)
 
-        # Download & update cover
+        locks = manga.get("metadata_locks") or {}
+        cover_locked = bool(locks.get("minio_cover_key", False) or locks.get("cover_url", False))
+
+        # Download & update cover (never overwrite an unrelated/old cover-arts/{id}/{cover_id}.jpg asset)
         default_cover_key = f"covers/{manga_id}.jpg"
-        minio_cover_key = manga.get("minio_cover_key") or default_cover_key
-        cover_url = details.get("cover_url")
-        if cover_url:
-            cover_bytes = await mangadex_service.download_cover_with_fallback(cover_url)
-            if cover_bytes:
-                minio_service.upload_cover(minio_cover_key, cover_bytes)
-            elif not manga.get("minio_cover_key") and minio_service.object_exists(default_cover_key):
-                minio_cover_key = default_cover_key
-            else:
-                minio_cover_key = manga.get("minio_cover_key") or (
-                    default_cover_key if minio_service.object_exists(default_cover_key) else None
-                )
-        elif not manga.get("minio_cover_key") and minio_service.object_exists(default_cover_key):
-            minio_cover_key = default_cover_key
+        existing_cover_key = manga.get("minio_cover_key")
+        if cover_locked:
+            minio_cover_key = existing_cover_key
         else:
-            minio_cover_key = manga.get("minio_cover_key") or (
-                default_cover_key if minio_service.object_exists(default_cover_key) else None
-            )
+            cover_id = details.get("cover_id")
+            if cover_id and manga.get("mangadex_id"):
+                target_cover_key = f"cover-arts/{manga['mangadex_id']}/{cover_id}.jpg"
+            elif existing_cover_key and not str(existing_cover_key).startswith("cover-arts/"):
+                target_cover_key = existing_cover_key
+            else:
+                target_cover_key = default_cover_key
+
+            cover_url = details.get("cover_url")
+            minio_cover_key = existing_cover_key
+            if cover_url:
+                cover_bytes = await mangadex_service.download_cover_with_fallback(cover_url)
+                if cover_bytes:
+                    minio_service.upload_cover(target_cover_key, cover_bytes)
+                    minio_cover_key = target_cover_key
+                elif not existing_cover_key and minio_service.object_exists(default_cover_key):
+                    minio_cover_key = default_cover_key
+            elif not existing_cover_key and minio_service.object_exists(default_cover_key):
+                minio_cover_key = default_cover_key
 
         existing_alts = manga.get("alt_titles") or []
         new_alts = details.get("alt_titles") or []
@@ -1285,7 +1293,6 @@ class MangaService:
             if alt not in merged_alts:
                 merged_alts.append(alt)
 
-        locks = manga.get("metadata_locks") or {}
         provenance = dict(manga.get("metadata_provenance") or {})
         now_iso = datetime.now(timezone.utc).isoformat()
 
@@ -1326,7 +1333,7 @@ class MangaService:
         }
 
         for k, v in candidate_updates.items():
-            if locks.get(k, False):
+            if locks.get(k, False) or (k == "minio_cover_key" and cover_locked):
                 # Field is locked by user: keep existing value
                 update_fields[k] = manga.get(k)
             else:

@@ -593,10 +593,12 @@ class MangaDexService:
             elif rel["type"] == "artist":
                 artists_meta.append({"id": rel["id"], "name": rel.get("attributes", {}).get("name") or "Unknown"})
 
+        cover_id = None
         cover_file = None
         for rel in item["relationships"]:
             if rel["type"] == "cover_art" and "attributes" in rel:
-                cover_file = rel["attributes"]["fileName"]
+                cover_id = rel.get("id")
+                cover_file = rel["attributes"].get("fileName")
                 break
 
         cover_url = f"https://uploads.mangadex.org/covers/{m_id}/{cover_file}" if cover_file else None
@@ -632,6 +634,7 @@ class MangaDexService:
             "artists_meta": artists_meta,
             "year": str(attr.get("year")) if attr.get("year") else "N/A",
             "status": attr.get("status"),
+            "cover_id": cover_id,
             "cover_url": cover_url,
             "tags": tags,
             "content_rating": attr.get("contentRating"),

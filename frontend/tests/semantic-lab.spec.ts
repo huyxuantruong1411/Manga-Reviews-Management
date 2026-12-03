@@ -1250,4 +1250,46 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		});
 		expect(readerA11yOk).toBe(true);
 	});
+
+	test("keeps SemanticLabPage tablist expanded without clipping triggers or overlapping tabpanel content", async ({
+		page,
+	}) => {
+		await setupSemanticMockRoutes(page, { semanticEnabled: true });
+		await openSemanticLab(page, "/semantic-lab?tab=curation");
+
+		const tablist = page.getByRole("tablist");
+		const tabpanel = page.getByRole("tabpanel");
+		await expect(tablist).toBeVisible();
+		await expect(tabpanel).toBeVisible();
+
+		const geometry = await page.evaluate(() => {
+			const listEl = document.querySelector('[role="tablist"]');
+			const panelEl = document.querySelector('[role="tabpanel"]');
+			if (!listEl || !panelEl) return null;
+			const listRect = listEl.getBoundingClientRect();
+			const panelRect = panelEl.getBoundingClientRect();
+			const tabs = Array.from(listEl.querySelectorAll('[role="tab"]')).map(
+				(el) => {
+					const r = el.getBoundingClientRect();
+					return { top: r.top, bottom: r.bottom };
+				},
+			);
+			return {
+				listTop: listRect.top,
+				listBottom: listRect.bottom,
+				panelTop: panelRect.top,
+				tabs,
+			};
+		});
+
+		expect(geometry).not.toBeNull();
+		if (geometry) {
+			expect(geometry.tabs.length).toBe(7);
+			for (const t of geometry.tabs) {
+				expect(t.top).toBeGreaterThanOrEqual(geometry.listTop - 1);
+				expect(t.bottom).toBeLessThanOrEqual(geometry.listBottom + 1);
+			}
+			expect(geometry.panelTop).toBeGreaterThanOrEqual(geometry.listBottom - 1);
+		}
+	});
 });

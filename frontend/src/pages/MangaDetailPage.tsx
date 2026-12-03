@@ -938,6 +938,18 @@ export const MangaDetailPage: React.FC = () => {
 	const [zoomedCoverUrl, setZoomedCoverUrl] = useState<string | null>(null);
 	const [pushingToPool, setPushingToPool] = useState(false);
 
+	useEffect(() => {
+		if (!zoomedCoverUrl) return;
+		const handleKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				setZoomedCoverUrl(null);
+			}
+		};
+		window.addEventListener("keydown", handleKeyDown);
+		return () => window.removeEventListener("keydown", handleKeyDown);
+	}, [zoomedCoverUrl]);
+
 	const handlePushToPool = async () => {
 		if (!manga?._id) return;
 		try {
@@ -1998,6 +2010,17 @@ export const MangaDetailPage: React.FC = () => {
 					`/api/manga/${manga._id}/covers/sync`,
 				);
 				if (progressInterval) clearInterval(progressInterval);
+
+				if (coverRes.data?.primary_cover_updated && coverRes.data?.cover_url) {
+					setManga((prev) =>
+						prev
+							? {
+									...prev,
+									cover_url: coverRes.data.cover_url,
+								}
+							: prev,
+					);
+				}
 
 				setSyncStats((prev) => ({
 					...prev,
@@ -4120,6 +4143,20 @@ export const MangaDetailPage: React.FC = () => {
 									key={`${id}-${manga.updated_at}`}
 									mangaId={id!}
 									onCoversCountChange={setCoversCount}
+									onCoversSynced={(syncRes) => {
+										if (syncRes?.primary_cover_updated && syncRes?.cover_url) {
+											setManga((prev) =>
+												prev
+													? {
+															...prev,
+															cover_url: syncRes.cover_url || prev.cover_url,
+														}
+													: prev,
+											);
+										} else if (syncRes?.primary_cover_updated) {
+											fetchMangaDetails();
+										}
+									}}
 								/>
 							</div>
 						)}
@@ -6023,25 +6060,30 @@ export const MangaDetailPage: React.FC = () => {
 			{/* Lightbox Zoom Portal/Overlay */}
 			{zoomedCoverUrl && (
 				<div
-					className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 cursor-zoom-out animate-in fade-in duration-200"
+					role="dialog"
+					aria-modal="true"
+					aria-label="Zoomed cover preview"
+					data-testid="hero-cover-lightbox"
+					className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 cursor-zoom-out animate-in fade-in duration-200"
 					onClick={() => setZoomedCoverUrl(null)}
 				>
 					<button
-						onClick={() => setZoomedCoverUrl(null)}
-						className="absolute top-6 right-6 p-2 rounded-full bg-zinc-800/80 hover:bg-zinc-700/80 text-white transition"
+						type="button"
+						aria-label="Close cover preview"
+						onClick={(e) => {
+							e.stopPropagation();
+							setZoomedCoverUrl(null);
+						}}
+						className="absolute top-3 right-3 sm:top-5 sm:right-5 p-2.5 rounded-full bg-black/40 hover:bg-white/15 text-white/70 hover:text-white transition cursor-pointer"
 					>
-						<X size={24} />
+						<X size={22} />
 					</button>
-					<div
-						className="relative max-w-full max-h-[90vh] rounded-2xl overflow-hidden shadow-2xl border border-zinc-800 animate-in zoom-in-95 duration-200"
+					<img
+						src={zoomedCoverUrl}
+						alt="Zoomed cover"
 						onClick={(e) => e.stopPropagation()}
-					>
-						<img
-							src={zoomedCoverUrl}
-							alt="Zoomed cover"
-							className="max-w-full max-h-[90vh] object-contain"
-						/>
-					</div>
+						className="max-w-[94vw] max-h-[88vh] sm:max-h-[92vh] w-auto h-auto object-contain rounded-lg shadow-2xl cursor-default animate-in zoom-in-95 duration-200"
+					/>
 				</div>
 			)}
 

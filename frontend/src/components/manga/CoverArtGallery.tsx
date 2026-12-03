@@ -1,5 +1,7 @@
 import {
 	Calendar,
+	ChevronLeft,
+	ChevronRight,
 	Filter,
 	Globe,
 	Image as ImageIcon,
@@ -8,7 +10,7 @@ import {
 	ZoomIn,
 } from "lucide-react";
 import type React from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import client from "../../api/client";
 import { useAlert } from "../../hooks/useAlert";
 import { Skeleton } from "../ui/skeleton";
@@ -59,14 +61,24 @@ interface CoverArt {
 	created_at: string;
 }
 
+interface CoverSyncResult {
+	covers_synced?: number;
+	covers_failed?: number;
+	primary_cover_updated?: boolean;
+	minio_cover_key?: string | null;
+	cover_url?: string | null;
+}
+
 interface CoverArtGalleryProps {
 	mangaId: string;
 	onCoversCountChange?: (count: number) => void;
+	onCoversSynced?: (result: CoverSyncResult) => void;
 }
 
 export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 	mangaId,
 	onCoversCountChange,
+	onCoversSynced,
 }) => {
 	const [covers, setCovers] = useState<CoverArt[]>([]);
 	const [loading, setLoading] = useState(true);
@@ -105,6 +117,40 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 			(c) => (c.locale || "unknown").toLowerCase() === selectedLocale,
 		);
 	}, [covers, selectedLocale]);
+
+	const selectedCoverIndex = useMemo(() => {
+		if (!selectedCover) return -1;
+		return filteredCovers.findIndex((c) => c._id === selectedCover._id);
+	}, [filteredCovers, selectedCover]);
+
+	const handleStepCover = useCallback(
+		(delta: number) => {
+			if (filteredCovers.length <= 1 || selectedCoverIndex < 0) return;
+			const nextIndex =
+				(selectedCoverIndex + delta + filteredCovers.length) %
+				filteredCovers.length;
+			setSelectedCover(filteredCovers[nextIndex]);
+		},
+		[filteredCovers, selectedCoverIndex],
+	);
+
+	useEffect(() => {
+		if (!selectedCover) return;
+		const handleKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				setSelectedCover(null);
+			} else if (e.key === "ArrowLeft") {
+				e.preventDefault();
+				handleStepCover(-1);
+			} else if (e.key === "ArrowRight") {
+				e.preventDefault();
+				handleStepCover(1);
+			}
+		};
+		window.addEventListener("keydown", handleKeyDown);
+		return () => window.removeEventListener("keydown", handleKeyDown);
+	}, [selectedCover, handleStepCover]);
 
 	const addLog = (msg: string) => {
 		const timestamp = new Date().toLocaleTimeString();
@@ -166,6 +212,7 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 				type: res.data.covers_failed > 0 ? "warning" : "success",
 			});
 			fetchCovers();
+			onCoversSynced?.(res.data);
 		} catch (err: any) {
 			if (statusInterval) clearInterval(statusInterval);
 			setSyncProgress(100);
@@ -408,12 +455,20 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 							</button>
 						</div>
 					) : (
-						<div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-6">
+						<div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
 							{filteredCovers.map((cover) => (
 								<div
 									key={cover._id}
+									role="button"
+									tabIndex={0}
 									onClick={() => setSelectedCover(cover)}
-									className="group relative flex flex-col bg-[var(--bg-card)] border border-[var(--border-primary)] hover:border-[var(--brand-orange)] rounded-2xl overflow-hidden transition-all duration-300 hover:shadow-xl cursor-pointer hover:-translate-y-1"
+									onKeyDown={(e) => {
+										if (e.key === "Enter" || e.key === " ") {
+											e.preventDefault();
+											setSelectedCover(cover);
+										}
+									}}
+									className="group relative flex flex-col bg-[var(--bg-card)] border border-[var(--border-primary)] hover:border-[var(--brand-orange)] rounded-2xl overflow-hidden transition-all duration-300 hover:shadow-xl cursor-pointer hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)]"
 								>
 									{/* Cover Image */}
 									<div className="relative aspect-[2/3] w-full bg-zinc-100 dark:bg-zinc-900 overflow-hidden">
@@ -425,6 +480,7 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 												}
 												className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
 												loading="lazy"
+												decoding="async"
 											/>
 										) : (
 											<div className="w-full h-full flex items-center justify-center text-[var(--text-secondary)]">
@@ -484,60 +540,104 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 				</div>
 			)}
 
-			{/* Lightbox Modal */}
+			{/* Lightbox Modal (MangaDex-style: large cover display, click backdrop or press Esc to close) */}
 			{selectedCover && (
-				<div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/95 backdrop-blur-sm animate-fade-in">
-					{/* Close Button */}
+				<div
+					role="dialog"
+					aria-modal="true"
+					aria-label={
+						selectedCover.volume
+							? `Volume ${selectedCover.volume} cover art`
+							: "Cover art preview"
+					}
+					data-testid="cover-art-lightbox"
+					onClick={() => setSelectedCover(null)}
+					className="fixed inset-0 z-50 flex flex-col items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm cursor-zoom-out animate-fade-in"
+				>
+					{/* Subtle Close Button */}
 					<button
-						onClick={() => setSelectedCover(null)}
-						className="absolute top-4 right-4 sm:top-6 sm:right-6 p-3 text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-all cursor-pointer z-10"
+						type="button"
+						aria-label="Close cover preview"
+						onClick={(e) => {
+							e.stopPropagation();
+							setSelectedCover(null);
+						}}
+						className="absolute top-3 right-3 sm:top-5 sm:right-5 p-2.5 text-white/70 hover:text-white bg-black/40 hover:bg-white/15 rounded-full transition-all cursor-pointer z-20"
 					>
-						<X size={24} />
+						<X size={22} />
 					</button>
 
-					{/* Image Container */}
-					<div className="relative flex flex-col max-w-4xl w-full h-[90vh] sm:h-[85vh] justify-center items-center">
-						<div className="relative flex-1 min-h-0 w-full flex items-center justify-center">
-							<img
-								src={selectedCover.cover_url}
-								alt={
-									selectedCover.volume
-										? `Volume ${selectedCover.volume}`
-										: "Cover Art Detail"
-								}
-								className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"
-							/>
-						</div>
+					{/* Previous Cover Button */}
+					{filteredCovers.length > 1 && (
+						<button
+							type="button"
+							aria-label="Previous cover art"
+							onClick={(e) => {
+								e.stopPropagation();
+								handleStepCover(-1);
+							}}
+							className="hidden sm:flex items-center justify-center absolute left-4 lg:left-8 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/50 hover:bg-black/80 text-white/80 hover:text-white border border-white/10 transition-all cursor-pointer z-20"
+						>
+							<ChevronLeft size={24} />
+						</button>
+					)}
 
-						{/* Info Panel at Bottom */}
-						<div className="w-full text-center mt-4 text-white space-y-1">
-							<h4 className="text-lg font-bold">
-								{selectedCover.volume
-									? `Volume ${selectedCover.volume}`
-									: "Oneshot / Special Cover"}
-							</h4>
-							<div className="flex items-center justify-center gap-4 text-sm text-zinc-400">
-								<span className="flex items-center gap-1">
-									<Globe size={14} />
-									Locale:{" "}
-									<strong className="uppercase text-zinc-200">
-										{selectedCover.locale || "N/A"}
-									</strong>
-								</span>
-								<span>•</span>
-								<span>
-									Filename:{" "}
-									<span className="font-mono text-xs text-zinc-300">
-										{selectedCover.file_name}
-									</span>
-								</span>
-							</div>
-							{selectedCover.description && (
-								<p className="text-sm italic text-zinc-300 max-w-xl mx-auto pt-2">
+					{/* Next Cover Button */}
+					{filteredCovers.length > 1 && (
+						<button
+							type="button"
+							aria-label="Next cover art"
+							onClick={(e) => {
+								e.stopPropagation();
+								handleStepCover(1);
+							}}
+							className="hidden sm:flex items-center justify-center absolute right-4 lg:right-8 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/50 hover:bg-black/80 text-white/80 hover:text-white border border-white/10 transition-all cursor-pointer z-20"
+						>
+							<ChevronRight size={24} />
+						</button>
+					)}
+
+					{/* Image (shrink-wrapped so empty space around it stays clickable to close) */}
+					<img
+						src={selectedCover.cover_url}
+						alt={
+							selectedCover.volume
+								? `Volume ${selectedCover.volume}`
+								: "Cover Art Detail"
+						}
+						onClick={(e) => e.stopPropagation()}
+						className="max-h-[85vh] sm:max-h-[90vh] max-w-[94vw] w-auto h-auto object-contain rounded-lg shadow-2xl select-none cursor-default"
+					/>
+
+					{/* Compact Metadata Pill */}
+					<div
+						onClick={(e) => e.stopPropagation()}
+						className="mt-2.5 px-4 py-1.5 rounded-full bg-zinc-900/85 border border-white/10 backdrop-blur-md text-xs text-zinc-300 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 max-w-[92vw] cursor-default shadow-lg"
+					>
+						<span className="font-bold text-white">
+							{selectedCover.volume
+								? `Volume ${selectedCover.volume}`
+								: "Oneshot / Special Cover"}
+						</span>
+						<span className="text-zinc-500">•</span>
+						<span className="flex items-center gap-1">
+							<Globe size={12} />
+							<strong className="uppercase text-zinc-100">
+								{selectedCover.locale || "N/A"}
+							</strong>
+						</span>
+						<span className="hidden sm:inline text-zinc-500">•</span>
+						<span className="hidden sm:inline font-mono text-[11px] text-zinc-400 truncate max-w-[240px]">
+							{selectedCover.file_name}
+						</span>
+						{selectedCover.description && (
+							<>
+								<span className="text-zinc-500">•</span>
+								<span className="italic text-zinc-200 truncate max-w-[260px]">
 									"{selectedCover.description}"
-								</p>
-							)}
-						</div>
+								</span>
+							</>
+						)}
 					</div>
 				</div>
 			)}

@@ -210,34 +210,55 @@ const SemanticLabShell: React.FC = () => {
 			<Tabs
 				value={activeTab}
 				onValueChange={handleTabChange}
-				className="space-y-4"
+				className="flex-col gap-4"
 			>
-				<TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 p-1">
-					<TabsTrigger value="curation" className="min-h-10 gap-1.5">
+				<TabsList className="flex h-auto min-h-11 w-full flex-wrap items-center justify-start gap-1.5 p-1.5 group-data-horizontal/tabs:h-auto">
+					<TabsTrigger
+						value="curation"
+						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
+					>
 						<Filter className="h-4 w-4" aria-hidden="true" />
 						<span>1. Tinh tuyển</span>
 					</TabsTrigger>
-					<TabsTrigger value="select" className="min-h-10 gap-1.5">
+					<TabsTrigger
+						value="select"
+						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
+					>
 						<CheckSquare className="h-4 w-4" aria-hidden="true" />
 						<span>2. Chọn trang</span>
 					</TabsTrigger>
-					<TabsTrigger value="extract" className="min-h-10 gap-1.5">
+					<TabsTrigger
+						value="extract"
+						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
+					>
 						<Sparkles className="h-4 w-4" aria-hidden="true" />
 						<span>3. Trích xuất</span>
 					</TabsTrigger>
-					<TabsTrigger value="runs" className="min-h-10 gap-1.5">
+					<TabsTrigger
+						value="runs"
+						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
+					>
 						<Activity className="h-4 w-4" aria-hidden="true" />
 						<span>4. Tiến trình</span>
 					</TabsTrigger>
-					<TabsTrigger value="library" className="min-h-10 gap-1.5">
+					<TabsTrigger
+						value="library"
+						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
+					>
 						<BookOpen className="h-4 w-4" aria-hidden="true" />
 						<span>5. Thư viện đặc trưng</span>
 					</TabsTrigger>
-					<TabsTrigger value="review" className="min-h-10 gap-1.5">
+					<TabsTrigger
+						value="review"
+						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
+					>
 						<ShieldCheck className="h-4 w-4" aria-hidden="true" />
 						<span>6. Duyệt chất lượng</span>
 					</TabsTrigger>
-					<TabsTrigger value="exports" className="min-h-10 gap-1.5">
+					<TabsTrigger
+						value="exports"
+						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
+					>
 						<Download className="h-4 w-4" aria-hidden="true" />
 						<span>7. Xuất dữ liệu</span>
 					</TabsTrigger>
