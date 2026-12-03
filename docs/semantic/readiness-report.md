@@ -34,11 +34,11 @@
 | `chr.pose` | P3 | `ready` | `model` | `permissive` | dwpose_onnx(verified) | Verified real ONNX / OCR smoke |
 | `chr.gaze` | P3 | `unavailable` | `—` | `verify` | gazelle(not_installed) | MODEL_NOT_INSTALLED:gazelle |
 | `chr.emotion_manpu` | P3 | `degraded` | `tag_mapped` | `permissive` | siglip2_so400m_naflex(not_installed) | CPU deterministic / rule / heuristic test passed |
-| `rag.page_doc` | P4 | `not_implemented` | `—` | `none` | — | STAGE_NOT_IMPLEMENTED |
-| `vlm.page` | P4 | `not_implemented` | `—` | `verify` | — | STAGE_NOT_IMPLEMENTED |
+| `rag.page_doc` | P4 | `ready` | `compose` | `none` | — | CPU deterministic / rule / heuristic test passed |
+| `vlm.page` | P4 | `unavailable` | `off` | `verify` | — | VLM_BACKEND_OFF |
 | `cin.depth` | P6 | `not_implemented` | `—` | `verify` | depth_anything_v2_small(not_installed) | STAGE_NOT_IMPLEMENTED |
 | `cin.transition` | P6 | `not_implemented` | `—` | `none` | — | STAGE_NOT_IMPLEMENTED |
-| `qa.vlm_consistency` | P4 | `not_implemented` | `—` | `none` | — | STAGE_NOT_IMPLEMENTED |
+| `qa.vlm_consistency` | P4 | `ready` | `rules` | `none` | — | CPU deterministic / rule / heuristic test passed |
 | `qa.grounding` | P6 | `not_implemented` | `—` | `verify` | siglip2_so400m_naflex(not_installed) | STAGE_NOT_IMPLEMENTED |
 | `seq.coref` | P5 | `not_implemented` | `—` | `verify` | — | STAGE_NOT_IMPLEMENTED |
 | `seq.reid` | P5 | `not_implemented` | `—` | `permissive` | dinov2_vitl14_reg(not_installed) | STAGE_NOT_IMPLEMENTED |
