@@ -6,6 +6,7 @@ import { Skeleton } from "./skeleton";
 
 interface BlurredCoverProps {
 	src: string | null | undefined;
+	fallbackSrc?: string | null;
 	alt: string;
 	className?: string;
 	shouldBlur: boolean;
@@ -15,13 +16,14 @@ interface BlurredCoverProps {
 
 export const BlurredCover: React.FC<BlurredCoverProps> = (props) => (
 	<CoverImage
-		key={`${props.src || "missing"}:${props.shouldBlur}`}
+		key={`${props.src || "missing"}:${props.fallbackSrc || "none"}:${props.shouldBlur}`}
 		{...props}
 	/>
 );
 
 const CoverImage: React.FC<BlurredCoverProps> = ({
 	src,
+	fallbackSrc,
 	alt,
 	className = "w-full h-full object-cover",
 	shouldBlur,
@@ -31,9 +33,12 @@ const CoverImage: React.FC<BlurredCoverProps> = ({
 	const [revealed, setRevealed] = useState(false);
 	const [loaded, setLoaded] = useState(false);
 	const [failed, setFailed] = useState(false);
+	const [usedFallback, setUsedFallback] = useState(false);
 	const [attempt, setAttempt] = useState(0);
 
-	if (!src) {
+	const activeSrc = usedFallback && fallbackSrc ? fallbackSrc : src;
+
+	if (!activeSrc) {
 		return (
 			<div className="w-full h-full flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-650 text-xs bg-zinc-100 dark:bg-zinc-900 border border-[var(--border-primary)] rounded">
 				<span>No Cover</span>
@@ -54,6 +59,7 @@ const CoverImage: React.FC<BlurredCoverProps> = ({
 					onClick={(event) => {
 						event.preventDefault();
 						event.stopPropagation();
+						setUsedFallback(false);
 						setFailed(false);
 						setLoaded(false);
 						setAttempt((value) => value + 1);
@@ -89,15 +95,24 @@ const CoverImage: React.FC<BlurredCoverProps> = ({
 				/>
 			)}
 			<img
-				key={attempt}
-				src={src}
+				key={`${attempt}:${usedFallback ? "fb" : "primary"}`}
+				src={activeSrc}
 				alt={alt}
 				onLoad={() => setLoaded(true)}
-				onError={() => setFailed(true)}
+				onError={() => {
+					if (!usedFallback && fallbackSrc && fallbackSrc !== activeSrc) {
+						setUsedFallback(true);
+						setLoaded(false);
+						return;
+					}
+					setFailed(true);
+				}}
 				className={`${className} ${loaded ? "opacity-100" : "opacity-0"} transition-all duration-300 ${
 					isCurrentlyBlurred ? "filter blur-2xl scale-110 brightness-[0.4]" : ""
 				}`}
-				referrerPolicy={referrerPolicy}
+				referrerPolicy={
+					usedFallback ? "strict-origin-when-cross-origin" : referrerPolicy
+				}
 				loading="lazy"
 			/>
 

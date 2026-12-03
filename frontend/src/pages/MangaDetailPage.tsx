@@ -2104,9 +2104,16 @@ export const MangaDetailPage: React.FC = () => {
 			} catch (mErr) {
 				console.error("Error refreshing manga after sync:", mErr);
 			}
-		} catch (err) {
+		} catch (err: any) {
 			if (progressInterval) clearInterval(progressInterval);
 			console.error("Metadata sync failed:", err);
+			const errDetail =
+				err?.response?.data?.detail ||
+				err?.message ||
+				"Failed to sync metadata from MangaDex.";
+			setSyncProgress(100);
+			setSyncStatusMsg(`Sync failed: ${errDetail}`);
+			addLog(`Step 1 failure: ${errDetail}`);
 			setSyncSteps((prev) => ({
 				metadata: "failed",
 				covers: prev.covers === "running" ? "failed" : prev.covers,

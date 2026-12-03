@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from datetime import datetime, timezone
@@ -251,22 +252,37 @@ async def fetch_tracker_metadata(links: Dict[str, str]) -> Dict[str, Any]:
     anilist_data = None
     mal_data = None
 
+    tasks: Dict[str, Any] = {}
     if "anilist" in tracker_ids:
-        anilist_data = await fetch_anilist_metadata(tracker_ids["anilist"])
-        result["anilist"] = anilist_data
-
+        tasks["anilist"] = fetch_anilist_metadata(tracker_ids["anilist"])
     if "mal" in tracker_ids:
-        mal_data = await fetch_jikan_metadata(tracker_ids["mal"])
-        result["myanimelist"] = mal_data
+        tasks["mal"] = fetch_jikan_metadata(tracker_ids["mal"])
+
+    if tasks:
+        keys = list(tasks.keys())
+        outcomes = await asyncio.gather(*(tasks[k] for k in keys), return_exceptions=True)
+        for key, outcome in zip(keys, outcomes, strict=True):
+            if isinstance(outcome, Exception):
+                logger.warning(f"Tracker fetch failed for {key}: {outcome}")
+                continue
+            if key == "anilist":
+                anilist_data = outcome
+                result["anilist"] = anilist_data
+            elif key == "mal":
+                mal_data = outcome
+                result["myanimelist"] = mal_data
 
     # Merge into combined section
-    # AniList takes precedence for start_date, end_date, score
+    # AniList takes precedence for start_date, end_date, score, chapters, volumes, status
     start_date = None
     end_date = None
     average_score = None
     popularity = None
     source = None
     format_type = None
+    chapters = None
+    volumes = None
+    status = None
 
     if anilist_data:
         start_date = anilist_data.get("start_date")
@@ -275,6 +291,9 @@ async def fetch_tracker_metadata(links: Dict[str, str]) -> Dict[str, Any]:
         popularity = anilist_data.get("popularity")
         source = anilist_data.get("source")
         format_type = anilist_data.get("format")
+        chapters = anilist_data.get("chapters")
+        volumes = anilist_data.get("volumes")
+        status = anilist_data.get("status")
 
     if mal_data:
         if not start_date:
@@ -287,6 +306,12 @@ async def fetch_tracker_metadata(links: Dict[str, str]) -> Dict[str, Any]:
             popularity = mal_data.get("popularity")
         if not format_type:
             format_type = mal_data.get("type")
+        if chapters is None:
+            chapters = mal_data.get("chapters")
+        if volumes is None:
+            volumes = mal_data.get("volumes")
+        if not status:
+            status = mal_data.get("status")
 
     result["combined"] = {
         "published_start_date": start_date,
@@ -295,6 +320,9 @@ async def fetch_tracker_metadata(links: Dict[str, str]) -> Dict[str, Any]:
         "popularity": popularity,
         "source": source,
         "format": format_type,
+        "chapters": chapters,
+        "volumes": volumes,
+        "status": status,
     }
 
     return result

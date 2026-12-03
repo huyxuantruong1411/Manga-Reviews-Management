@@ -30,7 +30,7 @@ import {
 	MOTION_SPRING,
 	ModalMotion,
 } from "@/components/motion/MotionPrimitives";
-import client, { apiErrorMessage } from "../api/client";
+import client, { apiErrorMessage, apiUrl } from "../api/client";
 import {
 	MangaDetailedCardsSkeleton,
 	MangaGridSkeleton,
@@ -574,17 +574,24 @@ export const MangaListPage: React.FC = () => {
 	};
 
 	const extractMangaDexUuid = (query: string): string => {
+		const trimmed = query.trim();
 		const uuidRegex =
 			/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/;
-		const urlMatch = query.match(
-			/\/title\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/,
+		const urlMatch = trimmed.match(
+			/\/(?:title|manga)\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/,
 		);
 		if (urlMatch) {
-			return urlMatch[1];
+			return urlMatch[1].toLowerCase();
 		}
-		const directMatch = query.match(uuidRegex);
-		if (directMatch && directMatch[0] === query.trim()) {
-			return directMatch[0];
+		if (trimmed.toLowerCase().includes("mangadex.org")) {
+			const anyUuid = trimmed.match(uuidRegex);
+			if (anyUuid) {
+				return anyUuid[0].toLowerCase();
+			}
+		}
+		const directMatch = trimmed.match(uuidRegex);
+		if (directMatch && directMatch[0] === trimmed) {
+			return directMatch[0].toLowerCase();
 		}
 		return query;
 	};
@@ -806,6 +813,9 @@ export const MangaListPage: React.FC = () => {
 				// Update List
 				setMangas((prev) => [importedMangaData, ...prev].slice(0, limit));
 				setTotal((prev) => prev + 1);
+				if (!importedMangaData.cover_url) {
+					void fetchLibrary();
+				}
 
 				// Reset imports options
 				setImportRating("");
@@ -3088,6 +3098,15 @@ export const MangaListPage: React.FC = () => {
 															{m.cover_url && (
 																<BlurredCover
 																	src={m.cover_url}
+																	fallbackSrc={
+																		m.cover_url.startsWith(
+																			"https://uploads.mangadex.org/covers/",
+																		)
+																			? apiUrl(
+																					`/api/mangadex/cover-proxy?url=${encodeURIComponent(m.cover_url)}`,
+																				)
+																			: null
+																	}
 																	alt={m.title}
 																	className="w-full h-full object-cover"
 																	shouldBlur={shouldBlur(m)}

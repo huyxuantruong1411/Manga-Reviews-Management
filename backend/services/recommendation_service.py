@@ -8,6 +8,7 @@ from backend.database.connection import get_db
 from backend.models.manga import MangaCreateDex, ReadStatus
 from backend.services.manga_service import manga_service
 from backend.services.mangadex_service import mangadex_service
+from backend.services.minio_service import minio_service
 
 logger = logging.getLogger(__name__)
 
@@ -16,17 +17,21 @@ class RecommendationService:
     async def check_local_existence(self, mangadex_ids: List[str]) -> Dict[str, Dict[str, Any]]:
         """
         Check which of the given MangaDex IDs exist in the local library.
-        Returns a mapping of mangadex_id -> {"local_manga_id": str, "read_status": str}.
+        Returns a mapping of mangadex_id -> {"local_manga_id": str, "read_status": str, "minio_cover_key": str | None}.
         """
         if not mangadex_ids:
             return {}
         db = get_db()
-        cursor = db.mangas.find({"mangadex_id": {"$in": mangadex_ids}}, {"_id": 1, "mangadex_id": 1, "read_status": 1})
+        cursor = db.mangas.find(
+            {"mangadex_id": {"$in": mangadex_ids}},
+            {"_id": 1, "mangadex_id": 1, "read_status": 1, "minio_cover_key": 1},
+        )
         mapping = {}
         async for doc in cursor:
             mapping[doc["mangadex_id"]] = {
                 "local_manga_id": str(doc["_id"]),
                 "read_status": doc.get("read_status", "unread"),
+                "minio_cover_key": doc.get("minio_cover_key"),
             }
         return mapping
 
@@ -70,21 +75,45 @@ class RecommendationService:
 
         recommendations = cache_doc["recommendations"]
 
+        # Backfill missing cover URLs once for legacy cached recommendations (e.g. erotica/pornographic omitted previously)
+        missing_cover_ids = [
+            rec["mangadex_id"] for rec in recommendations if not rec.get("cover_url") and rec.get("mangadex_id")
+        ]
+        if missing_cover_ids and not cache_doc.get("covers_backfilled"):
+            try:
+                fetched_covers = await mangadex_service.get_cover_urls_by_manga_ids(missing_cover_ids)
+                for rec in recommendations:
+                    if not rec.get("cover_url") and rec.get("mangadex_id") in fetched_covers:
+                        rec["cover_url"] = fetched_covers[rec["mangadex_id"]]
+                await db.manga_recommendations.update_one(
+                    {"manga_id": manga_id},
+                    {"$set": {"recommendations": recommendations, "covers_backfilled": True}},
+                )
+            except Exception as e:
+                logger.warning(f"Failed backfilling recommendation covers for {manga_id}: {e}")
+
         # Check current local existence of all recommended manga
         mangadex_ids = [rec["mangadex_id"] for rec in recommendations]
         local_mapping = await self.check_local_existence(mangadex_ids)
 
-        # Merge local mapping into recommendations list
+        # Merge local mapping and local MinIO cover URL dynamically (never mutating DB cache with 24h presigned URLs)
+        merged: List[Dict[str, Any]] = []
         for rec in recommendations:
-            local_info = local_mapping.get(rec["mangadex_id"])
+            item = dict(rec)
+            local_info = local_mapping.get(item["mangadex_id"])
             if local_info:
-                rec["local_manga_id"] = local_info["local_manga_id"]
-                rec["local_read_status"] = local_info["read_status"]
+                item["local_manga_id"] = local_info["local_manga_id"]
+                item["local_read_status"] = local_info["read_status"]
+                if local_info.get("minio_cover_key"):
+                    local_url = minio_service.get_presigned_url(local_info["minio_cover_key"])
+                    if local_url:
+                        item["cover_url"] = local_url
             else:
-                rec["local_manga_id"] = None
-                rec["local_read_status"] = None
+                item["local_manga_id"] = None
+                item["local_read_status"] = None
+            merged.append(item)
 
-        return recommendations
+        return merged
 
     async def cleanup_duplicate_mangas(self) -> None:
         """
@@ -151,6 +180,7 @@ class RecommendationService:
             "manga_id": manga_id,
             "mangadex_manga_id": mangadex_id,
             "recommendations": recommendations_to_cache,
+            "covers_backfilled": True,
             "synced_at": datetime.utcnow(),
             "expires_at": datetime.utcnow() + timedelta(days=7),  # Cache for 7 days
         }

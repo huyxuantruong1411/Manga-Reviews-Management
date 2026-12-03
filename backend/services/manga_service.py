@@ -98,7 +98,7 @@ def serialize_doc(doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 
 
 def safe_int(val: Any) -> Optional[int]:
-    if not val:
+    if val is None or str(val).strip() == "":
         return None
     try:
         return int(float(val))
@@ -123,6 +123,10 @@ class DuplicateMangaException(ValueError):
         self.manga_id = manga_id
         self.title = title
         super().__init__(f"Manga '{title}' already exists in your library")
+
+
+class MangaDexSyncError(RuntimeError):
+    """Raised when MangaDex metadata cannot be fetched during sync."""
 
 
 class MangaService:
@@ -480,7 +484,7 @@ class MangaService:
             details = await mangadex_service.get_manga_details(mangadex_id)
             if not details or not details.get("cover_url"):
                 return None
-            cover_bytes = await mangadex_service.download_image_bytes(details["cover_url"])
+            cover_bytes = await mangadex_service.download_cover_with_fallback(details["cover_url"])
             if not cover_bytes:
                 return None
             minio_cover_key = f"covers/{manga_id}.jpg"
@@ -489,6 +493,7 @@ class MangaService:
                 {"_id": ObjectId(manga_id)},
                 {"$set": {"minio_cover_key": minio_cover_key, "updated_at": datetime.utcnow()}},
             )
+            await delete_cache(f"manga:detail:{manga_id}")
             logger.info(f"Auto-recovered missing cover for manga {manga_id} ({mangadex_id})")
             return minio_service.get_presigned_url(minio_cover_key)
         except Exception as e:
@@ -615,7 +620,7 @@ class MangaService:
                 logger.warning(f"Failed decoding client cover_base64: {b64_err}")
 
         if not cover_bytes and cover_url:
-            cover_bytes = await mangadex_service.download_image_bytes(cover_url)
+            cover_bytes = await mangadex_service.download_cover_with_fallback(cover_url)
 
         if cover_bytes:
             minio_service.upload_cover(minio_cover_key, cover_bytes)
@@ -719,7 +724,21 @@ class MangaService:
         except Exception as e:
             logger.error(f"Failed to enrich tracker metadata for newly imported manga {manga_id}: {e}")
 
-        manga_doc["cover_url"] = minio_service.get_presigned_url(minio_cover_key) if minio_cover_key else None
+        if not (manga_doc.get("minio_cover_key") or minio_cover_key):
+            try:
+                ca = await self._get_mangas_collection().database.cover_arts.find_one({"manga_id": str(manga_id)})
+                if ca and ca.get("minio_key"):
+                    minio_cover_key = ca["minio_key"]
+                    await self._get_mangas_collection().update_one(
+                        {"_id": manga_id}, {"$set": {"minio_cover_key": minio_cover_key}}
+                    )
+                    manga_doc["minio_cover_key"] = minio_cover_key
+            except Exception as e:
+                logger.warning(f"Failed cover_arts fallback for newly imported manga {manga_id}: {e}")
+
+        await delete_cache_pattern("analytics:*")
+        effective_cover_key = manga_doc.get("minio_cover_key") or minio_cover_key
+        manga_doc["cover_url"] = minio_service.get_presigned_url(effective_cover_key) if effective_cover_key else None
         return serialize_doc(manga_doc)
 
     async def import_manga_by_dex_stream(self, dex_data: MangaCreateDex):
@@ -802,7 +821,7 @@ class MangaService:
                 logger.warning(f"Failed decoding client cover_base64: {b64_err}")
 
         if not cover_bytes and cover_url:
-            cover_bytes = await mangadex_service.download_image_bytes(cover_url)
+            cover_bytes = await mangadex_service.download_cover_with_fallback(cover_url)
 
         if cover_bytes:
             minio_service.upload_cover(minio_cover_key, cover_bytes)
@@ -909,7 +928,21 @@ class MangaService:
         except Exception as e:
             logger.error(f"Failed to enrich tracker metadata for newly imported manga {manga_id}: {e}")
 
-        manga_doc["cover_url"] = minio_service.get_presigned_url(minio_cover_key) if minio_cover_key else None
+        if not (manga_doc.get("minio_cover_key") or minio_cover_key):
+            try:
+                ca = await self._get_mangas_collection().database.cover_arts.find_one({"manga_id": str(manga_id)})
+                if ca and ca.get("minio_key"):
+                    minio_cover_key = ca["minio_key"]
+                    await self._get_mangas_collection().update_one(
+                        {"_id": manga_id}, {"$set": {"minio_cover_key": minio_cover_key}}
+                    )
+                    manga_doc["minio_cover_key"] = minio_cover_key
+            except Exception as e:
+                logger.warning(f"Failed cover_arts fallback for streamed import manga {manga_id}: {e}")
+
+        await delete_cache_pattern("analytics:*")
+        effective_cover_key = manga_doc.get("minio_cover_key") or minio_cover_key
+        manga_doc["cover_url"] = minio_service.get_presigned_url(effective_cover_key) if effective_cover_key else None
 
         yield {
             "step": "done",
@@ -1176,7 +1209,7 @@ class MangaService:
         details = await mangadex_service.get_manga_details(manga["mangadex_id"])
         if not details:
             logger.warning(f"Could not fetch details from MangaDex for sync: {manga['mangadex_id']}")
-            return manga
+            raise MangaDexSyncError(f"Could not fetch details from MangaDex for {manga['mangadex_id']}")
 
         # Proactively sync creators
         from backend.services.creator_service import creator_service
@@ -1229,7 +1262,7 @@ class MangaService:
         minio_cover_key = manga.get("minio_cover_key") or default_cover_key
         cover_url = details.get("cover_url")
         if cover_url:
-            cover_bytes = await mangadex_service.download_image_bytes(cover_url)
+            cover_bytes = await mangadex_service.download_cover_with_fallback(cover_url)
             if cover_bytes:
                 minio_service.upload_cover(minio_cover_key, cover_bytes)
             elif not manga.get("minio_cover_key") and minio_service.object_exists(default_cover_key):
@@ -1308,6 +1341,8 @@ class MangaService:
 
         await coll.update_one({"_id": ObjectId(manga_id)}, {"$set": update_fields})
         await self.log_action(manga_id, "sync_metadata", note="Synced metadata from MangaDex")
+        await delete_cache(f"manga:detail:{manga_id}")
+        await delete_cache_pattern("analytics:*")
 
         # Also enrich tracker metadata
         try:
@@ -1316,11 +1351,33 @@ class MangaService:
             logger.error(f"Failed to enrich tracker metadata during sync for {manga_id}: {e}")
 
         synced_manga = await coll.find_one({"_id": ObjectId(manga_id)})
+
+        # Fallback to MangaDex aggregate counts for completed series if volumes/chapters are still missing
+        if synced_manga and synced_manga.get("status") == "completed":
+            need_vol = synced_manga.get("volumes") is None and not locks.get("volumes", False)
+            need_chap = synced_manga.get("chapters") is None and not locks.get("chapters", False)
+            if need_vol or need_chap:
+                try:
+                    agg_vol, agg_chap = await mangadex_service.get_manga_aggregate_counts(manga["mangadex_id"])
+                    agg_updates: Dict[str, Any] = {}
+                    if need_vol and agg_vol is not None:
+                        agg_updates["volumes"] = agg_vol
+                    if need_chap and agg_chap is not None:
+                        agg_updates["chapters"] = agg_chap
+                    if agg_updates:
+                        await coll.update_one({"_id": ObjectId(manga_id)}, {"$set": agg_updates})
+                        await delete_cache(f"manga:detail:{manga_id}")
+                        await delete_cache_pattern("analytics:*")
+                        synced_manga = await coll.find_one({"_id": ObjectId(manga_id)})
+                except Exception as agg_err:
+                    logger.warning(f"Failed aggregate fallback for {manga_id}: {agg_err}")
+
         if synced_manga.get("minio_cover_key"):
             synced_manga["cover_url"] = minio_service.get_presigned_url(synced_manga["minio_cover_key"])
         elif minio_service.object_exists(default_cover_key):
             synced_manga["minio_cover_key"] = default_cover_key
             await coll.update_one({"_id": ObjectId(manga_id)}, {"$set": {"minio_cover_key": default_cover_key}})
+            await delete_cache(f"manga:detail:{manga_id}")
             synced_manga["cover_url"] = minio_service.get_presigned_url(default_cover_key)
         elif synced_manga.get("mangadex_id"):
             recovered_url = await self._try_recover_cover(str(synced_manga["_id"]), synced_manga["mangadex_id"])
@@ -1334,6 +1391,7 @@ class MangaService:
             if ca and ca.get("minio_key"):
                 synced_manga["minio_cover_key"] = ca["minio_key"]
                 await coll.update_one({"_id": ObjectId(manga_id)}, {"$set": {"minio_cover_key": ca["minio_key"]}})
+                await delete_cache(f"manga:detail:{manga_id}")
                 synced_manga["cover_url"] = minio_service.get_presigned_url(ca["minio_key"])
 
         return serialize_doc(synced_manga)
@@ -1383,11 +1441,29 @@ class MangaService:
                     "updated_at": datetime.now(timezone.utc),
                 }
 
-                # Auto fill start/end dates if currently missing
-                if not manga.get("published_start_date") and combined.get("published_start_date"):
+                locks = manga.get("metadata_locks") or {}
+
+                # Auto fill start/end dates and volumes/chapters if currently missing (respecting user locks)
+                if (
+                    not manga.get("published_start_date")
+                    and combined.get("published_start_date")
+                    and not locks.get("published_start_date")
+                ):
                     update_payload["published_start_date"] = combined["published_start_date"]
-                if not manga.get("published_end_date") and combined.get("published_end_date"):
+                if (
+                    not manga.get("published_end_date")
+                    and combined.get("published_end_date")
+                    and not locks.get("published_end_date")
+                ):
                     update_payload["published_end_date"] = combined["published_end_date"]
+
+                combined_vols = safe_int(combined.get("volumes"))
+                if manga.get("volumes") is None and combined_vols is not None and not locks.get("volumes"):
+                    update_payload["volumes"] = combined_vols
+
+                combined_chaps = safe_int(combined.get("chapters"))
+                if manga.get("chapters") is None and combined_chaps is not None and not locks.get("chapters"):
+                    update_payload["chapters"] = combined_chaps
 
                 # Enrich with extended MAL metadata if MAL ID exists
                 mal_id = None
@@ -1412,12 +1488,19 @@ class MangaService:
                             ext_update = apply_extended_mal_metadata_to_manga(
                                 manga, extended_meta, apply_empty_fields=True
                             )
-                            update_payload.update(ext_update)
+                            for k, v in ext_update.items():
+                                if k.startswith("tracker_metadata."):
+                                    subkey = k.split(".", 1)[1]
+                                    update_payload["tracker_metadata"][subkey] = v
+                                else:
+                                    update_payload[k] = v
                     except Exception as mal_err:
                         logger.warning(f"Error enriching extended MAL metadata for {manga_id}: {mal_err}")
 
                 await coll.update_one({"_id": ObjectId(manga_id)}, {"$set": update_payload})
                 await self.log_action(manga_id, "enrich_trackers", note="Enriched metadata from external trackers")
+                await delete_cache(f"manga:detail:{manga_id}")
+                await delete_cache_pattern("analytics:*")
 
                 manga = await coll.find_one({"_id": ObjectId(manga_id)})
         except Exception as e:

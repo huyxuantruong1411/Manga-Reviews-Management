@@ -14,7 +14,7 @@ from backend.models.manga import (
     MangaUpdate,
 )
 from backend.services.content_deletion_service import DeletionBusyError, DeletionStorageError
-from backend.services.manga_service import DuplicateMangaException, manga_service
+from backend.services.manga_service import DuplicateMangaException, MangaDexSyncError, manga_service
 from backend.services.source_binding_service import source_binding_service
 
 router = APIRouter(prefix="/api/manga", tags=["Manga"])
@@ -227,7 +227,10 @@ async def delete_manga(manga_id: str = Path(...)):
 @router.post("/{manga_id}/sync", response_model=MangaResponse)
 async def sync_manga_metadata(manga_id: str = Path(...)):
     """Force sync manga metadata and cover image from MangaDex."""
-    manga = await manga_service.sync_manga_metadata(manga_id)
+    try:
+        manga = await manga_service.sync_manga_metadata(manga_id)
+    except MangaDexSyncError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     if not manga:
         raise HTTPException(status_code=404, detail="Manga not found or not synced (manual entry)")
     return manga

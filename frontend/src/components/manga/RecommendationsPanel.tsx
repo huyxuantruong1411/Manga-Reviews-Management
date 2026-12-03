@@ -8,8 +8,9 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useEffect, useState } from "react";
-import client from "../../api/client";
+import client, { apiUrl } from "../../api/client";
 import { useAlert } from "../../hooks/useAlert";
+import { BlurredCover } from "../ui/BlurredCover";
 
 interface RecommendedManga {
 	mangadex_id: string;
@@ -337,6 +338,32 @@ export const RecommendationsPanel: React.FC<RecommendationsPanelProps> = ({
 		filteredRecommendations.filter((r) => r.local_manga_id === null),
 	);
 
+	const renderRecCover = (rec: RecommendedManga) => {
+		if (!rec.cover_url) {
+			return (
+				<div className="w-full h-full flex items-center justify-center text-[var(--text-secondary)]">
+					<Compass size={36} />
+				</div>
+			);
+		}
+		const fallbackSrc = rec.cover_url.startsWith(
+			"https://uploads.mangadex.org/covers/",
+		)
+			? apiUrl(
+					`/api/mangadex/cover-proxy?url=${encodeURIComponent(rec.cover_url)}`,
+				)
+			: null;
+		return (
+			<BlurredCover
+				src={rec.cover_url}
+				fallbackSrc={fallbackSrc}
+				alt={rec.title}
+				className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+				shouldBlur={false}
+			/>
+		);
+	};
+
 	if (loading) {
 		return (
 			<div className="space-y-6">
@@ -597,30 +624,19 @@ export const RecommendationsPanel: React.FC<RecommendationsPanelProps> = ({
 										rel="noopener noreferrer"
 										className="relative aspect-[2/3] w-full bg-zinc-100 dark:bg-zinc-900 overflow-hidden block"
 									>
-										{rec.cover_url ? (
-											<img
-												src={rec.cover_url}
-												alt={rec.title}
-												className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-												loading="lazy"
-											/>
-										) : (
-											<div className="w-full h-full flex items-center justify-center text-[var(--text-secondary)]">
-												<Compass size={36} />
-											</div>
-										)}
+										{renderRecCover(rec)}
 
 										{/* Score Badge */}
 										{showRelevance && (
 											<div
-												className={`absolute top-3 right-3 px-3 py-1 rounded-lg text-xs font-extrabold border-2 border-zinc-950 shadow-lg select-none ${scoreInfo.color}`}
+												className={`absolute top-3 right-3 px-3 py-1 rounded-lg text-xs font-extrabold border-2 border-zinc-950 shadow-lg select-none pointer-events-none ${scoreInfo.color}`}
 											>
 												{scoreInfo.label}
 											</div>
 										)}
 
 										{/* Quick Link Overlay */}
-										<div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+										<div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
 											<span className="flex items-center gap-1.5 px-3 py-1.5 bg-white/20 backdrop-blur-md text-white text-xs font-semibold rounded-full border border-white/20">
 												View Details <ExternalLink size={12} />
 											</span>
@@ -733,30 +749,19 @@ export const RecommendationsPanel: React.FC<RecommendationsPanelProps> = ({
 												rel="noopener noreferrer"
 												className="relative aspect-[2/3] w-full bg-zinc-100 dark:bg-zinc-900 overflow-hidden block"
 											>
-												{rec.cover_url ? (
-													<img
-														src={rec.cover_url}
-														alt={rec.title}
-														className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-														loading="lazy"
-													/>
-												) : (
-													<div className="w-full h-full flex items-center justify-center text-[var(--text-secondary)]">
-														<Compass size={36} />
-													</div>
-												)}
+												{renderRecCover(rec)}
 
 												{/* Score Badge */}
 												{showRelevance && (
 													<div
-														className={`absolute top-3 right-3 px-3 py-1 rounded-lg text-xs font-extrabold border-2 border-zinc-950 shadow-lg select-none ${scoreInfo.color}`}
+														className={`absolute top-3 right-3 px-3 py-1 rounded-lg text-xs font-extrabold border-2 border-zinc-950 shadow-lg select-none pointer-events-none ${scoreInfo.color}`}
 													>
 														{scoreInfo.label}
 													</div>
 												)}
 
 												{/* External Link Overlay */}
-												<div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+												<div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
 													<span className="flex items-center gap-1.5 px-3 py-1.5 bg-white/20 backdrop-blur-md text-white text-xs font-semibold rounded-full border border-white/20">
 														Open MangaDex <ExternalLink size={12} />
 													</span>

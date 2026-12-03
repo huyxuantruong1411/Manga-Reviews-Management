@@ -470,9 +470,13 @@ class MangaDexService:
 
         uuid_pattern = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
         clean_query = query.strip()
-        url_match = re.search(rf"/title/({uuid_pattern})", clean_query)
+        url_match = re.search(rf"/(?:title|manga)/({uuid_pattern})", clean_query)
         if url_match:
             clean_query = url_match.group(1)
+        elif "mangadex.org" in clean_query.lower():
+            any_uuid = re.search(uuid_pattern, clean_query)
+            if any_uuid:
+                clean_query = any_uuid.group(0)
 
         is_uuid = False
         try:
@@ -610,11 +614,18 @@ class MangaDexService:
                 }
             )
 
+        desc_dict = attr.get("description") or {}
+        description = (
+            desc_dict.get("en")
+            or desc_dict.get("vi")
+            or next((v for v in desc_dict.values() if isinstance(v, str) and v.strip()), "")
+        )
+
         return {
             "mangadex_id": m_id,
             "title": title,
             "alt_titles": alt_titles,
-            "description": attr.get("description", {}).get("en") or attr.get("description", {}).get("vi") or "",
+            "description": description,
             "author": ", ".join(authors) if authors else "Unknown",
             "artist": ", ".join(artists) if artists else "Unknown",
             "authors_meta": authors_meta,
@@ -844,6 +855,16 @@ class MangaDexService:
         hash_ = data["chapter"]["hash"]
         return [f"{base}/data/{hash_}/{f}" for f in data["chapter"]["data"]]
 
+    @staticmethod
+    def _is_html_or_empty_image(content: bytes, content_type: str = "") -> bool:
+        if not content:
+            return True
+        ct = (content_type or "").lower()
+        if "text/html" in ct or "application/xhtml+xml" in ct:
+            return True
+        head = content[:256].lstrip().lower()
+        return head.startswith(b"<!doctype html") or head.startswith(b"<html")
+
     async def download_image_bytes(self, url: str, _retries: int = 2) -> Optional[bytes]:
         """
         Downloads image bytes for local saving or uploading to MinIO.
@@ -855,6 +876,16 @@ class MangaDexService:
         try:
             resp = await client.get(url, headers=headers)
             resp.raise_for_status()
+            ct = resp.headers.get("content-type", "")
+            if self._is_html_or_empty_image(resp.content, ct):
+                logger.warning(
+                    f"Received HTML/empty body on 200 OK downloading image {url} (content-type={ct}). "
+                    "Attempting browser simulation fallback..."
+                )
+                fallback_bytes = await self._download_via_playwright(url)
+                if fallback_bytes and not self._is_html_or_empty_image(fallback_bytes):
+                    return fallback_bytes
+                return None
             return resp.content
         except httpx.HTTPStatusError as e:
             status_code = e.response.status_code
@@ -912,6 +943,49 @@ class MangaDexService:
             logger.error(f"Error downloading image bytes from {url}: {e}")
             return None
 
+    async def download_cover_with_fallback(self, cover_url: Optional[str]) -> Optional[bytes]:
+        """Download cover image bytes, falling back to MangaDex .512.jpg/.256.jpg thumbnails if needed."""
+        if not cover_url:
+            return None
+        candidates = [cover_url]
+        if (
+            "uploads.mangadex.org/covers/" in cover_url
+            and not cover_url.endswith(".512.jpg")
+            and not cover_url.endswith(".256.jpg")
+        ):
+            candidates.extend([f"{cover_url}.512.jpg", f"{cover_url}.256.jpg"])
+        for candidate_url in candidates:
+            data = await self.download_image_bytes(candidate_url)
+            if data and not self._is_html_or_empty_image(data):
+                return data
+        return None
+
+    async def get_manga_aggregate_counts(self, mangadex_id: str) -> tuple[Optional[int], Optional[int]]:
+        """Derive max volume and max chapter integer counts from MangaDex /aggregate endpoint."""
+        data = await self._request(f"/manga/{mangadex_id}/aggregate")
+        if not data or not isinstance(data.get("volumes"), dict):
+            return None, None
+
+        max_vol: Optional[int] = None
+        max_chap: Optional[int] = None
+        for vol_key, vol_info in data["volumes"].items():
+            try:
+                v_num = int(float(vol_key))
+                if v_num > 0 and (max_vol is None or v_num > max_vol):
+                    max_vol = v_num
+            except (ValueError, TypeError):
+                pass
+            chapters_dict = vol_info.get("chapters") if isinstance(vol_info, dict) else None
+            if isinstance(chapters_dict, dict):
+                for chap_key in chapters_dict.keys():
+                    try:
+                        c_num = int(float(chap_key))
+                        if c_num >= 0 and (max_chap is None or c_num > max_chap):
+                            max_chap = c_num
+                    except (ValueError, TypeError):
+                        pass
+        return max_vol, max_chap
+
     async def get_manga_covers(self, mangadex_id: str) -> List[Dict[str, Any]]:
         """
         Fetch all covers for a manga by MangaDex ID.
@@ -945,6 +1019,39 @@ class MangaDexService:
             offset += limit
 
         return covers
+
+    async def get_cover_urls_by_manga_ids(self, mangadex_ids: List[str]) -> Dict[str, str]:
+        """Batch-fetch 256px cover URLs for up to 100 MangaDex manga IDs across all content ratings."""
+        if not mangadex_ids:
+            return {}
+        covers_by_manga: Dict[str, str] = {}
+        for i in range(0, len(mangadex_ids), 100):
+            batch_ids = mangadex_ids[i : i + 100]
+            try:
+                manga_data = await self._request(
+                    "/manga",
+                    {
+                        "ids[]": batch_ids,
+                        "includes[]": ["cover_art"],
+                        "contentRating[]": self.CONTENT_RATINGS,
+                        "limit": len(batch_ids),
+                    },
+                )
+                if manga_data and "data" in manga_data:
+                    for m_item in manga_data["data"]:
+                        m_item_id = m_item["id"]
+                        cover_file = None
+                        for rel in m_item.get("relationships", []):
+                            if rel["type"] == "cover_art" and "attributes" in rel:
+                                cover_file = rel["attributes"].get("fileName")
+                                break
+                        if cover_file:
+                            covers_by_manga[m_item_id] = (
+                                f"https://uploads.mangadex.org/covers/{m_item_id}/{cover_file}.256.jpg"
+                            )
+            except Exception as e:
+                logger.error(f"Failed to batch fetch cover arts for manga IDs: {e}")
+        return covers_by_manga
 
     async def get_manga_recommendations(self, mangadex_id: str) -> List[Dict[str, Any]]:
         """
@@ -996,33 +1103,16 @@ class MangaDexService:
                 }
             )
 
+        recommendations = recommendations[:20]
         # Batch fetch cover arts to populate cover_url for all recommendations in one call
         m_ids = [r["mangadex_id"] for r in recommendations]
-        covers_by_manga = {}
-        if m_ids:
-            try:
-                # Retrieve manga details in batch (limit 100) and expand cover_art
-                manga_data = await self._request("/manga", {"ids[]": m_ids, "includes[]": ["cover_art"], "limit": 100})
-                if manga_data and "data" in manga_data:
-                    for m_item in manga_data["data"]:
-                        m_item_id = m_item["id"]
-                        cover_file = None
-                        for rel in m_item.get("relationships", []):
-                            if rel["type"] == "cover_art" and "attributes" in rel:
-                                cover_file = rel["attributes"]["fileName"]
-                                break
-                        if cover_file:
-                            covers_by_manga[m_item_id] = cover_file
-            except Exception as e:
-                logger.error(f"Failed to batch fetch cover arts for recommendations: {e}")
+        covers_by_manga = await self.get_cover_urls_by_manga_ids(m_ids)
 
-        # Update cover URLs with the 256px resolution thumbnail
         for r in recommendations:
-            cov_file = covers_by_manga.get(r["mangadex_id"])
-            if cov_file:
-                r["cover_url"] = f"https://uploads.mangadex.org/covers/{r['mangadex_id']}/{cov_file}.256.jpg"
+            if r["mangadex_id"] in covers_by_manga:
+                r["cover_url"] = covers_by_manga[r["mangadex_id"]]
 
-        return recommendations[:20]
+        return recommendations
 
     async def get_manga_basic_info(self, mangadex_id: str) -> Optional[Dict[str, Any]]:
         """

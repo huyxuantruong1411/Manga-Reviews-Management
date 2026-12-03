@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException, Path, Query
+from urllib.parse import urlparse
+
+from fastapi import APIRouter, HTTPException, Path, Query, Response
 
 from backend.services.mangadex_service import mangadex_service
 
@@ -33,3 +35,40 @@ async def get_manga_chapters(mangadex_id: str = Path(...), lang: str = Query("en
         return chapters
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error fetching chapters: {e}")
+
+
+def _detect_image_media_type(data: bytes) -> str:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    return "image/jpeg"
+
+
+@router.get("/cover-proxy")
+async def proxy_mangadex_cover(url: str = Query(..., min_length=1)):
+    """Proxy a MangaDex cover image for browser previews when direct CDN access fails."""
+    parsed = urlparse(url.strip())
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc.lower() != "uploads.mangadex.org"
+        or not parsed.path.startswith("/covers/")
+        or ".." in parsed.path
+        or parsed.username
+        or parsed.password
+    ):
+        raise HTTPException(status_code=400, detail="Only https://uploads.mangadex.org/covers/ URLs are allowed")
+
+    image_bytes = await mangadex_service.download_image_bytes(url.strip())
+    if not image_bytes and not url.strip().endswith((".512.jpg", ".256.jpg")):
+        image_bytes = await mangadex_service.download_cover_with_fallback(url.strip())
+    if not image_bytes:
+        raise HTTPException(status_code=502, detail="Could not fetch cover image from MangaDex")
+
+    return Response(
+        content=image_bytes,
+        media_type=_detect_image_media_type(image_bytes),
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
