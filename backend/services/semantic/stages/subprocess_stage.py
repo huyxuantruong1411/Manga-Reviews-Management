@@ -70,13 +70,50 @@ class SubprocessStageRunner:
         stage_version: str = "1.0.0",
         mode: str = "model",
         models: list[dict[str, Any]] | None = None,
+        model_keys: list[str] | None = None,
+        model_key_candidates: list[list[str]] | None = None,
         timeout_sec: float = 600.0,
     ) -> None:
         self.stage_key = stage_key
         self.stage_version = stage_version
         self.mode = mode
         self.models = list(models or [])
+        self.model_keys = list(model_keys or [])
+        self.model_key_candidates = [list(c) for c in (model_key_candidates or [])]
         self.timeout_sec = timeout_sec
+
+    def resolve_models_sync(self, sem: SemanticSettings) -> tuple[list[dict[str, Any]], list[str]]:
+        """Resolve local verified model references or return honest missing reasons."""
+        if self.models:
+            missing: list[str] = []
+            for m in self.models:
+                mdir = Path(m.get("dir", ""))
+                if not (mdir / "manifest.json").is_file():
+                    missing.append(f"MODEL_NOT_VERIFIED:{m.get('model_key')}")
+            return ([] if missing else self.models), missing
+
+        candidates = list(self.model_key_candidates)
+        if self.model_keys and self.model_keys not in candidates:
+            candidates.insert(0, self.model_keys)
+        if not candidates:
+            return [], ["NO_RUNTIME_MODELS_CONFIGURED"]
+
+        from backend.services.semantic.registry.model_manager import ModelManager, ModelVerificationError
+
+        mgr = ModelManager(sem_settings=sem)
+        first_reasons: list[str] = []
+        for idx, group in enumerate(candidates):
+            try:
+                refs = mgr.resolve_runtime_model_refs(group)
+                return refs, []
+            except (ModelVerificationError, KeyError):
+                if idx == 0:
+                    for mk in group:
+                        try:
+                            mgr.verify_local_model(mk, verify_file_hashes=False)
+                        except (ModelVerificationError, KeyError):
+                            first_reasons.append(f"MODEL_NOT_INSTALLED:{mk}")
+        return [], (first_reasons or [f"MODEL_NOT_INSTALLED:{candidates[0][0]}"])
 
     def _resolve_python_executable(self, sem: SemanticSettings) -> str:
         if sem.runtime_python_path and Path(sem.runtime_python_path).is_file():
@@ -89,14 +126,18 @@ class SubprocessStageRunner:
             return str(venv_posix)
         return sys.executable
 
-    async def readiness(self, ctx: Any) -> Readiness:
-        if not self.models:
+    def readiness_sync(self, sem: SemanticSettings) -> Readiness:
+        refs, missing = self.resolve_models_sync(sem)
+        if missing:
+            return Readiness(status="unavailable", reasons=missing)
+        if not refs:
             return Readiness(status="unavailable", reasons=["NO_RUNTIME_MODELS_CONFIGURED"])
-        for m in self.models:
-            mdir = Path(m.get("dir", ""))
-            if not (mdir / "manifest.json").is_file():
-                return Readiness(status="unavailable", reasons=[f"MODEL_NOT_VERIFIED:{m.get('model_key')}"])
         return Readiness(status="ready", mode=self.mode)
+
+    async def readiness(self, ctx: Any) -> Readiness:
+        ctx_dict = ctx if isinstance(ctx, dict) else {}
+        sem: SemanticSettings = ctx_dict.get("sem_settings") or get_semantic_settings()
+        return self.readiness_sync(sem)
 
     async def run(
         self,
@@ -153,8 +194,13 @@ class SubprocessStageRunner:
             }
             if ctx_dict.get("job_id"):
                 envelope["job_id"] = str(ctx_dict["job_id"])
-            if self.models:
-                envelope["models"] = self.models
+            resolved_models = list(self.models)
+            if not resolved_models and (self.model_keys or self.model_key_candidates):
+                resolved_models, missing_reasons = self.resolve_models_sync(sem)
+                if missing_reasons:
+                    raise MissingRuntimeModelError("; ".join(missing_reasons))
+            if resolved_models:
+                envelope["models"] = resolved_models
 
             jsonschema.validate(instance=envelope, schema=_load_envelope_schema())
             envelope_bytes = json.dumps(envelope, ensure_ascii=False).encode("utf-8")
@@ -207,16 +253,57 @@ class SubprocessStageRunner:
                         if payload is None and ev.get("payload_path"):
                             payload = json.loads(Path(ev["payload_path"]).read_text(encoding="utf-8"))
                         vectors: list[VectorOut] = []
+                        if isinstance(ev.get("vectors"), list):
+                            for v_item in ev["vectors"]:
+                                if not isinstance(v_item, dict):
+                                    continue
+                                raw_data = [float(x) for x in (v_item.get("data") or [])]
+                                if raw_data:
+                                    vectors.append(
+                                        VectorOut(
+                                            slot=str(v_item.get("slot") or "page"),
+                                            data=raw_data,
+                                            dim=int(v_item.get("dim") or len(raw_data)),
+                                            normalized=bool(v_item.get("normalized", True)),
+                                        )
+                                    )
                         if ev.get("vectors_path"):
-                            arr = np.load(ev["vectors_path"])
-                            vectors.append(
-                                VectorOut(
-                                    slot="page",
-                                    data=[float(x) for x in arr.reshape(-1)],
-                                    dim=int(arr.size),
-                                    normalized=True,
+                            vpath = Path(str(ev["vectors_path"]))
+                            if vpath.suffix.lower() == ".npz":
+                                with np.load(vpath) as npz_data:
+                                    slot_specs = ev.get("vector_slots") or []
+                                    if slot_specs:
+                                        for sp in slot_specs:
+                                            arr = np.asarray(npz_data[str(sp["key"])], dtype=np.float32).reshape(-1)
+                                            vectors.append(
+                                                VectorOut(
+                                                    slot=str(sp["slot"]),
+                                                    data=[float(x) for x in arr],
+                                                    dim=int(arr.size),
+                                                    normalized=bool(sp.get("normalized", True)),
+                                                )
+                                            )
+                                    else:
+                                        for k in npz_data.files:
+                                            arr = np.asarray(npz_data[k], dtype=np.float32).reshape(-1)
+                                            vectors.append(
+                                                VectorOut(
+                                                    slot=str(k),
+                                                    data=[float(x) for x in arr],
+                                                    dim=int(arr.size),
+                                                    normalized=True,
+                                                )
+                                            )
+                            else:
+                                arr = np.load(vpath)
+                                vectors.append(
+                                    VectorOut(
+                                        slot=str(ev.get("vector_slot") or "page"),
+                                        data=[float(x) for x in arr.reshape(-1)],
+                                        dim=int(arr.size),
+                                        normalized=bool(ev.get("vector_normalized", True)),
+                                    )
                                 )
-                            )
                         yielded_items.append(
                             UnitResult(
                                 unit_id=str(ev["unit_id"]),

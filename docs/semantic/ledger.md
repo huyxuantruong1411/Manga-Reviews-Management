@@ -84,7 +84,7 @@
 | ID | Pri | Task | Status | Evidence |
 |---|---|---|---|---|
 | SF-300 | P0 | Model manager + `install_models.py` + VRAM probe | Verified | `pytest -k model_manager` 4 passed (`dry_run`, license NC/excluded gating, pinned rev + SHA-256 tamper detection, smoke failure, VRAM budget planner) + real install & smoke verify `wd_swinv2_v3` (`rev=627aef956386`, `num_tags=10861`, `sf_model_registry` synced) |
-| SF-301 | P1 | `cur.t2_zeroshot` | Open | — |
+| SF-301 | P1 | `cur.t2_zeroshot` | Verified | `pytest -k zeroshot` 3 passed (6 prompt groups, margin formula, fusion `R_ZS_KEEP`/`R_ZS_JUNK`, honest `unavailable` & `signals_missing:["zeroshot"]`); runtime handler `semantic_rt/stages/siglip2.py` ready (`@model` skipped: `MODEL_NOT_INSTALLED: siglip2_so400m_naflex`) |
 | SF-302 | P0 | `vis.siglip2`, `vis.dino`, `vis.fused` | Open | — |
 | SF-303 | P1 | `txt.embed`, `txt.affect` | Open | — |
 | SF-304 | P0 | `ctx.tags` | Open | — |

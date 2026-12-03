@@ -109,6 +109,9 @@ def execute_envelope_raw(
         _emit({"type": "finished", "ok": ok, "failed": failed, "skipped": skipped})
         return EXIT_OK, events
 
+    from semantic_rt.stages import load_builtin_handlers
+
+    load_builtin_handlers()
     handler = _RUNTIME_HANDLERS.get(env.stage_key)
     if handler is None:
         _emit(

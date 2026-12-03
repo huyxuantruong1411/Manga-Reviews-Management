@@ -23,7 +23,9 @@ from backend.services.semantic.curation.thresholds import (
 )
 from backend.services.semantic.curation.tier1_stats import compute_tier1_stats
 from backend.services.semantic.curation.tier2_layout import compute_tier2_layout
+from backend.services.semantic.curation.tier2_zeroshot import run_zeroshot_batch
 from backend.services.semantic.registry.stage_registry import get_stage_registry
+from backend.services.semantic.stages.base import ExecutionUnit
 from backend.services.semantic.store.artifact_store import get_collection
 from backend.services.semantic.store.idempotency import compute_idempotency_key
 
@@ -309,8 +311,18 @@ class CurationService:
             dedup_res = build_manga_dedup_clusters(mid, list(manga_pages_map.values()), thresholds=cfg)
             dedup_by_uid.update(extract_page_dedup_map(dedup_res))
 
-        # Step C: Tier 2 (layout + gated OCR) -> Tier 3 fusion -> upsert sf_page_curation
+        # Step C: Tier 2 (layout + optional zero-shot + gated OCR) -> Tier 3 fusion -> upsert sf_page_curation
         now = datetime.now(timezone.utc)
+        zs_units = [
+            ExecutionUnit(unit_id=uid, page_uid=uid, image_bytes=page_bytes_cache[uid])
+            for uid in page_t1
+            if uid in page_bytes_cache
+            and not (
+                {r["rule"] for r in (page_t1[uid].get("rule_hits") or []) if r.get("fired")}
+                & {"R_CORRUPT", "R_TOO_SMALL", "R_BLANK", "R_ASPECT"}
+            )
+        ]
+        zeroshot_by_uid = await run_zeroshot_batch(zs_units) if zs_units else {}
         layout_cache_by_sha: dict[str, dict[str, Any]] = {}
         ocr_text_cache_by_sha: dict[str, list[str]] = {}
         for uid, t1 in page_t1.items():
@@ -330,6 +342,9 @@ class CurationService:
             )
             rule_fired = {r["rule"] for r in (t1.get("rule_hits") or []) if r.get("fired")}
             hard_t1_stop = bool(rule_fired & {"R_CORRUPT", "R_TOO_SMALL", "R_BLANK", "R_ASPECT"})
+
+            t2_zs = zeroshot_by_uid.get(uid)
+            zs_margin = float(t2_zs["margin"]) if isinstance(t2_zs, dict) and t2_zs.get("margin") is not None else None
 
             if not hard_t1_stop and uid in page_bytes_cache:
                 raw_bytes = page_bytes_cache[uid]
@@ -360,7 +375,7 @@ class CurationService:
                     chapter_page_count=t["chapter_page_count"],
                     layout=t2_layout,
                     dedup=dedup_info,
-                    zeroshot_margin=None,
+                    zeroshot_margin=zs_margin,
                     low_info_fired=("R_LOW_INFO" in rule_fired),
                     thresholds=cfg,
                     ocr_fn=_cached_ocr_or_run,
@@ -377,7 +392,7 @@ class CurationService:
                 dedup=dedup_info,
                 layout=t2_layout,
                 ocr_lexicon=t2_ocr,
-                zeroshot=None,
+                zeroshot=t2_zs,
                 thresholds=cfg,
             )
 
