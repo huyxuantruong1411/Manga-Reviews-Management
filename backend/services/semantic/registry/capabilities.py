@@ -126,6 +126,25 @@ def _evaluate_spec_readiness(
             model_dtos,
         )
 
+    # `chr.emotion_manpu` can operate in honest `tag_mapped` mode when `wd_swinv2_v3` is verified
+    if spec.key == "chr.emotion_manpu":
+        has_siglip = any(
+            (model_records.get(mk) or {}).get("status") == "verified"
+            for mk in ("siglip2_so400m_naflex", "siglip2_base_naflex")
+        )
+        if has_siglip and effective_profile != "cpu":
+            return Readiness(status="ready", mode="zero_shot"), model_dtos
+        has_wd = (model_records.get("wd_swinv2_v3") or {}).get("status") == "verified"
+        if has_wd:
+            return (
+                Readiness(
+                    status="degraded",
+                    mode="tag_mapped",
+                    reasons=["SIGLIP2_NOT_INSTALLED_USING_WD_TAGS"],
+                ),
+                model_dtos,
+            )
+
     # Remote VLM stages check backend + privacy policy
     if spec.runtime == "remote":
         backend = sem_settings.vlm_backend
