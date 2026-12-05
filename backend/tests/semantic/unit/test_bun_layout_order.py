@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import unittest
 
+import pytest
+
 from backend.services.semantic.stages.base import ExecutionUnit
 from backend.tests.fixtures.semantic.synthetic_pages import make_page
 
@@ -20,6 +22,7 @@ def _bbox_iou(a: list[float], b: list[float]) -> float:
 
 
 class BunLayoutAndOrderTests(unittest.IsolatedAsyncioTestCase):
+    @pytest.mark.stage("bun.normalize", "bun.layout")
     async def test_bun_layout_normalize_and_honest_component_modes(self) -> None:
         from backend.services.semantic.bundle.layout import BunLayoutStage
         from backend.services.semantic.bundle.normalize import BunNormalizeStage
@@ -78,6 +81,7 @@ class BunLayoutAndOrderTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("faces", lay_res.payload["missing_components"])
         self.assertIn("bodies", lay_res.payload["missing_components"])
 
+    @pytest.mark.stage("bun.order")
     async def test_bun_order_rtl_ltr_and_ambiguous_topk_alternatives(self) -> None:
         from backend.services.semantic.bundle.order import BunOrderStage
 

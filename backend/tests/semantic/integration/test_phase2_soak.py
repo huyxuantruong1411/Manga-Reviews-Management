@@ -7,7 +7,9 @@ import io
 import unittest
 from datetime import datetime, timezone
 
+import pytest
 from PIL import Image
+import pytest
 
 from backend.services.semantic.export.record_assembler import PageRecordAndExportService
 from backend.services.semantic.orchestrator.executor import SemanticJobExecutor
@@ -26,6 +28,7 @@ def _compact_story_png(seed: int) -> tuple[bytes, str]:
 
 
 class Phase2SoakTests(unittest.IsolatedAsyncioTestCase):
+    @pytest.mark.stage("bun.assemble", "vis.tone_motion", "txt.bubble_type", "cin.pacing", "cur.t4_spread")
     async def test_210_page_soak_full_cpu_dag_and_100_percent_second_run_reuse(self) -> None:
         db = InMemoryAsyncDB()
         minio = InMemoryMinioService()

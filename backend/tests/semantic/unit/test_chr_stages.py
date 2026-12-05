@@ -16,6 +16,7 @@ from backend.tests.fixtures.semantic.synthetic_pages import make_page
 
 
 class ChrStagesTests(unittest.IsolatedAsyncioTestCase):
+    @pytest.mark.stage("chr.gaze")
     async def test_chr_gaze_honestly_unavailable_and_emonet_never_enabled(self) -> None:
         from backend.services.semantic.stages.chr_stages import (
             ChrEmotionManpuStage,
@@ -71,6 +72,7 @@ class ChrStagesTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("emonet", rd_emonet.missing_models)
             _ = ChrEmotionManpuStage()
 
+    @pytest.mark.stage("chr.emotion_manpu")
     async def test_chr_emotion_manpu_tag_mapping_and_chibi_heuristic(self) -> None:
         from backend.services.semantic.stages.chr_stages import (
             ChrEmotionManpuStage,
@@ -122,6 +124,7 @@ class ChrStagesTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("sweat_drop", symbols)
 
     @pytest.mark.model
+    @pytest.mark.stage("chr.pose")
     async def test_chr_pose_real_dwpose_onnx(self) -> None:
         from backend.services.semantic.stages.chr_stages import ChrPoseStage
 

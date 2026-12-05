@@ -11,6 +11,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 from PIL import Image
 
 from backend.services.semantic.stages.base import ExecutionUnit
@@ -75,6 +76,7 @@ def _render_bubbles_page(balloons: list[dict]) -> bytes:
 
 
 class TxtBubbleAndSfxTests(unittest.IsolatedAsyncioTestCase):
+    @pytest.mark.stage("txt.bubble_type")
     async def test_bubble_type_classifies_synthetic_shapes_and_enforces_cognitive_constraints(self) -> None:
         from backend.services.semantic.stages.txt_bubble_sfx import TxtBubbleTypeStage
 
@@ -141,6 +143,7 @@ class TxtBubbleAndSfxTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(by_id["b_narration"]["audible"])
         self.assertIsNone(by_id["b_narration"]["speaker_override"])
 
+    @pytest.mark.stage("txt.sfx")
     async def test_sfx_repetition_intensity_and_honest_dictionary_lookup(self) -> None:
         from backend.services.semantic.stages.txt_bubble_sfx import TxtSfxStage
 

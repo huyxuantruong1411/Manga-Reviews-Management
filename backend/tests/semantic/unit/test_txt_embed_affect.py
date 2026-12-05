@@ -14,6 +14,7 @@ from backend.services.semantic.stages.base import ExecutionUnit, UnitResult, Vec
 
 
 class TxtEmbedAffectTests(unittest.IsolatedAsyncioTestCase):
+    @pytest.mark.stage("txt.affect")
     async def test_txt_affect_rules_valence_arousal_and_speech_acts(self) -> None:
         from backend.services.semantic.stages.txt_embed_affect import TxtAffectStage
 
@@ -81,6 +82,7 @@ class TxtEmbedAffectTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(by_tid["t2"]["speech_act"], "monologue")
         self.assertGreater(by_tid["t3"]["valence"], 0.25)
 
+    @pytest.mark.stage("txt.embed")
     async def test_txt_embed_skips_empty_strings_and_checks_readiness(self) -> None:
         from backend.services.semantic.stages.txt_embed_affect import (
             TxtEmbedStage,
@@ -128,6 +130,7 @@ class TxtEmbedAffectTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(len(stage.validate(bad_sparse)) > 0)
 
     @pytest.mark.model
+    @pytest.mark.stage("txt.embed")
     async def test_txt_embed_real_bge_m3(self) -> None:
         from backend.services.semantic.registry.model_manager import inspect_local_verified_manifests
 

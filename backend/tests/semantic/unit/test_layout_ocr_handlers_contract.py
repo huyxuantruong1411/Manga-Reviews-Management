@@ -6,6 +6,7 @@ import io
 import unittest
 from typing import Any, AsyncIterator
 
+import pytest
 from PIL import Image
 
 from backend.config import Settings
@@ -20,6 +21,7 @@ def _png_bytes(w: int = 240, h: int = 320) -> bytes:
 
 
 class LayoutOcrHandlersContractTests(unittest.IsolatedAsyncioTestCase):
+    @pytest.mark.stage("bun.layout")
     async def test_bun_layout_yolo_contract_populates_faces_bodies_and_unlocks_speaker_links(self) -> None:
         from backend.services.semantic.bundle.layout import BunLayoutStage
         from backend.services.semantic.bundle.links import BunLinksStage
@@ -111,6 +113,7 @@ class LayoutOcrHandlersContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(no_weights_out.payload["component_modes"]["bodies"], "unavailable")
         self.assertEqual(no_weights_out.payload["entities"], [])
 
+    @pytest.mark.stage("txt.ocr")
     async def test_txt_ocr_uses_manga_ocr_handler_with_nbest_and_degrades_when_missing(self) -> None:
         from backend.services.semantic.stages.txt_ocr import TxtOcrStage
 
@@ -165,6 +168,7 @@ class LayoutOcrHandlersContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.payload["texts"][0]["ocr_raw"], "ドドド")
         self.assertGreaterEqual(len(res.payload["texts"][0]["n_best"]), 2)
 
+    @pytest.mark.stage("chr.gaze")
     async def test_chr_gaze_reports_honest_not_implemented_gazelle_handler(self) -> None:
         from backend.services.semantic.registry.capabilities import evaluate_stage_readiness
         from backend.services.semantic.stages.chr_stages import ChrGazeStage
@@ -186,3 +190,31 @@ class LayoutOcrHandlersContractTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(rd_cap.status, "unavailable")
         self.assertIn("NOT_IMPLEMENTED:gazelle_handler", rd_cap.reasons)
+
+    @pytest.mark.model
+    @pytest.mark.stage("bun.layout")
+    async def test_bun_layout_real_manga109_yolo(self) -> None:
+        from backend.services.semantic.bundle.layout import BunLayoutStage
+        from backend.services.semantic.registry.model_manager import inspect_local_verified_manifests
+
+        if "manga109_yolo" not in inspect_local_verified_manifests():
+            pytest.skip("MODEL_NOT_INSTALLED: manga109_yolo")
+
+        stage = BunLayoutStage()
+        u = ExecutionUnit(unit_id="u-yolo-real", page_uid="u-yolo-real", image_bytes=_png_bytes())
+        res = [r async for r in stage.run([u], {})][0]
+        self.assertEqual(res.payload["component_modes"]["faces"], "model")
+
+    @pytest.mark.model
+    @pytest.mark.stage("txt.ocr")
+    async def test_txt_ocr_real_manga_ocr_base(self) -> None:
+        from backend.services.semantic.registry.model_manager import inspect_local_verified_manifests
+        from backend.services.semantic.stages.txt_ocr import TxtOcrStage
+
+        if "manga_ocr_base" not in inspect_local_verified_manifests():
+            pytest.skip("MODEL_NOT_INSTALLED: manga_ocr_base")
+
+        stage = TxtOcrStage()
+        u = ExecutionUnit(unit_id="u-mocr-real", page_uid="u-mocr-real", image_bytes=_png_bytes())
+        res = [r async for r in stage.run([u], {})][0]
+        self.assertEqual(res.payload["engines"]["ja"], "manga_ocr_base")

@@ -23,6 +23,7 @@ if _RT_DIR not in sys.path:
 
 
 class VisEncodersTests(unittest.IsolatedAsyncioTestCase):
+    @pytest.mark.stage("vis.siglip2")
     def test_siglip2_batch_invariance_and_fp16_nan_fallback_to_fp32(self) -> None:
         from semantic_rt.stages.siglip2 import encode_images_with_fp32_fallback
 
@@ -71,6 +72,7 @@ class VisEncodersTests(unittest.IsolatedAsyncioTestCase):
         norms = np.linalg.norm(out_fb, axis=-1)
         self.assertTrue(np.allclose(norms, 1.0, atol=1e-3))
 
+    @pytest.mark.stage("vis.siglip2", "vis.dino", "vis.fused")
     async def test_vis_fused_contract_missing_input_rejection_and_lancedb_roundtrip(self) -> None:
         from backend.services.semantic.stages.vis_encoders import VisDinoStage, VisFusedStage, VisSiglip2Stage
 
@@ -197,6 +199,7 @@ class VisEncodersTests(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(hits[0].score, 0.99)
 
     @pytest.mark.model
+    @pytest.mark.stage("vis.siglip2", "vis.dino")
     async def test_vis_siglip2_and_dino_real_models(self) -> None:
         from backend.services.semantic.registry.model_manager import inspect_local_verified_manifests
         from backend.services.semantic.stages.vis_encoders import VisDinoStage, VisSiglip2Stage

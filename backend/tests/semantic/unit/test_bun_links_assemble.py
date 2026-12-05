@@ -5,11 +5,14 @@ from __future__ import annotations
 import copy
 import unittest
 
+import pytest
+
 from backend.services.semantic.stages.base import ExecutionUnit
 from backend.tests.fixtures.semantic.in_memory_infra import InMemoryAsyncDB
 
 
 class BunLinksAndAssembleTests(unittest.IsolatedAsyncioTestCase):
+    @pytest.mark.stage("bun.links")
     async def test_bun_links_unassigned_text_protection_tail_tip_and_no_entities_honesty(self) -> None:
         from backend.services.semantic.bundle.links import BunLinksStage
 
@@ -115,6 +118,7 @@ class BunLinksAndAssembleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sp["t0"]["method"], "unavailable_no_entities")
         self.assertEqual(sp["t0"]["speaker_candidates"], [])
 
+    @pytest.mark.stage("bun.links")
     async def test_bun_links_top3_speaker_candidates_with_entities(self) -> None:
         from backend.services.semantic.bundle.links import BunLinksStage
 
@@ -177,6 +181,7 @@ class BunLinksAndAssembleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(sp_entry["speaker_candidates"]), 3)
         self.assertEqual(sp_entry["speaker_candidates"][0]["target"], "e_hero")
 
+    @pytest.mark.stage("bun.assemble")
     async def test_bun_assemble_persists_bundle_and_enforces_all_5_invariants(self) -> None:
         from backend.services.semantic.bundle.assemble import BunAssembleStage
         from backend.services.semantic.bundle.links import BunLinksStage

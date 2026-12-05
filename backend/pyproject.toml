@@ -56,11 +56,13 @@ allow-direct-references = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".."]
+junit_family = "xunit2"
 addopts = ["-m", "not model and not gpu and not real_library"]
 markers = [
     "model: requires downloaded real ML model weights",
     "gpu: requires CUDA GPU device",
     "slow: slow soak or benchmark test",
     "real_library: smoke or calibration test against local user manga library",
+    "stage(name): tag test with semantic stage_key",
 ]
 

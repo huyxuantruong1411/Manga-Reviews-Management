@@ -8,6 +8,7 @@ import unittest
 
 import cv2
 import numpy as np
+import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from PIL import Image
@@ -60,6 +61,7 @@ def _draw_tilted_horizon(size: int = 256, tilt_deg: float = 20.0) -> np.ndarray:
 
 
 class CinStagesTests(unittest.IsolatedAsyncioTestCase):
+    @pytest.mark.stage("cin.action_lines")
     async def test_action_lines_classifies_focus_speed_blank_and_scale_invariance(self) -> None:
         from backend.services.semantic.stages.cin_stages import CinActionLinesStage
 
@@ -132,6 +134,7 @@ class CinStagesTests(unittest.IsolatedAsyncioTestCase):
             delta=0.10,
         )
 
+    @pytest.mark.stage("cin.shot_angle")
     async def test_shot_angle_entity_ratios_dutch_tilt_and_unavailable_when_missing_both(self) -> None:
         from backend.services.semantic.stages.cin_stages import CinShotAngleStage
 
@@ -170,6 +173,7 @@ class CinStagesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(by_pid["p_empty"]["status"], "unavailable")
         self.assertIsNone(by_pid["p_empty"]["shot_scale"])
 
+    @pytest.mark.stage("cin.pacing")
     @settings(suppress_health_check=[HealthCheck.too_slow], max_examples=50, deadline=None)
     @given(
         base_panels=st.integers(min_value=0, max_value=8),
