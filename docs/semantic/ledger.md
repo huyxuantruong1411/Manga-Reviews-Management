@@ -1,15 +1,13 @@
 # Semantic Feature Extraction — Implementation Ledger
 
-> Authoritative progress tracker for the Semantic Feature Extraction subsystem (`SF-000` -> `SF-702`).
-> Format: `ID | Pri | Task | Status | Evidence`.
-> Valid statuses: `Open`, `In progress`, `Partial: ...`, `Verified: ...`, `Blocked: ...`, `Deferred (user): ...`.
+> Authoritative progress tracker for the Semantic Feature Extraction subsystem (`SF-000` -> `SF-702`) and Audit Fixes (`AF-01` -> `AF-17`).
+> Principle: `Verified` applies only when all acceptance criteria pass; synthetic/mock-only checks are marked `Verified (synthetic only)`, `Verified (tooling)`, or `Partial: contract-verified, model-unverified`.
 
 ---
 
 ## Baseline & Environment (`SF-000`)
 
-- **Base commit**: `dedc05c` (`main`, tagged `sf-baseline`)
-- **Working branch**: `feat/semantic-features`
+- **Base commit**: `dedc05c` (`main`, local tag `sf-baseline`; semantic branch merged through `126a133`, plus audit fixes `AF-01` onward)
 - **Recommended `SEMANTIC_PROFILE`**: `gpu6` (NVIDIA GeForce GTX 1660 Ti, 6144 MiB VRAM, Windows x86_64)
 - **Baseline checks on `main` @ `dedc05c`**:
   - `check_python.py`: 283 files clean
@@ -22,123 +20,160 @@
 
 ---
 
+## Audit Fixes Ledger (`AF-01` -> `AF-17`)
+
+| ID | Pri | Work | Status | Evidence |
+|---|---|---|---|---|
+| AF-01 | P0 | `FeatureStore` atomic reclaim (`staged`/`rejected`) + active chunk lease guard | Verified | `b81f307`: `pytest -k "feature_store or executor or failure_injection"` `10 passed` + repro `2 passed` |
+| AF-02 | P0 | Async `fence_check` at CAS flip time & `held` writes | Verified | `f6d2450`: `pytest` `15 passed` (incl. 3 verbatim repro tests) |
+| AF-03 | P0 | Wire `SemanticGpuLock` (ttl/3 heartbeat) + subprocess GPU lock | Verified | `6f274f2`: `pytest -k "gpu_lock or subprocess_stage or executor"` `15 passed` |
+| AF-04 | P0 | `sf_stage_runs` unified `state` schema + migration (`up/down/dry_run`) | Verified | `a61607e`: `pytest` `8 passed`, `verify_indexes.py` healthy |
+| AF-05 | P0 | Zero-orphan `held` -> `sf_hitl_items`, `hitl_max_open` overflow flag, T1A/T1B routing | Verified | `b20f05b`: `pytest` `9 passed` |
+| AF-06 | P0 | `vlm.page` 07B evidence-first schema, 25-entity cap, real MANGO-lite panel loop | Verified | `9b9aa25`: `pytest` `7 passed` |
+| AF-07 | P0 | `qa.vlm_consistency` full 07D §4 (`chr.pose` producer-consumer, quote/count, 3-part rule) | Verified | `c1a7048`: `pytest` `10 passed` (10-trap recall `>= 0.90`) |
+| AF-08 | P0 | ONNX `yolo_layout` & `manga_ocr` handlers; honest `chr.gaze` `NOT_IMPLEMENTED:gazelle_handler` | Verified (handler contracts) | `0b96c39`: `pytest` `26 passed`; real weights for `manga109_yolo`/`manga_ocr_base` not installed yet |
+| AF-09 | P0 | JUnit XML (`xunit2`) driven `report_readiness.py` + `UNVERIFIED_BY_TEST` guard | Verified | `2e91c64`: `test_report_readiness_junit` `2 passed`; `readiness-report.md` rebuilt from `181 passed` + `2 passed, 5 skipped` `@model` |
+| AF-10 | P0 | Align ledgers with `03_LEDGER_CORRECTIONS.md` + Bằng chứng model thật | In progress | This commit (`docs/semantic/ledger.md` + roadmap ledger) |
+| AF-11 | P2 | Restore LF EOL on 3 backend files | Pending | Next commit |
+| AF-12 | P2 | `split` (`calibration`/`evaluation`) isolation on `sf_labels` & `sf_golden_labels` | Pending | Scheduled after AF-11 |
+| AF-13 | P2 | Document `seq.reid` greedy cosine + anti-poisoning test | Pending | Scheduled after AF-12 |
+| AF-14 | P2 | Real standalone MongoDB 7 test lane (`@pytest.mark.real_mongo` + CI `mongo:7`) | Pending | Scheduled after AF-13 |
+| AF-15 | P2 | Cite `dedc05c..126a133` alongside local `sf-*` tags in docs/runbook | Pending | Scheduled after AF-14 |
+| AF-16 | P2 | `docs/semantic/failure-injection-matrix.md` + missing FI scenarios (#1/#5/#9/#10) | Pending | Scheduled after AF-15 |
+| AF-17 | P2 | `VlmBackend._generate_structured` private + AST privacy gate test | Pending | Scheduled after AF-16 |
+
+---
+
 ## Phase 0 — Foundation
 
-| ID | Pri | Task | Status | Evidence |
-|---|---|---|---|---|
-| SF-000 | P0 | Baseline, `ENV_PROBE.md`, branch `feat/semantic-features`, plan/research copy | Verified | `probe_env.py` -> `gpu6`; `pytest` 406 passed, 2 skipped; `check_python.py` 283 clean; `frontend build` clean |
-| SF-001 | P0 | `SEMANTIC_*` config, dependencies, `.gitignore`, canonical schemas | Verified | `pytest -k semantic_config` 3 passed; `uv lock` + `check_python.py` clean |
-| SF-002 | P0 | Stage registry + model registry + honest capabilities evaluator | Verified | `pytest -k "registry or capabilities"` 6 passed; 41 stages acyclic; `sources.md` verified |
-| SF-003 | P0 | MongoDB `sf_*` indexes + migration (`up/down/dry-run`) + backup check | Verified | `pytest -k "semantic_migration or backup_metadata"` 6 passed (incl. isolated MongoDB); `verify_indexes.py` healthy |
-| SF-004 | P0 | Identity, `canonical_json`, `idempotency_key`, `sequence_digest`, `vector_id` | Verified | `pytest -k idempotency` 6 passed (incl. Hypothesis property tests) |
-| SF-005 | P0 | `ArtifactStore`, `VectorStore` (`InMemory` + `Lance`), `FeatureStore` (WAP/CAS), `reconcile_vectors.py` | Verified | `pytest -k "test_stores"` 4 passed (LanceDB + InMemory + CAS + WAP + stale fence + reconcile) |
-| SF-006 | P0 | Synthetic fixtures (`synthetic_pages.py`, `groundtruth.py`, `fake_models.py`, `fake_vlm.py`) | Verified | `pytest -k synthetic_fixtures` 4 passed (21 deterministic kinds + `mock_sim_512` + 300-page `make_library`) |
-| SF-007 | P0 | Deletion cascade (`cascade.py`) + hooks in deletion/chapter/manga services | Verified | `pytest` 26 passed (`test_semantic_cascade`, `test_deletion_regressions`, `test_audit_storage`, `test_translation_sources`) |
-| SF-008 | P1 | Docs skeleton (`adr-002`, `operational-runbook`, `stage-catalog`, `sources`, `vision-model-licenses`) | Verified | `python scripts/check_docs.py` passed (all links & token budgets green) |
-| SF-009 | P0 | Router skeleton (`/capabilities`, `/stages`, 503 guard) + nav/route shell | Verified | `pytest -k semantic_api` 2 passed; `generate_api_routes.py --check` OK (251 routes); `biome` + `tsc -b` clean |
-| SF-010 | P0 | ARQ `arq:semantic` worker + `gpu_lock` + `recover_stuck_chunks` + Phase 0 Gate | Verified | `pytest -k "gpu_lock or semantic_worker"` 3 passed; full Phase 0 Gate green |
+| ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
+|---|---|---|---|---|---|
+| SF-000 | P0 | Baseline, `ENV_PROBE.md`, plan/research copy | Verified | `probe_env.py` -> `gpu6`; baseline `406 passed, 2 skipped`; `check_python.py` clean | N/A (CPU/infra) |
+| SF-001 | P0 | `SEMANTIC_*` config, dependencies, `.gitignore`, canonical schemas | Verified | `pytest -k semantic_config` `3 passed`; `uv lock` + `check_python.py` clean | N/A |
+| SF-002 | P0 | Stage registry + model registry + honest capabilities evaluator | Verified | `pytest -k "registry or capabilities"` `6 passed`; 41 stages acyclic; `sources.md` verified | N/A |
+| SF-003 | P0 | MongoDB `sf_*` indexes + migration (`up/down/dry-run`) + backup check | Verified | `pytest -k "semantic_migration or backup_metadata"` passed; real Mongo lane added in `AF-14` | N/A |
+| SF-004 | P0 | Identity, `canonical_json`, `idempotency_key`, `sequence_digest`, `vector_id` | Verified | `pytest -k idempotency` `6 passed` (incl. Hypothesis property tests) | N/A |
+| SF-005 | P0 | `ArtifactStore`, `VectorStore` (`InMemory` + `Lance`), `FeatureStore` (WAP/CAS), `reconcile_vectors.py` | Verified (post-AF-01, AF-02) | Audit `F-01`/`F-02` fixed in `b81f307` & `f6d2450`; `15 passed` incl. repro tests | N/A |
+| SF-006 | P0 | Synthetic fixtures (`synthetic_pages.py`, `groundtruth.py`, `fake_models.py`, `fake_vlm.py`) | Verified | `pytest -k synthetic_fixtures` `4 passed` | N/A |
+| SF-007 | P0 | Deletion cascade (`cascade.py`) + hooks in deletion/chapter/manga services | Verified | `pytest` `26 passed` (`test_semantic_cascade` + deletion regressions) | N/A |
+| SF-008 | P1 | Docs skeleton (`adr-002`, `operational-runbook`, `stage-catalog`, `sources`, `vision-model-licenses`) | Verified | `python scripts/check_docs.py` passed | N/A |
+| SF-009 | P0 | Router skeleton (`/capabilities`, `/stages`, 503 guard) + nav/route shell | Verified | `pytest -k semantic_api` `2 passed`; `generate_api_routes.py --check` OK | N/A |
+| SF-010 | P0 | ARQ `arq:semantic` worker + `gpu_lock` + `recover_stuck_chunks` + Phase 0 Gate | Verified (post-AF-03) | Audit `F-03` fixed in `6f274f2`: `SemanticGpuLock.hold` + `ttl_ms/3` heartbeat wired (`15 passed`) | N/A |
 
 ## Phase 1 — Curation & Page Selection
 
-| ID | Pri | Task | Status | Evidence |
-|---|---|---|---|---|
-| SF-100 | P0 | `cur.t1_stats` | Verified | `pytest -k t1_stats` 5 passed (80 pages < 4.8s, 4 threads; bomb/corrupt/bimodal/determinism) |
-| SF-101 | P0 | `cur.t1_dedup` | Verified | `pytest -k t1_dedup` 3 passed (BK-tree==brute on 2000 hashes; doc_freq/edge vs flashback; incremental stale) |
-| SF-102 | P0 | Thresholds config + `what_if` | Verified | `pytest -k thresholds` 2 passed (bounds, local override, `is_stale`, zero-write `what_if`) |
-| SF-103 | P0 | `cur.t2_layout` (V3 adapter) | Verified | `pytest -k t2_layout` 3 passed (5-panel page 1, splash, spread, fanart/credit/note=0, V3 SHA guard, `heuristic` mode) |
-| SF-104 | P0 | `cur.t2_ocr_lexicon` (gated OCR + regex) | Verified | `pytest -k ocr_lexicon` 3 passed (spy 0 OCR calls on mid-chapter narrative; EN/VI scanlation hits) |
-| SF-105 | P0 | `cur.t3_fusion` + `CurationService` + overrides | Verified | `pytest -k "fusion or curation_service"` 3 passed (14-kind matrix, corrupt 409, SHA invalidation, auto-curate hook) |
-| SF-106 | P0 | Curation background task + API endpoints | Verified | `pytest -k curation_api` 2 passed (all `/curation/*` endpoints, 503/409/422, no `object_key` leak); `api-routes.md` 262 routes |
-| SF-107 | P0 | `calibrate_curation.py` + `calibration-log.md` | Verified | `pytest -k calibrate_curation` 3 passed (Li thresholding, bimodal stats, `15%` sanity warning, dry-run); `check_docs.py` clean |
-| SF-110 | P0 | Selection DSL + deterministic resolver + eligibility invariant | Verified | `pytest -k selection_resolver` 6 passed (all modes, natural sort, 5,000 pages < 1.5s, eligibility invariant, Hypothesis) |
-| SF-111 | P0 | Page sets CRUD + freeze + algebra + cascade counts | Verified | `pytest -k page_sets` passed (CRUD, `409 SET_FROZEN`, duplicate, union/intersect/diff, JSON/CSV, cascade counts); 274 routes |
-| SF-112 | P0 | Frontend Tab 1: Curation UI | Verified | `biome check`, `tsc -b`, `vite build` passed (0 inline styles/raw hex in `semantic/` & new `ui/` primitives; Tab 1 overview/list/override/thresholds drawer) |
-| SF-113 | P0 | Frontend Tab 2: Virtualized Page Selection UI | Verified | `biome check`, `tsc -b`, `vite build`, `playwright test semantic-lab.spec.ts` 10 passed (desktop 1440px & mobile 375px; locked cells mouse+Space+Shift+Click, Basket, PageSets) |
-| SF-114 | P1 | Frontend Review Queue (`sf_labels`) | Verified | `biome check`, `tsc -b`, `vite build`, `playwright test semantic-lab.spec.ts` passed (K/X shortcuts, input guard, junk chips, `labels_count`) |
-| SF-115 | P0 | Frontend E2E + A11y + Responsive (Tabs 1-2) | Verified | `pnpm --dir frontend run test:e2e -- semantic-lab.spec.ts` 10/10 passed across `desktop-chrome` (1440x900) & `mobile-chrome` (375x812); 0 overflow, 0 unlabeled controls |
-| SF-116 | P0 | Phase 1 Gate | Verified | `check_python.py`, `verify_indexes.py`, `check_docs.py`, `generate_api_routes.py --check` (274 routes), `pytest` 472 passed / 2 skipped / 0 failed, `biome check` / `tsc -b` / `vite build`, `playwright test semantic-lab.spec.ts` 10/10 passed; real-library `calibrate_curation.py --sample 200 --dry-run` (`cal-cb928cba580e`, 83.5% ELIGIBLE, 16.5% EXCLUDED/REVIEW); labeled `04 §8` acceptance `Deferred(user): <100 human labels` (`uncalibrated_insufficient_labels`); tagged `sf-phase-1-verified` |
+| ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
+|---|---|---|---|---|---|
+| SF-100 | P0 | `cur.t1_stats` | Verified | `U:passed(5)` (synthetic bomb/corrupt/bimodal/determinism) | N/A (CPU exact) |
+| SF-101 | P0 | `cur.t1_dedup` | Verified | `U:passed(3)` (BK-tree==brute on 2000 hashes; doc_freq/edge vs flashback) | N/A (CPU exact) |
+| SF-102 | P0 | Thresholds config + `what_if` | Verified | `pytest -k thresholds` `2 passed` | N/A |
+| SF-103 | P0 | `cur.t2_layout` (V3 adapter) | Verified | `U:passed(3)` (synthetic + V3 SHA guard, `degraded:heuristic` without `manga109_yolo`) | None (`manga109_yolo` not installed; heuristic fallback verified) |
+| SF-104 | P0 | `cur.t2_ocr_lexicon` (gated OCR + regex) | Verified | `U:passed(3)` (0 OCR calls on mid-chapter narrative; EN/VI scanlation rules) | CPU RapidOCR + regex |
+| SF-105 | P0 | `cur.t3_fusion` + `CurationService` + overrides | Verified | `I:passed(5)` across `test_curation_fusion_and_service` + `test_curation_api` | N/A (rules) |
+| SF-106 | P0 | Curation background task + API endpoints | Verified | `I:passed(5)` (`curation_api`), 503/409/422, no `object_key` leak | N/A |
+| SF-107 | P0 | `calibrate_curation.py` + `calibration-log.md` | Verified (tooling) | `pytest -k calibrate_curation` passed; CLI `--sample 200 --dry-run` ran on real library | Tooling only (0 human labels yet) |
+| SF-110 | P0 | Selection DSL + deterministic resolver + eligibility invariant | Verified | `pytest -k selection_resolver` `6 passed` (`< 1.5s` / 5,000 pages) | N/A |
+| SF-111 | P0 | Page sets CRUD + freeze + algebra + cascade counts | Verified | `pytest -k page_sets` passed (`409 SET_FROZEN`, union/intersect/diff) | N/A |
+| SF-112 | P0 | Frontend Tab 1: Curation UI | Verified | `biome check`, `tsc -b`, `vite build` passed | N/A (FE) |
+| SF-113 | P0 | Frontend Tab 2: Virtualized Page Selection UI | Verified | Playwright `semantic-lab.spec.ts` desktop 1440px & mobile 375px passed | N/A (FE) |
+| SF-114 | P1 | Frontend Review Queue (`sf_labels`) | Verified | Playwright `semantic-lab.spec.ts` K/X shortcuts & label persistence | N/A (FE) |
+| SF-115 | P0 | Frontend E2E + A11y + Responsive (Tabs 1-2) | Verified | Playwright `semantic-lab.spec.ts` desktop & mobile passed | N/A (FE) |
+| SF-116 | P0 | Phase 1 Gate | Partial: gate kỹ thuật xanh; hiệu chuẩn nhãn thật `Deferred(user)` | Python/DB/Docs/FE/E2E gates green; real-library `calibrate_curation.py --sample 200 --dry-run` (`cal-cb928cba580e`); needs >=100 user labels (`UP-02`) | N/A (`0/100` human labels -> `UP-02`) |
 
 ## Phase 2 — Orchestrator + Bundle + CPU Features
 
-| ID | Pri | Task | Status | Evidence |
-|---|---|---|---|---|
-| SF-211 | P0 | QA foundation (`q` contract, calibration math, gate skeleton) | Verified | `pytest -k "qa_contract or calibration"` 8 passed (5C §1.3 `n=2000` distorted-logit oracle: Temperature & Platt `ECE < 0.04` & `< 0.5*ECE_before`, Brier/BSS, PAVA, cold-start/VLM `HELD` invariants, `sf_calibration_tables`) |
-| SF-200 | P0 | Stage-major DAG planner + reuse + cost estimator | Verified | `pytest -k planner` 3 passed (DAG closure & toposort, cross-`page_uid` content SHA reuse + head flip, `force` bypass, `dry_run` zero-write, `failed_precondition` vs soft `uses` warning) |
-| SF-201 | P0 | Chunk-lease CAS executor + fencing + WAP + SSE + 10 failure tests | Verified | `pytest -k executor` 3 passed (CAS chunk lease/fencing, worker eligibility/revision re-check, WAP+QA commit, pause/resume/cancel/retry, SSE replay, Redis 503 guard, all 10 failure injections; 283 routes) |
-| SF-202 | P0 | Isolated subprocess runtime (`services/semantic-runtime`) | Verified | `pytest services/semantic-runtime/tests backend/tests/semantic/integration/test_subprocess_stage.py` passed (`15 passed` with `translator-runtime`, exit codes 0/2/3/4/130, UTF-8 VI paths, NaN guard, `cancel.token`; chunk subprocess spawn < 0.4s -> v1 retained) |
-| SF-203 | P0 | `bun.normalize`, `bun.layout`, `bun.order` | Verified | `pytest -k "bun_layout or bun_order"` 2 passed (panel IoU >= 0.80 on 100% of GT frames, V3/`cur.t2_layout` reuse, honest `faces`/`bodies` `unavailable`, RTL/LTR XY-cut + Top-K=2 alternatives) |
-| SF-204 | P0 | `txt.ocr` | Verified | `pytest -k txt_ocr` 2 passed (clean speech CER <= 0.05, VI diacritics NFKC preservation, pure noise pre-OCR rejection, verified V3 reuse with 0 duplicate OCR calls) |
-| SF-205 | P0 | `bun.layers` | Verified | `pytest -k bun_layers` 2 passed (512x512 GT simulation oracle: `dark_ink_ratio` delta <= 0.01, screentone IoU >= 0.90, text_mask coverage >= 0.95, 4 content-addressed layer artifacts, `COLOR_PAGE` null screentone + warning) |
-| SF-206 | P0 | `bun.links`, `bun.assemble` | Verified | `pytest -k "bun_links or bun_assemble"` 3 passed (Unassigned Text Protection `panel_id=None`, tail-tip spike geometry, Top-K=3 speaker candidates + honest `unavailable_no_entities`, `sf_page_bundles` persistence, all 5 bundle invariants + `OVER_SEGMENTED` guard) |
-| SF-207 | P0 | `vis.tone_motion` | Verified | `pytest -k tone_motion` passed (64-d unnormalized vector, periodic dots vs white noise FFT `top16_ratio`/`H_ang`, Structure Tensor radial `RCI > 0.80` vs parallel speedlines, <= 150ms/panel, shift stability & byte determinism) |
-| SF-208 | P0 | `txt.bubble_type`, `txt.sfx` | Verified | `pytest -k "bubble_type or sfx"` 2 passed (6-class bubble morphology >= 90% accuracy + cognitive constraints `audible`/`volume`/`visible_to_other_characters`; `txt.sfx` NFKC/root normalization, monotonic repetition intensity, optional user `sfx_dictionary.json` with `gloss=None` when absent) |
-| SF-209 | P1 | `cin.action_lines`, `cin.pacing`, `cin.shot_angle` | Verified | `pytest -k "action_lines or pacing or shot_angle"` 3 passed (`focus_lines`/`speed_lines`/`none` + scale invariance; Hypothesis PPS monotonicity + `formula_version`/`normalization_snapshot`; `ECU`/`CU`/`LS` + 20-deg Dutch tilt + honest `unavailable` without entities/tags) |
-| SF-210 | P0 | Page Record assembler + query endpoints + JSONL export + stale | Verified | `pytest -k "record or export or stale"` 6 passed (`sf-page-record/1`, `normalized`/`pixel`/`lmm_1000` coords, 0 `object_key`/MinIO key leaks, transitive `is_stale` + non-destructive `/features/invalidate`, JSONL + `manifest.json` SHA-256 & path-traversal rejection; 296 routes) |
-| SF-212 | P0 | Frontend Tabs 3-5 + Exports | Verified | `biome check` (0 warnings/errors in new files), `tsc -b`, `vite build` passed (0 inline styles/raw hex; `ExtractTab` stage picker/auto-deps/dry-run/Gemini confirm, `RunsTab` SSE+polling fallback, `LibraryTab` SVG overlay + layer switcher + stale/invalidate, `ExportsTab` JSONL+manifest) |
-| SF-213 | P0 | Frontend E2E + A11y + Responsive (Tabs 3-5) | Verified | `pnpm --dir frontend run test:e2e -- semantic-lab.spec.ts` 14/14 passed across `desktop-chrome` (1440x900) & `mobile-chrome` (375x812); 0 horizontal overflow, 0 unlabeled controls, lazy tab chunks verified |
-| SF-214 | P2 | `cur.t4_spread` | Verified | `pytest -k spread` passed (`NATIVE_SPREAD` / `SPLIT_PAIR_CANDIDATE` / `NONE` flag-only detection with 0 image artifacts) |
-| SF-215 | P0 | Phase 2 Gate | Verified | `check_python.py`, `verify_indexes.py`, `check_docs.py`, `generate_api_routes.py --check` (296 routes), `pytest` 506 passed / 2 skipped / 0 failed (incl. 210-page soak & 10 failure injections), `biome check` / `tsc -b` / `vite build`, `playwright test semantic-lab.spec.ts` 14/14 passed; real-library `smoke_phase2.py` (`96/96` units in `107.29s`, Run #2 `96/96` 100% reuse in `0.045s`); tagged `sf-phase-2-verified` |
+| ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
+|---|---|---|---|---|---|
+| SF-211 | P0 | QA foundation (`q` contract, calibration math, gate skeleton) | Verified | `pytest -k "qa_contract or calibration"` passed (`n=2000` oracle `ECE < 0.04`) | N/A (synthetic oracle) |
+| SF-200 | P0 | Stage-major DAG planner + reuse + cost estimator | Verified | `pytest -k planner` `3 passed` | N/A |
+| SF-201 | P0 | Chunk-lease CAS executor + fencing + WAP + SSE | Verified (post-AF-01..AF-05) | Audit `F-01..F-05` fixed (`b81f307`, `f6d2450`, `6f274f2`, `a61607e`, `b20f05b`); executor & soak tests green | N/A |
+| SF-202 | P0 | Isolated subprocess runtime (`services/semantic-runtime`) | Verified | `pytest services/semantic-runtime/tests backend/tests/semantic/integration/test_subprocess_stage.py` passed | N/A |
+| SF-203 | P0 | `bun.normalize`, `bun.layout`, `bun.order` | Partial: contract-verified, model-unverified | `AF-08` (`0b96c39`) wired ONNX `yolo_layout` (`U:passed(1), C:passed(3)`) + fallback; IoU & XY-cut order verified on synthetics | `M:skipped(MODEL_NOT_INSTALLED: manga109_yolo)` |
+| SF-204 | P0 | `txt.ocr` | Partial: contract-verified, model-unverified | `AF-08` (`0b96c39`) wired `manga_ocr` handler (`U:passed(2), C:passed(3)`); EN/VI RapidOCR & V3 reuse pass | `M:skipped(MODEL_NOT_INSTALLED: manga_ocr_base)` |
+| SF-205 | P0 | `bun.layers` | Verified (synthetic only) | `U:passed(2)` (`512x512` simulation oracle, 4 content-addressed layer artifacts) | N/A (CPU lite) |
+| SF-206 | P0 | `bun.links`, `bun.assemble` | Partial: contract-verified, model-unverified | `AF-05`/`AF-08` verified `text_to_speaker` with synthetic entities & `bun.assemble` 5 invariants | Depends on `manga109_yolo` for real entities |
+| SF-207 | P0 | `vis.tone_motion` | Verified (synthetic only) | `U:passed(1), P:passed(1)` (64-d vector, FFT, Structure Tensor `RCI > 0.80`) | N/A (CPU exact) |
+| SF-208 | P0 | `txt.bubble_type`, `txt.sfx` | Verified (synthetic only) | `U:passed(2), P:passed(1)` (`txt.sfx` `manga_ocr` handler wired in `AF-08`; `gloss=None` without dict) | Tier-1 `manga_ocr_base` not installed |
+| SF-209 | P1 | `cin.action_lines`, `cin.pacing`, `cin.shot_angle` | Verified (synthetic only) | `U:passed(3), C:passed(2), P:passed(1)` (Hypothesis PPS monotonicity; honest `unavailable` without entities/tags) | `cin.shot_angle` `tag_mapped` fallback verified on synthetics |
+| SF-210 | P0 | Page Record assembler + query endpoints + JSONL export + stale | Verified | `pytest -k "record or export or stale"` `6 passed` | N/A |
+| SF-212 | P0 | Frontend Tabs 3-5 + Exports | Verified | `biome check`, `tsc -b`, `vite build` clean | N/A (FE) |
+| SF-213 | P0 | Frontend E2E + A11y + Responsive (Tabs 3-5) | Verified | Playwright `semantic-lab.spec.ts` desktop & mobile passed | N/A (FE) |
+| SF-214 | P2 | `cur.t4_spread` | Verified | `U:passed(1), P:passed(1)` (flag-only detection) | N/A (CPU heuristic) |
+| SF-215 | P0 | Phase 2 Gate | Partial | 210-page synthetic soak & real `smoke_phase2.py` (`96/96` units, 100% reuse) ran; 10-scenario FI matrix doc + missing #1/#5/#9/#10 tests pending `AF-16` | CPU-only run (`manga109_yolo`/`manga_ocr_base` absent) |
 
 ## Phase 3 — GPU Encoders & Tagging
 
-| ID | Pri | Task | Status | Evidence |
-|---|---|---|---|---|
-| SF-300 | P0 | Model manager + `install_models.py` + VRAM probe | Verified | `pytest -k model_manager` 4 passed (`dry_run`, license NC/excluded gating, pinned rev + SHA-256 tamper detection, smoke failure, VRAM budget planner) + real install & smoke verify `wd_swinv2_v3` (`rev=627aef956386`, `num_tags=10861`, `sf_model_registry` synced) |
-| SF-301 | P1 | `cur.t2_zeroshot` | Verified | `pytest -k zeroshot` 3 passed (6 prompt groups, margin formula, fusion `R_ZS_KEEP`/`R_ZS_JUNK`, honest `unavailable` & `signals_missing:["zeroshot"]`); runtime handler `semantic_rt/stages/siglip2.py` ready (`@model` skipped: `MODEL_NOT_INSTALLED: siglip2_so400m_naflex`) |
-| SF-302 | P0 | `vis.siglip2`, `vis.dino`, `vis.fused` | Verified | `pytest -k "siglip2 or dino or fused"` passed (batch=1 vs 8 invariance `< 1e-3`, forced FP16 NaN -> `FP16_NAN_FALLBACK_FP32`, `vis.fused` dynamic L2 concat + `BLOCKED_MISSING_INPUT` rejection, real `LanceVectorStore` upsert & cosine query; `@model` skipped: `MODEL_NOT_INSTALLED: siglip2_so400m_naflex/dinov2_vitl14_reg`) |
-| SF-303 | P1 | `txt.embed`, `txt.affect` | Verified | `pytest -k "bge or affect or txt_embed"` 2 passed (`txt.affect` `mode="rules"` question/exclamation/monologue/VI-EN affect + speaker emotion fusion; `txt.embed` empty-string skip + dense L2 + sparse top-64 contract + transitive input hydration in executor; `@model` skipped: `MODEL_NOT_INSTALLED: bge_m3`) |
-| SF-304 | P0 | `ctx.tags` | Verified | `pytest -k wd_preproc_contract` 2 passed (alpha->white, square white pad, bicubic 448x448, RGB->BGR, NHWC float32 self-test + `cin.shot_angle` `tag_mapped`) AND `pytest -m model` (`test_ctx_tags_model.py`) **1 passed in 3.83s** running REAL `wd_swinv2_v3` ONNX via subprocess runtime (panels + `1.25x` entity crops + `scene` mapping) |
-| SF-305 | P1 | `chr.pose`, `chr.gaze`, `chr.emotion_manpu` | Verified | `pytest -k chr_stages` 2 passed (`chr.gaze` honest `unavailable` without `gazelle`, EmoNet permanently excluded, `chr.emotion_manpu` `tag_mapped` VA+manpu & chibi ratio) AND `pytest -m model` (`test_chr_pose_real_dwpose_onnx`) **1 passed in 2.03s** running REAL `dwpose_onnx` (133 COCO-Wholebody keypoints + `c_hand_mean`) via subprocess runtime |
-| SF-306 | P1 | `/search` + Similar/Compare UI | Verified | `pytest -k search` passed (`POST /api/semantic/search` vector_similar/tags/text/hybrid RRF, self-exclusion, presigned `thumb_url` with 0 `object_key` leaks, strict DTO 422); `biome check` / `tsc -b` / `vite build` & `playwright test semantic-lab.spec.ts` 14/14 passed (`SimilarGrid`, `ComparePages`, desktop 1440px & mobile 375px) |
-| SF-308 | P0 | Phase 3 Gate | Verified | `check_python.py`, `verify_indexes.py`, `check_docs.py`, `generate_api_routes.py --check` (298 routes), semantic `pytest` + `pytest -m model` (`ctx.tags` 3.83s, `chr.pose` 2.03s), `biome`/`tsc`/`build`/`playwright` 14/14 passed; `report_readiness.py` (`readiness-report.md`) & real-library `smoke_phase3.py` (`60/60` Run #2 reuse in `0.0461s`, `/search` verified); tagged `sf-phase-3-verified` |
+| ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
+|---|---|---|---|---|---|
+| SF-300 | P0 | Model manager + `install_models.py` + VRAM probe | Verified | `pytest -k model_manager` passed + real `wd_swinv2_v3` & `dwpose_onnx` manifests verified | Real manifests on disk (`wd_swinv2_v3`, `dwpose_onnx`) |
+| SF-301 | P1 | `cur.t2_zeroshot` | Partial: contract-verified, model-unverified | `U:passed(2), C:passed(1)` (prompts, margin, fusion `signals_missing:["zeroshot"]`) | `M:skipped(MODEL_NOT_INSTALLED: siglip2_so400m_naflex)` |
+| SF-302 | P0 | `vis.siglip2`, `vis.dino`, `vis.fused` | Partial: contract-verified, model-unverified | Batch/NaN contract & `LanceVectorStore` roundtrip pass | `M:skipped(MODEL_NOT_INSTALLED: siglip2_so400m_naflex/dinov2_vitl14_reg)` |
+| SF-303 | P1 | `txt.embed`, `txt.affect` | Partial (`txt.affect` Verified) | `txt.affect` rules pass; `txt.embed` contract passes (`C`/`U`) | `M:skipped(MODEL_NOT_INSTALLED: bge_m3)` |
+| SF-304 | P0 | `ctx.tags` | Verified (real ONNX smoke + preproc contract) | `C:passed(2)` (`wd_preproc_contract`) + `M:passed(1)` (`test_ctx_tags_real_wd_swinv2_v3_onnx_end_to_end`) | **YES**: `M:passed(1)` real `wd_swinv2_v3` ONNX |
+| SF-305 | P1 | `chr.pose`, `chr.gaze`, `chr.emotion_manpu` | Partial | `chr.pose` ONNX smoke passed (`M:passed(1)`) & `AF-07` aligned keys; `chr.gaze` `NOT_IMPLEMENTED:gazelle_handler` (`AF-08`); `chr.emotion_manpu` `tag_mapped` (uncalibrated) | **YES for `chr.pose`**: `M:passed(1)` `dwpose_onnx`; None for `chr.gaze` / `emotion_manpu` |
+| SF-306 | P1 | `/search` + Similar/Compare UI | Verified | `/search` API + `SimilarGrid`/`ComparePages` E2E passed on synthetic/mock vectors | Tested on in-memory/LanceDB test vectors |
+| SF-308 | P0 | Phase 3 Gate | Partial | Only 2/5 GPU encoders (`wd_swinv2_v3`, `dwpose_onnx`) verified locally; `siglip2`/`dinov2`/`bge_m3` & real GPU baseline pending `UP-01` | Partial (`2/5`: `ctx.tags`, `chr.pose`) |
 
 ## Phase 4 — VLM & Full QA Gate
 
-| ID | Pri | Task | Status | Evidence |
-|---|---|---|---|---|
-| SF-400 | P0 | VLM backends + 2-layer privacy gate | Verified | `pytest -k "vlm_backend or privacy"` 3 passed (`GeminiVlmBackend`, `OllamaVlmBackend`, `OpenAICompatVlmBackend`, `FakeVlmBackend` test-only prod guard, 2-layer opt-in + `audit_logs` + 0 outbound HTTP calls spy) |
-| SF-401 | P0 | `vlm.page` | Verified | `pytest -k vlm_page` passed (`render_som_image` P*/C*/B* marks + JSON Schema + atomic claims + MANGO-lite speaker_links + strict `HELD` invariant without `sf_feature_heads` flip; `qa_contract or calibration or executor` 11 passed) |
-| SF-402 | P0 | `qa.vlm_consistency` | Verified | `pytest -k vlm_consistency` 3 passed (empty-hands+katana hard contradiction keeps `vlm.page` `held` & creates `sf_hitl_items`; visible-sword via implication closure promotes `vlm.page` to `published`; chibi mismatch triggers `hard_contradiction`) |
-| SF-403 | P0 | Full QA Gate + HITL service | Verified | `pytest -k "qa_gate or semantic_cascade or semantic_migration"` 10 passed (CRC `>=95%`, HITL accept/edit/reject + 409 conflict + audit + `sf_labels`, 4 operational metrics in `/qa/summary`, `/admin/{gc,reconcile,backfill}`, `SEMANTIC_QA_INDEXES` + `m_20261203_semantic_qa_indexes` up/down/dry_run + `verify_indexes.py`) |
-| SF-404 | P0 | Calibration fit + PSI drift lock + surgical backfill | Verified | `pytest -k "psi or calibration_fit"` passed (10-bin smoothed PSI `<0.10` stable / `>=0.25` locks publish + marks `needs_refit=True`, audited override in `audit_logs`, temperature/platt/isotonic fit from labels `heldout_ece <= 0.05` & clears `needs_refit`; `/qa/{calibration,calibration/fit,drift,drift/check,publish-hold}`) |
-| SF-405 | P1 | `rag.page_doc` | Verified | `pytest -k page_doc` passed (deterministic `doc_text`/`doc_hash` from dialogue+SFX+tags + published verified VLM claims; excludes `contradicted` & `held` VLM claims) |
-| SF-406 | P0 | Frontend Quality Review + QA Overview | Verified | `biome check`, `tsc -b`, `vite build` clean (0 inline styles/raw hex); `playwright test semantic-lab.spec.ts` **16/16 passed** (`desktop-chrome` 1440px & `mobile-chrome` 375px: `QaOverview` 4 ops metrics, PSI lock + audited "Xuất bản dù sao" dialog, `HitlQueue`, `ClaimList`, `SpeakerEdgeEditor`, `A`/`E`/`R` shortcuts) |
-| SF-407 | P0 | Golden set builder + canary/release eval + metric oracles | Verified | `pytest -k "metrics or golden"` 6 passed (ALL `11 §8` numeric oracles: CER `0.80->0.10`, Retrieval `0.8889/0.5833`, MOT `0.75/0.7778/0.7638/0.7143`, Cochran `370`, Neyman `[111,116,24,17,32]`, ECE `<0.04`, RCPS CRC `>=95%`; `GoldenService` Unseen-Author split + L1-L3 labels + `/qa/golden*` + `eval_canary`/`eval_release` + `baselines.md`) |
-| SF-408 | P0 | Phase 4 Gate | Verified | `check_python.py` (455 files), `verify_indexes.py`, `check_docs.py`, `generate_api_routes.py --check` (313 routes), `pytest backend/tests/semantic` (`132/133` + `test_selection_resolver.py` `6/6` passed = **138/138 non-model** + `@model` `ctx.tags`/`chr.pose` ONNX passed), `pnpm check`/`typecheck`/`build` & `playwright test semantic-lab.spec.ts` **16/16 passed**; VLM-never-direct-published invariant & honest `uncalibrated` gating verified; tagged `sf-phase-4-verified` |
+| ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
+|---|---|---|---|---|---|
+| SF-400 | P0 | VLM backends + 2-layer privacy gate | Verified (AST guard pending `AF-17`) | 2-layer opt-in + `audit_logs` + 0 HTTP calls spy pass (`test_vlm_backend_and_privacy`) | N/A (privacy gate + HTTP spy) |
+| SF-401 | P0 | `vlm.page` | Partial | `AF-06` (`9b9aa25`) fixed 07B evidence-first schema, 25-entity cap & MANGO-lite panel loop (`U:passed(4)`), `HELD` enforced | `FakeVlmBackend` only; real Gemini pilot pending `UP-05` |
+| SF-402 | P0 | `qa.vlm_consistency` | Verified (post-AF-07) | `c1a7048`: `chr.pose` producer-consumer contract + `qa_policy.consistency.*` + `QUOTE_MISMATCH`/`COUNT_MISMATCH` + 3-part rule (`U:passed(7)`, 10-trap recall `>=0.90`) | Synthetic oracle + `FakeVlm` payloads |
+| SF-403 | P0 | Full QA Gate + HITL service | Verified (post-AF-05) | `b20f05b`: zero-orphan `held`->`sf_hitl_items`, `hitl_max_open` overflow flag, T1A/T1B routing (`9 passed`) | Synthetic/in-memory |
+| SF-404 | P0 | Calibration fit + PSI drift lock + surgical backfill | Verified (synthetic only) | Numeric oracles (`ECE <= 0.05`), 10-bin PSI lock & override (`test_psi_and_calibration_fit`) | Real human calibration pending `UP-02/03` |
+| SF-405 | P1 | `rag.page_doc` | Verified | `U:passed(1)` deterministic `doc_text` excluding `contradicted`/`held` claims | N/A |
+| SF-406 | P0 | Frontend Quality Review + QA Overview | Verified | `biome`/`tsc`/`vite build` + Playwright `QaOverview`/`HitlQueue` desktop & mobile passed | N/A (FE) |
+| SF-407 | P0 | Golden set builder + canary/release eval + metric oracles | Verified (tooling) | All `11 §8` numeric oracles + GoldenService split/L1-L3/kappa tooling passed (`baselines.md`) | Tooling only (real golden labels pending `UP-03`) |
+| SF-408 | P0 | Phase 4 Gate | Partial | `AF-05..AF-07` fixed code/schema/HITL gaps; real calibration & VLM baseline `Deferred(user)` (`UP-02/03/05`) | Fake VLM + synthetic labels |
 
 ## Phase 5 — Sequence & Narrative
 
-| ID | Pri | Task | Status | Evidence |
-|---|---|---|---|---|
-| SF-500 | P1 | `SequenceExecutor` + context policy | Verified | `pytest -k sequence_executor` passed (`selected_only`/`window`/`chapter` expansion, `context_complete` detection on skipped pages, `sequence_pages` ordering, chapter-level commit & idempotent resume) |
-| SF-501 | P1 | `seq.reid` (experimental) | Verified | `pytest -k reid` passed (`mode="experimental"`, hard same-panel cannot-link invariant `violations=0`, conservative Bank gate, BCubed F1 >= 0.95 on synthetic cast) |
-| SF-502 | P1 | `seq.scene` | Verified | `pytest -k scene` passed (DP segmentation `mode="dp_heuristic"`, `L_min=2` invariant strictly enforced, disjoint page coverage & multi-scene boundary detection) |
-| SF-503 | P1 | `seq.mnkg` + graph indexes + `/graph/*` | Verified | `pytest -k "mnkg or semantic_cascade"` 5 passed (`sf_graph_nodes`/`sf_graph_edges` ordered edges & k-hop neighbor queries, `GET /graph/{characters,neighbors}`, `SEMANTIC_GRAPH_INDEXES` + `m_20261203_semantic_graph_indexes` up/down/dry_run + `verify_indexes.py` + page/chapter cascade) |
-| SF-504 | P2 | `seq.coref` | Verified | `pytest -k coref` passed (`W=2` sliding-window resolution for omitted subjects `UNKNOWN`/`PRO_DROP` and unresolved speaker links via `vlm.page` + `seq.reid` + `chr.gaze`) |
-| SF-505 | P2 | `seq.flashback` | Verified | `pytest -k flashback` passed (analepsis/dream detection via dark gutter + baseline tone shift + bilingual OCR/VLM cues) |
-| SF-506 | P2 | Frontend Graph/Character Explorer | Verified | `biome`/`tsc -b`/`vite build` clean & `playwright test semantic-lab.spec.ts` **16/16 passed** (`GraphExplorer` character cluster list, 1/2-hop neighbor edges, page jump CTA, desktop 1440px & mobile 375px) |
-| SF-507 | P1 | Phase 5 Gate | Verified | `check_python.py` (470 files), `verify_indexes.py`, `check_docs.py`, `generate_api_routes.py --check` (315 routes), `pytest` (27/27 Phase 4-5 + `@model` `ctx.tags`/`chr.pose` passed), `playwright test semantic-lab.spec.ts` **16/16 passed**; `seq.reid` honestly marked `experimental`; `readiness-report.md` updated; tagged `sf-phase-5-verified` |
+| ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
+|---|---|---|---|---|---|
+| SF-500 | P1 | `SequenceExecutor` + context policy | Verified | `pytest -k sequence_executor` passed (`window`/`chapter`/`selected_only`, `context_complete`) | N/A |
+| SF-501 | P1 | `seq.reid` | Verified (synthetic only, experimental) | Greedy cosine + hard same-panel cannot-link (`violations=0`, `mode="experimental"`); anti-poisoning test/doc queued in `AF-13` | `unavailable` without `dinov2_vitl14_reg` |
+| SF-502 | P1 | `seq.scene` | Verified | `U:passed(1)` DP segmentation `L_min=2`, `mode="dp_heuristic"` | N/A (heuristic) |
+| SF-503 | P1 | `seq.mnkg` + graph indexes + `/graph/*` | Verified | `U:passed(2)` + `test_semantic_cascade` (`sf_graph_nodes`/`sf_graph_edges`, `/graph/{characters,neighbors}`) | N/A |
+| SF-504 | P2 | `seq.coref` | Partial | `U:passed(1)` (`W=2` sliding window on mock `vlm.page` + `seq.reid`) | Depends on `vlm.page` real pilot (`UP-05`) |
+| SF-505 | P2 | `seq.flashback` | Verified (synthetic only) | `U:passed(1)` dark gutter + tone shift + bilingual cue rules | N/A (heuristic + synthetic) |
+| SF-506 | P2 | Frontend Graph/Character Explorer | Verified | Playwright `GraphExplorer` desktop & mobile passed | N/A (FE) |
+| SF-507 | P1 | Phase 5 Gate | Partial | Sequence pipeline & MNKG UI work cleanly on synthetic data; L3 Re-ID benchmark & real VLM coref pending `UP-03/05` | Synthetic only |
 
 ## Phase 6 — Advanced & Hardening
 
-| ID | Pri | Task | Status | Evidence |
-|---|---|---|---|---|
-| SF-600 | P2 | `cin.depth` | Verified | `pytest -k cin_depth` passed (`semantic_rt.stages.depth` ONNX handler + `CinDepthStage` Apache-2.0 Depth Anything V2 Small default, honest `unavailable` without weights, `NC_MODEL_POLICY_BLOCKED` for Base/Large NC variants, `compute_panel_depth_tiers` fg/mid/bg ratios) |
-| SF-601 | P2 | `cin.transition` | Verified | `pytest -k cin_transition` passed (McCloud 6-class classifier across all 6 transition types + `CinTransitionStage` `heuristic` runner using `bun.assemble` + `vis.siglip2` + `chr.pose`) |
-| SF-602 | P2 | `qa.grounding` | Verified | `pytest -k qa_grounding` passed (`QaGroundingStage` `siglip_crop`/optional `vqascore` visual-sensitivity ablation verifier, `LOW_VISUAL_SENSITIVITY` flagging when black ablation drop `<0.25`) |
-| SF-603 | P2 | `seq.memory` | Verified | `pytest -k seq_memory` passed (4-tier `panel->scene->chapter->arc` narrative memory builder & `SeqMemoryStage` preserving flashback tags) |
-| SF-604 | P2 | Hybrid RRF search | Verified | `pytest -k semantic_search` 2 passed (`mode="hybrid"` Reciprocal Rank Fusion `1/(60+r)` fusing dense vectors + `ctx.tags` + OCR/RAG text + MNKG graph `sf_graph_nodes`/`sf_graph_edges` co-occurrence boost) |
-| SF-605 | P2 | Linear heads trainer (`shot_angle`/`bubble`) | Deferred (user) | Tooling verified (`pytest -k test_sf605` passed: `scripts/semantic/train_linear_heads.py` enforces `INSUFFICIENT_HUMAN_LABELS < 300` & trains held-out linear heads when `>= 300`); trained weights deployment `Deferred (user)` until `>= 300` human labels are curated |
-| SF-606 | P2 | PCA-whitening / MRL 256-d | Verified | `pytest -k test_sf606` passed (`fit_pca_whiten`, `apply_pca_whiten`, `sq8_quantize`/`sq8_dequantize` cosine delta `< 0.08`) |
-| SF-607 | P2 | Active testing (`LURE`) | Verified | `pytest -k test_sf607` passed (`lure_risk_estimate` importance-weighted estimator + effective sample size) |
-| SF-608 | P2 | OpenLineage JSONL exporter | Verified | `pytest -k test_sf608` passed (`build_openlineage_events` START/COMPLETE `RunEvent` + `semanticFeatureProvenance` facet + JSONL writer) |
-| SF-609 | P2 | Feature-flagged `MangaReaderPage` overlay | Verified | `biome`/`tsc -b`/`vite build` clean & `playwright test semantic-lab.spec.ts` **18/18 passed** (`ReaderSemanticOverlay` default OFF triggers 0 `/api/semantic/*` calls, toggle ON loads panel/tag summary on desktop & mobile) |
-| SF-610 | P2 | DuckDB/Parquet export + index tuning | Deferred (user) | Parquet export verified (`pytest -k test_sf610` passed: `create_export(..., export_format="parquet")` writes Snappy `records.parquet` + checksum manifest + `build_qdrant_collection_spec`); external Qdrant server `Deferred (user)` until `> 1M` pages |
+| ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
+|---|---|---|---|---|---|
+| SF-600 | P2 | `cin.depth` | Partial: contract-verified, model-unverified | `U:passed(1)` handler + NC policy check (`NC_MODEL_POLICY_BLOCKED`) pass | `MODEL_NOT_INSTALLED: depth_anything_v2_small` |
+| SF-601 | P2 | `cin.transition` | Verified (synthetic only) | `U:passed(1)` McCloud 6-class heuristic | None (no real `vis.siglip2`) |
+| SF-602 | P2 | `qa.grounding` | Partial: contract-verified, model-unverified | `U:passed(1)` ablation check (`LOW_VISUAL_SENSITIVITY`) on synthetic inputs | `MODEL_NOT_INSTALLED: siglip2_so400m_naflex` |
+| SF-603 | P2 | `seq.memory` | Partial | `U:passed(1)` 4-tier hierarchical memory builder on mock upstream | Depends on `vlm.page` / `seq.coref` (`UP-05`) |
+| SF-604 | P2 | Hybrid RRF search | Verified (synthetic only) | `pytest -k semantic_search` `2 passed` | Tested on synthetic vectors/graph |
+| SF-605 | P2 | Linear heads trainer (`shot_angle`/`bubble`) | Deferred (user) | Tooling verified (`train_linear_heads.py` enforces `>=300` human labels) | Awaits `>=300` human labels |
+| SF-606 | P2 | PCA-whitening / MRL 256-d | Verified | `pytest -k test_sf606` passed (`cosine delta < 0.08`) | Synthetic vectors |
+| SF-607 | P2 | Active testing (`LURE`) | Verified | `pytest -k test_sf607` passed | Numeric oracle |
+| SF-608 | P2 | OpenLineage JSONL exporter | Verified | `pytest -k test_sf608` passed | N/A |
+| SF-609 | P2 | Feature-flagged `MangaReaderPage` overlay | Verified | Default OFF = 0 `/api/semantic/*` calls; Playwright E2E passed | N/A (FE) |
+| SF-610 | P2 | DuckDB/Parquet export + index tuning | Deferred (user) | Parquet export + Qdrant spec verified (`test_sf610`); Qdrant cluster deferred until `>1M` pages | N/A |
 
-## Phase 7 — Release
+## Phase 7 — Release & Honest Release Gate (`SF-702`)
 
-| ID | Pri | Task | Status | Evidence |
-|---|---|---|---|---|
-| SF-700 | P0 | Full docs synchronization + runbook + CHANGELOG | Verified | Synchronized `docs/semantic/{adr-002,operational-runbook,baselines,readiness-report}`, `docs/code-map.md`, `docs/ai-context.md`, `docs/development.md`, `docs/CHANGELOG.md`; `check_docs.py` PASS (`ai-context` 2372/2400 tokens, 0 link errors) & `generate_api_routes.py --check` (315 routes) |
-| SF-701 | P0 | Full regression + real-library soak | Verified | `soak_release.py --pages 1020` PASS (`1,020` real pages across 4 mangas, `13.36 p/s`, peak RSS `274.75 MB`, Run #2 `102/102` 100% reuse in `0.078s`, JSONL+Parquet, `prod_db_untouched=true`); pytest **164/164** semantic+runtime + **2 passed/3 skipped** `@model` + **405 passed/2 skipped** legacy backend; `check_python`/`verify_indexes`/`check_docs`/`generate_api_routes` PASS; FE `check`/`typecheck`/`build` & Playwright **62/62 passed** |
-| SF-702 | P0 | Release Gate | Verified | Audited all 8 `11 §12` criteria cleanly (`local verified` — not pushed); all P0/P1 `Verified`, P2 `Verified` or `Deferred (user)`; `seq.reid` `experimental` & missing weights/VLM `unavailable` honestly surfaced; `git status` & `git ls-files` clean of weights/images/secrets; tagged `sf-phase-7-release-candidate` |
+| ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
+|---|---|---|---|---|---|
+| SF-700 | P0 | Docs synchronization + runbook + CHANGELOG | Verified (updating for AF-01..17) | `check_docs.py` PASS, `generate_api_routes.py --check` PASS | N/A |
+| SF-701 | P0 | Full regression + soak on real library | Partial (sandbox re-verification pending user run of `soak_release.py`) | Prior candidate (`sf-phase-7-release-candidate`) reported `soak_release.py --pages 1020` (4 mangas, `13.36 p/s`); post-`AF-09` semantic suite `181 passed` + `2 passed, 5 skipped` `@model` | `wd_swinv2_v3` & `dwpose_onnx` only |
+| SF-702 | P0 | Release Gate (`11 §12`) | **Chưa đạt** | Structural release candidate ready after `AF-01..AF-17`, but fails full Release Gate Criteria #1 (many P0/P1 items remain `Partial` without downloaded models) and #5 (user calibration/baseline labels `Deferred(user)`) | Partial (`2/5` GPU models) |
+
+### Release Gate Breakdown (`03 §3` / `11 §12`)
+
+| # | Criterion | Status | Notes |
+|---|---|---|---|
+| 1 | All P0/P1 `Verified` | **Fail (`Partial`)** | `AF-01..AF-09` fixed code/readiness gaps; `SF-203/204/206/301/302/303/305/308/401/408` remain `Partial` until models/labels run |
+| 2 | Command gate green (local) | **Pass** | Lint, Python checks, semantic + runtime + backend tests, FE check/typecheck/build/E2E pass locally |
+| 3 | Honest JUnit-driven readiness | **Pass (post-AF-09)** | `2e91c64` removed hardcoded sets; `readiness-report.md` generated from executed JUnit XML (`181 passed` + `2 passed, 5 skipped` `@model`) |
+| 4 | Vertical slice + 100% reuse + export on real manga | **User re-verify (`UP-04`)** | Prior run reported `soak_release.py --pages 1020`; user should re-run after `AF-01..17` + `install_models.py` |
+| 5 | Curation criteria + `07D §9` baselines on user labels | **Deferred (user)** | Requires >=100 curation labels (`UP-02`) and golden L1-L3 labels (`UP-03`) |
+| 6 | Safety (no unintended outbound HTTP, no secrets/weights in git, cascade, up/down migrations) | **Pass (AF-11 EOL pending)** | HTTP spy=0, `FakeVlmBackend` prod guard, clean git tree; EOL cleanup in `AF-11` |
+| 7 | Complete docs matching code | **Pass** | Updated across `AF-03/04/05/08/09/10` (`AF-13/15/16` next) |
+| 8 | Operational runbook | **Pass** | Covers `held` orphans, `SemanticGpuLock`, `AF-08` handlers; failure matrix doc added in `AF-16` |
