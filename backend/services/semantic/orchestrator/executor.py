@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from bson import ObjectId
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from backend.services.semantic.config import SemanticSettings, get_semantic_settings
 from backend.services.semantic.orchestrator.events import SemanticEventBroker, get_event_broker
@@ -26,7 +27,7 @@ from backend.services.semantic.stages.base import (
     get_stage_runner,
 )
 from backend.services.semantic.store.artifact_store import ArtifactStore, get_collection
-from backend.services.semantic.store.feature_store import FeatureStore, StaleFenceError
+from backend.services.semantic.store.feature_store import FeatureStore, StagedInFlightError, StaleFenceError
 from backend.services.semantic.store.idempotency import compute_config_hash, compute_idempotency_key
 from backend.services.semantic.store.lance_store import LanceVectorStore
 from backend.services.semantic.store.vector_store import VectorStore
@@ -707,15 +708,41 @@ class SemanticJobExecutor:
                 config_hash=cfg_hash,
                 upstream=up_idems,
                 provenance=prov,
-                run_meta={"job_id": job_id, "worker_id": self.worker_id, "attempt": curr_attempt},
+                run_meta={
+                    "job_id": job_id,
+                    "worker_id": self.worker_id,
+                    "attempt": curr_attempt,
+                    "fencing_token": fencing_token,
+                },
                 eligibility_source=str(jp_doc.get("eligibility_source", "computed")),
                 vector_table=vector_table,
                 stage_validator=_combined_validator,
                 fence_check=lambda: still_owned,
                 target_publish_state=gate_decision.target_publish_state,
             )
-        except StaleFenceError:
+        except StaleFenceError as exc:
+            await self._record_unit_failure(
+                job_id=job_id,
+                page_uid=page_uid,
+                stage_key=stage_key,
+                idem_key=idem_key,
+                attempt=curr_attempt,
+                code="STALE_FENCE",
+                message=str(exc),
+                retryable=True,
+            )
             raise
+        except (DuplicateKeyError, StagedInFlightError) as exc:
+            return await self._record_unit_failure(
+                job_id=job_id,
+                page_uid=page_uid,
+                stage_key=stage_key,
+                idem_key=idem_key,
+                attempt=curr_attempt,
+                code="STAGED_IN_FLIGHT" if isinstance(exc, StagedInFlightError) else "DUPLICATE_KEY",
+                message=str(exc),
+                retryable=True,
+            )
         except OSError as exc:
             err_code = "DISK_FULL" if exc.errno == errno.ENOSPC else "ARTIFACT_WRITE_ERROR"
             return await self._record_unit_failure(

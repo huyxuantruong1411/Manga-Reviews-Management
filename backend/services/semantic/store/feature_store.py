@@ -11,6 +11,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from backend.config import settings
+from backend.services.semantic.config import get_semantic_settings
 from backend.services.semantic.stages.base import UnitResult, ValidationIssue, validate_unit_result
 from backend.services.semantic.store.artifact_store import ArtifactStore, get_collection
 from backend.services.semantic.store.idempotency import compute_vector_id
@@ -21,6 +22,10 @@ logger = logging.getLogger(__name__)
 
 class StaleFenceError(RuntimeError):
     """Raised when a worker loses its chunk lease or fencing token prior to head commit."""
+
+
+class StagedInFlightError(RuntimeError):
+    """Raised when a matching `staged` document is actively owned by another running worker lease."""
 
 
 class FeatureStore:
@@ -173,7 +178,8 @@ class FeatureStore:
         features = get_collection(self.db, "sf_features")
         assert features is not None
         now = datetime.now(timezone.utc)
-        feature_oid = ObjectId()
+        tentative_oid = ObjectId()
+        feature_oid = tentative_oid
 
         # Step 1: Write artifacts to MinIO
         artifact_refs: list[dict[str, Any]] = []
@@ -278,7 +284,10 @@ class FeatureStore:
                     "idempotency_key": idempotency_key,
                 }
             )
-            if existing is not None and existing.get("publish_state") == "published":
+            if existing is None:
+                raise
+            existing_state = str(existing.get("publish_state") or "")
+            if existing_state == "published":
                 await self._cas_flip_head(
                     subject_type=unit_type,
                     subject_id=subject_id,
@@ -288,9 +297,91 @@ class FeatureStore:
                     now=now,
                 )
                 return existing
-            if existing is not None and existing.get("publish_state") == "held":
+            if existing_state == "held":
                 return existing
-            raise
+            if existing_state in {"staged", "rejected"}:
+                if existing_state == "staged":
+                    produced_at = existing.get("produced_at")
+                    if produced_at is not None and getattr(produced_at, "tzinfo", None) is None:
+                        produced_at = produced_at.replace(tzinfo=timezone.utc)
+                    staged_ttl_min = int(getattr(get_semantic_settings(), "staged_ttl_min", 60) or 60)
+                    existing_token = (existing.get("run") or {}).get("fencing_token")
+                    new_token = (run_meta or {}).get("fencing_token")
+                    if (
+                        produced_at is not None
+                        and (now - produced_at) < timedelta(minutes=staged_ttl_min)
+                        and existing_token is not None
+                        and existing_token != new_token
+                    ):
+                        chunks_col = get_collection(self.db, "sf_job_chunks")
+                        if chunks_col is not None:
+                            active_owner = await chunks_col.find_one(
+                                {
+                                    "fencing_token": existing_token,
+                                    "state": "running",
+                                    "lease_until": {"$gt": now},
+                                }
+                            )
+                            if active_owner is not None:
+                                raise StagedInFlightError(
+                                    f"STAGED_IN_FLIGHT: active owner owns staged feature for {subject_id}/{stage_key}"
+                                )
+
+                reclaim_set = {k: v for k, v in doc.items() if k not in {"_id", "attempt"}}
+                reclaim_set["publish_state"] = "staged"
+                reclaim_set["reclaimed_at"] = now
+                reclaim_set["reclaimed_from"] = existing_state
+                reclaimed = await features.find_one_and_update(
+                    {"_id": existing["_id"], "publish_state": {"$in": ["staged", "rejected"]}},
+                    {
+                        "$set": reclaim_set,
+                        "$unset": {"stale_reason": "", "validation_issues": ""},
+                        "$inc": {"attempt": 1},
+                    },
+                    return_document=ReturnDocument.AFTER,
+                )
+                if reclaimed is None:
+                    reread = await features.find_one(
+                        {
+                            "subject_digest": subject_digest,
+                            "stage_key": stage_key,
+                            "idempotency_key": idempotency_key,
+                        }
+                    )
+                    if reread is not None and reread.get("publish_state") == "published":
+                        await self._cas_flip_head(
+                            subject_type=unit_type,
+                            subject_id=subject_id,
+                            stage_key=stage_key,
+                            feature_id=reread["_id"],
+                            idempotency_key=idempotency_key,
+                            now=now,
+                        )
+                        return reread
+                    if reread is not None and reread.get("publish_state") == "held":
+                        return reread
+                    raise StagedInFlightError(
+                        f"STAGED_IN_FLIGHT: concurrent transition while reclaiming {subject_id}/{stage_key}"
+                    )
+
+                feature_oid = reclaimed["_id"]
+                doc = reclaimed
+                if feature_oid != tentative_oid:
+                    art_col = get_collection(self.db, "sf_artifacts")
+                    for aref in artifact_refs:
+                        akey = aref.get("key")
+                        if akey:
+                            await self.artifact_store.remove_ref(akey, {"type": "feature", "id": str(tentative_oid)})
+                            if art_col is not None:
+                                await art_col.update_one(
+                                    {"key": akey},
+                                    {
+                                        "$addToSet": {"refs": {"type": "feature", "id": str(feature_oid)}},
+                                        "$set": {"orphan_since": None},
+                                    },
+                                )
+            else:
+                raise
 
         # Step 4: Validate (WAP Audit)
         issues = validate_unit_result(result)
