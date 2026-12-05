@@ -36,7 +36,7 @@ class OpenAICompatVlmBackend(VlmBackend):
         self._api_key = (api_key or "").strip()
         self.is_external = not is_local_url(self.base_url)
 
-    async def generate_structured(self, req: VlmRequest) -> VlmResponse:
+    async def _generate_structured(self, req: VlmRequest) -> VlmResponse:
         model_name = req.model or self.model
         image_b64 = base64.b64encode(req.som_image_bytes).decode("ascii")
         data_uri = f"data:{req.mime_type};base64,{image_b64}"

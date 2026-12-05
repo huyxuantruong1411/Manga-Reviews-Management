@@ -184,7 +184,13 @@ class TestVlmBackendAndPrivacy(unittest.IsolatedAsyncioTestCase):
         req = VlmRequest(page_uid="p1", som_image_bytes=b"abc", prompt="p", json_schema={})
         with patch.dict(os.environ, {"ENVIRONMENT": "production"}):
             with self.assertRaises(VlmPrivacyError) as ctx:
-                await fake.generate_structured(req)
+                await fake.generate_with_gate(
+                    req=req,
+                    db=None,
+                    sem_settings=SemanticSettings(enabled=True, vlm_backend="ollama"),
+                    job_options={},
+                    job_id="job-prod-guard",
+                )
             self.assertEqual(ctx.exception.code, "FAKE_BACKEND_FORBIDDEN_IN_PRODUCTION")
 
         # create_vlm_backend returns None when off

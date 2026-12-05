@@ -44,7 +44,7 @@ class GeminiVlmBackend(VlmBackend):
         super().__init__(model=model)
         self._api_key = (api_key or "").strip()
 
-    async def generate_structured(self, req: VlmRequest) -> VlmResponse:
+    async def _generate_structured(self, req: VlmRequest) -> VlmResponse:
         if not self._api_key:
             raise VlmError("GEMINI_API_KEY_MISSING", "Gemini API key is not configured", retryable=False)
 

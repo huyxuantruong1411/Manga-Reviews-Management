@@ -87,8 +87,8 @@ class VlmBackend(ABC):
         self.model = model
 
     @abstractmethod
-    async def generate_structured(self, req: VlmRequest) -> VlmResponse:
-        """Execute structured JSON-schema generation on a single SoM page image."""
+    async def _generate_structured(self, req: VlmRequest) -> VlmResponse:
+        """Execute structured JSON-schema generation on a single SoM page image (call via `generate_with_gate`)."""
 
     async def generate_with_gate(
         self,
@@ -119,4 +119,4 @@ class VlmBackend(ABC):
                 model=req.model or self.model,
                 bytes_sent=len(req.som_image_bytes),
             )
-        return await self.generate_structured(req)
+        return await self._generate_structured(req)

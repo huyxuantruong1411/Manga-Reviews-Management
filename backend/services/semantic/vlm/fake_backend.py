@@ -28,7 +28,7 @@ class FakeVlmBackend(VlmBackend):
         self._responder = responder
         self.calls: list[VlmRequest] = []
 
-    async def generate_structured(self, req: VlmRequest) -> VlmResponse:
+    async def _generate_structured(self, req: VlmRequest) -> VlmResponse:
         assert_fake_not_production()
         self.calls.append(req)
         if self._responder is not None:
