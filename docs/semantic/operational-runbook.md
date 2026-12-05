@@ -65,6 +65,7 @@ uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
 - Verify mandatory MongoDB indexes: `uv run --project backend python .antigravity/skills/verify_indexes.py`
 - Non-destructive Phase 2 multi-stage reuse check: `uv run --project backend python scripts/semantic/smoke_phase2.py --pages-per-manga 3`
 - Non-destructive `>= 1,000`-page release soak: `uv run --project backend python scripts/semantic/soak_release.py`
+- Failure-injection test matrix (all 10 scenarios): [Semantic Failure-Injection Matrix](failure-injection-matrix.md)
 
 ## 6. Backup & Recovery (`sf_labels`, `sf_page_sets`, Overrides)
 

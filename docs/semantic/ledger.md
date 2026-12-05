@@ -39,7 +39,7 @@
 | AF-13 | P2 | Document `seq.reid` greedy cosine + anti-poisoning test | Pending | Scheduled after AF-12 |
 | AF-14 | P2 | Real standalone MongoDB 7 test lane (`@pytest.mark.real_mongo` + CI `mongo:7`) | Pending | Scheduled after AF-13 |
 | AF-15 | P2 | Cite `dedc05c..126a133` alongside local `sf-*` tags in docs/runbook | Pending | Scheduled after AF-14 |
-| AF-16 | P2 | `docs/semantic/failure-injection-matrix.md` + missing FI scenarios (#1/#5/#9/#10) | Pending | Scheduled after AF-15 |
+| AF-16 | P2 | `docs/semantic/failure-injection-matrix.md` + missing FI scenarios (#1/#5/#9/#10) | Verified | This commit: `test_failure_injection_matrix.py` `4 passed`, `test_executor.py` `3 passed` |
 | AF-17 | P2 | `VlmBackend._generate_structured` private + AST privacy gate test | Pending | Scheduled after AF-16 |
 
 ---
@@ -99,7 +99,7 @@
 | SF-212 | P0 | Frontend Tabs 3-5 + Exports | Verified | `biome check`, `tsc -b`, `vite build` clean | N/A (FE) |
 | SF-213 | P0 | Frontend E2E + A11y + Responsive (Tabs 3-5) | Verified | Playwright `semantic-lab.spec.ts` desktop & mobile passed | N/A (FE) |
 | SF-214 | P2 | `cur.t4_spread` | Verified | `U:passed(1), P:passed(1)` (flag-only detection) | N/A (CPU heuristic) |
-| SF-215 | P0 | Phase 2 Gate | Partial | 210-page synthetic soak & real `smoke_phase2.py` (`96/96` units, 100% reuse) ran; 10-scenario FI matrix doc + missing #1/#5/#9/#10 tests pending `AF-16` | CPU-only run (`manga109_yolo`/`manga_ocr_base` absent) |
+| SF-215 | P0 | Phase 2 Gate | Verified (post-AF-01, AF-16; CPU-only) | 210-page soak (`phase2_soak`), `smoke_phase2.py` (`96/96` units, 100% reuse), and all 10 failure-injection scenarios (`failure-injection-matrix.md` + `test_failure_injection_matrix.py` `4 passed` + `test_executor.py` `3 passed`) | CPU-only run (`manga109_yolo`/`manga_ocr_base` absent -> handler contracts verified) |
 
 ## Phase 3 — GPU Encoders & Tagging
 

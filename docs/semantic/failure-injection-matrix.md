@@ -1,0 +1,16 @@
+# Semantic Failure-Injection Test Matrix (`11 §9`, `AF-16`)
+
+> Maps every mandatory failure-injection scenario from the reliability specification to its automated tests, enforced invariants, and CI status.
+
+| # | Scenario (`11 §9`) | Primary Tests | Enforced Invariant | Status |
+|---|---|---|---|---|
+| 1 | `kill -9` / worker lease loss mid-chunk + same-key retry | `test_executor.py::test_executor_failure_injections_1_to_10`, `test_feature_store_retry_and_fence.py::test_retry_after_stale_fence_rejection_succeeds`, `test_feature_store_retry_and_fence.py::test_retry_after_crash_leaving_staged_doc_succeeds`, `test_failure_injection_matrix.py::test_fi_01_retry_same_key_after_lease_loss_and_crash` | Stuck chunk lease recovered cleanly; stale zombie worker blocked by `StaleFenceError`; retry with the same `idempotency_key` atomically reclaims `staged`/`rejected` without `DuplicateKeyError` | Pass (CI) |
+| 2 | Subprocess / unit runtime crash mid-chunk | `test_executor.py::test_executor_failure_injections_1_to_10`, `test_subprocess_stage.py::test_subprocess_stage_roundtrip_missing_model_and_cancellation` | Failed unit recorded as `RETRYABLE_FAILED`; sibling units commit normally | Pass (CI) |
+| 3 | Transient MinIO read/write error | `test_executor.py::test_executor_failure_injections_1_to_10` | Partial job recoverable via `retry_failed_units` without corrupting completed siblings | Pass (CI) |
+| 4 | Transient MongoDB failure mid-WAP commit | `test_executor.py::test_executor_failure_injections_1_to_10`, `test_feature_store_reclaim_and_fence.py::test_simulated_crash_between_stage_and_cas_head_flip_recovers_cleanly` | `sf_feature_heads` never points to missing or half-written feature documents | Pass (CI) |
+| 5 | Redis offline mid-job | `test_executor.py::test_executor_failure_injections_1_to_10`, `test_failure_injection_matrix.py::test_fi_05_redis_down_mid_job_preserves_ledger_and_resumes` | Pub/sub & lock outages degrade gracefully; `sf_stage_runs` ledger preserves `SUCCEEDED` units and pauses/resumes cleanly | Pass (CI) |
+| 6 | Simulated GPU OOM | `test_executor.py::test_executor_failure_injections_1_to_10` | Batch size automatically halves (`8 -> 4 -> 2`) on `OOMRetryError` until unit succeeds | Pass (CI) |
+| 7 | Page deleted mid-job | `test_executor.py::test_executor_failure_injections_1_to_10` | Worker re-checks `chapters.pages` before compute and skips with `skip_reason="page_deleted"` | Pass (CI) |
+| 8 | Two overlapping jobs on the same page | `test_executor.py::test_executor_failure_injections_1_to_10` | Stage-run idempotency / head reuse guarantees computation runs once across overlapping jobs | Pass (CI) |
+| 9 | Simulated `ENOSPC` disk full on layer write | `test_executor.py::test_executor_failure_injections_1_to_10`, `test_failure_injection_matrix.py::test_fi_09_enospc_layer_write_returns_disk_full_without_head_flip` | Fails explicitly with `error_code="DISK_FULL"` and zero `sf_feature_heads` promotion | Pass (CI) |
+| 10 | Chapter `pages_revision` changed mid-job | `test_executor.py::test_executor_failure_injections_1_to_10`, `test_failure_injection_matrix.py::test_fi_10_pages_revision_bump_mid_job_flags_stale` | Worker detects revision mismatch and marks unit `skipped` with `skip_reason="stale_revision"` | Pass (CI) |
