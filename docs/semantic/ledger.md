@@ -33,14 +33,14 @@
 | AF-07 | P0 | `qa.vlm_consistency` full 07D §4 (`chr.pose` producer-consumer, quote/count, 3-part rule) | Verified | `c1a7048`: `pytest` `10 passed` (10-trap recall `>= 0.90`) |
 | AF-08 | P0 | ONNX `yolo_layout` & `manga_ocr` handlers; honest `chr.gaze` `NOT_IMPLEMENTED:gazelle_handler` | Verified (handler contracts) | `0b96c39`: `pytest` `26 passed`; real weights for `manga109_yolo`/`manga_ocr_base` not installed yet |
 | AF-09 | P0 | JUnit XML (`xunit2`) driven `report_readiness.py` + `UNVERIFIED_BY_TEST` guard | Verified | `2e91c64`: `test_report_readiness_junit` `2 passed`; `readiness-report.md` rebuilt from `181 passed` + `2 passed, 5 skipped` `@model` |
-| AF-10 | P0 | Align ledgers with `03_LEDGER_CORRECTIONS.md` + Bằng chứng model thật | In progress | This commit (`docs/semantic/ledger.md` + roadmap ledger) |
-| AF-11 | P2 | Restore LF EOL on 3 backend files | Pending | Next commit |
-| AF-12 | P2 | `split` (`calibration`/`evaluation`) isolation on `sf_labels` & `sf_golden_labels` | Pending | Scheduled after AF-11 |
-| AF-13 | P2 | Document `seq.reid` greedy cosine + anti-poisoning test | Pending | Scheduled after AF-12 |
-| AF-14 | P2 | Real standalone MongoDB 7 test lane (`@pytest.mark.real_mongo` + CI `mongo:7`) | Pending | Scheduled after AF-13 |
-| AF-15 | P2 | Cite `dedc05c..126a133` alongside local `sf-*` tags in docs/runbook | Pending | Scheduled after AF-14 |
-| AF-16 | P2 | `docs/semantic/failure-injection-matrix.md` + missing FI scenarios (#1/#5/#9/#10) | Verified | This commit: `test_failure_injection_matrix.py` `4 passed`, `test_executor.py` `3 passed` |
-| AF-17 | P2 | `VlmBackend._generate_structured` private + AST privacy gate test | Pending | Scheduled after AF-16 |
+| AF-10 | P0 | Align ledgers with `03_LEDGER_CORRECTIONS.md` + Bằng chứng model thật | Verified | `cee9303`: updated `docs/semantic/ledger.md` + roadmap ledger |
+| AF-11 | P2 | Restore LF EOL on 3 backend files | Verified | `db22e2c`: `chapter_service.py`, `content_deletion_service.py`, `pyproject.toml` normalized (+49/+10/+14 vs `-w` identical) |
+| AF-12 | P2 | `split` (`calibration`/`evaluation`) isolation on `sf_labels` & `sf_golden_labels` | Verified | `99d44dd`: `splits.py`, `m_20261205_semantic_label_split.py`, `pytest` `17 passed`, `315 routes` synced |
+| AF-13 | P2 | Document `seq.reid` greedy cosine + anti-poisoning test | Verified | `489b33a`: `adr-002` + `stage-catalog.md` + `test_seq_reid.py` `2 passed` |
+| AF-14 | P2 | Real standalone MongoDB 7 test lane (`@pytest.mark.real_mongo` + CI `mongo:7`) | Verified | `13686fc`: `test_real_mongo_invariants.py` + `ci.yml` (`7 passed, 0 skipped` on live MongoDB) |
+| AF-15 | P2 | Cite `dedc05c..126a133` alongside local `sf-*` tags in docs/runbook | Verified | `a0df6de`: `operational-runbook.md` + `ledger.md` updated |
+| AF-16 | P2 | `docs/semantic/failure-injection-matrix.md` + missing FI scenarios (#1/#5/#9/#10) | Verified | `a8009cc`: `test_failure_injection_matrix.py` `4 passed`, `test_executor.py` `3 passed` |
+| AF-17 | P2 | `VlmBackend._generate_structured` private + AST privacy gate test | Verified | `0ea1f59`: `test_vlm_privacy_gate_ast_guard.py` + VLM suite `12 passed` |
 
 ---
 
@@ -118,7 +118,7 @@
 
 | ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
 |---|---|---|---|---|---|
-| SF-400 | P0 | VLM backends + 2-layer privacy gate | Verified (AST guard pending `AF-17`) | 2-layer opt-in + `audit_logs` + 0 HTTP calls spy pass (`test_vlm_backend_and_privacy`) | N/A (privacy gate + HTTP spy) |
+| SF-400 | P0 | VLM backends + 2-layer privacy gate | Verified (post-AF-17 AST guard) | `0ea1f59`: `_generate_structured` private + `test_vlm_privacy_gate_ast_guard.py` + 2-layer opt-in + HTTP spy = 0 | N/A (privacy gate + HTTP spy) |
 | SF-401 | P0 | `vlm.page` | Partial | `AF-06` (`9b9aa25`) fixed 07B evidence-first schema, 25-entity cap & MANGO-lite panel loop (`U:passed(4)`), `HELD` enforced | `FakeVlmBackend` only; real Gemini pilot pending `UP-05` |
 | SF-402 | P0 | `qa.vlm_consistency` | Verified (post-AF-07) | `c1a7048`: `chr.pose` producer-consumer contract + `qa_policy.consistency.*` + `QUOTE_MISMATCH`/`COUNT_MISMATCH` + 3-part rule (`U:passed(7)`, 10-trap recall `>=0.90`) | Synthetic oracle + `FakeVlm` payloads |
 | SF-403 | P0 | Full QA Gate + HITL service | Verified (post-AF-05) | `b20f05b`: zero-orphan `held`->`sf_hitl_items`, `hitl_max_open` overflow flag, T1A/T1B routing (`9 passed`) | Synthetic/in-memory |
@@ -133,7 +133,7 @@
 | ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
 |---|---|---|---|---|---|
 | SF-500 | P1 | `SequenceExecutor` + context policy | Verified | `pytest -k sequence_executor` passed (`window`/`chapter`/`selected_only`, `context_complete`) | N/A |
-| SF-501 | P1 | `seq.reid` | Verified (synthetic only, experimental) | Greedy cosine + hard same-panel cannot-link (`violations=0`, `mode="experimental"`); anti-poisoning test/doc queued in `AF-13` | `unavailable` without `dinov2_vitl14_reg` |
+| SF-501 | P1 | `seq.reid` | Verified (synthetic only, experimental) | `489b33a`: greedy cosine + hard same-panel cannot-link (`violations=0`, `mode="experimental"`) + Bank anti-poisoning test (`U:passed(2)`) | `unavailable` without `dinov2_vitl14_reg` |
 | SF-502 | P1 | `seq.scene` | Verified | `U:passed(1)` DP segmentation `L_min=2`, `mode="dp_heuristic"` | N/A (heuristic) |
 | SF-503 | P1 | `seq.mnkg` + graph indexes + `/graph/*` | Verified | `U:passed(2)` + `test_semantic_cascade` (`sf_graph_nodes`/`sf_graph_edges`, `/graph/{characters,neighbors}`) | N/A |
 | SF-504 | P2 | `seq.coref` | Partial | `U:passed(1)` (`W=2` sliding window on mock `vlm.page` + `seq.reid`) | Depends on `vlm.page` real pilot (`UP-05`) |
@@ -161,19 +161,19 @@
 
 | ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
 |---|---|---|---|---|---|
-| SF-700 | P0 | Docs synchronization + runbook + CHANGELOG | Verified (updating for AF-01..17) | `check_docs.py` PASS, `generate_api_routes.py --check` PASS | N/A |
-| SF-701 | P0 | Full regression + soak on real library | Partial (sandbox re-verification pending user run of `soak_release.py`) | Prior candidate (`sf-phase-7-release-candidate`) reported `soak_release.py --pages 1020` (4 mangas, `13.36 p/s`); post-`AF-09` semantic suite `181 passed` + `2 passed, 5 skipped` `@model` | `wd_swinv2_v3` & `dwpose_onnx` only |
-| SF-702 | P0 | Release Gate (`11 §12`) | **Chưa đạt** | Structural release candidate ready after `AF-01..AF-17`, but fails full Release Gate Criteria #1 (many P0/P1 items remain `Partial` without downloaded models) and #5 (user calibration/baseline labels `Deferred(user)`) | Partial (`2/5` GPU models) |
+| SF-700 | P0 | Docs synchronization + runbook + CHANGELOG | Verified | `check_docs.py` PASS (`ai-context` 2371/2400), `generate_api_routes.py --check` PASS (`315 routes`), `failure-injection-matrix.md`, `readiness-report.md` JUnit-driven | N/A |
+| SF-701 | P0 | Full regression + soak on real library | Partial (user re-run `soak_release.py` pending `UP-04`) | Post-`AF-17` local gate (`6bfdb2b`): `check_python` 509 clean, semantic+runtimes `207 passed, 14 deselected`, `@model` `2 passed, 5 skipped`, `@real_mongo` `7 passed`, legacy `412 passed, 2 skipped`, `verify_indexes` OK, FE `check`/`typecheck`/`build` + Playwright `66 passed` | `wd_swinv2_v3` & `dwpose_onnx` only |
+| SF-702 | P0 | Release Gate (`11 §12`) | **Chưa đạt** | Structural & audit fixes (`AF-01..AF-17`) complete and local-verified, but fails full Release Gate Criteria #1 (`Partial` without remaining models) and #5 (user calibration/baseline labels `Deferred(user)`) | Partial (`2/5` GPU models) |
 
 ### Release Gate Breakdown (`03 §3` / `11 §12`)
 
 | # | Criterion | Status | Notes |
 |---|---|---|---|
-| 1 | All P0/P1 `Verified` | **Fail (`Partial`)** | `AF-01..AF-09` fixed code/readiness gaps; `SF-203/204/206/301/302/303/305/308/401/408` remain `Partial` until models/labels run |
-| 2 | Command gate green (local) | **Pass** | Lint, Python checks, semantic + runtime + backend tests, FE check/typecheck/build/E2E pass locally |
-| 3 | Honest JUnit-driven readiness | **Pass (post-AF-09)** | `2e91c64` removed hardcoded sets; `readiness-report.md` generated from executed JUnit XML (`181 passed` + `2 passed, 5 skipped` `@model`) |
-| 4 | Vertical slice + 100% reuse + export on real manga | **User re-verify (`UP-04`)** | Prior run reported `soak_release.py --pages 1020`; user should re-run after `AF-01..17` + `install_models.py` |
+| 1 | All P0/P1 `Verified` | **Fail (`Partial`)** | `AF-01..AF-17` fixed code/readiness/audit gaps; `SF-203/204/206/301/302/303/305/308/401/408` remain `Partial` until models/labels run |
+| 2 | Command gate green (local) | **Pass** | `509` Python clean, `207+2+7+412` pytest pass (`5` `@model` skipped for missing weights), FE build + `66` Playwright pass locally |
+| 3 | Honest JUnit-driven readiness | **Pass (post-AF-09 `2e91c64`)** | `readiness-report.md` generated strictly from executed JUnit XML (`semantic-main-junit.xml`, `semantic-model-junit.xml`) |
+| 4 | Vertical slice + 100% reuse + export on real manga | **User re-verify (`UP-04`)** | Prior run reported `soak_release.py --pages 1020`; user should re-run after `install_models.py` |
 | 5 | Curation criteria + `07D §9` baselines on user labels | **Deferred (user)** | Requires >=100 curation labels (`UP-02`) and golden L1-L3 labels (`UP-03`) |
-| 6 | Safety (no unintended outbound HTTP, no secrets/weights in git, cascade, up/down migrations) | **Pass (AF-11 EOL pending)** | HTTP spy=0, `FakeVlmBackend` prod guard, clean git tree; EOL cleanup in `AF-11` |
-| 7 | Complete docs matching code | **Pass** | Updated across `AF-03/04/05/08/09/10` (`AF-13/15/16` next) |
-| 8 | Operational runbook | **Pass** | Covers `held` orphans, `SemanticGpuLock`, `AF-08` handlers; failure matrix doc added in `AF-16` |
+| 6 | Safety (no unintended outbound HTTP, no secrets/weights in git, cascade, up/down migrations) | **Pass (`AF-11`, `AF-17`)** | `_generate_structured` private + AST guard, HTTP spy=0, LF restored (`db22e2c`), clean `git status` |
+| 7 | Complete docs matching code | **Pass** | Updated across `AF-03..AF-17` (`check_docs.py` & `api-routes.md` green) |
+| 8 | Operational runbook | **Pass** | Covers `held` orphans, `SemanticGpuLock`, `AF-08` handlers, `AF-15` commit range, `AF-16` failure matrix |
