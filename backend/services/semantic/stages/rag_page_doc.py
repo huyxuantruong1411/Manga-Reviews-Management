@@ -56,14 +56,14 @@ def compose_rag_page_document(inputs: dict[str, Any]) -> dict[str, Any]:
         for cl in vlm_page.get("claims") or []:
             if not isinstance(cl, dict):
                 continue
-            status = str(cl.get("status") or "verified").lower()
+            status = str(cl.get("verdict") or cl.get("status") or "supported").lower()
             if status in {"contradicted", "rejected", "held"}:
                 excluded_claim_count += 1
                 continue
             included_claims.append(
                 {
-                    "claim_id": str(cl.get("claim_id") or ""),
-                    "subject": str(cl.get("subject_id") or cl.get("subject_mark") or "PAGE"),
+                    "claim_id": str(cl.get("id") or cl.get("claim_id") or ""),
+                    "subject": str(cl.get("subject_id") or cl.get("subject_ref") or cl.get("subject_mark") or "PAGE"),
                     "predicate": str(cl.get("predicate") or ""),
                     "object": str(cl.get("object") or ""),
                 }

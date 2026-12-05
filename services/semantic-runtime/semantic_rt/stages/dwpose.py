@@ -93,6 +93,54 @@ class _DWPoseOnnxSession:
         return kpts
 
 
+def compute_character_pose_entry(
+    *,
+    idx: int,
+    entity: dict[str, Any],
+    kpts: list[list[float]],
+    tau_hand: float = 0.50,
+) -> dict[str, Any]:
+    """Build normalized `chr.pose` character entry with threshold-gated `hands_free` (`07D §4`, AF-07)."""
+    bbox = entity.get("body_bbox") or entity.get("bbox") or [0.0, 0.0, 1.0, 1.0]
+    hand_slice = kpts[91:133] if len(kpts) >= 133 else kpts[9:11]
+    c_hand_mean = round(sum(float(p[2]) for p in hand_slice) / max(1, len(hand_slice)), 4)
+    wrist_left = kpts[9] if len(kpts) > 9 else None
+    wrist_right = kpts[10] if len(kpts) > 10 else None
+    hands_visible = c_hand_mean >= 0.35 or (
+        (wrist_left is not None and wrist_left[2] >= 0.4) or (wrist_right is not None and wrist_right[2] >= 0.4)
+    )
+    # Emit boolean `hands_free` ONLY when hand keypoint confidence reaches tau_hand; else None!
+    hands_free: bool | None
+    if c_hand_mean >= float(tau_hand):
+        hands_free = not bool(entity.get("holding_object_overlap", False))
+    else:
+        hands_free = None
+    p_chibi = estimate_chibi_probability(body_bbox=bbox, face_bbox=entity.get("face_bbox"))
+    return {
+        "entity_id": str(entity.get("entity_id") or f"e{idx}"),
+        "panel_id": entity.get("panel_id"),
+        "bbox": list(bbox),
+        "keypoint_count": len(kpts),
+        "keypoints": kpts,
+        "c_hand_mean": c_hand_mean,
+        "p_chibi": p_chibi,
+        "hands_visible": hands_visible,
+        "hands_free": hands_free,
+        "pose_summary": {
+            "hands_visible": hands_visible,
+            "hands_free": hands_free,
+            "wrist_left": wrist_left,
+            "wrist_right": wrist_right,
+            "torso_orientation": "upright",
+        },
+        "q": {
+            "raw_conf": round(sum(float(p[2]) for p in kpts[:17]) / max(1, min(17, len(kpts))), 4),
+            "calibrated_conf": None,
+            "conf_status": "uncalibrated",
+        },
+    }
+
+
 @register_runtime_handler("chr.pose")
 def handle_chr_pose(
     env: RuntimeEnvelope,
@@ -148,6 +196,7 @@ def handle_chr_pose(
         try:
             rgb = load_rgb_image_safe(u.image_path)
             h, w = rgb.shape[:2]
+            tau_hand = float((env.config or {}).get("tau_hand", 0.50))
             chars_out: list[dict[str, Any]] = []
             for idx, ent in enumerate(entities):
                 bbox = ent.get("body_bbox") or ent.get("bbox") or [0.0, 0.0, 1.0, 1.0]
@@ -157,41 +206,7 @@ def handle_chr_pose(
                 px2 = min(w, max(px1 + 1, int(round(x2 * w))))
                 py2 = min(h, max(py1 + 1, int(round(y2 * h))))
                 kpts = sess.estimate_crop(rgb[py1:py2, px1:px2], bbox, (h, w))
-
-                # COCO-Wholebody 133: 9=left_wrist, 10=right_wrist, 91..132=42 hand keypoints
-                hand_slice = kpts[91:133] if len(kpts) >= 133 else kpts[9:11]
-                c_hand_mean = round(
-                    sum(float(p[2]) for p in hand_slice) / max(1, len(hand_slice)),
-                    4,
-                )
-                wrist_left = kpts[9] if len(kpts) > 9 else None
-                wrist_right = kpts[10] if len(kpts) > 10 else None
-                hands_visible = c_hand_mean >= 0.35 or (
-                    (wrist_left is not None and wrist_left[2] >= 0.4)
-                    or (wrist_right is not None and wrist_right[2] >= 0.4)
-                )
-                p_chibi = estimate_chibi_probability(body_bbox=bbox, face_bbox=ent.get("face_bbox"))
-                chars_out.append(
-                    {
-                        "entity_id": str(ent.get("entity_id") or f"e{idx}"),
-                        "panel_id": ent.get("panel_id"),
-                        "keypoint_count": len(kpts),
-                        "keypoints": kpts,
-                        "c_hand_mean": c_hand_mean,
-                        "p_chibi": p_chibi,
-                        "pose_summary": {
-                            "hands_visible": hands_visible,
-                            "wrist_left": wrist_left,
-                            "wrist_right": wrist_right,
-                            "torso_orientation": "upright",
-                        },
-                        "q": {
-                            "raw_conf": round(sum(float(p[2]) for p in kpts[:17]) / max(1, min(17, len(kpts))), 4),
-                            "calibrated_conf": None,
-                            "conf_status": "uncalibrated",
-                        },
-                    }
-                )
+                chars_out.append(compute_character_pose_entry(idx=idx, entity=ent, kpts=kpts, tau_hand=tau_hand))
             emit(
                 {
                     "type": "unit_result",

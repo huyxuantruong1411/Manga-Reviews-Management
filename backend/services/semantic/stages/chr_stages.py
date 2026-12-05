@@ -101,6 +101,12 @@ class ChrPoseStage:
     async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult | UnitFailure]:
         ctx_dict = dict(ctx) if isinstance(ctx, dict) else {}
         ctx_dict.setdefault("sem_settings", get_semantic_settings())
+        cfg = dict(ctx_dict.get("config") or {})
+        if "tau_hand" not in cfg:
+            from backend.services.semantic.qa.policy import load_effective_qa_policy
+
+            cfg["tau_hand"] = load_effective_qa_policy()[0].consistency.tau_hand
+        ctx_dict["config"] = cfg
 
         non_empty_units: list[ExecutionUnit] = []
         for u in units:
@@ -178,6 +184,12 @@ class ChrGazeStage:
     async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult | UnitFailure]:
         ctx_dict = dict(ctx) if isinstance(ctx, dict) else {}
         ctx_dict.setdefault("sem_settings", get_semantic_settings())
+        cfg = dict(ctx_dict.get("config") or {})
+        if "tau_hand" not in cfg:
+            from backend.services.semantic.qa.policy import load_effective_qa_policy
+
+            cfg["tau_hand"] = load_effective_qa_policy()[0].consistency.tau_hand
+        ctx_dict["config"] = cfg
         try:
             async for item in self._runner.run(units, ctx_dict):
                 yield item
