@@ -155,16 +155,20 @@ class TestVlmConsistencyOracle(unittest.IsolatedAsyncioTestCase):
             page_uid="p-con-1",
             tags=[{"tag": "empty_hands", "score": 0.92}, {"tag": "standing", "score": 0.85}],
             vlm_payload={
+                "reasoning_trace": [{"step": "Swinging katana claim", "evidence_refs": ["PAGE"]}],
                 "summary": "Warrior swings a katana.",
-                "panel_descriptions": [],
+                "panels": [],
+                "entities": [],
                 "claims": [
                     {
-                        "claim_id": "cl-katana",
-                        "subject_mark": "PAGE",
+                        "id": "cl-katana",
+                        "type": "action",
+                        "subject_ref": "PAGE",
                         "predicate": "holding",
                         "object": "katana",
                         "raw_conf": 0.90,
-                        "grounding_panel_mark": "PAGE",
+                        "panel_id": "PAGE",
+                        "box_refs": ["PAGE"],
                     }
                 ],
                 "speaker_links": [],
@@ -189,16 +193,20 @@ class TestVlmConsistencyOracle(unittest.IsolatedAsyncioTestCase):
             page_uid="p-con-2",
             tags=[{"tag": "katana", "score": 0.94}],
             vlm_payload={
+                "reasoning_trace": [{"step": "Draws sword claim", "evidence_refs": ["PAGE"]}],
                 "summary": "Hero draws a sword.",
-                "panel_descriptions": [],
+                "panels": [],
+                "entities": [],
                 "claims": [
                     {
-                        "claim_id": "cl-sword",
-                        "subject_mark": "PAGE",
+                        "id": "cl-sword",
+                        "type": "action",
+                        "subject_ref": "PAGE",
                         "predicate": "holding",
                         "object": "sword",
                         "raw_conf": 0.92,
-                        "grounding_panel_mark": "PAGE",
+                        "panel_id": "PAGE",
+                        "box_refs": ["PAGE"],
                     }
                 ],
                 "speaker_links": [],
@@ -220,16 +228,20 @@ class TestVlmConsistencyOracle(unittest.IsolatedAsyncioTestCase):
             page_uid="p-con-3",
             tags=[{"tag": "chibi", "score": 0.95}],
             vlm_payload={
+                "reasoning_trace": [{"step": "Proportion claim", "evidence_refs": ["PAGE"]}],
                 "summary": "Realistic tall adult standing formally.",
-                "panel_descriptions": [],
+                "panels": [],
+                "entities": [],
                 "claims": [
                     {
-                        "claim_id": "cl-chibi",
-                        "subject_mark": "PAGE",
+                        "id": "cl-chibi",
+                        "type": "attribute",
+                        "subject_ref": "PAGE",
                         "predicate": "appearance",
                         "object": "realistic_adult_proportions",
                         "raw_conf": 0.88,
-                        "grounding_panel_mark": "PAGE",
+                        "panel_id": "PAGE",
+                        "box_refs": ["PAGE"],
                     }
                 ],
                 "speaker_links": [],

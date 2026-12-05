@@ -37,8 +37,12 @@ class FakeVlmBackend(VlmBackend):
             payload = dict(self._responses[req.page_uid])
         else:
             payload = {
+                "reasoning_trace": [
+                    {"step": f"Observed page {req.page_uid} structure", "evidence_refs": ["PAGE"]},
+                ],
                 "summary": f"Synthetic VLM analysis for {req.page_uid}",
-                "panel_descriptions": [],
+                "panels": [],
+                "entities": [],
                 "claims": [],
                 "speaker_links": [],
                 "shot_notes": [],

@@ -55,28 +55,37 @@ class TestVlmPageStage(unittest.IsolatedAsyncioTestCase):
 
         fake_vlm = FakeVlmBackend(
             responder=lambda req: {
-                "summary": "Hero holds a lantern inside a dark corridor.",
-                "panel_descriptions": [
+                "reasoning_trace": [
                     {
-                        "panel_mark": "P1",
+                        "step": "Identified character holding a lantern inside panel P1",
+                        "evidence_refs": ["P1", "C1"] if "C1" in req.prompt else ["P1"],
+                    }
+                ],
+                "summary": "Hero holds a lantern inside a dark corridor.",
+                "panels": [
+                    {
+                        "panel_id": "P1",
                         "caption": "Character holds lantern",
                         "setting": "corridor",
                         "action": "walking",
                     }
                 ],
+                "entities": [{"entity_id": "C1", "role": "hero", "raw_conf": 0.9}] if "C1" in req.prompt else [],
                 "claims": [
                     {
-                        "claim_id": "cl-1",
-                        "subject_mark": "C1" if "C1" in req.prompt else "P1",
+                        "id": "cl-1",
+                        "type": "action",
+                        "subject_ref": "C1" if "C1" in req.prompt else "P1",
                         "predicate": "holding",
                         "object": "lantern",
                         "raw_conf": 0.91,
-                        "grounding_panel_mark": "P1",
+                        "panel_id": "P1",
+                        "box_refs": ["C1"] if "C1" in req.prompt else ["P1"],
                         "evidence_quote": "Look there!",
                     }
                 ],
                 "speaker_links": (
-                    [{"bubble_mark": "B1", "speaker_mark": "C1", "addressee_mark": "PAGE", "confidence": 0.87}]
+                    [{"bubble_mark": "B1", "speaker_mark": "C1", "addressee_mark": "PAGE", "raw_conf": 0.87}]
                     if "B1" in req.prompt and "C1" in req.prompt
                     else []
                 ),
