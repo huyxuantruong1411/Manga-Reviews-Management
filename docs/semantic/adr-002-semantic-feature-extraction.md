@@ -38,3 +38,9 @@ The existing system provides Vision Pipeline V3 (panel/balloon detection, RapidO
 | **D18** | 4-tier QA Gate (`T0 / T0_UNCALIBRATED / HELD / T1A / T1B / T2_HITL`) | Ensures no unverified VLM claim enters `published` |
 | **D19** | Late commitment via Top-K hypotheses (`txt.ocr`, `bun.order`, `bun.links`, conservative `seq.reid` bank) | Mitigates cascading front-end errors |
 | **D20** | Calibration -> CRC/PSI drift lock + scaled Neyman golden set (~300 pages) + canary/subgroup gate | Prevents silent quality drift across color/webtoon/classic manga shifts |
+
+---
+
+## 3. Execution Ledger & Re-ID Decisions
+
+- **`sf_stage_runs` Schema (`AF-04`)**: Every execution ledger document writes `state` (valid set: `PENDING`, `IN_FLIGHT`, `RETRYABLE_FAILED`, `QUARANTINED_DLQ`, `STAGED`, `SUCCEEDED`, `SKIPPED`, `FAILED` for non-retryable data errors) along with `lease_until`, `heartbeat_ts`, `fencing_token`, `attempt`, `error{code,message,retryable}`, `timings`, and `feature_id`, matching indexes `(state, lease_until)` and `(job_id, stage_key, state)`. Readers retain 1-version legacy `status` fallback; migration `m_20261205_semantic_ledger_state.py` renames `status -> state` bi-directionally.

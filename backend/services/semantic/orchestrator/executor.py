@@ -436,7 +436,8 @@ class SemanticJobExecutor:
             else None
         )
         if ledger_doc is not None and not force:
-            if ledger_doc.get("status") == "SUCCEEDED":
+            ledger_state = str(ledger_doc.get("state") or ledger_doc.get("status") or "")
+            if ledger_state == "SUCCEEDED":
                 existing_feat = await self.feature_store.find_reusable_feature(
                     subject_digest=sha,
                     stage_key=stage_key,
@@ -458,7 +459,7 @@ class SemanticJobExecutor:
                         {"state": "reused", "feature_id": existing_feat["_id"], "idempotency_key": idem_key},
                     )
                     return "reused"
-            if ledger_doc.get("status") == "QUARANTINED_DLQ":
+            if ledger_state == "QUARANTINED_DLQ":
                 await self._mark_job_page_stage(
                     job_id,
                     page_uid,
@@ -470,32 +471,35 @@ class SemanticJobExecutor:
         prev_attempts = int((ledger_doc or {}).get("attempt", 0))
         curr_attempt = prev_attempts + 1
         if runs_col is not None:
+            lease_until = now + self._lease_duration_for_stage(stage_key)
+            in_flight_set = {
+                "job_id": job_id,
+                "state": "IN_FLIGHT",
+                "attempt": curr_attempt,
+                "worker_id": self.worker_id,
+                "fencing_token": fencing_token,
+                "lease_until": lease_until,
+                "heartbeat_ts": now,
+                "error": None,
+                "timings": {},
+                "feature_id": None,
+                "updated_at": now,
+            }
             if ledger_doc is None:
                 await runs_col.insert_one(
                     {
                         "unit_id": page_uid,
                         "stage_key": stage_key,
                         "idempotency_key": idem_key,
-                        "job_id": job_id,
-                        "status": "IN_FLIGHT",
-                        "attempt": curr_attempt,
-                        "worker_id": self.worker_id,
-                        "lease_until": now + self._lease_duration_for_stage(stage_key),
-                        "updated_at": now,
+                        **in_flight_set,
                     }
                 )
             else:
                 await runs_col.update_one(
                     {"_id": ledger_doc["_id"]},
                     {
-                        "$set": {
-                            "status": "IN_FLIGHT",
-                            "attempt": curr_attempt,
-                            "job_id": job_id,
-                            "worker_id": self.worker_id,
-                            "lease_until": now + self._lease_duration_for_stage(stage_key),
-                            "updated_at": now,
-                        }
+                        "$set": in_flight_set,
+                        "$unset": {"status": ""},
                     },
                 )
 
@@ -783,14 +787,20 @@ class SemanticJobExecutor:
             )
 
         if runs_col is not None:
+            done_ts = datetime.now(timezone.utc)
             await runs_col.update_one(
                 {"unit_id": page_uid, "stage_key": stage_key, "idempotency_key": idem_key},
                 {
                     "$set": {
-                        "status": "SUCCEEDED",
+                        "state": "SUCCEEDED",
+                        "fencing_token": fencing_token,
+                        "heartbeat_ts": done_ts,
+                        "feature_id": saved_doc["_id"],
                         "timings": stage_item.timings,
-                        "updated_at": datetime.now(timezone.utc),
-                    }
+                        "error": None,
+                        "updated_at": done_ts,
+                    },
+                    "$unset": {"status": ""},
                 },
             )
 
@@ -840,11 +850,14 @@ class SemanticJobExecutor:
                 {"unit_id": page_uid, "stage_key": stage_key, "idempotency_key": idem_key},
                 {
                     "$set": {
-                        "status": ledger_status,
+                        "state": ledger_status,
+                        "heartbeat_ts": now,
+                        "feature_id": None,
                         "error": {"code": code, "message": message, "retryable": retryable},
                         "next_retry_at": next_retry_at,
                         "updated_at": now,
-                    }
+                    },
+                    "$unset": {"status": ""},
                 },
             )
 
@@ -1123,14 +1136,21 @@ class SemanticJobExecutor:
                     await jp_col.update_one({"_id": jp["_id"]}, {"$set": {"stages": stages_map}})
 
         if runs_col is not None and failed_pairs:
+            terminal_fail_states = ["FAILED", "RETRYABLE_FAILED", "QUARANTINED_DLQ"]
             for uid, sk in failed_pairs:
                 await runs_col.update_many(
                     {
                         "unit_id": uid,
                         "stage_key": sk,
-                        "status": {"$in": ["FAILED", "RETRYABLE_FAILED", "QUARANTINED_DLQ"]},
+                        "$or": [
+                            {"state": {"$in": terminal_fail_states}},
+                            {"status": {"$in": terminal_fail_states}},
+                        ],
                     },
-                    {"$set": {"status": "PENDING", "attempt": 0, "next_retry_at": None}},
+                    {
+                        "$set": {"state": "PENDING", "attempt": 0, "next_retry_at": None, "error": None},
+                        "$unset": {"status": ""},
+                    },
                 )
 
         if chunks_col is not None:
@@ -1182,7 +1202,7 @@ class SemanticJobExecutor:
             if not sk:
                 continue
             acc = by_stage.setdefault(sk, {"succeeded": 0, "failed": 0, "dlq": 0, "ms": []})
-            st = str(r.get("status", ""))
+            st = str(r.get("state") or r.get("status") or "")
             if st == "SUCCEEDED":
                 acc["succeeded"] += 1
                 ms = (r.get("timings") or {}).get("total_ms")

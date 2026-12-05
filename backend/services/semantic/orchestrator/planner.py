@@ -189,7 +189,7 @@ class SemanticJobPlanner:
         if runs_col is not None:
             docs = (
                 await runs_col.find(
-                    {"stage_key": stage_key, "status": "SUCCEEDED"},
+                    {"stage_key": stage_key, "$or": [{"state": "SUCCEEDED"}, {"status": "SUCCEEDED"}]},
                     {"timings": 1},
                 )
                 .limit(200)

@@ -241,6 +241,12 @@ class InMemoryAsyncCollection:
             elif op == "$unset":
                 for k in payload:
                     _unset_nested(doc, k)
+            elif op == "$rename":
+                for old_path, new_path in payload.items():
+                    exists, cur = _get_nested(doc, old_path)
+                    if exists:
+                        _unset_nested(doc, old_path)
+                        _set_nested(doc, new_path, cur)
             elif op == "$inc":
                 for k, delta in payload.items():
                     exists, cur = _get_nested(doc, k)
