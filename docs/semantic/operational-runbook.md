@@ -27,7 +27,7 @@
 uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
 ```
 
-- **GPU Mutual Exclusion**: Do **not** run GPU-intensive Translation Studio jobs concurrently with Semantic GPU jobs on 6 GB VRAM (`SEMANTIC_RESPECT_TRANSLATION_GPU=true` checks active `translation_jobs`).
+- **GPU Mutual Exclusion & Distributed Lock (`semantic:gpu_lock`)**: All GPU subprocess stages (`min_profile >= gpu6`) automatically acquire `semantic:gpu_lock` before spawning the runtime subprocess, renew it every `lease_seconds_gpu / 3`, and release it in `finally`. Configure concurrency (`SEMANTIC_GPU_CONCURRENCY=1`), acquire wait timeout (`SEMANTIC_GPU_LOCK_TIMEOUT_S=30`), and translation priority (`SEMANTIC_RESPECT_TRANSLATION_GPU=true` delays/returns `GPU_BUSY` while any `translation_jobs` document is `running`). CPU stages do not acquire the GPU lock.
 - Verify runtime readiness & honest stage statuses (`ready | degraded | unavailable`):
   ```bash
   uv run --project backend python scripts/semantic/report_readiness.py

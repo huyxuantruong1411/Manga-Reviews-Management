@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -10,14 +11,20 @@ import re
 import subprocess
 import sys
 import tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable
+from typing import Any, AsyncIterator, Awaitable, Callable
 
 import jsonschema
 import numpy as np
 
 from backend.services.semantic.config import REPO_ROOT, SCHEMAS_DIR, SemanticSettings, get_semantic_settings
 from backend.services.semantic.orchestrator.executor import OOMRetryError
+from backend.services.semantic.orchestrator.gpu_lock import (
+    SemanticGpuLock,
+    resolve_redis_client,
+    stage_requires_gpu_lock,
+)
 from backend.services.semantic.stages.base import (
     ExecutionUnit,
     Readiness,
@@ -144,13 +151,40 @@ class SubprocessStageRunner:
         units: list[ExecutionUnit],
         ctx: Any,
         *,
-        fence_check: Callable[[], bool] | None = None,
+        fence_check: Callable[[], Awaitable[bool] | bool] | None = None,
     ) -> AsyncIterator[UnitResult | UnitFailure]:
         ctx_dict = ctx if isinstance(ctx, dict) else {}
         sem: SemanticSettings = ctx_dict.get("sem_settings") or get_semantic_settings()
         cfg = dict(ctx_dict.get("config") or {})
         batch_size = max(1, int(ctx_dict.get("batch_size", 8) or 8))
         py_exe = self._resolve_python_executable(sem)
+
+        @asynccontextmanager
+        async def _noop_lock() -> AsyncIterator[None]:
+            yield None
+
+        requires_gpu = ctx_dict.get("requires_gpu_lock")
+        if requires_gpu is None:
+            requires_gpu = stage_requires_gpu_lock(self.stage_key)
+
+        if bool(requires_gpu):
+            gpu_lock = ctx_dict.get("gpu_lock")
+            if gpu_lock is None:
+                job_tag = str(ctx_dict.get("job_id") or "direct")
+                worker_tag = str(ctx_dict.get("worker_id") or f"pid{os.getpid()}")
+                gpu_lock = SemanticGpuLock(
+                    redis_client=resolve_redis_client(ctx_dict.get("redis_client")),
+                    owner=f"{worker_tag}:{job_tag}:{self.stage_key}",
+                    ttl_ms=max(1000, int(sem.lease_seconds_gpu * 1000)),
+                    db=ctx_dict.get("db"),
+                    respect_translation_gpu=bool(sem.respect_translation_gpu),
+                    concurrency=int(sem.gpu_concurrency),
+                )
+            lock_cm = gpu_lock.hold(
+                timeout_s=float(ctx_dict.get("gpu_lock_timeout_s", sem.gpu_lock_timeout_s)),
+            )
+        else:
+            lock_cm = _noop_lock()
 
         with tempfile.TemporaryDirectory(prefix="sf_rt_") as tmp_dir_str:
             work_dir = Path(tmp_dir_str)
@@ -208,144 +242,153 @@ class SubprocessStageRunner:
             env_vars = dict(os.environ)
             env_vars["PYTHONUTF8"] = "1"
 
-            proc = await asyncio.create_subprocess_exec(
-                py_exe,
-                "-m",
-                "adapter.runner",
-                "--envelope-stdin",
-                cwd=str(RUNTIME_DIR),
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                env=env_vars,
-            )
-
-            assert proc.stdin is not None
-            assert proc.stdout is not None
-            assert proc.stderr is not None
-
-            proc.stdin.write(envelope_bytes)
-            await proc.stdin.drain()
-            proc.stdin.close()
-
             yielded_items: list[UnitResult | UnitFailure] = []
             oom_message: str | None = None
             missing_model_msg: str | None = None
 
-            try:
-                while True:
-                    if fence_check is not None and not fence_check():
-                        cancel_token.write_text("stale_fence", encoding="utf-8")
-                        _kill_process_tree(proc.pid)
-                        break
+            async with lock_cm:
+                proc = await asyncio.create_subprocess_exec(
+                    py_exe,
+                    "-m",
+                    "adapter.runner",
+                    "--envelope-stdin",
+                    cwd=str(RUNTIME_DIR),
+                    stdin=asyncio.subprocess.PIPE,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    env=env_vars,
+                )
 
-                    raw_line = await asyncio.wait_for(proc.stdout.readline(), timeout=self.timeout_sec)
-                    if not raw_line:
-                        break
-                    line = raw_line.decode("utf-8", errors="replace").strip()
-                    if not line.startswith("EVENT:"):
-                        continue
-                    ev = json.loads(line[6:])
-                    ev_type = ev.get("type")
+                assert proc.stdin is not None
+                assert proc.stdout is not None
+                assert proc.stderr is not None
 
-                    if ev_type == "unit_result":
-                        payload = ev.get("payload")
-                        if payload is None and ev.get("payload_path"):
-                            payload = json.loads(Path(ev["payload_path"]).read_text(encoding="utf-8"))
-                        vectors: list[VectorOut] = []
-                        if isinstance(ev.get("vectors"), list):
-                            for v_item in ev["vectors"]:
-                                if not isinstance(v_item, dict):
-                                    continue
-                                raw_data = [float(x) for x in (v_item.get("data") or [])]
-                                if raw_data:
+                proc.stdin.write(envelope_bytes)
+                await proc.stdin.drain()
+                proc.stdin.close()
+
+                try:
+                    while True:
+                        if fence_check is not None:
+                            fence_ok = fence_check()
+                            if inspect.isawaitable(fence_ok):
+                                fence_ok = await fence_ok
+                            if not fence_ok:
+                                cancel_token.write_text("stale_fence", encoding="utf-8")
+                                _kill_process_tree(proc.pid)
+                                break
+
+                        raw_line = await asyncio.wait_for(proc.stdout.readline(), timeout=self.timeout_sec)
+                        if not raw_line:
+                            break
+                        line = raw_line.decode("utf-8", errors="replace").strip()
+                        if not line.startswith("EVENT:"):
+                            continue
+                        ev = json.loads(line[6:])
+                        ev_type = ev.get("type")
+
+                        if ev_type == "unit_result":
+                            payload = ev.get("payload")
+                            if payload is None and ev.get("payload_path"):
+                                payload = json.loads(Path(ev["payload_path"]).read_text(encoding="utf-8"))
+                            vectors: list[VectorOut] = []
+                            if isinstance(ev.get("vectors"), list):
+                                for v_item in ev["vectors"]:
+                                    if not isinstance(v_item, dict):
+                                        continue
+                                    raw_data = [float(x) for x in (v_item.get("data") or [])]
+                                    if raw_data:
+                                        vectors.append(
+                                            VectorOut(
+                                                slot=str(v_item.get("slot") or "page"),
+                                                data=raw_data,
+                                                dim=int(v_item.get("dim") or len(raw_data)),
+                                                normalized=bool(v_item.get("normalized", True)),
+                                            )
+                                        )
+                            if ev.get("vectors_path"):
+                                vpath = Path(str(ev["vectors_path"]))
+                                if vpath.suffix.lower() == ".npz":
+                                    with np.load(vpath) as npz_data:
+                                        slot_specs = ev.get("vector_slots") or []
+                                        if slot_specs:
+                                            for sp in slot_specs:
+                                                arr = np.asarray(npz_data[str(sp["key"])], dtype=np.float32).reshape(-1)
+                                                vectors.append(
+                                                    VectorOut(
+                                                        slot=str(sp["slot"]),
+                                                        data=[float(x) for x in arr],
+                                                        dim=int(arr.size),
+                                                        normalized=bool(sp.get("normalized", True)),
+                                                    )
+                                                )
+                                        else:
+                                            for k in npz_data.files:
+                                                arr = np.asarray(npz_data[k], dtype=np.float32).reshape(-1)
+                                                vectors.append(
+                                                    VectorOut(
+                                                        slot=str(k),
+                                                        data=[float(x) for x in arr],
+                                                        dim=int(arr.size),
+                                                        normalized=True,
+                                                    )
+                                                )
+                                else:
+                                    arr = np.load(vpath)
                                     vectors.append(
                                         VectorOut(
-                                            slot=str(v_item.get("slot") or "page"),
-                                            data=raw_data,
-                                            dim=int(v_item.get("dim") or len(raw_data)),
-                                            normalized=bool(v_item.get("normalized", True)),
+                                            slot=str(ev.get("vector_slot") or "page"),
+                                            data=[float(x) for x in arr.reshape(-1)],
+                                            dim=int(arr.size),
+                                            normalized=bool(ev.get("vector_normalized", True)),
                                         )
                                     )
-                        if ev.get("vectors_path"):
-                            vpath = Path(str(ev["vectors_path"]))
-                            if vpath.suffix.lower() == ".npz":
-                                with np.load(vpath) as npz_data:
-                                    slot_specs = ev.get("vector_slots") or []
-                                    if slot_specs:
-                                        for sp in slot_specs:
-                                            arr = np.asarray(npz_data[str(sp["key"])], dtype=np.float32).reshape(-1)
-                                            vectors.append(
-                                                VectorOut(
-                                                    slot=str(sp["slot"]),
-                                                    data=[float(x) for x in arr],
-                                                    dim=int(arr.size),
-                                                    normalized=bool(sp.get("normalized", True)),
-                                                )
-                                            )
-                                    else:
-                                        for k in npz_data.files:
-                                            arr = np.asarray(npz_data[k], dtype=np.float32).reshape(-1)
-                                            vectors.append(
-                                                VectorOut(
-                                                    slot=str(k),
-                                                    data=[float(x) for x in arr],
-                                                    dim=int(arr.size),
-                                                    normalized=True,
-                                                )
-                                            )
+                            yielded_items.append(
+                                UnitResult(
+                                    unit_id=str(ev["unit_id"]),
+                                    payload=dict(payload or {}),
+                                    mode=str(ev.get("mode", self.mode)),
+                                    quality=dict(ev.get("quality") or {}),
+                                    vectors=vectors,
+                                    timings=dict(ev.get("timings") or {}),
+                                )
+                            )
+                        elif ev_type == "unit_failed":
+                            if ev.get("code") in {"CUDA_OOM", "INSUFFICIENT_MEMORY"}:
+                                oom_message = str(ev.get("message", "OOM"))
                             else:
-                                arr = np.load(vpath)
-                                vectors.append(
-                                    VectorOut(
-                                        slot=str(ev.get("vector_slot") or "page"),
-                                        data=[float(x) for x in arr.reshape(-1)],
-                                        dim=int(arr.size),
-                                        normalized=bool(ev.get("vector_normalized", True)),
+                                yielded_items.append(
+                                    UnitFailure(
+                                        unit_id=str(ev["unit_id"]),
+                                        code=str(ev.get("code", "RUNTIME_UNIT_ERROR")),
+                                        message=str(ev.get("message", "")),
+                                        retryable=bool(ev.get("retryable", False)),
                                     )
                                 )
-                        yielded_items.append(
-                            UnitResult(
-                                unit_id=str(ev["unit_id"]),
-                                payload=dict(payload or {}),
-                                mode=str(ev.get("mode", self.mode)),
-                                quality=dict(ev.get("quality") or {}),
-                                vectors=vectors,
-                                timings=dict(ev.get("timings") or {}),
-                            )
+                        elif ev_type == "error":
+                            if ev.get("code") == "MODEL_MISSING":
+                                missing_model_msg = str(ev.get("message", "Missing model"))
+                            elif ev.get("code") == "INSUFFICIENT_MEMORY":
+                                oom_message = str(ev.get("message", "Insufficient memory"))
+
+                    stderr_bytes = await proc.stderr.read()
+                    if stderr_bytes:
+                        redacted = _SECRET_RE.sub(
+                            r"\1=***REDACTED***",
+                            stderr_bytes.decode("utf-8", errors="replace").strip(),
                         )
-                    elif ev_type == "unit_failed":
-                        if ev.get("code") in {"CUDA_OOM", "INSUFFICIENT_MEMORY"}:
-                            oom_message = str(ev.get("message", "OOM"))
-                        else:
-                            yielded_items.append(
-                                UnitFailure(
-                                    unit_id=str(ev["unit_id"]),
-                                    code=str(ev.get("code", "RUNTIME_UNIT_ERROR")),
-                                    message=str(ev.get("message", "")),
-                                    retryable=bool(ev.get("retryable", False)),
-                                )
-                            )
-                    elif ev_type == "error":
-                        if ev.get("code") == "MODEL_MISSING":
-                            missing_model_msg = str(ev.get("message", "Missing model"))
-                        elif ev.get("code") == "INSUFFICIENT_MEMORY":
-                            oom_message = str(ev.get("message", "Insufficient memory"))
+                        if redacted:
+                            logger.debug("semantic-runtime stderr (%s): %s", self.stage_key, redacted)
 
-                stderr_bytes = await proc.stderr.read()
-                if stderr_bytes:
-                    redacted = _SECRET_RE.sub(
-                        r"\1=***REDACTED***",
-                        stderr_bytes.decode("utf-8", errors="replace").strip(),
-                    )
-                    if redacted:
-                        logger.debug("semantic-runtime stderr (%s): %s", self.stage_key, redacted)
-
-                return_code = await asyncio.wait_for(proc.wait(), timeout=10.0)
-            except asyncio.TimeoutError as exc:
-                cancel_token.write_text("timeout", encoding="utf-8")
-                _kill_process_tree(proc.pid)
-                raise TimeoutError(f"Runtime timed out for stage '{self.stage_key}'") from exc
+                    return_code = await asyncio.wait_for(proc.wait(), timeout=10.0)
+                except asyncio.TimeoutError as exc:
+                    cancel_token.write_text("timeout", encoding="utf-8")
+                    _kill_process_tree(proc.pid)
+                    raise TimeoutError(f"Runtime timed out for stage '{self.stage_key}'") from exc
+                except BaseException:
+                    cancel_token.write_text("cancelled", encoding="utf-8")
+                    _kill_process_tree(proc.pid)
+                    raise
 
             if return_code == 3 or missing_model_msg:
                 raise MissingRuntimeModelError(missing_model_msg or f"Missing model for '{self.stage_key}'")

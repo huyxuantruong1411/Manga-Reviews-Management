@@ -34,6 +34,7 @@ class SemanticSettings(BaseModel):
     max_pages_per_set: int = Field(default=50000, ge=1, le=50000)
     confirm_pages: int = Field(default=1000, ge=1, le=50000)
     gpu_concurrency: int = Field(default=1, ge=1, le=8)
+    gpu_lock_timeout_s: float = Field(default=30.0, ge=0.1, le=600.0)
     cpu_concurrency: int = Field(default=0, ge=0, le=64)
     respect_translation_gpu: bool = True
     lease_seconds_cpu: int = Field(default=90, ge=15, le=3600)
@@ -93,6 +94,7 @@ class SemanticSettings(BaseModel):
             max_pages_per_set=app_settings.semantic_max_pages_per_set,
             confirm_pages=app_settings.semantic_confirm_pages,
             gpu_concurrency=app_settings.semantic_gpu_concurrency,
+            gpu_lock_timeout_s=app_settings.semantic_gpu_lock_timeout_s,
             cpu_concurrency=app_settings.semantic_cpu_concurrency,
             respect_translation_gpu=app_settings.semantic_respect_translation_gpu,
             lease_seconds_cpu=app_settings.semantic_lease_seconds_cpu,

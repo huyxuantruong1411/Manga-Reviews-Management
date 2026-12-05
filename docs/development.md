@@ -148,6 +148,8 @@ uv run --project analytics python -m pytest analytics/tests/
 uv run --project backend python -m pytest backend/tests/semantic services/semantic-runtime/tests
 ```
 
+Semantic GPU Lock (`semantic:gpu_lock`): all GPU subprocess stages (`min_profile >= gpu6`) acquire `semantic:gpu_lock` via `SemanticGpuLock.hold` with heartbeat (`lease_seconds_gpu / 3`), honoring `SEMANTIC_GPU_CONCURRENCY`, `SEMANTIC_GPU_LOCK_TIMEOUT_S`, and `SEMANTIC_RESPECT_TRANSLATION_GPU` (active `translation_jobs` trigger `GPU_BUSY`); CPU stages skip the lock.
+
 Runbook & release soak: [`docs/semantic/operational-runbook.md`](./semantic/operational-runbook.md) (`scripts/semantic/soak_release.py`).
 
 To refresh offline Medallion Parquet/DuckDB/Arrow snapshots locally, see [`analytics/RUNBOOK.md`](../analytics/RUNBOOK.md) (renders inside `/analytics?tab=olap-lab`).

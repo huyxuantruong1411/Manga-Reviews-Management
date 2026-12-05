@@ -109,6 +109,7 @@ class Settings(BaseSettings):
     semantic_max_pages_per_set: int = Field(default=50000, ge=1, le=50000)
     semantic_confirm_pages: int = Field(default=1000, ge=1, le=50000)
     semantic_gpu_concurrency: int = Field(default=1, ge=1, le=8)
+    semantic_gpu_lock_timeout_s: float = Field(default=30.0, ge=0.1, le=600.0)
     semantic_cpu_concurrency: int = Field(default=0, ge=0, le=64)
     semantic_respect_translation_gpu: bool = Field(default=True)
     semantic_lease_seconds_cpu: int = Field(default=90, ge=15, le=3600)

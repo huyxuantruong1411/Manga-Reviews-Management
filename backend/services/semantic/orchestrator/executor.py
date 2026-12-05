@@ -16,6 +16,7 @@ from pymongo.errors import DuplicateKeyError
 
 from backend.services.semantic.config import SemanticSettings, get_semantic_settings
 from backend.services.semantic.orchestrator.events import SemanticEventBroker, get_event_broker
+from backend.services.semantic.orchestrator.gpu_lock import GpuBusyError
 from backend.services.semantic.qa.contract import build_provenance_facet, validate_quality_contract
 from backend.services.semantic.qa.gate import evaluate_qa_gate
 from backend.services.semantic.registry.model_registry import load_model_records
@@ -64,6 +65,7 @@ class SemanticJobExecutor:
         worker_id: str | None = None,
         vector_store: VectorStore | None = None,
         vlm_backend: Any | None = None,
+        redis_client: Any | None = None,
     ) -> None:
         self.db = db
         self.minio = minio_svc
@@ -72,6 +74,7 @@ class SemanticJobExecutor:
         self.events = event_broker or get_event_broker()
         self.worker_id = worker_id or f"worker-{uuid4().hex[:8]}"
         self.vlm_backend = vlm_backend
+        self.redis_client = redis_client
 
         self.artifact_store = ArtifactStore(db=self.db, minio_svc=self.minio)
         self.vector_store = vector_store or LanceVectorStore(base_dir=self.sem.resolved_lance_dir)
@@ -566,6 +569,8 @@ class SemanticJobExecutor:
                 "config": stage_cfg or {},
                 "batch_size": eff_batch,
                 "job_id": job_id,
+                "worker_id": self.worker_id,
+                "redis_client": self.redis_client,
                 "sem_settings": self.sem,
             }
             try:
@@ -573,6 +578,17 @@ class SemanticJobExecutor:
                     stage_item = yielded
                     break
                 break
+            except GpuBusyError as exc:
+                return await self._record_unit_failure(
+                    job_id=job_id,
+                    page_uid=page_uid,
+                    stage_key=stage_key,
+                    idem_key=idem_key,
+                    attempt=curr_attempt,
+                    code="GPU_BUSY",
+                    message=str(exc),
+                    retryable=True,
+                )
             except OOMRetryError as exc:
                 if halvings < MAX_BATCH_HALVINGS and eff_batch > 1:
                     eff_batch = max(1, eff_batch // 2)
