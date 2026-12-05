@@ -676,7 +676,6 @@ class SemanticJobExecutor:
         if "conf_status" not in stage_item.quality:
             stage_item.quality["conf_status"] = "uncalibrated"
 
-        still_owned = await self._still_owns_chunk(job_id, chunk_id, fencing_token)
         prov = build_provenance_facet(
             subject_digest=sha,
             stage_key=stage_key,
@@ -717,7 +716,7 @@ class SemanticJobExecutor:
                 eligibility_source=str(jp_doc.get("eligibility_source", "computed")),
                 vector_table=vector_table,
                 stage_validator=_combined_validator,
-                fence_check=lambda: still_owned,
+                fence_check=lambda: self._still_owns_chunk(job_id, chunk_id, fencing_token),
                 target_publish_state=gate_decision.target_publish_state,
             )
         except StaleFenceError as exc:

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable
+from typing import Any
 
 from bson import ObjectId
 from pymongo import ReturnDocument
@@ -26,6 +28,16 @@ class StaleFenceError(RuntimeError):
 
 class StagedInFlightError(RuntimeError):
     """Raised when a matching `staged` document is actively owned by another running worker lease."""
+
+
+async def _eval_fence(fence_check: Callable[[], Awaitable[bool] | bool] | None) -> bool:
+    """Evaluate a sync or async lease-fencing predicate immediately before state flip."""
+    if fence_check is None:
+        return True
+    result = fence_check()
+    if inspect.isawaitable(result):
+        result = await result
+    return bool(result)
 
 
 class FeatureStore:
@@ -165,7 +177,7 @@ class FeatureStore:
         context_complete: bool | None = None,
         vector_table: str | None = None,
         stage_validator: Callable[[UnitResult], list[ValidationIssue]] | None = None,
-        fence_check: Callable[[], bool] | None = None,
+        fence_check: Callable[[], Awaitable[bool] | bool] | None = None,
         target_publish_state: str = "published",
         allow_fake: bool = False,
     ) -> dict[str, Any]:
@@ -395,6 +407,12 @@ class FeatureStore:
             raise ValueError(f"Feature validation failed: {issues[0].code}: {issues[0].message}")
 
         if target_publish_state == "held":
+            if not await _eval_fence(fence_check):
+                await features.update_one(
+                    {"_id": feature_oid},
+                    {"$set": {"publish_state": "rejected", "stale_reason": "stale_fence"}},
+                )
+                raise StaleFenceError(f"Stale fencing token before holding {subject_id}/{stage_key}")
             await features.update_one(
                 {"_id": feature_oid},
                 {"$set": {"publish_state": "held"}},
@@ -403,7 +421,7 @@ class FeatureStore:
             return doc
 
         # Fencing check immediately prior to CAS head flip
-        if fence_check is not None and not fence_check():
+        if not await _eval_fence(fence_check):
             await features.update_one(
                 {"_id": feature_oid},
                 {"$set": {"publish_state": "rejected", "stale_reason": "stale_fence"}},

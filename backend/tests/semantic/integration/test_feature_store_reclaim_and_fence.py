@@ -314,3 +314,155 @@ class FeatureStoreReclaimTests(unittest.IsolatedAsyncioTestCase):
         finally:
             _STAGE_RUNNERS.clear()
             _STAGE_RUNNERS.update(saved_runners)
+
+    async def test_held_branch_evaluates_async_fence_and_rejects_when_stale(self) -> None:
+        """AF-02: HELD commits must evaluate async fence_check and reject instead of persisting held."""
+        db, _, store = await _setup_store()
+        calls = {"n": 0}
+
+        async def _stale() -> bool:
+            calls["n"] += 1
+            return False
+
+        with self.assertRaises(StaleFenceError):
+            await store.commit_feature(
+                unit_type="page",
+                subject_id="p-held-fence",
+                subject_digest="e" * 64,
+                page_uid="p-held-fence",
+                manga_id="m1",
+                chapter_id="c1",
+                stage_key="vlm.page",
+                stage_version="1.0.0",
+                idempotency_key="idem-held-fence",
+                result=UnitResult(payload={"panels": []}, mode="exact", quality={"confidence": 0.4}),
+                fence_check=_stale,
+                target_publish_state="held",
+            )
+        self.assertEqual(calls["n"], 1)
+        doc = await db.sf_features.find_one({"idempotency_key": "idem-held-fence"})
+        self.assertIsNotNone(doc)
+        self.assertEqual(doc["publish_state"], "rejected")
+        self.assertEqual(doc["stale_reason"], "stale_fence")
+
+    async def test_executor_fence_checked_after_vector_write_when_token_changes_mid_commit(self) -> None:
+        """AF-02: token swap after vector_store.upsert must fail fence before head flip and mark RETRYABLE_FAILED."""
+        import hashlib
+        from typing import AsyncIterator
+
+        from backend.services.semantic.config import SemanticSettings
+        from backend.services.semantic.orchestrator.executor import SemanticJobExecutor
+        from backend.services.semantic.orchestrator.planner import SemanticJobPlanner
+        from backend.services.semantic.registry.stage_registry import StageRegistry
+        from backend.services.semantic.stages.base import (
+            _STAGE_RUNNERS,
+            ExecutionUnit,
+            Readiness,
+            StageSpec,
+            UnitResult,
+            register_stage,
+        )
+
+        saved_runners = dict(_STAGE_RUNNERS)
+        try:
+            db = InMemoryAsyncDB()
+            await db.sf_features.create_index(
+                [("subject_digest", 1), ("stage_key", 1), ("idempotency_key", 1)], unique=True
+            )
+            await db.sf_feature_heads.create_index(
+                [("subject_type", 1), ("subject_id", 1), ("stage_key", 1)], unique=True
+            )
+            minio = InMemoryMinioService()
+            raw = b"fake-png-af02"
+            sha = hashlib.sha256(raw).hexdigest()
+            minio.put_object_bytes("pages/c-af2/1.png", raw, "image/png")
+            await db.mangas.insert_one({"_id": "m-af2", "title": "AF2 Manga"})
+            await db.chapters.insert_one(
+                {
+                    "_id": "c-af2",
+                    "manga_id": "m-af2",
+                    "pages": [
+                        {"page_uid": "u-af2-1", "page_number": 1, "object_key": "pages/c-af2/1.png", "sha256": sha}
+                    ],
+                    "pages_revision": 1,
+                }
+            )
+            await db.sf_page_curation.insert_one(
+                {
+                    "page_uid": "u-af2-1",
+                    "manga_id": "m-af2",
+                    "chapter_id": "c-af2",
+                    "content_sha256": sha,
+                    "status": "ELIGIBLE",
+                    "effective_eligible": True,
+                    "effective_status": "ELIGIBLE",
+                    "is_stale": False,
+                }
+            )
+            reg = StageRegistry(
+                [
+                    StageSpec(
+                        key="test.af2",
+                        version="1.0.0",
+                        title="AF2 Stage",
+                        scope="page",
+                        phase=2,
+                        runtime="inline",
+                        min_profile="cpu",
+                    )
+                ]
+            )
+
+            @register_stage("test.af2")
+            class _StageAF2:
+                async def readiness(self, ctx: Any) -> Readiness:
+                    return Readiness(status="ready", mode="exact")
+
+                async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult]:
+                    for u in units:
+                        yield UnitResult(
+                            unit_id=u.unit_id,
+                            payload={"ok": True},
+                            mode="exact",
+                            vectors=[VectorOut(slot="page", data=[1.0, 0.0], dim=2)],
+                        )
+
+            sem = SemanticSettings(enabled=True, profile="cpu")
+            planner = SemanticJobPlanner(
+                db, minio_svc=minio, registry=reg, registered_stages={"test.af2"}, sem_settings=sem
+            )
+            plan = await planner.plan_job(
+                selection_spec={"version": 1, "includes": [{"type": "page_uids", "ids": ["u-af2-1"]}]},
+                stages_requested=["test.af2"],
+                dry_run=False,
+            )
+            self.assertTrue(plan.ok)
+            vec = InMemoryVectorStore()
+            executor = SemanticJobExecutor(
+                db, minio_svc=minio, registry=reg, sem_settings=sem, vector_store=vec, worker_id="w-old"
+            )
+            chunk = await executor.claim_next_chunk(plan.job_id, "test.af2")
+            assert chunk is not None
+
+            orig_upsert = vec.upsert
+
+            async def _swap_token_during_vector_write(table: str, rows: Any) -> None:
+                await orig_upsert(table, rows)
+                await db.sf_job_chunks.update_one(
+                    {"chunk_id": chunk["chunk_id"]},
+                    {"$set": {"fencing_token": 999}},
+                )
+
+            with patch.object(vec, "upsert", side_effect=_swap_token_during_vector_write):
+                with self.assertRaises(StaleFenceError):
+                    await executor.execute_single_unit_in_chunk(plan.job_id, chunk, "u-af2-1")
+
+            self.assertEqual(
+                await db.sf_feature_heads.count_documents({"subject_id": "u-af2-1", "stage_key": "test.af2"}), 0
+            )
+            run_doc = await db.sf_stage_runs.find_one({"unit_id": "u-af2-1", "stage_key": "test.af2"})
+            self.assertIsNotNone(run_doc)
+            self.assertEqual(run_doc.get("state") or run_doc.get("status"), "RETRYABLE_FAILED")
+        finally:
+            _STAGE_RUNNERS.clear()
+            _STAGE_RUNNERS.update(saved_runners)
