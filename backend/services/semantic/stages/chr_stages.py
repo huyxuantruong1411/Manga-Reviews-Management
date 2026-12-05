@@ -162,7 +162,7 @@ class ChrPoseStage:
 
 @register_stage("chr.gaze")
 class ChrGazeStage:
-    """Honest Gaze-LLE wrapper: strictly `unavailable` without verified `gazelle` weights (`07B §3`)."""
+    """Honest Gaze-LLE placeholder: reports `NOT_IMPLEMENTED:gazelle_handler` until handler exists (`AF-08`)."""
 
     stage_key = "chr.gaze"
 
@@ -175,27 +175,27 @@ class ChrGazeStage:
         )
 
     def readiness_sync(self, sem_settings: SemanticSettings | None = None) -> Readiness:
-        return self._runner.readiness_sync(sem_settings or get_semantic_settings())
+        _ = sem_settings
+        return Readiness(
+            status="unavailable",
+            mode=None,
+            reasons=["NOT_IMPLEMENTED:gazelle_handler"],
+            missing_models=[],
+        )
 
     async def readiness(self, ctx: Any) -> Readiness:
         ctx_dict = ctx if isinstance(ctx, dict) else {}
         return self.readiness_sync(ctx_dict.get("sem_settings"))
 
     async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult | UnitFailure]:
-        ctx_dict = dict(ctx) if isinstance(ctx, dict) else {}
-        ctx_dict.setdefault("sem_settings", get_semantic_settings())
-        cfg = dict(ctx_dict.get("config") or {})
-        if "tau_hand" not in cfg:
-            from backend.services.semantic.qa.policy import load_effective_qa_policy
-
-            cfg["tau_hand"] = load_effective_qa_policy()[0].consistency.tau_hand
-        ctx_dict["config"] = cfg
-        try:
-            async for item in self._runner.run(units, ctx_dict):
-                yield item
-        except MissingRuntimeModelError as exc:
-            for u in units:
-                yield UnitFailure(unit_id=u.unit_id, code="MODEL_NOT_INSTALLED", message=str(exc), retryable=False)
+        _ = ctx
+        for u in units:
+            yield UnitFailure(
+                unit_id=u.unit_id,
+                code="NOT_IMPLEMENTED",
+                message="NOT_IMPLEMENTED:gazelle_handler",
+                retryable=False,
+            )
 
     def validate(self, result: UnitResult) -> list[ValidationIssue]:
         if not isinstance(result.payload.get("gaze"), list):

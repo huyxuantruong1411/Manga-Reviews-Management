@@ -152,8 +152,15 @@ def _rerank_links_unit(*, result: UnitResult, unit: ExecutionUnit) -> tuple[Unit
         )
         new_links_map.update(solved)
 
-    links_key = "text_to_speaker" if "text_to_speaker" in result.payload else "speaker_links"
-    old_links = [dict(lk) for lk in (result.payload.get(links_key) or []) if isinstance(lk, dict)]
+    ge_map = result.payload.get("graph_edges") if isinstance(result.payload.get("graph_edges"), dict) else None
+    if ge_map is not None and "text_to_speaker" in ge_map:
+        old_links = [dict(lk) for lk in (ge_map.get("text_to_speaker") or []) if isinstance(lk, dict)]
+        links_key = "text_to_speaker"
+        write_into_graph_edges = True
+    else:
+        links_key = "text_to_speaker" if "text_to_speaker" in result.payload else "speaker_links"
+        old_links = [dict(lk) for lk in (result.payload.get(links_key) or []) if isinstance(lk, dict)]
+        write_into_graph_edges = False
     reassigned = 0
     merged_links: list[dict[str, Any]] = []
     seen_tids: set[str] = set()
@@ -173,7 +180,12 @@ def _rerank_links_unit(*, result: UnitResult, unit: ExecutionUnit) -> tuple[Unit
             merged_links.append({"text_id": tid, **val})
 
     new_payload = dict(result.payload)
-    new_payload[links_key] = merged_links
+    if write_into_graph_edges:
+        new_ge = dict(new_payload.get("graph_edges") or {})
+        new_ge["text_to_speaker"] = merged_links
+        new_payload["graph_edges"] = new_ge
+    else:
+        new_payload[links_key] = merged_links
     new_quality = dict(result.quality or {})
     margins: list[float] = []
     for lk in merged_links:

@@ -112,6 +112,18 @@ def _evaluate_spec_readiness(
             model_dtos,
         )
 
+    if spec.key == "chr.gaze":
+        return (
+            Readiness(
+                status="unavailable",
+                mode=None,
+                reasons=["NOT_IMPLEMENTED:gazelle_handler"],
+                missing_models=[],
+                missing_inputs=[],
+            ),
+            model_dtos,
+        )
+
     # Check license policy
     if spec.license_class == "excluded" or any(m.license_class == "excluded" for m in model_dtos):
         return (

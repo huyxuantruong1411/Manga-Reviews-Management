@@ -16,6 +16,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from backend.services.semantic.config import SemanticSettings, get_semantic_settings
 from backend.services.semantic.qa.contract import build_quality_block
 from backend.services.semantic.stages.base import (
     ExecutionUnit,
@@ -25,6 +26,7 @@ from backend.services.semantic.stages.base import (
     ValidationIssue,
     register_stage,
 )
+from backend.services.semantic.stages.subprocess_stage import MissingRuntimeModelError, SubprocessStageRunner
 
 BUBBLE_CLASSES = ("NORMAL", "SHOUT", "THOUGHT", "WHISPER", "NARRATION_BOX", "ELECTRONIC")
 TAXONOMY_ALIASES = {
@@ -400,7 +402,25 @@ def _load_user_sfx_dictionary(dict_path: str | None) -> dict[str, dict[str, Any]
 class TxtSfxStage:
     stage_key = "txt.sfx"
 
+    def __init__(self, *, ja_runner: Any | None = None) -> None:
+        self._custom_ja_runner = ja_runner is not None
+        self._ja_runner = ja_runner or SubprocessStageRunner(
+            stage_key="txt.ocr",
+            stage_version="1.0.0",
+            mode="model",
+            model_keys=["manga_ocr_base"],
+        )
+
     async def readiness(self, ctx: Any) -> Readiness:
+        ctx_dict = ctx if isinstance(ctx, dict) else {}
+        sem: SemanticSettings = ctx_dict.get("sem_settings") or get_semantic_settings()
+        rd = (
+            self._ja_runner.readiness_sync(sem)
+            if hasattr(self._ja_runner, "readiness_sync")
+            else Readiness(status="degraded", mode="tier1_2", reasons=["MODEL_NOT_INSTALLED:manga_ocr_base"])
+        )
+        if rd.status == "ready":
+            return Readiness(status="ready", mode="tier1_2")
         return Readiness(
             status="degraded",
             mode="tier1_2",
@@ -409,8 +429,18 @@ class TxtSfxStage:
         )
 
     async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult | UnitFailure]:
-        ctx_dict = ctx if isinstance(ctx, dict) else {}
+        ctx_dict = dict(ctx) if isinstance(ctx, dict) else {}
         cfg = ctx_dict.get("config") or {}
+        sem_cfg: SemanticSettings = ctx_dict.get("sem_settings") or get_semantic_settings()
+        ctx_dict.setdefault("sem_settings", sem_cfg)
+        model_records = ctx_dict.get("model_records") or {}
+        ja_ready = (
+            self._custom_ja_runner
+            or (model_records.get("manga_ocr_base") or {}).get("status") == "verified"
+            or (
+                hasattr(self._ja_runner, "readiness_sync") and self._ja_runner.readiness_sync(sem_cfg).status == "ready"
+            )
+        )
         sfx_dict = _load_user_sfx_dictionary(cfg.get("sfx_dictionary_path"))
 
         for u in units:
@@ -418,7 +448,37 @@ class TxtSfxStage:
             try:
                 asm = u.inputs.get("bun.assemble") or {}
                 bundle = asm.get("bundle") or asm
-                ocr_doc = u.inputs.get("txt.ocr") or {}
+                ocr_doc = dict(u.inputs.get("txt.ocr") or {})
+                ocr_texts = list(ocr_doc.get("texts") or [])
+                if not ocr_texts and ja_ready and u.image_bytes is not None:
+                    lay_regions = (u.inputs.get("bun.layout") or {}).get("text_regions") or []
+                    if lay_regions:
+                        try:
+                            ja_unit = ExecutionUnit(
+                                unit_id=u.unit_id,
+                                page_uid=u.page_uid,
+                                image_bytes=u.image_bytes,
+                                image_path=u.image_path,
+                                inputs={"regions": lay_regions},
+                            )
+                            async for ja_item in self._ja_runner.run([ja_unit], ctx_dict):
+                                if isinstance(ja_item, UnitResult):
+                                    for idx, reg in enumerate(ja_item.payload.get("regions") or []):
+                                        txt = str(reg.get("text") or "").strip()
+                                        if txt:
+                                            ocr_texts.append(
+                                                {
+                                                    "text_id": str(reg.get("text_id") or f"sfx_{idx}"),
+                                                    "role": "sfx",
+                                                    "bbox": reg.get("bbox") or [0.0, 0.0, 0.2, 0.2],
+                                                    "ocr_raw": txt,
+                                                    "normalized": txt,
+                                                    "q": {"raw_conf": float(reg.get("conf", 0.85))},
+                                                }
+                                            )
+                                break
+                        except (MissingRuntimeModelError, Exception):
+                            pass
 
                 sfx_tids = {
                     str(te["text_id"]) for te in (bundle.get("text_elements") or []) if te.get("layer_type") == "sfx"
@@ -430,7 +490,7 @@ class TxtSfxStage:
                         gray = np.asarray(im.convert("L"), dtype=np.uint8)
 
                 sfx_items: list[dict[str, Any]] = []
-                for idx, t in enumerate(ocr_doc.get("texts") or []):
+                for idx, t in enumerate(ocr_texts):
                     tid = str(t.get("text_id") or f"t{idx}")
                     if t.get("role") != "sfx" and tid not in sfx_tids:
                         continue

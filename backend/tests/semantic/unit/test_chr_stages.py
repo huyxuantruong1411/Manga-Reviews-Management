@@ -32,7 +32,7 @@ class ChrStagesTests(unittest.IsolatedAsyncioTestCase):
             rd_gaze = ChrGazeStage().readiness_sync(sem)
             self.assertEqual(rd_pose.status, "unavailable")
             self.assertEqual(rd_gaze.status, "unavailable")
-            self.assertIn("MODEL_NOT_INSTALLED:gazelle", rd_gaze.reasons)
+            self.assertIn("NOT_IMPLEMENTED:gazelle_handler", rd_gaze.reasons)
 
             # Empty entities -> returns [] without hallucinating poses
             u_empty = ExecutionUnit(

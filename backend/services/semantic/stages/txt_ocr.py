@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image
 
 from backend.services.semantic.bundle.v3_adapter import find_existing_v3, get_cpu_semaphore
+from backend.services.semantic.config import SemanticSettings, get_semantic_settings
 from backend.services.semantic.qa.contract import build_quality_block
 from backend.services.semantic.stages.base import (
     ExecutionUnit,
@@ -24,6 +25,7 @@ from backend.services.semantic.stages.base import (
     ValidationIssue,
     register_stage,
 )
+from backend.services.semantic.stages.subprocess_stage import MissingRuntimeModelError, SubprocessStageRunner
 from backend.services.vision.ocr.ppocr import ppocr_engine
 
 _VI_DIACRITIC_RE = re.compile(r"[ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]")
@@ -152,7 +154,25 @@ def _recognize_sync(
 class TxtOcrStage:
     stage_key = "txt.ocr"
 
+    def __init__(self, *, ja_runner: Any | None = None) -> None:
+        self._custom_ja_runner = ja_runner is not None
+        self._ja_runner = ja_runner or SubprocessStageRunner(
+            stage_key="txt.ocr",
+            stage_version="1.0.0",
+            mode="model",
+            model_keys=["manga_ocr_base"],
+        )
+
     async def readiness(self, ctx: Any) -> Readiness:
+        ctx_dict = ctx if isinstance(ctx, dict) else {}
+        sem: SemanticSettings = ctx_dict.get("sem_settings") or get_semantic_settings()
+        rd = (
+            self._ja_runner.readiness_sync(sem)
+            if hasattr(self._ja_runner, "readiness_sync")
+            else Readiness(status="degraded", mode="model", reasons=["MODEL_NOT_INSTALLED:manga_ocr_base"])
+        )
+        if rd.status == "ready":
+            return rd
         return Readiness(
             status="degraded",
             mode="model",
@@ -161,8 +181,18 @@ class TxtOcrStage:
         )
 
     async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult | UnitFailure]:
-        ctx_dict = ctx if isinstance(ctx, dict) else {}
+        ctx_dict = dict(ctx) if isinstance(ctx, dict) else {}
         db = ctx_dict.get("db")
+        sem_cfg: SemanticSettings = ctx_dict.get("sem_settings") or get_semantic_settings()
+        ctx_dict.setdefault("sem_settings", sem_cfg)
+        model_records = ctx_dict.get("model_records") or {}
+        ja_ready = (
+            self._custom_ja_runner
+            or (model_records.get("manga_ocr_base") or {}).get("status") == "verified"
+            or (
+                hasattr(self._ja_runner, "readiness_sync") and self._ja_runner.readiness_sync(sem_cfg).status == "ready"
+            )
+        )
 
         for u in units:
             t0 = time.perf_counter()
@@ -240,24 +270,87 @@ class TxtOcrStage:
                 with Image.open(io.BytesIO(u.image_bytes)) as im:
                     rgb = np.asarray(im.convert("RGB"), dtype=np.uint8)
 
-                sem = get_cpu_semaphore()
-                async with sem:
-                    texts, rejected_cnt = await asyncio.to_thread(
-                        _recognize_sync,
-                        rgb,
-                        panels=panels,
-                        balloons=balloons,
-                        text_regions=text_regions,
-                    )
+                texts: list[dict[str, Any]] = []
+                rejected_cnt = 0
+                ja_engine_label = "unavailable"
+                nbest_supported = False
+
+                if ja_ready:
+                    try:
+                        ja_unit = ExecutionUnit(
+                            unit_id=u.unit_id,
+                            page_uid=u.page_uid,
+                            image_bytes=u.image_bytes,
+                            image_path=u.image_path,
+                            inputs={"regions": text_regions},
+                        )
+                        async for ja_item in self._ja_runner.run([ja_unit], ctx_dict):
+                            if isinstance(ja_item, UnitResult):
+                                for idx, reg in enumerate(ja_item.payload.get("regions") or []):
+                                    raw_str = str(reg.get("text") or "").strip()
+                                    if not raw_str:
+                                        continue
+                                    norm_str = normalize_ocr_text(raw_str)
+                                    lang, script = detect_text_lang_and_script(norm_str)
+                                    bbox = [round(float(c), 6) for c in (reg.get("bbox") or [0.0, 0.0, 0.1, 0.1])]
+                                    cx, cy = (bbox[0] + bbox[2]) * 0.5, (bbox[1] + bbox[3]) * 0.5
+                                    matched_balloon = next(
+                                        (b["balloon_id"] for b in balloons if _point_in_bbox(cx, cy, b["bbox"])),
+                                        None,
+                                    )
+                                    matched_panel = next(
+                                        (p["panel_id"] for p in panels if _point_in_bbox(cx, cy, p["bbox"])),
+                                        None,
+                                    )
+                                    conf = round(max(0.0, min(1.0, float(reg.get("conf", 0.85)))), 4)
+                                    cands = [dict(c) for c in (reg.get("n_best") or [{"text": raw_str, "score": conf}])]
+                                    if not cands or cands[0].get("text") != raw_str:
+                                        cands.insert(0, {"text": raw_str, "score": conf})
+                                    role = (
+                                        "speech" if matched_balloon else ("sfx" if len(norm_str) <= 6 else "narration")
+                                    )
+                                    texts.append(
+                                        {
+                                            "text_id": f"t{idx}",
+                                            "bbox": bbox,
+                                            "panel_id": matched_panel,
+                                            "balloon_id": matched_balloon,
+                                            "role": role,
+                                            "script": script,
+                                            "lang": lang,
+                                            "ocr_raw": raw_str,
+                                            "normalized": norm_str,
+                                            "n_best": cands,
+                                            "is_essential_text": role in {"speech", "narration"},
+                                            "text_validity": "valid",
+                                            "q": build_quality_block(raw_conf=conf, conf_status="uncalibrated"),
+                                        }
+                                    )
+                                ja_engine_label = "manga_ocr_base"
+                                nbest_supported = any(len(t.get("n_best") or []) > 1 for t in texts) or bool(texts)
+                            break
+                    except (MissingRuntimeModelError, Exception):
+                        ja_engine_label = "unavailable"
+
+                if not texts:
+                    sem = get_cpu_semaphore()
+                    async with sem:
+                        texts, rejected_cnt = await asyncio.to_thread(
+                            _recognize_sync,
+                            rgb,
+                            panels=panels,
+                            balloons=balloons,
+                            text_regions=text_regions,
+                        )
 
                 ms = round((time.perf_counter() - t0) * 1000.0, 3)
                 yield UnitResult(
                     unit_id=u.unit_id,
                     payload={
                         "texts": texts,
-                        "engines": {"latin_vi": "rapidocr_ppocr", "ja": "unavailable"},
+                        "engines": {"latin_vi": "rapidocr_ppocr", "ja": ja_engine_label},
                         "reused_v3": False,
-                        "n_best_supported": False,
+                        "n_best_supported": nbest_supported,
                         "rejected_noise_count": rejected_cnt,
                     },
                     mode="model",

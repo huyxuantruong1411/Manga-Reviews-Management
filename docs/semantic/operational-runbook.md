@@ -20,6 +20,7 @@
   uv run --project backend python scripts/semantic/install_models.py --models wd_swinv2_v3 dwpose_onnx
   ```
 - Non-commercial models (`depth_anything_v2_base`, `depth_anything_v2_large`, `magi_v2`) remain blocked by default unless both `SEMANTIC_ALLOW_NONCOMMERCIAL_MODELS=true` and `--i-understand-license` are explicitly supplied. `emonet` is permanently excluded.
+- **Handler Coverage Note (`AF-08`)**: Isolated ONNX `yolo_layout` (`manga109_yolo` -> `faces`/`bodies`/`frames`/`text`) and offline `manga_ocr` (`manga_ocr_base` -> JA vertical + SFX beam `n_best`) handlers are wired cleanly (falling back honestly when checkpoints are not installed). `chr.gaze` (`gazelle`) intentionally reports `NOT_IMPLEMENTED:gazelle_handler` until an ONNX/HF handler is added.
 
 ## 2. Starting the Semantic ARQ Worker
 

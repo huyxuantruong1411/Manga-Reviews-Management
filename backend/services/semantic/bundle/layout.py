@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from backend.services.semantic.bundle.v3_adapter import detect_layout_v3
+from backend.services.semantic.config import SemanticSettings, get_semantic_settings
 from backend.services.semantic.qa.contract import build_quality_block
 from backend.services.semantic.stages.base import (
     ExecutionUnit,
@@ -15,6 +16,7 @@ from backend.services.semantic.stages.base import (
     UnitResult,
     register_stage,
 )
+from backend.services.semantic.stages.subprocess_stage import MissingRuntimeModelError, SubprocessStageRunner
 
 
 def _rect_polygon(bbox: list[float]) -> list[list[float]]:
@@ -47,11 +49,24 @@ def _normalize_bbox(raw: list[float]) -> list[float]:
 
 @register_stage("bun.layout")
 class BunLayoutStage:
-    """Builds normalized `panels`, `balloons`, `text_regions` & honest `entities` (`06 §2.2`)."""
+    """Builds normalized `panels`, `balloons`, `text_regions` & `faces`/`bodies` (`06 §2.2`, `AF-08`)."""
 
     stage_key = "bun.layout"
 
+    def __init__(self, *, layout_runner: Any | None = None) -> None:
+        self._layout_runner = layout_runner or SubprocessStageRunner(
+            stage_key="bun.layout",
+            stage_version="1.0.0",
+            mode="model",
+            model_keys=["manga109_yolo"],
+        )
+
     async def readiness(self, ctx: Any) -> Readiness:
+        ctx_dict = ctx if isinstance(ctx, dict) else {}
+        sem: SemanticSettings = ctx_dict.get("sem_settings") or get_semantic_settings()
+        rd = self._layout_runner.readiness_sync(sem)
+        if rd.status == "ready":
+            return rd
         return Readiness(
             status="degraded",
             mode="heuristic",
@@ -60,8 +75,14 @@ class BunLayoutStage:
         )
 
     async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult | UnitFailure]:
-        ctx_dict = ctx if isinstance(ctx, dict) else {}
+        ctx_dict = dict(ctx) if isinstance(ctx, dict) else {}
         db = ctx_dict.get("db")
+        sem: SemanticSettings = ctx_dict.get("sem_settings") or get_semantic_settings()
+        ctx_dict.setdefault("sem_settings", sem)
+        model_records = ctx_dict.get("model_records") or {}
+        yolo_ready = bool((model_records.get("manga109_yolo") or {}).get("status") == "verified") or (
+            self._layout_runner.readiness_sync(sem).status == "ready"
+        )
         for u in units:
             t0 = time.perf_counter()
             try:
@@ -69,10 +90,20 @@ class BunLayoutStage:
                 regions = t2.get("regions") if isinstance(t2, dict) else None
                 reused_t2 = isinstance(regions, dict)
 
+                yolo_payload: dict[str, Any] = {}
+                if yolo_ready and u.image_bytes is not None:
+                    try:
+                        async for y_item in self._layout_runner.run([u], ctx_dict):
+                            if isinstance(y_item, UnitResult):
+                                yolo_payload = dict(y_item.payload or {})
+                            break
+                    except (MissingRuntimeModelError, Exception):
+                        yolo_payload = {}
+
                 if reused_t2:
-                    raw_frames = regions.get("frames") or []
+                    raw_frames = regions.get("frames") or yolo_payload.get("frames") or []
                     raw_balloons = regions.get("balloons") or []
-                    raw_texts = regions.get("texts") or []
+                    raw_texts = regions.get("texts") or yolo_payload.get("texts") or []
                     layout_mode = str(t2.get("layout_mode", "heuristic"))
                 elif u.image_bytes is not None:
                     rdir = str(u.context.get("reading_direction", "rtl"))
@@ -82,9 +113,9 @@ class BunLayoutStage:
                         db=db,
                         content_sha256=u.content_sha256,
                     )
-                    raw_frames = det.get("frames") or []
+                    raw_frames = det.get("frames") or yolo_payload.get("frames") or []
                     raw_balloons = det.get("balloons") or []
-                    raw_texts = det.get("texts") or []
+                    raw_texts = det.get("texts") or yolo_payload.get("texts") or []
                     layout_mode = str(det.get("layout_mode", "heuristic"))
                 else:
                     yield UnitFailure(
@@ -152,18 +183,47 @@ class BunLayoutStage:
                         }
                     )
 
-                # Honest missing face/body components when `manga109_yolo` is not installed (`06 §1, §5`)
+                faces: list[dict[str, Any]] = []
+                bodies: list[dict[str, Any]] = []
+                for idx, f_item in enumerate(yolo_payload.get("faces") or []):
+                    if isinstance(f_item, dict) and isinstance(f_item.get("bbox"), list):
+                        faces.append(
+                            {
+                                "entity_id": str(f_item.get("entity_id") or f"face_{idx}"),
+                                "kind": "face",
+                                "bbox": _normalize_bbox(f_item["bbox"]),
+                                "conf": round(float(f_item.get("conf", 0.85)), 4),
+                            }
+                        )
+                for idx, b_item in enumerate(yolo_payload.get("bodies") or []):
+                    if isinstance(b_item, dict) and isinstance(b_item.get("bbox"), list):
+                        bodies.append(
+                            {
+                                "entity_id": str(b_item.get("entity_id") or f"body_{idx}"),
+                                "kind": "body",
+                                "bbox": _normalize_bbox(b_item["bbox"]),
+                                "conf": round(float(b_item.get("conf", 0.85)), 4),
+                            }
+                        )
+
+                has_yolo_entities = bool(yolo_payload) and (yolo_ready or bool(faces) or bool(bodies))
+                entities = [*faces, *bodies]
+                missing_comp: list[str] = []
+                if not has_yolo_entities:
+                    missing_comp = ["faces", "bodies"]
                 payload = {
                     "panels": panels,
                     "balloons": balloons,
                     "text_regions": text_regions,
-                    "entities": [],
+                    "faces": faces,
+                    "bodies": bodies,
+                    "entities": entities,
                     "reused_t2_layout": reused_t2,
-                    "missing_components": ["faces", "bodies"],
+                    "missing_components": missing_comp,
                     "component_modes": {
                         "layout": layout_mode,
-                        "faces": "unavailable",
-                        "bodies": "unavailable",
+                        "faces": "model" if has_yolo_entities else "unavailable",
+                        "bodies": "model" if has_yolo_entities else "unavailable",
                     },
                 }
                 ms = round((time.perf_counter() - t0) * 1000.0, 3)

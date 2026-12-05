@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib
 
 _HANDLER_MODULES: tuple[str, ...] = (
+    "semantic_rt.stages.yolo_layout",
+    "semantic_rt.stages.manga_ocr",
     "semantic_rt.stages.siglip2",
     "semantic_rt.stages.dino",
     "semantic_rt.stages.bge_m3",
