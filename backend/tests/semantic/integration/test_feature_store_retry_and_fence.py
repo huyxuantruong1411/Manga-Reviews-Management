@@ -18,12 +18,8 @@ async def _make_store():
     from backend.tests.fixtures.semantic.in_memory_infra import InMemoryAsyncDB, InMemoryMinioService
 
     db = InMemoryAsyncDB()
-    await db.sf_features.create_index(
-        [("subject_digest", 1), ("stage_key", 1), ("idempotency_key", 1)], unique=True
-    )
-    await db.sf_feature_heads.create_index(
-        [("subject_type", 1), ("subject_id", 1), ("stage_key", 1)], unique=True
-    )
+    await db.sf_features.create_index([("subject_digest", 1), ("stage_key", 1), ("idempotency_key", 1)], unique=True)
+    await db.sf_feature_heads.create_index([("subject_type", 1), ("subject_id", 1), ("stage_key", 1)], unique=True)
     store = FeatureStore(
         db=db,
         artifact_store=ArtifactStore(db=db, minio_svc=InMemoryMinioService()),

@@ -9,7 +9,6 @@ from datetime import datetime, timezone
 
 import pytest
 from PIL import Image
-import pytest
 
 from backend.services.semantic.export.record_assembler import PageRecordAndExportService
 from backend.services.semantic.orchestrator.executor import SemanticJobExecutor
