@@ -249,7 +249,20 @@ class FeatureStore:
         # Step 3: Insert sf_features in `staged` state
         quality_doc = dict(result.quality or {})
         if target_publish_state == "held":
-            quality_doc["qa_gate_tier"] = "HELD"
+            quality_doc.setdefault("qa_gate_tier", "HELD")
+        initial_history: list[dict[str, Any]] = []
+        for esc in quality_doc.get("escalation_history") or []:
+            if isinstance(esc, dict):
+                initial_history.append(
+                    {
+                        "at": now,
+                        "by": f"qa.{esc.get('tier', 'escalation')}",
+                        "field": "q.escalation_history",
+                        "old": None,
+                        "new": esc,
+                        "reason": str(esc.get("outcome") or "qa_escalation"),
+                    }
+                )
 
         doc: dict[str, Any] = {
             "_id": feature_oid,
@@ -264,7 +277,7 @@ class FeatureStore:
             "idempotency_key": idempotency_key,
             "mode": result.mode,
             "quality": quality_doc,
-            "quality_history": [],
+            "quality_history": initial_history,
             "payload": result.payload,
             "alternatives": result.alternatives,
             "vector_refs": vector_refs,

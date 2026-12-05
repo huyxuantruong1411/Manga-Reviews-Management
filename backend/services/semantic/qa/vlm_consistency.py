@@ -10,6 +10,7 @@ from typing import Any, AsyncIterator
 from bson import ObjectId
 
 from backend.services.semantic.qa.contract import build_quality_block
+from backend.services.semantic.qa.hitl_service import HitlService
 from backend.services.semantic.stages.base import (
     ExecutionUnit,
     Readiness,
@@ -207,6 +208,12 @@ class QaVlmConsistencyStage:
             promoted = False
             hitl_id: str | None = None
 
+            hitl_svc = (
+                HitlService(db=db, feature_store=feature_store)
+                if db is not None and feature_store is not None
+                else None
+            )
+
             if not hard_contradiction:
                 if feature_store is not None and vlm_fid:
                     await feature_store.promote_held_feature(
@@ -219,6 +226,8 @@ class QaVlmConsistencyStage:
                         by="qa.vlm_consistency",
                         reason="consistency_verified",
                     )
+                    if hitl_svc is not None:
+                        await hitl_svc.resolve_for_promoted_feature(str(vlm_fid), by="qa.vlm_consistency")
                     promoted = True
             else:
                 if feature_store is not None and vlm_fid and ObjectId.is_valid(str(vlm_fid)):
@@ -228,9 +237,24 @@ class QaVlmConsistencyStage:
                         by="qa.vlm_consistency",
                         reason="vlm_hard_contradiction",
                     )
-                if hitl_col is not None:
+                page_uid = unit.page_uid or unit.unit_id
+                if hitl_svc is not None and vlm_fid:
+                    res_hitl = await hitl_svc.ensure_held_item(
+                        hold_feature_id=str(vlm_fid),
+                        stage_key="vlm.page",
+                        page_uid=page_uid,
+                        manga_id=unit.manga_id or "",
+                        chapter_id=unit.chapter_id or "",
+                        reasons=["vlm_hard_contradiction"],
+                        priority=1,
+                        escalation_tier="T2_HITL",
+                        claims=check["verified_claims"],
+                        speaker_links=list(vlm_payload.get("speaker_links") or []),
+                        contradictions=check["contradictions"],
+                    )
+                    hitl_id = res_hitl.get("item_id")
+                elif hitl_col is not None:
                     now = datetime.now(timezone.utc)
-                    page_uid = unit.page_uid or unit.unit_id
                     existing = await hitl_col.find_one(
                         {"page_uid": page_uid, "reason": "vlm_hard_contradiction", "status": "open"}
                     )
@@ -239,6 +263,7 @@ class QaVlmConsistencyStage:
                         await hitl_col.insert_one(
                             {
                                 "_id": oid,
+                                "hold_feature_id": str(vlm_fid or ""),
                                 "page_uid": page_uid,
                                 "manga_id": unit.manga_id or "",
                                 "chapter_id": unit.chapter_id or "",

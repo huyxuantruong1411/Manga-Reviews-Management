@@ -77,6 +77,11 @@ class QaService:
         if not publish_locked and locks is None:
             publish_locked = bool(self.sem.psi_lock_enabled and max_psi >= 0.25)
 
+        overflow_count = (
+            await features.count_documents({"publish_state": "held", "queue_overflow": True})
+            if features is not None
+            else 0
+        )
         decided_hitl = resolved_hitl + rejected_hitl
         return {
             "tier_counts": tier_counts,
@@ -86,7 +91,8 @@ class QaService:
                 "resolved": int(resolved_hitl),
                 "rejected": int(rejected_hitl),
                 "max_open": int(self.sem.hitl_max_open),
-                "queue_overflow": open_hitl > self.sem.hitl_max_open,
+                "queue_overflow": bool(open_hitl >= self.sem.hitl_max_open or overflow_count > 0),
+                "queue_overflow_count": int(overflow_count),
             },
             "drift": {
                 "max_psi": round(max_psi, 6),

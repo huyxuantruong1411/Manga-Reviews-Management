@@ -40,7 +40,8 @@ uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
   - UI: Semantic Lab -> Tab 4 (`Runs`) -> `Hủy job`
 - **Lease Expiration & Orphaned Chunks**: Chunks hold CAS leases (`lease_seconds_cpu=90`, `lease_seconds_gpu=180`). If a worker crashes mid-batch, re-running queued/resumed jobs reclaims expired leases idempotently without duplicating `sf_features` rows (content-addressed via `idempotency_key`).
 - **DLQ & Failed Units**: Inspect failed page units and error codes (`MODEL_NOT_INSTALLED`, `NC_MODEL_POLICY_BLOCKED`, `VLM_PRIVACY_OPT_IN_REQUIRED`) via `GET /api/semantic/jobs/{job_id}` and DLQ endpoints; resolve missing weights or opt-in policy, then create a resume/re-run job (completed units reuse at 100%).
-- **PSI Publish Lock & HITL Review**: When population drift triggers `PSI >= 0.25`, `vlm.page` promotions pause until calibration refit (`POST /api/semantic/qa/calibration/fit`) or explicit audited operator override via `"Xuất bản dù sao"` (`POST /api/semantic/qa/publish-hold`). Pending claims reside in `sf_hitl_items` (`/semantic-lab?tab=review`).
+- **PSI Publish Lock & HITL Review**: When population drift triggers `PSI >= 0.25`, `vlm.page` promotions pause until calibration refit (`POST /api/semantic/qa/calibration/fit`) or explicit audited operator override via `"Xuất bản dù sao"` (`POST /api/semantic/qa/publish-hold`). Pending claims and held items reside in `sf_hitl_items` (`/semantic-lab?tab=review`).
+- **Orphan `held` / Queue Overflow Audit**: Every `held` feature (unless `queue_overflow=True` due to `SEMANTIC_HITL_MAX_OPEN` cap) automatically creates an idempotent `sf_hitl_items` document keyed by `hold_feature_id`. Check queue overflow via `GET /api/semantic/qa/hitl` (`queue_overflow_count`) or verify zero orphan holds in Mongo (`sf_features` with `publish_state="held"` and `queue_overflow != true` missing from `sf_hitl_items`).
 
 ## 4. GC, Reconcile & Backfill Operations
 

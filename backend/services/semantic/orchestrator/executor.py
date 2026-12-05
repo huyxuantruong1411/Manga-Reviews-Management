@@ -18,7 +18,9 @@ from backend.services.semantic.config import SemanticSettings, get_semantic_sett
 from backend.services.semantic.orchestrator.events import SemanticEventBroker, get_event_broker
 from backend.services.semantic.orchestrator.gpu_lock import GpuBusyError
 from backend.services.semantic.qa.contract import build_provenance_facet, validate_quality_contract
+from backend.services.semantic.qa.escalation import run_qa_escalation
 from backend.services.semantic.qa.gate import evaluate_qa_gate
+from backend.services.semantic.qa.hitl_service import HitlService
 from backend.services.semantic.registry.model_registry import load_model_records
 from backend.services.semantic.registry.stage_registry import StageRegistry, get_stage_registry
 from backend.services.semantic.stages.base import (
@@ -677,8 +679,9 @@ class SemanticJobExecutor:
         if "total_ms" not in stage_item.timings:
             stage_item.timings["total_ms"] = elapsed_ms
 
-        # QA Gate routing (`07D §6.1`)
+        # QA Gate routing (`07D §6.1`) + T1A/T1B escalation (`AF-05`)
         q_dict = dict(stage_item.quality or {})
+        ext_allowed = bool(self.sem.vlm_allow_external_upload and job_options.get("external_upload_confirmed", False))
         gate_decision = evaluate_qa_gate(
             stage_key=stage_key,
             raw_conf=float(q_dict.get("raw_conf", 1.0)),
@@ -689,9 +692,18 @@ class SemanticJobExecutor:
             hard_contradiction=bool(q_dict.get("hard_contradiction", False)),
             is_vlm_output=stage_key.startswith("vlm."),
             consistency_checked=bool(q_dict.get("consistency_checked", False)),
-            external_vlm_allowed=self.sem.vlm_allow_external_upload,
+            external_vlm_allowed=ext_allowed,
             human_verified=bool(q_dict.get("human_verified", False)),
         )
+        if gate_decision.tier in {"T1A", "T1B"}:
+            stage_item, gate_decision, _ = await run_qa_escalation(
+                stage_key=stage_key,
+                result=stage_item,
+                decision=gate_decision,
+                unit=unit,
+                sem_settings=self.sem,
+                job_options=job_options,
+            )
         stage_item.quality["qa_gate_tier"] = gate_decision.tier
         if "conf_status" not in stage_item.quality:
             stage_item.quality["conf_status"] = "uncalibrated"
@@ -802,6 +814,24 @@ class SemanticJobExecutor:
                     },
                     "$unset": {"status": ""},
                 },
+            )
+
+        if saved_doc.get("publish_state") == "held":
+            hitl_svc = HitlService(db=self.db, feature_store=self.feature_store, sem_settings=self.sem)
+            payload_doc = saved_doc.get("payload") or {}
+            await hitl_svc.ensure_held_item(
+                hold_feature_id=str(saved_doc["_id"]),
+                stage_key=stage_key,
+                page_uid=page_uid,
+                manga_id=str(jp_doc["manga_id"]),
+                chapter_id=str(jp_doc["chapter_id"]),
+                reasons=list(gate_decision.reasons),
+                priority=1 if stage_key.startswith("vlm.") else 2,
+                escalation_tier=gate_decision.tier,
+                claims=list(payload_doc.get("claims") or []),
+                speaker_links=list(payload_doc.get("speaker_links") or []),
+                contradictions=list(payload_doc.get("contradictions") or []),
+                max_open=self.sem.hitl_max_open,
             )
 
         final_unit_state = "held" if gate_decision.target_publish_state == "held" else "done"

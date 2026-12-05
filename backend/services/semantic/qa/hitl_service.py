@@ -55,13 +55,20 @@ class HitlService:
         limit: int = 50,
     ) -> dict[str, Any]:
         col = get_collection(self.db, "sf_hitl_items")
+        features = get_collection(self.db, "sf_features")
+        overflow_count = (
+            await features.count_documents({"publish_state": "held", "queue_overflow": True})
+            if features is not None
+            else 0
+        )
         if col is None:
             return {
                 "items": [],
                 "total": 0,
                 "open_count": 0,
                 "max_open": self.sem.hitl_max_open,
-                "queue_overflow": False,
+                "queue_overflow": overflow_count > 0,
+                "queue_overflow_count": int(overflow_count),
             }
 
         filt: dict[str, Any] = {}
@@ -82,8 +89,138 @@ class HitlService:
             "total": int(total),
             "open_count": int(open_count),
             "max_open": int(self.sem.hitl_max_open),
-            "queue_overflow": open_count > self.sem.hitl_max_open,
+            "queue_overflow": bool(open_count >= self.sem.hitl_max_open or overflow_count > 0),
+            "queue_overflow_count": int(overflow_count),
         }
+
+    async def ensure_held_item(
+        self,
+        *,
+        hold_feature_id: str,
+        stage_key: str,
+        page_uid: str,
+        manga_id: str = "",
+        chapter_id: str = "",
+        reasons: list[str] | None = None,
+        priority: int = 2,
+        escalation_tier: str = "T2_HITL",
+        claims: list[dict[str, Any]] | None = None,
+        speaker_links: list[dict[str, Any]] | None = None,
+        contradictions: list[dict[str, Any]] | None = None,
+        max_open: int | None = None,
+    ) -> dict[str, Any]:
+        """Idempotently enqueue every HELD/T2_HITL feature into `sf_hitl_items`, enforcing `hitl_max_open`."""
+        col = get_collection(self.db, "sf_hitl_items")
+        features = get_collection(self.db, "sf_features")
+        fid_str = str(hold_feature_id)
+        now = datetime.now(timezone.utc)
+        norm_reasons = [str(r) for r in (reasons or []) if r] or ["held_for_review"]
+        primary_reason = norm_reasons[0]
+
+        if col is None:
+            return {"enqueued": False, "created": False, "queue_overflow": False, "item_id": None}
+
+        existing = await col.find_one(
+            {
+                "$or": [{"hold_feature_id": fid_str}, {"vlm_feature_id": fid_str}],
+                "status": "open",
+            }
+        )
+        if existing is not None:
+            merged_reasons = list(dict.fromkeys([*(existing.get("reasons") or []), *norm_reasons]))
+            updates: dict[str, Any] = {
+                "hold_feature_id": fid_str,
+                "reasons": merged_reasons,
+                "reason": primary_reason,
+                "priority": min(int(existing.get("priority", 99)), int(priority)),
+                "qa_gate_tier": escalation_tier,
+                "updated_at": now,
+            }
+            if claims is not None:
+                updates["claims"] = list(claims)
+            if speaker_links is not None:
+                updates["speaker_links"] = list(speaker_links)
+            if contradictions is not None:
+                updates["contradictions"] = list(contradictions)
+            await col.update_one({"_id": existing["_id"]}, {"$set": updates})
+            return {
+                "enqueued": True,
+                "created": False,
+                "queue_overflow": False,
+                "item_id": str(existing["_id"]),
+            }
+
+        cap = int(max_open if max_open is not None else self.sem.hitl_max_open)
+        open_count = await col.count_documents({"status": "open"})
+        if open_count >= cap:
+            if features is not None and ObjectId.is_valid(fid_str):
+                await features.update_one(
+                    {"_id": ObjectId(fid_str)},
+                    {
+                        "$set": {"queue_overflow": True},
+                        "$addToSet": {"quality.flags": "HITL_QUEUE_OVERFLOW"},
+                    },
+                )
+            return {
+                "enqueued": False,
+                "created": False,
+                "queue_overflow": True,
+                "open_count": int(open_count),
+                "max_open": cap,
+                "item_id": None,
+            }
+
+        oid = ObjectId()
+        doc: dict[str, Any] = {
+            "_id": oid,
+            "hold_feature_id": fid_str,
+            "vlm_feature_id": fid_str,
+            "page_uid": page_uid,
+            "manga_id": manga_id,
+            "chapter_id": chapter_id,
+            "stage_key": stage_key,
+            "status": "open",
+            "priority": int(priority),
+            "reason": primary_reason,
+            "reasons": norm_reasons,
+            "qa_gate_tier": escalation_tier,
+            "contradictions": list(contradictions or []),
+            "claims": list(claims or []),
+            "speaker_links": list(speaker_links or []),
+            "created_at": now,
+            "updated_at": now,
+        }
+        await col.insert_one(doc)
+        return {"enqueued": True, "created": True, "queue_overflow": False, "item_id": str(oid)}
+
+    async def resolve_for_promoted_feature(
+        self,
+        hold_feature_id: str,
+        *,
+        by: str = "qa.vlm_consistency",
+    ) -> int:
+        """Close pending HITL review item when a held `vlm.page` feature passes consistency promotion."""
+        col = get_collection(self.db, "sf_hitl_items")
+        if col is None or not hold_feature_id:
+            return 0
+        now = datetime.now(timezone.utc)
+        res = await col.update_many(
+            {
+                "$or": [{"hold_feature_id": str(hold_feature_id)}, {"vlm_feature_id": str(hold_feature_id)}],
+                "status": "open",
+            },
+            {
+                "$set": {
+                    "status": "resolved",
+                    "decision": "accept",
+                    "resolved_by": by,
+                    "resolution_note": "Auto-resolved upon consistency promotion",
+                    "resolved_at": now,
+                    "updated_at": now,
+                }
+            },
+        )
+        return int(getattr(res, "modified_count", 0))
 
     async def get_item(self, item_id: str) -> dict[str, Any]:
         col = get_collection(self.db, "sf_hitl_items")
@@ -120,7 +257,7 @@ class HitlService:
 
         now = datetime.now(timezone.utc)
         target_status = "rejected" if decision == "reject" else "resolved"
-        vlm_fid = item.get("vlm_feature_id")
+        vlm_fid = item.get("hold_feature_id") or item.get("vlm_feature_id")
 
         if vlm_fid and ObjectId.is_valid(str(vlm_fid)) and features is not None:
             foid = ObjectId(str(vlm_fid))
