@@ -178,6 +178,15 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ping:1}).ok' --quiet"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout Repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -200,6 +209,12 @@ jobs:
 
       - name: Run Backend Pytest Suite
         run: uv run --project backend --no-sync python -m pytest backend/tests services/translator-runtime/tests services/semantic-runtime/tests
+
+      - name: Run Real MongoDB Semantic Tests
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017
+          SEMANTIC_REQUIRE_REAL_MONGO: "1"
+        run: uv run --project backend --no-sync python -m pytest backend/tests/semantic -m real_mongo -q
 
   frontend:
     name: Frontend Quality & Build

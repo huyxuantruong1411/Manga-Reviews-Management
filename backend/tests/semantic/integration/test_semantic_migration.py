@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import unittest
 from uuid import uuid4
 
+import pytest
 from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo import MongoClient
 
@@ -83,14 +85,18 @@ class SemanticMigrationTests(unittest.IsolatedAsyncioTestCase):
         down2 = await downgrade(db=fake_db, dry_run=False)
         self.assertEqual(down2["dropped"], 0)
 
+    @pytest.mark.real_mongo
     async def test_isolated_real_mongodb_migration_if_reachable(self):
         from backend.database.indexes import SEMANTIC_CORE_INDEXES
         from backend.database.migrations.m_20261130_semantic_core_indexes import downgrade, upgrade
 
-        client = AsyncIOMotorClient(settings.mongodb_uri, serverSelectionTimeoutMS=1500)
+        mongo_uri = os.environ.get("MONGODB_URI") or settings.mongodb_uri
+        client = AsyncIOMotorClient(mongo_uri, serverSelectionTimeoutMS=1500)
         try:
             await client.admin.command("ping")
-        except Exception:
+        except Exception as exc:
+            if os.environ.get("SEMANTIC_REQUIRE_REAL_MONGO") == "1":
+                raise AssertionError(f"SEMANTIC_REQUIRE_REAL_MONGO=1 but MongoDB unreachable: {exc}") from exc
             self.skipTest("MongoDB not reachable in this environment")
             return
 
@@ -110,13 +116,15 @@ class SemanticMigrationTests(unittest.IsolatedAsyncioTestCase):
             client.close()
 
 
+@pytest.mark.real_mongo
 def test_backup_metadata_includes_semantic_user_collections(tmp_path):
-    with MongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=1500) as client:
+    mongo_uri = os.environ.get("MONGODB_URI") or settings.mongodb_uri
+    with MongoClient(mongo_uri, serverSelectionTimeoutMS=1500) as client:
         try:
             client.admin.command("ping")
-        except Exception:
-            import pytest
-
+        except Exception as exc:
+            if os.environ.get("SEMANTIC_REQUIRE_REAL_MONGO") == "1":
+                raise AssertionError(f"SEMANTIC_REQUIRE_REAL_MONGO=1 but MongoDB unreachable: {exc}") from exc
             pytest.skip("MongoDB not reachable for backup_metadata test")
 
         db_name = f"manga_sf_backup_test_{uuid4().hex[:12]}"
