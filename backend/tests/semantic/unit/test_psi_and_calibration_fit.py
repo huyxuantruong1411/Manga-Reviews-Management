@@ -92,6 +92,7 @@ class TestPsiAndCalibrationFit(unittest.IsolatedAsyncioTestCase):
                 {
                     "page_uid": f"p-cal-{idx}",
                     "stage_key": "ctx.tags",
+                    "split": "calibration",
                     "raw_conf": raw_conf,
                     "label": y,
                     "label_level": "L2",

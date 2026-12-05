@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from backend.services.semantic.evaluation.metrics import compute_cohens_kappa
 from backend.services.semantic.evaluation.sampling import cochran_sample_size, neyman_allocation
+from backend.services.semantic.evaluation.splits import normalize_label_split
 from backend.services.semantic.store.artifact_store import get_collection
 
 
@@ -110,8 +111,10 @@ class GoldenService:
         label_level: Literal["L1", "L2", "L3"] = "L2",
         stage_key: str = "cur.fusion",
         annotator: str = "annotator-1",
+        split: Literal["calibration", "evaluation"] = "evaluation",
         payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        split_norm = normalize_label_split(split, default="evaluation")
         col = get_collection(self.db, "sf_golden_labels")
         now = datetime.now(timezone.utc)
         doc = {
@@ -121,6 +124,7 @@ class GoldenService:
             "label_level": label_level,
             "stage_key": stage_key,
             "annotator": annotator,
+            "split": split_norm,
             "payload": dict(payload or {}),
             "canonical_hash": hashlib.sha256(
                 json.dumps(payload or {}, sort_keys=True, ensure_ascii=False).encode("utf-8")

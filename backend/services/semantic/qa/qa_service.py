@@ -144,7 +144,7 @@ class QaService:
             raw_labels = []
             golden_col = get_collection(self.db, "sf_golden_labels")
             if golden_col is not None:
-                gdocs = await golden_col.find({"stage_key": stage_key}).to_list(10000)
+                gdocs = await golden_col.find({"stage_key": stage_key, "split": "calibration"}).to_list(10000)
                 for g in gdocs:
                     if field_name in g or "raw_conf" in g:
                         raw_scores.append(float(g.get(field_name, g.get("raw_conf", 0.5))))

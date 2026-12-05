@@ -374,6 +374,7 @@ class HitlResolveRequest(StrictRequestModel):
     edited_speaker_links: list[dict[str, Any]] | None = Field(default=None, max_length=200)
     note: str = Field(default="", max_length=1000)
     actor: str = Field(default="reviewer", min_length=1, max_length=128)
+    split: Literal["calibration", "evaluation"] = "calibration"
 
 
 class AdminDryRunRequest(StrictRequestModel):
@@ -419,4 +420,5 @@ class GoldenLabelRequest(StrictRequestModel):
     label_level: Literal["L1", "L2", "L3"] = "L2"
     stage_key: str = Field(default="cur.fusion", min_length=1, max_length=64)
     annotator: str = Field(default="annotator-1", min_length=1, max_length=128)
+    split: Literal["calibration", "evaluation"] = "evaluation"
     payload: dict[str, Any] = Field(default_factory=dict)

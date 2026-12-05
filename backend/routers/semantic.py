@@ -974,6 +974,7 @@ async def resolve_hitl_item(item_id: str, body: HitlResolveRequest) -> dict[str,
             edited_speaker_links=body.edited_speaker_links,
             note=body.note,
             actor=body.actor,
+            split=body.split,
         )
     except HitlNotFoundError as exc:
         raise semantic_error(404, "HITL_ITEM_NOT_FOUND", str(exc)) from exc
@@ -1103,6 +1104,7 @@ async def add_golden_label(body: GoldenLabelRequest) -> dict[str, Any]:
         label_level=body.label_level,
         stage_key=body.stage_key,
         annotator=body.annotator,
+        split=body.split,
         payload=body.payload,
     )
 

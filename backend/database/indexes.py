@@ -148,6 +148,12 @@ SEMANTIC_QA_INDEXES = (
     ("sf_golden_labels", [("manga_id", 1), ("label_level", 1)], "sf_golden_manga_level", {}),
 )
 
+# Calibration vs evaluation split isolation indexes (`AF-12`).
+SEMANTIC_LABEL_SPLIT_INDEXES = (
+    ("sf_labels", [("label_type", 1), ("split", 1)], "sf_labels_type_split", {}),
+    ("sf_golden_labels", [("stage_key", 1), ("split", 1)], "sf_golden_stage_split", {}),
+)
+
 # Semantic Narrative Graph (MNKG) collections (`SF-503`).
 SEMANTIC_GRAPH_INDEXES = (
     # sf_graph_nodes
@@ -164,7 +170,8 @@ SEMANTIC_GRAPH_INDEXES = (
 
 
 async def ensure_semantic_indexes(db):
-    for collection, keys, name, kwargs in SEMANTIC_CORE_INDEXES + SEMANTIC_QA_INDEXES + SEMANTIC_GRAPH_INDEXES:
+    all_semantic = SEMANTIC_CORE_INDEXES + SEMANTIC_QA_INDEXES + SEMANTIC_GRAPH_INDEXES + SEMANTIC_LABEL_SPLIT_INDEXES
+    for collection, keys, name, kwargs in all_semantic:
         await db[collection].create_index(keys, name=name, **kwargs)
 
 

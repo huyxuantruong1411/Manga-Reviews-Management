@@ -4,7 +4,16 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from typing import Any
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from backend.services.semantic.evaluation.splits import select_evaluation_docs  # noqa: E402
+
+__all__ = ["evaluate_canary_gate", "main", "select_evaluation_docs"]
 
 
 def evaluate_canary_gate(

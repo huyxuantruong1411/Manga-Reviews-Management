@@ -5,7 +5,16 @@ from __future__ import annotations
 import json
 import random
 import sys
+from pathlib import Path
 from typing import Any, Sequence
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from backend.services.semantic.evaluation.splits import select_evaluation_docs  # noqa: E402
+
+__all__ = ["bootstrap_ci", "evaluate_release_subgroups", "main", "select_evaluation_docs"]
 
 
 def bootstrap_ci(values: Sequence[float], *, n_boot: int = 500, seed: int = 42) -> tuple[float, float, float]:

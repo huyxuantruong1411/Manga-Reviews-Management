@@ -240,7 +240,11 @@ class HitlService:
         edited_speaker_links: list[dict[str, Any]] | None = None,
         note: str = "",
         actor: str = "reviewer",
+        split: Literal["calibration", "evaluation"] = "calibration",
     ) -> dict[str, Any]:
+        from backend.services.semantic.evaluation.splits import normalize_label_split
+
+        split_norm = normalize_label_split(split, default="calibration")
         col = get_collection(self.db, "sf_hitl_items")
         features = get_collection(self.db, "sf_features")
         labels = get_collection(self.db, "sf_labels")
@@ -319,6 +323,7 @@ class HitlService:
                     "page_uid": item.get("page_uid", ""),
                     "manga_id": item.get("manga_id", ""),
                     "label_type": "vlm_hitl_resolution",
+                    "split": split_norm,
                     "decision": decision,
                     "claims": final_claims,
                     "speaker_links": final_links,
