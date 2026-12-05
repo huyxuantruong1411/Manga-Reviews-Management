@@ -113,3 +113,52 @@ class TestSeqReid(unittest.IsolatedAsyncioTestCase):
         gt = {"e1": "A", "e2": "B", "e3": "A", "e4": "B"}
         bc = compute_bcubed(gt, res_clean.payload["entity_to_cluster"])
         self.assertGreaterEqual(bc["f1"], 0.95)
+
+    async def test_ambiguous_and_outlier_exemplars_do_not_poison_cluster_centroids(self) -> None:
+        from backend.services.semantic.stages import ensure_builtin_stages_registered
+        from backend.services.semantic.stages.base import get_stage_runner
+
+        ensure_builtin_stages_registered()
+        runner = get_stage_runner("seq.reid")
+        self.assertIsNotNone(runner)
+
+        v_a = _norm([1.0, 0.0, 0.0, 0.0])
+        v_b = _norm([0.0, 1.0, 0.0, 0.0])
+        # Margin = 0.72 - 0.694 < margin_threshold (0.10) -> must NOT merge or poison A/B centroids
+        v_ambig = _norm([0.72, 0.694, 0.0, 0.0])
+        v_outlier = _norm([0.0, 0.0, 1.0, 0.0])
+        v_a_clean_followup = _norm([0.99, 0.0, 0.0, 0.05])
+
+        unit = ExecutionUnit(
+            unit_id="chap-antipoison",
+            chapter_id="chap-antipoison",
+            inputs={
+                "bun.assemble": {
+                    "p1": {
+                        "bundle": {
+                            "entities": [
+                                {"entity_id": "a1", "panel_id": "pan1", "embedding": v_a},
+                                {"entity_id": "b1", "panel_id": "pan1", "embedding": v_b},
+                            ]
+                        }
+                    },
+                    "p2": {"bundle": {"entities": [{"entity_id": "ambig1", "panel_id": "pan2", "embedding": v_ambig}]}},
+                    "p3": {"bundle": {"entities": [{"entity_id": "out1", "panel_id": "pan3", "embedding": v_outlier}]}},
+                    "p4": {
+                        "bundle": {
+                            "entities": [{"entity_id": "a2", "panel_id": "pan4", "embedding": v_a_clean_followup}]
+                        }
+                    },
+                }
+            },
+            context={
+                "sequence_pages": [{"page_uid": "p1"}, {"page_uid": "p2"}, {"page_uid": "p3"}, {"page_uid": "p4"}]
+            },
+        )
+
+        res = [r async for r in runner.run([unit], {"config": {"merge_threshold": 0.65, "margin_threshold": 0.10}})][0]
+        e2c = res.payload["entity_to_cluster"]
+        self.assertEqual(e2c["a1"], e2c["a2"])
+        self.assertNotIn(e2c["ambig1"], {e2c["a1"], e2c["b1"]})
+        self.assertNotIn(e2c["out1"], {e2c["a1"], e2c["b1"], e2c["ambig1"]})
+        self.assertEqual(res.payload["cannot_link_violations"], 0)

@@ -1,4 +1,4 @@
-"""`seq.reid` sequence stage runner (`07C`, `SF-501`): experimental Bank-gated Re-ID with cannot-link."""
+"""`seq.reid` sequence stage runner (`07C`, `SF-501`): experimental greedy cosine + hard cannot-link Bank (not HDBSCAN)."""
 
 from __future__ import annotations
 

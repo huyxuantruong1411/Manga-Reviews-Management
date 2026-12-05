@@ -57,3 +57,9 @@ Each panel vector (`slot = "panel:{idx}"`, `dim = 64`, `normalized = false`) use
 | `14..49` | 36 | Angular Power Profile | 36 conjugate-symmetric `5 deg` sector shares on `[0, 180) deg` |
 | `50..53` | 4 | Action-Line Geometry | `RCI`, `parallelism`, `0.5*(sin(2*dom_ang)+1)`, `0.5*(cos(2*dom_ang)+1)` |
 | `54..63` | 10 | Luminance & Contrast | `lum_hist[0..7]`, `edge_density`, `local_contrast_p95` |
+
+## Sequence Re-ID Clustering Contract (`seq.reid`, `AF-13`)
+
+- **Status / Mode**: `experimental` (no canonical AnimeReID checkpoint; uses DINO/SigLIP entity vectors or bbox fallback).
+- **Algorithm**: **greedy cosine + hard same-panel cannot-link** (differs from the originally proposed `HDBSCAN`; remains `experimental` until human `L3` evaluation).
+- **Bank Anti-Poisoning Gate**: An exemplar joins an existing cluster centroid only when no same-panel co-occurrence conflicts, `best_sim >= merge_threshold`, and `best_sim - second_sim >= margin_threshold`. Ambiguous or outlier exemplars stay separated so cluster centroids are never corrupted.
