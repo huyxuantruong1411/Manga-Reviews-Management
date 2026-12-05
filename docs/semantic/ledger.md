@@ -7,7 +7,7 @@
 
 ## Baseline & Environment (`SF-000`)
 
-- **Base commit**: `dedc05c` (`main`, local tag `sf-baseline`; semantic branch merged through `126a133`, plus audit fixes `AF-01` onward)
+- **Base commit**: `dedc05c` (`main`, local tag `sf-baseline`; semantic branch merged through `126a133`, commit range `dedc05c..126a133` with local-only tags `sf-baseline`, `sf-phase-0-verified`..`sf-phase-5-verified`, `sf-phase-7-release-candidate` — not pushed to `origin`, plus audit fixes `AF-01` onward)
 - **Recommended `SEMANTIC_PROFILE`**: `gpu6` (NVIDIA GeForce GTX 1660 Ti, 6144 MiB VRAM, Windows x86_64)
 - **Baseline checks on `main` @ `dedc05c`**:
   - `check_python.py`: 283 files clean

@@ -74,3 +74,8 @@ uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
   uv run --project backend python scripts/backup_metadata.py verify D:/backups/manga-meta
   ```
 - **Restoring Human Work**: Restore `sf_labels`, `sf_page_sets`, and `sf_page_curation` (`override` fields) first via `mongorestore` before re-running automated curation/extraction so operator decisions remain intact.
+
+## 7. Release Tag & Commit History References (`AF-15`)
+
+- **Semantic Implementation Range**: Commits `dedc05c..126a133` on `main` (prior structural phases `0..7` followed by audit remediation `AF-01..AF-17`).
+- **Local Phase Tags**: `sf-baseline` (`dedc05c`), `sf-phase-0-verified` through `sf-phase-5-verified`, and `sf-phase-7-release-candidate` (`126a133`). Note that these `sf-*` tags exist **locally only** until explicitly pushed via `git push origin --tags`.
