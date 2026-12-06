@@ -205,3 +205,78 @@ class TestMetricsAndGoldenOracles(unittest.IsolatedAsyncioTestCase):
                     self.assertGreaterEqual(r_get.json()["total_labels"], 2)
         finally:
             semantic_router.get_db_safe = orig_get_db
+
+    async def test_golden_dry_run_skips_db_insert(self) -> None:
+        from backend.services.semantic.evaluation.golden_service import GoldenService
+
+        db = InMemoryAsyncDB()
+        for i in range(6):
+            await db["sf_page_curation"].insert_one(
+                {
+                    "page_uid": f"p-gold-{i}",
+                    "manga_id": f"m-{i % 2}",
+                    "chapter_id": "c1",
+                    "stratum": "narrative",
+                    "effective_eligible": True,
+                }
+            )
+            await db["mangas"].insert_one({"_id": f"m-{i % 2}", "author": f"Auth{i % 2}"})
+
+        svc = GoldenService(db=db)
+        preview = await svc.build_golden_set(target_n=4, unseen_author_ratio=0.5, persist=False)
+        self.assertFalse(preview["persisted"])
+        self.assertEqual(len(preview["selected_pages"]), 4)
+        self.assertEqual(await db["sf_golden_splits"].count_documents({}), 0)
+
+    async def test_stage_metrics_reuse_escalation_and_operational_alerts(self) -> None:
+        from backend.services.semantic.config import SemanticSettings
+        from backend.services.semantic.orchestrator.executor import SemanticJobExecutor
+        from backend.tests.fixtures.semantic.in_memory_infra import InMemoryMinioService
+
+        db = InMemoryAsyncDB()
+        await db["sf_stage_runs"].insert_many(
+            [
+                {"stage_key": "vis.siglip2", "state": "SUCCEEDED", "timings": {"total_ms": 120.0}},
+                {"stage_key": "vis.siglip2", "state": "FAILED", "timings": {"total_ms": 50.0}},
+                {"stage_key": "vis.siglip2", "state": "SUCCEEDED", "timings": {"total_ms": 200.0}},
+            ]
+        )
+        await db["sf_jobs"].insert_one(
+            {
+                "job_id": "j-met-1",
+                "stages_planned": [{"key": "vis.siglip2", "units_reused": 2}],
+            }
+        )
+        await db["sf_features"].insert_many(
+            [
+                {"stage_key": "vis.siglip2", "quality": {"qa_gate_tier": "T0"}},
+                {"stage_key": "vis.siglip2", "quality": {"qa_gate_tier": "T2_HITL"}},
+                {
+                    "stage_key": "vlm.page",
+                    "publish_state": "held",
+                    "queue_overflow": True,
+                    "quality": {"qa_gate_tier": "HELD"},
+                },
+            ]
+        )
+        await db["sf_drift_snapshots"].insert_one({"stage_key": "vis.siglip2", "psi": 0.31, "window_end": "2026-12-06"})
+        await db["sf_hitl_items"].insert_one({"status": "open", "page_uid": "p-1"})
+        await db["translation_jobs"].insert_one({"state": "running"})
+
+        sem = SemanticSettings(hitl_max_open=1, respect_translation_gpu=True)
+        ex = SemanticJobExecutor(
+            db=db,
+            minio_svc=InMemoryMinioService(),
+            sem_settings=sem,
+        )
+        res = await ex.get_stage_metrics()
+        sig = res["stages"]["vis.siglip2"]
+        self.assertEqual(sig["total_runs"], 3)
+        self.assertEqual(sig["reused"], 2)
+        self.assertAlmostEqual(sig["reuse_rate"], 2 / 5, places=4)
+        self.assertAlmostEqual(sig["escalation_rate"], 0.5, places=4)
+        self.assertTrue(res["gpu_status"]["busy"])
+        codes = {a["code"]: a["severity"] for a in res["alerts"]}
+        self.assertEqual(codes["psi_drift"], "critical")
+        self.assertEqual(codes["hitl_queue_full"], "critical")
+        self.assertEqual(codes["gpu_busy"], "info")

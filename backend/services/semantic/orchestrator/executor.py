@@ -1222,40 +1222,153 @@ class SemanticJobExecutor:
         return out
 
     async def get_stage_metrics(self) -> dict[str, Any]:
-        """Aggregate p50/p95 timings & failure rates across `sf_stage_runs` (`08 §11`)."""
+        """Aggregate per-stage p50/p95, failure/reuse/escalation rates & operational alerts (`08 §11`, `UP-09`)."""
+        from backend.services.semantic.orchestrator.gpu_lock import inspect_gpu_lock_status, resolve_redis_client
+        from backend.services.semantic.qa.drift import is_publish_locked
+
         runs_col = get_collection(self.db, "sf_stage_runs")
-        if runs_col is None:
-            return {"stages": {}}
+        jobs_col = get_collection(self.db, "sf_jobs")
+        feat_col = get_collection(self.db, "sf_features")
+        drift_col = get_collection(self.db, "sf_drift_snapshots")
+        hitl_col = get_collection(self.db, "sf_hitl_items")
+
         by_stage: dict[str, dict[str, Any]] = {}
-        async for r in runs_col.find({}).limit(10000):
-            sk = str(r.get("stage_key", ""))
-            if not sk:
-                continue
-            acc = by_stage.setdefault(sk, {"succeeded": 0, "failed": 0, "dlq": 0, "ms": []})
-            st = str(r.get("state") or r.get("status") or "")
-            if st == "SUCCEEDED":
-                acc["succeeded"] += 1
-                ms = (r.get("timings") or {}).get("total_ms")
-                if isinstance(ms, (int, float)):
-                    acc["ms"].append(float(ms))
-            elif st == "QUARANTINED_DLQ":
-                acc["dlq"] += 1
-            elif st in {"FAILED", "RETRYABLE_FAILED"}:
-                acc["failed"] += 1
+        if runs_col is not None:
+            async for r in runs_col.find({}).limit(10000):
+                sk = str(r.get("stage_key", ""))
+                if not sk:
+                    continue
+                acc = by_stage.setdefault(
+                    sk,
+                    {"succeeded": 0, "failed": 0, "dlq": 0, "reused": 0, "escalated": 0, "features": 0, "ms": []},
+                )
+                st = str(r.get("state") or r.get("status") or "")
+                if st == "SUCCEEDED":
+                    acc["succeeded"] += 1
+                    ms = (r.get("timings") or {}).get("total_ms")
+                    if isinstance(ms, (int, float)):
+                        acc["ms"].append(float(ms))
+                elif st == "QUARANTINED_DLQ":
+                    acc["dlq"] += 1
+                elif st in {"FAILED", "RETRYABLE_FAILED"}:
+                    acc["failed"] += 1
+
+        if jobs_col is not None:
+            async for j in jobs_col.find({}).limit(5000):
+                for sp in j.get("stages_planned") or []:
+                    if not isinstance(sp, dict):
+                        continue
+                    sk = str(sp.get("key") or "")
+                    if not sk:
+                        continue
+                    acc = by_stage.setdefault(
+                        sk,
+                        {"succeeded": 0, "failed": 0, "dlq": 0, "reused": 0, "escalated": 0, "features": 0, "ms": []},
+                    )
+                    acc["reused"] += int(sp.get("units_reused") or 0)
+
+        if feat_col is not None:
+            async for f in feat_col.find({}, {"stage_key": 1, "quality.qa_gate_tier": 1}).limit(20000):
+                sk = str(f.get("stage_key") or "")
+                if not sk:
+                    continue
+                acc = by_stage.setdefault(
+                    sk,
+                    {"succeeded": 0, "failed": 0, "dlq": 0, "reused": 0, "escalated": 0, "features": 0, "ms": []},
+                )
+                acc["features"] += 1
+                tier = str(((f.get("quality") or {}).get("qa_gate_tier")) or "")
+                if tier in {"T1A", "T1B", "T2_HITL", "HELD"}:
+                    acc["escalated"] += 1
 
         summary: dict[str, Any] = {}
-        for sk, acc in by_stage.items():
+        for sk, acc in sorted(by_stage.items()):
             ms_list = sorted(acc["ms"])
             p50 = round(float(statistics.median(ms_list)), 2) if ms_list else None
             p95 = round(float(ms_list[min(len(ms_list) - 1, int(0.95 * len(ms_list)))]), 2) if ms_list else None
             total = acc["succeeded"] + acc["failed"] + acc["dlq"]
+            reused = int(acc["reused"])
+            escalated = int(acc["escalated"])
+            features_total = int(acc["features"])
             summary[sk] = {
                 "total_runs": total,
                 "succeeded": acc["succeeded"],
                 "failed": acc["failed"],
                 "dlq": acc["dlq"],
+                "reused": reused,
+                "reuse_rate": round(reused / max(1, total + reused), 4),
+                "escalated": escalated,
+                "escalation_rate": round(escalated / max(1, features_total), 4) if features_total else 0.0,
                 "failure_rate": round((acc["failed"] + acc["dlq"]) / max(1, total), 4),
                 "p50_ms": p50,
                 "p95_ms": p95,
             }
-        return {"stages": summary}
+
+        gpu_status = await inspect_gpu_lock_status(
+            redis_client=resolve_redis_client(),
+            db=self.db,
+            concurrency=self.sem.gpu_concurrency,
+            respect_translation_gpu=bool(self.sem.respect_translation_gpu),
+        )
+
+        max_psi = 0.0
+        if drift_col is not None:
+            drift_docs = await drift_col.find({}).sort("window_end", -1).limit(20).to_list(20)
+            max_psi = max((float(d.get("psi", 0.0)) for d in drift_docs), default=0.0)
+        publish_locked = await is_publish_locked(self.db, sem_settings=self.sem)
+        if not publish_locked and get_collection(self.db, "sf_publish_locks") is None:
+            publish_locked = bool(self.sem.psi_lock_enabled and max_psi >= 0.25)
+
+        open_hitl = await hitl_col.count_documents({"status": "open"}) if hitl_col is not None else 0
+        overflow_count = (
+            await feat_col.count_documents({"publish_state": "held", "queue_overflow": True})
+            if feat_col is not None
+            else 0
+        )
+
+        alerts: list[dict[str, Any]] = []
+        if publish_locked or max_psi >= 0.15:
+            alerts.append(
+                {
+                    "code": "psi_drift",
+                    "severity": "critical" if (publish_locked or max_psi >= 0.25) else "warning",
+                    "title": "Lệch phân phối PSI",
+                    "message": (
+                        f"PSI đạt {max_psi:.3f} và đang khóa xuất bản tự động."
+                        if publish_locked
+                        else f"PSI đạt {max_psi:.3f} (tiệm cận ngưỡng 0.25)."
+                    ),
+                    "value": round(max_psi, 6),
+                }
+            )
+        if (
+            open_hitl >= self.sem.hitl_max_open
+            or overflow_count > 0
+            or (open_hitl / max(1, self.sem.hitl_max_open)) >= 0.85
+        ):
+            is_full = open_hitl >= self.sem.hitl_max_open or overflow_count > 0
+            alerts.append(
+                {
+                    "code": "hitl_queue_full",
+                    "severity": "critical" if is_full else "warning",
+                    "title": "Trần hàng đợi HITL" if is_full else "Hàng đợi HITL sắp đầy",
+                    "message": (f"Đang mở {open_hitl}/{self.sem.hitl_max_open} mục HITL (tràn: {overflow_count})."),
+                    "value": int(open_hitl),
+                }
+            )
+        if gpu_status["busy"]:
+            alerts.append(
+                {
+                    "code": "gpu_busy",
+                    "severity": "info",
+                    "title": "GPU đang bận",
+                    "message": (
+                        "Tác vụ dịch thuật đang dùng GPU."
+                        if gpu_status["translation_busy"]
+                        else f"Khóa semantic GPU đang được giữ ({', '.join(gpu_status['holders']) or 'active'})."
+                    ),
+                    "value": True,
+                }
+            )
+
+        return {"stages": summary, "alerts": alerts, "gpu_status": gpu_status}

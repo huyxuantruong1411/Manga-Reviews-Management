@@ -2,8 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	Activity,
 	AlertCircle,
+	AlertTriangle,
 	CheckCircle2,
 	Clock,
+	Cpu,
 	Pause,
 	Play,
 	Radio,
@@ -20,7 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSemanticJob } from "@/hooks/useSemanticJob";
-import type { JobState } from "@/types/semantic";
+import type { JobState, OperationalAlertDTO } from "@/types/semantic";
 
 interface RunsTabProps {
 	selectedJobId: string | null;
@@ -58,7 +60,10 @@ function renderJobStateBadge(state: JobState) {
 			);
 		default:
 			return (
-				<Badge variant="destructive" className="gap-1">
+				<Badge
+					variant="destructive"
+					className="gap-1 text-red-700 dark:text-red-300"
+				>
 					<XCircle className="h-3.5 w-3.5" aria-hidden="true" />
 					<span>{state}</span>
 				</Badge>
@@ -75,6 +80,10 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 	const jobsQuery = useQuery({
 		queryKey: ["semantic", "jobs"],
 		queryFn: () => semanticApi.listJobs({ limit: 40 }),
+	});
+	const metricsQuery = useQuery({
+		queryKey: ["semantic", "metrics", "stages"],
+		queryFn: () => semanticApi.getStageMetrics(),
 	});
 
 	const jobs = jobsQuery.data?.items ?? [];
@@ -132,24 +141,172 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 		);
 	}
 
-	if (jobs.length === 0) {
+	const renderAlertsStrip = () => {
+		const alerts: OperationalAlertDTO[] = metricsQuery.data?.alerts ?? [];
+		const gpuBusy = Boolean(metricsQuery.data?.gpu_status?.busy);
+		if (alerts.length === 0 && !gpuBusy) return null;
+		return (
+			<div className="space-y-2">
+				{alerts.map((al) => {
+					const isCrit = al.severity === "critical";
+					const isWarn = al.severity === "warning";
+					return (
+						<Card
+							key={al.code}
+							role={isCrit ? "alert" : "status"}
+							className={
+								isCrit
+									? "border-destructive/50 bg-destructive/5"
+									: isWarn
+										? "border-amber-500/40 bg-amber-500/10"
+										: "border-border bg-muted/30"
+							}
+						>
+							<CardContent className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
+								<div className="flex items-center gap-2 min-w-0">
+									{al.code === "gpu_busy" ? (
+										<Cpu className="h-4 w-4 shrink-0" aria-hidden="true" />
+									) : (
+										<AlertTriangle
+											className={`h-4 w-4 shrink-0 ${
+												isCrit ? "text-destructive" : "text-amber-600"
+											}`}
+											aria-hidden="true"
+										/>
+									)}
+									<span className="font-semibold">{al.title}:</span>
+									<span className="text-foreground/85">{al.message}</span>
+								</div>
+								<Badge
+									variant="outline"
+									className={`font-mono text-[10px] ${
+										isCrit
+											? "border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
+											: ""
+									}`}
+								>
+									{al.code}
+								</Badge>
+							</CardContent>
+						</Card>
+					);
+				})}
+			</div>
+		);
+	};
+
+	const renderStageMetricsCard = () => {
+		const entries = Object.entries(metricsQuery.data?.stages ?? {});
 		return (
 			<Card>
-				<CardContent className="py-12 text-center space-y-3">
-					<Activity
-						className="mx-auto h-10 w-10 text-muted-foreground"
-						aria-hidden="true"
-					/>
-					<p className="text-base font-medium">Chưa có job trích xuất nào</p>
-					<p className="text-sm text-muted-foreground">
-						Bắt đầu từ tab Chọn trang rồi tạo job ở tab Trích xuất để theo dõi
-						tiến độ trực tiếp.
-					</p>
-					<Button type="button" onClick={onGoSelect}>
-						Bắt đầu từ tab Chọn trang
-					</Button>
+				<CardHeader className="pb-2">
+					<div className="flex items-center justify-between gap-2">
+						<CardTitle className="text-sm">
+							Chỉ số vận hành Stage (/metrics/stages)
+						</CardTitle>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							onClick={() => void metricsQuery.refetch()}
+						>
+							<RefreshCw className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+							Làm mới
+						</Button>
+					</div>
+				</CardHeader>
+				<CardContent>
+					{metricsQuery.isLoading ? (
+						<Skeleton className="h-24 w-full" />
+					) : metricsQuery.isError ? (
+						<div className="flex items-center justify-between gap-2 text-xs text-destructive">
+							<span>Không tải được chỉ số hiệu năng stage.</span>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onClick={() => void metricsQuery.refetch()}
+							>
+								Thử lại
+							</Button>
+						</div>
+					) : entries.length === 0 ? (
+						<p className="text-xs text-muted-foreground">
+							Chưa có dữ liệu chạy stage để thống kê tái sử dụng / p50 / p95.
+						</p>
+					) : (
+						<div className="overflow-x-auto rounded-lg border border-border">
+							<table className="w-full text-left text-xs">
+								<thead className="bg-muted/50 text-muted-foreground">
+									<tr>
+										<th className="p-2 font-medium">Stage</th>
+										<th className="hidden sm:table-cell p-2 font-medium text-right">
+											Runs
+										</th>
+										<th className="p-2 font-medium text-right">Tái sử dụng</th>
+										<th className="p-2 font-medium text-right">Tỷ lệ lỗi</th>
+										<th className="hidden sm:table-cell p-2 font-medium text-right">
+											Leo thang QA
+										</th>
+										<th className="hidden sm:table-cell p-2 font-medium text-right">
+											p50 / p95 ms
+										</th>
+									</tr>
+								</thead>
+								<tbody className="divide-y divide-border font-mono">
+									{entries.map(([sk, m]) => (
+										<tr key={sk}>
+											<td className="p-2 font-semibold">{sk}</td>
+											<td className="hidden sm:table-cell p-2 text-right">
+												{m.total_runs}
+											</td>
+											<td className="p-2 text-right">
+												{m.reused ?? 0} ({Math.round((m.reuse_rate ?? 0) * 100)}
+												%)
+											</td>
+											<td className="p-2 text-right">
+												{(m.failure_rate * 100).toFixed(1)}%
+											</td>
+											<td className="hidden sm:table-cell p-2 text-right">
+												{((m.escalation_rate ?? 0) * 100).toFixed(1)}%
+											</td>
+											<td className="hidden sm:table-cell p-2 text-right">
+												{m.p50_ms != null ? m.p50_ms.toFixed(0) : "—"} /{" "}
+												{m.p95_ms != null ? m.p95_ms.toFixed(0) : "—"}
+											</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+					)}
 				</CardContent>
 			</Card>
+		);
+	};
+
+	if (jobs.length === 0) {
+		return (
+			<div className="space-y-4">
+				{renderAlertsStrip()}
+				<Card>
+					<CardContent className="py-12 text-center space-y-3">
+						<Activity
+							className="mx-auto h-10 w-10 text-muted-foreground"
+							aria-hidden="true"
+						/>
+						<p className="text-base font-medium">Chưa có job trích xuất nào</p>
+						<p className="text-sm text-muted-foreground">
+							Bắt đầu từ tab Chọn trang rồi tạo job ở tab Trích xuất để theo dõi
+							tiến độ trực tiếp.
+						</p>
+						<Button type="button" onClick={onGoSelect}>
+							Bắt đầu từ tab Chọn trang
+						</Button>
+					</CardContent>
+				</Card>
+				{renderStageMetricsCard()}
+			</div>
 		);
 	}
 
@@ -162,222 +319,244 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 	const pct = Math.min(100, Math.round((doneUnits / totalUnits) * 100));
 
 	return (
-		<div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-			{/* Left column: Job list */}
-			<Card className="lg:col-span-4">
-				<CardHeader className="pb-3">
-					<div className="flex items-center justify-between gap-2">
-						<CardTitle className="text-sm">
-							Danh sách Job ({jobs.length})
-						</CardTitle>
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon"
-							className="h-8 w-8"
-							onClick={() => void jobsQuery.refetch()}
-							aria-label="Làm mới danh sách job"
-						>
-							<RefreshCw className="h-4 w-4" aria-hidden="true" />
-						</Button>
-					</div>
-				</CardHeader>
-				<CardContent className="space-y-2">
-					{jobs.map((j) => {
-						const isSelected = j.job_id === activeJob.job_id;
-						return (
-							<button
-								key={j.job_id}
+		<div className="space-y-4">
+			{renderAlertsStrip()}
+			<div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+				{/* Left column: Job list */}
+				<Card className="lg:col-span-4">
+					<CardHeader className="pb-3">
+						<div className="flex items-center justify-between gap-2">
+							<CardTitle className="text-sm">
+								Danh sách Job ({jobs.length})
+							</CardTitle>
+							<Button
 								type="button"
-								onClick={() => onSelectJob(j.job_id)}
-								className={`w-full text-left rounded-lg border p-3 transition-colors space-y-1.5 ${
-									isSelected
-										? "border-brand-orange bg-brand-orange/5"
-										: "border-border hover:bg-muted/40"
-								}`}
+								variant="ghost"
+								size="icon"
+								className="h-8 w-8"
+								onClick={() => void jobsQuery.refetch()}
+								aria-label="Làm mới danh sách job"
 							>
-								<div className="flex items-center justify-between gap-2">
-									<span className="font-medium text-sm truncate">
-										{j.name || j.job_id}
-									</span>
-									{renderJobStateBadge(j.state)}
-								</div>
-								<div className="flex flex-wrap gap-2 text-xs text-muted-foreground font-mono">
-									<span>{j.job_id}</span>
-									<span>• {j.totals.pages_selected} trang</span>
-								</div>
-							</button>
-						);
-					})}
-				</CardContent>
-			</Card>
-
-			{/* Right column: Active Job Detail */}
-			<Card className="lg:col-span-8">
-				<CardHeader className="pb-3">
-					<div className="flex flex-wrap items-center justify-between gap-3">
-						<div className="space-y-1">
-							<div className="flex flex-wrap items-center gap-2">
-								<CardTitle className="text-base">
-									{activeJob.name || activeJob.job_id}
-								</CardTitle>
-								{renderJobStateBadge(activeJob.state)}
-								<Badge variant="outline" className="gap-1 text-xs">
-									<Radio className="h-3 w-3" aria-hidden="true" />
-									<span>
-										{detail.sseFallback ? "Polling dự phòng" : "SSE trực tiếp"}
-									</span>
-								</Badge>
-							</div>
-							<p className="text-xs font-mono text-muted-foreground">
-								ID: {activeJob.job_id}
-							</p>
+								<RefreshCw className="h-4 w-4" aria-hidden="true" />
+							</Button>
 						</div>
-
-						<div className="flex flex-wrap gap-2">
-							{(activeJob.state === "running" ||
-								activeJob.state === "queued") && (
-								<Button
+					</CardHeader>
+					<CardContent className="space-y-2">
+						{jobs.map((j) => {
+							const isSelected = j.job_id === activeJob.job_id;
+							return (
+								<button
+									key={j.job_id}
 									type="button"
-									size="sm"
-									variant="outline"
-									disabled={controlMutation.isPending}
-									onClick={() => controlMutation.mutate("pause")}
+									onClick={() => onSelectJob(j.job_id)}
+									className={`w-full text-left rounded-lg border p-3 transition-colors space-y-1.5 ${
+										isSelected
+											? "border-brand-orange bg-brand-orange/5"
+											: "border-border hover:bg-muted/40"
+									}`}
 								>
-									<Pause className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-									Tạm dừng
-								</Button>
-							)}
-							{activeJob.state === "paused" && (
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									disabled={controlMutation.isPending}
-									onClick={() => controlMutation.mutate("resume")}
-								>
-									<Play className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-									Tiếp tục
-								</Button>
-							)}
-							{(activeJob.state === "running" ||
-								activeJob.state === "queued" ||
-								activeJob.state === "paused") && (
-								<Button
-									type="button"
-									size="sm"
-									variant="destructive"
-									disabled={controlMutation.isPending}
-									onClick={() => controlMutation.mutate("cancel")}
-								>
-									<XCircle className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-									Hủy job
-								</Button>
-							)}
-							{(activeJob.state === "failed" ||
-								activeJob.state === "partial") && (
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									disabled={controlMutation.isPending}
-									onClick={() => controlMutation.mutate("retry")}
-								>
-									<RotateCcw
-										className="mr-1.5 h-3.5 w-3.5"
-										aria-hidden="true"
-									/>
-									Thử lại lỗi
-								</Button>
-							)}
-						</div>
-					</div>
-				</CardHeader>
-
-				<CardContent className="space-y-4">
-					{detail.sseFallback && (
-						<div
-							className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-foreground"
-							role="status"
-						>
-							Luồng SSE tạm gián đoạn — đã tự động chuyển sang chế độ hỏi vòng
-							(polling) mỗi 2.5 giây.
-						</div>
-					)}
-
-					<div className="space-y-2" aria-live="polite">
-						<div className="flex items-center justify-between text-xs">
-							<span>
-								Tiến độ tổng thể: {doneUnits} / {activeJob.totals.units_total}{" "}
-								đơn vị ({pct}%)
-							</span>
-							{activeJob.progress?.current_stage && (
-								<span className="font-mono text-muted-foreground">
-									Stage hiện tại: {activeJob.progress.current_stage}
-								</span>
-							)}
-						</div>
-						<Progress value={pct} aria-label="Tiến độ thực thi job" />
-						<div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-							<span>Hoàn thành mới: {activeJob.progress?.done ?? 0}</span>
-							<span>
-								Tái sử dụng:{" "}
-								{activeJob.progress?.reused ?? activeJob.totals.units_reused}
-							</span>
-							<span>Lỗi: {activeJob.progress?.failed ?? 0}</span>
-							<span>Bỏ qua: {activeJob.progress?.skipped ?? 0}</span>
-						</div>
-					</div>
-
-					<div className="overflow-x-auto rounded-lg border border-border">
-						<table className="w-full text-left text-xs">
-							<thead className="bg-muted/50 text-muted-foreground">
-								<tr>
-									<th className="p-2.5 font-medium">Stage</th>
-									<th className="p-2.5 font-medium">Chế độ</th>
-									<th className="p-2.5 font-medium text-right">Tổng</th>
-									<th className="p-2.5 font-medium text-right">Tái sử dụng</th>
-									<th className="p-2.5 font-medium text-right">Cần tính</th>
-								</tr>
-							</thead>
-							<tbody className="divide-y divide-border">
-								{activeJob.stages_planned.map((sp) => (
-									<tr key={sp.key}>
-										<td className="p-2.5 font-mono font-semibold">{sp.key}</td>
-										<td className="p-2.5">
-											<ModeBadge mode={sp.mode} />
-										</td>
-										<td className="p-2.5 text-right">{sp.units_total}</td>
-										<td className="p-2.5 text-right">{sp.units_reused}</td>
-										<td className="p-2.5 text-right">{sp.units_to_compute}</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</div>
-
-					{detail.events.length > 0 && (
-						<div className="space-y-1.5">
-							<h4 className="text-xs font-semibold text-muted-foreground">
-								Nhật ký sự kiện gần nhất
-							</h4>
-							<div
-								className="max-h-40 overflow-y-auto rounded-lg border border-border bg-muted/20 p-2.5 space-y-1 font-mono text-xs"
-								aria-live="polite"
-							>
-								{detail.events.map((ev, i) => (
-									<div
-										key={`${ev.type}-${ev.ts ?? ""}-${ev.stage_key ?? ""}-${ev.page_uid ?? String(i)}`}
-									>
-										[{ev.type}] {ev.stage_key ? `${ev.stage_key} ` : ""}
-										{ev.message ?? ev.state ?? ""}
+									<div className="flex items-center justify-between gap-2">
+										<span className="font-medium text-sm truncate">
+											{j.name || j.job_id}
+										</span>
+										{renderJobStateBadge(j.state)}
 									</div>
-								))}
+									<div className="flex flex-wrap gap-2 text-xs text-muted-foreground font-mono">
+										<span>{j.job_id}</span>
+										<span>• {j.totals.pages_selected} trang</span>
+									</div>
+								</button>
+							);
+						})}
+					</CardContent>
+				</Card>
+
+				{/* Right column: Active Job Detail */}
+				<Card className="lg:col-span-8">
+					<CardHeader className="pb-3">
+						<div className="flex flex-wrap items-center justify-between gap-3">
+							<div className="space-y-1">
+								<div className="flex flex-wrap items-center gap-2">
+									<CardTitle className="text-base">
+										{activeJob.name || activeJob.job_id}
+									</CardTitle>
+									{renderJobStateBadge(activeJob.state)}
+									<Badge variant="outline" className="gap-1 text-xs">
+										<Radio className="h-3 w-3" aria-hidden="true" />
+										<span>
+											{detail.sseFallback
+												? "Polling dự phòng"
+												: "SSE trực tiếp"}
+										</span>
+									</Badge>
+								</div>
+								<p className="text-xs font-mono text-muted-foreground">
+									ID: {activeJob.job_id}
+								</p>
+							</div>
+
+							<div className="flex flex-wrap gap-2">
+								{(activeJob.state === "running" ||
+									activeJob.state === "queued") && (
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										disabled={controlMutation.isPending}
+										onClick={() => controlMutation.mutate("pause")}
+									>
+										<Pause className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+										Tạm dừng
+									</Button>
+								)}
+								{activeJob.state === "paused" && (
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										disabled={controlMutation.isPending}
+										onClick={() => controlMutation.mutate("resume")}
+									>
+										<Play className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+										Tiếp tục
+									</Button>
+								)}
+								{(activeJob.state === "running" ||
+									activeJob.state === "queued" ||
+									activeJob.state === "paused") && (
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										className="border-destructive/40 bg-destructive/10 text-red-700 hover:bg-destructive/15 dark:text-red-300"
+										disabled={controlMutation.isPending}
+										onClick={() => controlMutation.mutate("cancel")}
+									>
+										<XCircle
+											className="mr-1.5 h-3.5 w-3.5"
+											aria-hidden="true"
+										/>
+										Hủy job
+									</Button>
+								)}
+								{(activeJob.state === "failed" ||
+									activeJob.state === "partial") && (
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										disabled={controlMutation.isPending}
+										onClick={() => controlMutation.mutate("retry")}
+									>
+										<RotateCcw
+											className="mr-1.5 h-3.5 w-3.5"
+											aria-hidden="true"
+										/>
+										Thử lại lỗi
+									</Button>
+								)}
 							</div>
 						</div>
-					)}
-				</CardContent>
-			</Card>
+					</CardHeader>
+
+					<CardContent className="space-y-4">
+						{detail.sseFallback && (
+							<div
+								className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-foreground"
+								role="status"
+							>
+								Luồng SSE tạm gián đoạn — đã tự động chuyển sang chế độ hỏi vòng
+								(polling) mỗi 2.5 giây.
+							</div>
+						)}
+
+						<div className="space-y-2" aria-live="polite">
+							<div className="flex items-center justify-between text-xs">
+								<span>
+									Tiến độ tổng thể: {doneUnits} / {activeJob.totals.units_total}{" "}
+									đơn vị ({pct}%)
+								</span>
+								{activeJob.progress?.current_stage && (
+									<span className="font-mono text-muted-foreground">
+										Stage hiện tại: {activeJob.progress.current_stage}
+									</span>
+								)}
+							</div>
+							<Progress value={pct} aria-label="Tiến độ thực thi job" />
+							<div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+								<span>Hoàn thành mới: {activeJob.progress?.done ?? 0}</span>
+								<span>
+									Tái sử dụng:{" "}
+									{activeJob.progress?.reused ?? activeJob.totals.units_reused}
+								</span>
+								<span>Lỗi: {activeJob.progress?.failed ?? 0}</span>
+								<span>Bỏ qua: {activeJob.progress?.skipped ?? 0}</span>
+							</div>
+						</div>
+
+						<div className="overflow-x-auto rounded-lg border border-border">
+							<table className="w-full text-left text-xs">
+								<thead className="bg-muted/50 text-muted-foreground">
+									<tr>
+										<th className="p-2.5 font-medium">Stage</th>
+										<th className="p-2.5 font-medium">Chế độ</th>
+										<th className="hidden sm:table-cell p-2.5 font-medium text-right">
+											Tổng
+										</th>
+										<th className="hidden sm:table-cell p-2.5 font-medium text-right">
+											Tái sử dụng
+										</th>
+										<th className="p-2.5 font-medium text-right">Cần tính</th>
+									</tr>
+								</thead>
+								<tbody className="divide-y divide-border">
+									{activeJob.stages_planned.map((sp) => (
+										<tr key={sp.key}>
+											<td className="p-2.5 font-mono font-semibold">
+												{sp.key}
+											</td>
+											<td className="p-2.5">
+												<ModeBadge mode={sp.mode} />
+											</td>
+											<td className="hidden sm:table-cell p-2.5 text-right">
+												{sp.units_total}
+											</td>
+											<td className="hidden sm:table-cell p-2.5 text-right">
+												{sp.units_reused}
+											</td>
+											<td className="p-2.5 text-right">
+												{sp.units_to_compute}
+											</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+
+						{detail.events.length > 0 && (
+							<div className="space-y-1.5">
+								<h4 className="text-xs font-semibold text-muted-foreground">
+									Nhật ký sự kiện gần nhất
+								</h4>
+								<div
+									className="max-h-40 overflow-y-auto rounded-lg border border-border bg-muted/20 p-2.5 space-y-1 font-mono text-xs"
+									aria-live="polite"
+								>
+									{detail.events.map((ev, i) => (
+										<div
+											key={`${ev.type}-${ev.ts ?? ""}-${ev.stage_key ?? ""}-${ev.page_uid ?? String(i)}`}
+										>
+											[{ev.type}] {ev.stage_key ? `${ev.stage_key} ` : ""}
+											{ev.message ?? ev.state ?? ""}
+										</div>
+									))}
+								</div>
+							</div>
+						)}
+					</CardContent>
+				</Card>
+			</div>
+			{renderStageMetricsCard()}
 		</div>
 	);
 };

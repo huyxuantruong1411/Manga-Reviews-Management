@@ -207,3 +207,48 @@ class SemanticGpuLock:
                 await asyncio.shield(self.release())
             except Exception as exc:
                 logger.warning("Failed releasing GPU lock %s cleanly: %s", self.active_key or self.key, exc)
+
+
+async def inspect_gpu_lock_status(
+    *,
+    redis_client: Any = None,
+    db: Any = None,
+    key: str = GPU_LOCK_KEY,
+    concurrency: int = 1,
+    respect_translation_gpu: bool = True,
+) -> dict[str, Any]:
+    """Read-only inspection of `semantic:gpu_lock` and translation GPU activity (`UP-09`)."""
+    holders: list[str] = []
+    client = resolve_redis_client(redis_client)
+    slots = [key if idx == 0 else f"{key}:{idx}" for idx in range(max(1, int(concurrency)))]
+
+    if client is not None:
+        for skey in slots:
+            try:
+                val = await client.get(skey)
+                if val:
+                    holders.append(val.decode("utf-8", errors="replace") if isinstance(val, bytes) else str(val))
+            except Exception:
+                pass
+    else:
+        now = time.monotonic()
+        async with _LOCAL_SLOTS_GUARD:
+            for skey in slots:
+                curr = _LOCAL_SLOTS.get(skey)
+                if curr is not None and curr[1] > now:
+                    holders.append(str(curr[0]))
+
+    translation_busy = False
+    if respect_translation_gpu and db is not None:
+        jobs_col = get_collection(db, "translation_jobs")
+        if jobs_col is not None:
+            running = await jobs_col.find_one({"state": "running"})
+            translation_busy = running is not None
+
+    semantic_held = len(holders) > 0
+    return {
+        "busy": bool(semantic_held or translation_busy),
+        "semantic_lock_held": semantic_held,
+        "holders": holders,
+        "translation_busy": translation_busy,
+    }

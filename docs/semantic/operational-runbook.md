@@ -42,7 +42,12 @@ uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
 - **Lease Expiration & Orphaned Chunks**: Chunks hold CAS leases (`lease_seconds_cpu=90`, `lease_seconds_gpu=180`). If a worker crashes mid-batch, re-running queued/resumed jobs reclaims expired leases idempotently without duplicating `sf_features` rows (content-addressed via `idempotency_key`).
 - **DLQ & Failed Units**: Inspect failed page units and error codes (`MODEL_NOT_INSTALLED`, `NC_MODEL_POLICY_BLOCKED`, `VLM_PRIVACY_OPT_IN_REQUIRED`) via `GET /api/semantic/jobs/{job_id}` and DLQ endpoints; resolve missing weights or opt-in policy, then create a resume/re-run job (completed units reuse at 100%).
 - **PSI Publish Lock & HITL Review**: When population drift triggers `PSI >= 0.25`, `vlm.page` promotions pause until calibration refit (`POST /api/semantic/qa/calibration/fit`) or explicit audited operator override via `"Xuất bản dù sao"` (`POST /api/semantic/qa/publish-hold`). Pending claims and held items reside in `sf_hitl_items` (`/semantic-lab?tab=review`).
-- **Orphan `held` / Queue Overflow Audit**: Every `held` feature (unless `queue_overflow=True` due to `SEMANTIC_HITL_MAX_OPEN` cap) automatically creates an idempotent `sf_hitl_items` document keyed by `hold_feature_id`. Check queue overflow via `GET /api/semantic/qa/hitl` (`queue_overflow_count`) or verify zero orphan holds in Mongo (`sf_features` with `publish_state="held"` and `queue_overflow != true` missing from `sf_hitl_items`).
+- **Orphan `held` / Queue Overflow Audit**: Every `held` feature (unless `queue_overflow=True` due to `SEMANTIC_HITL_MAX_OPEN` cap) automatically creates an idempotent `sf_hitl_items` document keyed by `hold_feature_id`. Check queue overflow via `GET /api/semantic/qa/hitl` (`queue_overflow_count`) or verify zero orphan holds in Mongo (`sf_features` with `publish_state="held"` and `queue_overflow != true` missing from `sf_hitl_items`). Use `POST /api/semantic/qa/hitl/{item_id}/undo` (or shortcut `U` in Tab 6) to revert mistaken gold overrides back to `open` and restore `sf_feature_heads`.
+- **Operational Alert Matrix (`/metrics/stages` & Tab 4 Runs UI)**:
+  - `psi_drift` (`max_psi >= 0.15` warning / `>= 0.25` critical): Inspect `/semantic-lab?tab=review` drift panel; refit calibration tables after collecting labels or issue audited `"Xuất bản dù sao"` override only after spot-checking recent outputs.
+  - `hitl_queue_full` (`open >= 0.85 * max_open` warning / overflow critical): Clear pending `open` items in `/semantic-lab?tab=review` using `A/E/R/J/K` shortcuts before queuing large VLM runs.
+  - `gpu_busy` (info): `semantic:gpu_lock` is held or an active translation job owns the GPU; semantic GPU stages wait cleanly up to `SEMANTIC_GPU_LOCK_TIMEOUT_S`.
+  - **Warm Worker Pool (`sf-runtime/2`, `UP-06`)**: Managed automatically (`SEMANTIC_RUNTIME_KEEP_WARM=true`, `max_sessions=1`, `SEMANTIC_RUNTIME_IDLE_TTL_S=120`) to eliminate repeat model loads without stacking VRAM; idle or stale workers terminate cleanly on fence failure, OOM, stage switch, or TTL expiry.
 
 ## 4. GC, Reconcile & Backfill Operations
 
@@ -79,4 +84,4 @@ uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
 ## 7. Release Tag & Commit History References (`AF-15`)
 
 - **Semantic Implementation Range**: Commits `dedc05c..126a133` on `main` (prior structural phases `0..7` followed by audit remediation `AF-01..AF-17`).
-- **Local Phase Tags**: `sf-baseline` (`dedc05c`), `sf-phase-0-verified` through `sf-phase-5-verified`, and `sf-phase-7-release-candidate` (`126a133`). Note that these `sf-*` tags exist **locally only** until explicitly pushed via `git push origin --tags`.
+- **Release Phase Tags**: `sf-baseline` (`dedc05c`), `sf-phase-0-verified` through `sf-phase-5-verified`, and `sf-phase-7-release-candidate` (`126a133`), synchronized with `origin` (`git ls-remote --tags origin "sf-*"`).
