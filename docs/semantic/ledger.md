@@ -1,13 +1,13 @@
 # Semantic Feature Extraction — Implementation Ledger
 
-> Authoritative progress tracker for the Semantic Feature Extraction subsystem (`SF-000` -> `SF-702`) and Audit Fixes (`AF-01` -> `AF-17`).
+> Authoritative progress tracker for the Semantic Feature Extraction subsystem (`SF-000` -> `SF-702`), Audit Fixes (`AF-01` -> `AF-17`), and Post-Audit Upgrades (`UP-01` -> `UP-10`).
 > Principle: `Verified` applies only when all acceptance criteria pass; synthetic/mock-only checks are marked `Verified (synthetic only)`, `Verified (tooling)`, or `Partial: contract-verified, model-unverified`.
 
 ---
 
 ## Baseline & Environment (`SF-000`)
 
-- **Base commit**: `dedc05c` (`main`, local tag `sf-baseline`; semantic branch merged through `126a133`, commit range `dedc05c..126a133` with local-only tags `sf-baseline`, `sf-phase-0-verified`..`sf-phase-5-verified`, `sf-phase-7-release-candidate` — not pushed to `origin`, plus audit fixes `AF-01` onward)
+- **Base commit**: `dedc05c` (`main`, tag `sf-baseline`; semantic branch merged through `126a133`, commit range `dedc05c..126a133` with tags `sf-baseline`, `sf-phase-0-verified`..`sf-phase-5-verified`, `sf-phase-7-release-candidate`, plus audit fixes `AF-01`..`AF-17` and post-audit upgrades `UP-01`..`UP-10`)
 - **Recommended `SEMANTIC_PROFILE`**: `gpu6` (NVIDIA GeForce GTX 1660 Ti, 6144 MiB VRAM, Windows x86_64)
 - **Baseline checks on `main` @ `dedc05c`**:
   - `check_python.py`: 283 files clean
@@ -42,6 +42,20 @@
 | AF-16 | P2 | `docs/semantic/failure-injection-matrix.md` + missing FI scenarios (#1/#5/#9/#10) | Verified | `a8009cc`: `test_failure_injection_matrix.py` `4 passed`, `test_executor.py` `3 passed` |
 | AF-17 | P2 | `VlmBackend._generate_structured` private + AST privacy gate test | Verified | `0ea1f59`: `test_vlm_privacy_gate_ast_guard.py` + VLM suite `12 passed` |
 
+### Post-Audit Upgrade Roadmap (`UP-01` -> `UP-10`)
+
+| ID | Focus | Decision / Scope | Status | Evidence |
+|---|---|---|---|---|
+| UP-01 | Permissive models (8/8) + GPU runtime | Install all 8 permissive checkpoints (`SEMANTIC_ALLOW_NONCOMMERCIAL_MODELS=false`); CUDA `torch==2.6.0+cu124` in `services/semantic-runtime/.venv` | **Verified (`b97ddd6`, `d6b711c`, `b50790e`)** | `pytest -m model` `12 passed, 0 skipped`; `bench_gpu_models.py` 8/8 on GTX 1660 Ti |
+| UP-02 | Curation threshold calibration (`>=100` labels, `>=30` junk) | `calibrate_curation.py --sample 200 --dry-run` executed cleanly; `sf_labels=0` -> never synthesize fake labels | **Deferred (user)** | `cal-e34f69d4629f`: `sample_size=198`, `excluded_or_review_ratio=0.1313`, `n_labels=0` |
+| UP-03 / UP-11 | Golden set `L1-L3` labels & human baseline `07D §9` | `sf_golden_labels=0`; metric/canary tooling verified | **Deferred (user)** | Tooling verified; awaits human annotations |
+| UP-04 | 30-page character A/B + 1,020-page release soak | Read-only prod snapshot -> `InMemoryAsyncDB` (`0` prod writes) | **Verified (`b50790e`)** | `ab_character_chain.py`: 80 links (`78.75%` to character), 109 entities, 83 clusters, 0 violations; `soak_release.py --pages 1020`: 1020 T1 ok, 102/102 slice reuse (`0` fail) |
+| UP-05 | Real Gemini VLM pilot (`vlm.page`, `seq.coref`, `seq.memory`) | Privacy-first policy: `SEMANTIC_VLM_ALLOW_EXTERNAL_UPLOAD=false`, `vlm_backend="off"` default | **Deferred (user)** | `FakeVlmBackend` + privacy AST guard verified |
+| UP-06 | Subprocess warm worker / GPU load latency | Measured cold load vs warm infer ratio across 8 models (`10.65%-98.74% >= 10%`) | **Measured (`b50790e`)** | `gpu_bench.json`: `up06_keep_warm_flag: true`; keep-warm worker / `onnxruntime-gpu` optional |
+| UP-07 | CI consistency guard + JUnit readiness artifact | Added `scripts/semantic/check_consistency.py` & CI JUnit -> `readiness-report-ci.md` artifact | **Verified (`3f09b11`, `1277ed1`)** | `check_consistency.py`: 41 stages, 41 runners, 14 models, 64 indexes, 5 VLM classes |
+| UP-08 / UP-09 | `gazelle` (`chr.gaze`), NC policy & `chr.emotion_manpu` | `chr.gaze` kept `unavailable` (`NOT_IMPLEMENTED:gazelle_handler`); `depth_anything_v2_large`/`magi_v2` blocked; `emonet` excluded | **Verified (policy enforced)** | Intentional non-commercial & missing-upstream guardrails |
+| UP-10 | Scoped LF `.gitattributes` | Normalized LF for `backend/services/semantic/**`, `backend/tests/semantic/**`, `services/semantic-runtime/**`, `scripts/semantic/**`, `backend/pyproject.toml` | **Verified (`3f09b11`)** | `.gitattributes` scoped LF rules active |
+
 ---
 
 ## Phase 0 — Foundation
@@ -67,7 +81,7 @@
 | SF-100 | P0 | `cur.t1_stats` | Verified | `U:passed(5)` (synthetic bomb/corrupt/bimodal/determinism) | N/A (CPU exact) |
 | SF-101 | P0 | `cur.t1_dedup` | Verified | `U:passed(3)` (BK-tree==brute on 2000 hashes; doc_freq/edge vs flashback) | N/A (CPU exact) |
 | SF-102 | P0 | Thresholds config + `what_if` | Verified | `pytest -k thresholds` `2 passed` | N/A |
-| SF-103 | P0 | `cur.t2_layout` (V3 adapter) | Verified | `U:passed(3)` (synthetic + V3 SHA guard, `degraded:heuristic` without `manga109_yolo`) | None (`manga109_yolo` not installed; heuristic fallback verified) |
+| SF-103 | P0 | `cur.t2_layout` (V3 adapter) | Verified | `U:passed(3), P:passed(1)` (synthetic + V3 SHA guard, `degraded:heuristic` fallback + `phase2_soak` 210p) + real `manga109_yolo` ONNX in `bun.layout` | **YES (`UP-01`)**: `manga109_yolo` installed & verified (`M:passed` in `bun.layout` + 30p A/B) |
 | SF-104 | P0 | `cur.t2_ocr_lexicon` (gated OCR + regex) | Verified | `U:passed(3)` (0 OCR calls on mid-chapter narrative; EN/VI scanlation rules) | CPU RapidOCR + regex |
 | SF-105 | P0 | `cur.t3_fusion` + `CurationService` + overrides | Verified | `I:passed(5)` across `test_curation_fusion_and_service` + `test_curation_api` | N/A (rules) |
 | SF-106 | P0 | Curation background task + API endpoints | Verified | `I:passed(5)` (`curation_api`), 503/409/422, no `object_key` leak | N/A |
@@ -78,7 +92,7 @@
 | SF-113 | P0 | Frontend Tab 2: Virtualized Page Selection UI | Verified | Playwright `semantic-lab.spec.ts` desktop 1440px & mobile 375px passed | N/A (FE) |
 | SF-114 | P1 | Frontend Review Queue (`sf_labels`) | Verified | Playwright `semantic-lab.spec.ts` K/X shortcuts & label persistence | N/A (FE) |
 | SF-115 | P0 | Frontend E2E + A11y + Responsive (Tabs 1-2) | Verified | Playwright `semantic-lab.spec.ts` desktop & mobile passed | N/A (FE) |
-| SF-116 | P0 | Phase 1 Gate | Partial: gate kỹ thuật xanh; hiệu chuẩn nhãn thật `Deferred(user)` | Python/DB/Docs/FE/E2E gates green; real-library `calibrate_curation.py --sample 200 --dry-run` (`cal-cb928cba580e`); needs >=100 user labels (`UP-02`) | N/A (`0/100` human labels -> `UP-02`) |
+| SF-116 | P0 | Phase 1 Gate | Partial: gate kỹ thuật xanh; hiệu chuẩn nhãn thật `Deferred(user)` | Python/DB/Docs/FE/E2E gates green; real-library `calibrate_curation.py --sample 200 --dry-run` (`cal-e34f69d4629f`, `sample_size=198`, `excluded_or_review_ratio=0.1313`); needs >=100 user labels (`UP-02`) | N/A (`0/100` human labels -> `UP-02`) |
 
 ## Phase 2 — Orchestrator + Bundle + CPU Features
 
@@ -88,31 +102,31 @@
 | SF-200 | P0 | Stage-major DAG planner + reuse + cost estimator | Verified | `pytest -k planner` `3 passed` | N/A |
 | SF-201 | P0 | Chunk-lease CAS executor + fencing + WAP + SSE | Verified (post-AF-01..AF-05) | Audit `F-01..F-05` fixed (`b81f307`, `f6d2450`, `6f274f2`, `a61607e`, `b20f05b`); executor & soak tests green | N/A |
 | SF-202 | P0 | Isolated subprocess runtime (`services/semantic-runtime`) | Verified | `pytest services/semantic-runtime/tests backend/tests/semantic/integration/test_subprocess_stage.py` passed | N/A |
-| SF-203 | P0 | `bun.normalize`, `bun.layout`, `bun.order` | Partial: contract-verified, model-unverified | `AF-08` (`0b96c39`) wired ONNX `yolo_layout` (`U:passed(1), C:passed(3)`) + fallback; IoU & XY-cut order verified on synthetics | `M:skipped(MODEL_NOT_INSTALLED: manga109_yolo)` |
-| SF-204 | P0 | `txt.ocr` | Partial: contract-verified, model-unverified | `AF-08` (`0b96c39`) wired `manga_ocr` handler (`U:passed(2), C:passed(3)`); EN/VI RapidOCR & V3 reuse pass | `M:skipped(MODEL_NOT_INSTALLED: manga_ocr_base)` |
+| SF-203 | P0 | `bun.normalize`, `bun.layout`, `bun.order` | Verified (post-UP-01) | `bun.normalize` `U:passed(1)`, `bun.layout` `U:passed(1), C:passed(1), M:passed(1)` (`manga109_yolo` ONNX real detections + 30p A/B `layout_model_pages=30`), `bun.order` `U:passed(1)` | **YES**: `M:passed(1)` real `manga109_yolo` ONNX (`107.84 ms` steady) |
+| SF-204 | P0 | `txt.ocr` | Verified (post-UP-01) | `U:passed(2), C:passed(1), M:passed(1)` (`manga_ocr_base` JA/n_best FP16 CUDA + RapidOCR EN/VI + V3 reuse) | **YES**: `M:passed(1)` real `manga_ocr_base` FP16 (`193.03 ms` steady, `235.89 MB` VRAM) |
 | SF-205 | P0 | `bun.layers` | Verified (synthetic only) | `U:passed(2)` (`512x512` simulation oracle, 4 content-addressed layer artifacts) | N/A (CPU lite) |
-| SF-206 | P0 | `bun.links`, `bun.assemble` | Partial: contract-verified, model-unverified | `AF-05`/`AF-08` verified `text_to_speaker` with synthetic entities & `bun.assemble` 5 invariants | Depends on `manga109_yolo` for real entities |
+| SF-206 | P0 | `bun.links`, `bun.assemble` | Verified (post-UP-01/UP-04) | `bun.links` `U:passed(2)`, `bun.assemble` `U:passed(1), P:passed(1)` + 30p real-manga A/B (`48` faces, `61` bodies, `63/80` links to character `78.75%`, `0` violations) | **YES**: verified on real `manga109_yolo` detections in `ab_character_chain.py` |
 | SF-207 | P0 | `vis.tone_motion` | Verified (synthetic only) | `U:passed(1), P:passed(1)` (64-d vector, FFT, Structure Tensor `RCI > 0.80`) | N/A (CPU exact) |
-| SF-208 | P0 | `txt.bubble_type`, `txt.sfx` | Verified (synthetic only) | `U:passed(2), P:passed(1)` (`txt.sfx` `manga_ocr` handler wired in `AF-08`; `gloss=None` without dict) | Tier-1 `manga_ocr_base` not installed |
+| SF-208 | P0 | `txt.bubble_type`, `txt.sfx` | Verified (post-UP-01) | `U:passed(2), P:passed(1), M:passed(1)` (`txt.sfx` real `manga_ocr_base` inference pass; `gloss=None` without dict) | **YES**: `M:passed(1)` real `manga_ocr_base` FP16 on `txt.sfx` |
 | SF-209 | P1 | `cin.action_lines`, `cin.pacing`, `cin.shot_angle` | Verified (synthetic only) | `U:passed(3), C:passed(2), P:passed(1)` (Hypothesis PPS monotonicity; honest `unavailable` without entities/tags) | `cin.shot_angle` `tag_mapped` fallback verified on synthetics |
 | SF-210 | P0 | Page Record assembler + query endpoints + JSONL export + stale | Verified | `pytest -k "record or export or stale"` `6 passed` | N/A |
 | SF-212 | P0 | Frontend Tabs 3-5 + Exports | Verified | `biome check`, `tsc -b`, `vite build` clean | N/A (FE) |
 | SF-213 | P0 | Frontend E2E + A11y + Responsive (Tabs 3-5) | Verified | Playwright `semantic-lab.spec.ts` desktop & mobile passed | N/A (FE) |
 | SF-214 | P2 | `cur.t4_spread` | Verified | `U:passed(1), P:passed(1)` (flag-only detection) | N/A (CPU heuristic) |
-| SF-215 | P0 | Phase 2 Gate | Verified (post-AF-01, AF-16; CPU-only) | 210-page soak (`phase2_soak`), `smoke_phase2.py` (`96/96` units, 100% reuse), and all 10 failure-injection scenarios (`failure-injection-matrix.md` + `test_failure_injection_matrix.py` `4 passed` + `test_executor.py` `3 passed`) | CPU-only run (`manga109_yolo`/`manga_ocr_base` absent -> handler contracts verified) |
+| SF-215 | P0 | Phase 2 Gate | Verified (post-AF-01, AF-16, UP-01) | 210-page soak (`phase2_soak`), `smoke_phase2.py` (`96/96` units, 100% reuse), all 10 FI scenarios (`failure-injection-matrix.md`, `4 passed` + `3 passed`), plus `UP-01`/`UP-04` real `manga109_yolo` & `manga_ocr_base` verification | **YES (`UP-01`/`UP-04`)**: initial Phase 2 gate ran CPU-only; real `manga109_yolo`/`manga_ocr_base` verified in `UP-01`/`UP-04` |
 
 ## Phase 3 — GPU Encoders & Tagging
 
 | ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
 |---|---|---|---|---|---|
-| SF-300 | P0 | Model manager + `install_models.py` + VRAM probe | Verified | `pytest -k model_manager` passed + real `wd_swinv2_v3` & `dwpose_onnx` manifests verified | Real manifests on disk (`wd_swinv2_v3`, `dwpose_onnx`) |
-| SF-301 | P1 | `cur.t2_zeroshot` | Partial: contract-verified, model-unverified | `U:passed(2), C:passed(1)` (prompts, margin, fusion `signals_missing:["zeroshot"]`) | `M:skipped(MODEL_NOT_INSTALLED: siglip2_so400m_naflex)` |
-| SF-302 | P0 | `vis.siglip2`, `vis.dino`, `vis.fused` | Partial: contract-verified, model-unverified | Batch/NaN contract & `LanceVectorStore` roundtrip pass | `M:skipped(MODEL_NOT_INSTALLED: siglip2_so400m_naflex/dinov2_vitl14_reg)` |
-| SF-303 | P1 | `txt.embed`, `txt.affect` | Partial (`txt.affect` Verified) | `txt.affect` rules pass; `txt.embed` contract passes (`C`/`U`) | `M:skipped(MODEL_NOT_INSTALLED: bge_m3)` |
-| SF-304 | P0 | `ctx.tags` | Verified (real ONNX smoke + preproc contract) | `C:passed(2)` (`wd_preproc_contract`) + `M:passed(1)` (`test_ctx_tags_real_wd_swinv2_v3_onnx_end_to_end`) | **YES**: `M:passed(1)` real `wd_swinv2_v3` ONNX |
-| SF-305 | P1 | `chr.pose`, `chr.gaze`, `chr.emotion_manpu` | Partial | `chr.pose` ONNX smoke passed (`M:passed(1)`) & `AF-07` aligned keys; `chr.gaze` `NOT_IMPLEMENTED:gazelle_handler` (`AF-08`); `chr.emotion_manpu` `tag_mapped` (uncalibrated) | **YES for `chr.pose`**: `M:passed(1)` `dwpose_onnx`; None for `chr.gaze` / `emotion_manpu` |
+| SF-300 | P0 | Model manager + `install_models.py` + VRAM probe | Verified (post-UP-01) | `test_model_manager.py` `5 passed` (Range resume/retry) + 8/8 permissive manifests verified + `gpu_bench.json` on GTX 1660 Ti | **YES**: all 8/8 permissive checkpoints installed in `semantic_models/` |
+| SF-301 | P1 | `cur.t2_zeroshot` | Verified (post-UP-01) | `U:passed(2), C:passed(1), M:passed(1)` (real `siglip2_so400m_naflex` FP16 zero-shot scores + fusion) | **YES**: `M:passed(1)` `siglip2_so400m_naflex` (`852.75 ms` steady, `2205.18 MB` VRAM) |
+| SF-302 | P0 | `vis.siglip2`, `vis.dino`, `vis.fused` | Verified (post-UP-01) | `M:passed(2)` real `siglip2_so400m_naflex` + `dinov2_vitl14_reg` FP16 CUDA + `LanceVectorStore` roundtrip | **YES**: `M:passed(2)` `siglip2` (`2205.18 MB`) + `dino` (`628.34 MB`) |
+| SF-303 | P1 | `txt.embed`, `txt.affect` | Verified (post-UP-01) | `txt.affect` rules pass; `M:passed(1)` real `bge_m3` FP16 CUDA 1024-d L2-normalized embedding | **YES**: `M:passed(1)` `bge_m3` (`90.77 ms` steady, `1093.1 MB` VRAM) |
+| SF-304 | P0 | `ctx.tags` | Verified (real ONNX smoke + 30p A/B) | `C:passed(2)` (`wd_preproc_contract`) + `M:passed(1)` + 30p real-manga A/B (`134` panels, `1418` tags) | **YES**: `M:passed(1)` real `wd_swinv2_v3` ONNX |
+| SF-305 | P1 | `chr.pose`, `chr.gaze`, `chr.emotion_manpu` | Partial (`chr.pose` & `chr.emotion_manpu` zero-shot Verified; `chr.gaze` unavailable) | `chr.pose` `M:passed(1)` `dwpose_onnx` + 30p A/B (`109` chars, `14497` keypoints); `chr.emotion_manpu` `U:passed(1), M:passed(1)` (`mode=zero_shot`, `siglip2_so400m_naflex` verified, uncalibrated `UP-03`); `chr.gaze` `unavailable` (`NOT_IMPLEMENTED:gazelle_handler`) | **YES for `chr.pose` & `chr.emotion_manpu`**: `M:passed(1)` `dwpose_onnx` + `siglip2_so400m_naflex`; `chr.gaze` upstream unavailable |
 | SF-306 | P1 | `/search` + Similar/Compare UI | Verified | `/search` API + `SimilarGrid`/`ComparePages` E2E passed on synthetic/mock vectors | Tested on in-memory/LanceDB test vectors |
-| SF-308 | P0 | Phase 3 Gate | Partial | Only 2/5 GPU encoders (`wd_swinv2_v3`, `dwpose_onnx`) verified locally; `siglip2`/`dinov2`/`bge_m3` & real GPU baseline pending `UP-01` | Partial (`2/5`: `ctx.tags`, `chr.pose`) |
+| SF-308 | P0 | Phase 3 Gate | Verified (post-UP-01; GPU 8/8 permissive) | All 8/8 permissive checkpoints installed & verified (`12 passed, 0 skipped` `@model` + `bench_gpu_models.py` GTX 1660 Ti); `chr.gaze` kept `unavailable` per policy | **YES (`8/8` permissive checkpoints)** |
 
 ## Phase 4 — VLM & Full QA Gate
 
@@ -133,7 +147,7 @@
 | ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
 |---|---|---|---|---|---|
 | SF-500 | P1 | `SequenceExecutor` + context policy | Verified | `pytest -k sequence_executor` passed (`window`/`chapter`/`selected_only`, `context_complete`) | N/A |
-| SF-501 | P1 | `seq.reid` | Verified (synthetic only, experimental) | `489b33a`: greedy cosine + hard same-panel cannot-link (`violations=0`, `mode="experimental"`) + Bank anti-poisoning test (`U:passed(2)`) | `unavailable` without `dinov2_vitl14_reg` |
+| SF-501 | P1 | `seq.reid` | Verified (post-UP-01/UP-04, experimental) | `U:passed(2), M:passed(1)` (`dinov2_vitl14_reg` real inference) + 30p A/B (`109` entities -> `83` clusters, `0` violations) + Bank anti-poisoning | **YES**: `M:passed(1)` + 30p real-manga A/B on `dinov2_vitl14_reg` |
 | SF-502 | P1 | `seq.scene` | Verified | `U:passed(1)` DP segmentation `L_min=2`, `mode="dp_heuristic"` | N/A (heuristic) |
 | SF-503 | P1 | `seq.mnkg` + graph indexes + `/graph/*` | Verified | `U:passed(2)` + `test_semantic_cascade` (`sf_graph_nodes`/`sf_graph_edges`, `/graph/{characters,neighbors}`) | N/A |
 | SF-504 | P2 | `seq.coref` | Partial | `U:passed(1)` (`W=2` sliding window on mock `vlm.page` + `seq.reid`) | Depends on `vlm.page` real pilot (`UP-05`) |
@@ -145,9 +159,9 @@
 
 | ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
 |---|---|---|---|---|---|
-| SF-600 | P2 | `cin.depth` | Partial: contract-verified, model-unverified | `U:passed(1)` handler + NC policy check (`NC_MODEL_POLICY_BLOCKED`) pass | `MODEL_NOT_INSTALLED: depth_anything_v2_small` |
-| SF-601 | P2 | `cin.transition` | Verified (synthetic only) | `U:passed(1)` McCloud 6-class heuristic | None (no real `vis.siglip2`) |
-| SF-602 | P2 | `qa.grounding` | Partial: contract-verified, model-unverified | `U:passed(1)` ablation check (`LOW_VISUAL_SENSITIVITY`) on synthetic inputs | `MODEL_NOT_INSTALLED: siglip2_so400m_naflex` |
+| SF-600 | P2 | `cin.depth` | Verified (post-UP-01) | `U:passed(1), M:passed(1)` real `depth_anything_v2_small` FP16 CUDA + NC policy guard (`NC_MODEL_POLICY_BLOCKED`) | **YES**: `M:passed(1)` `depth_anything_v2_small` (`298.63 ms` steady, `179.22 MB` VRAM) |
+| SF-601 | P2 | `cin.transition` | Verified (synthetic only) | `U:passed(1)` McCloud 6-class heuristic | `vis.siglip2` installed (`UP-01`); `cin.transition` heuristic itself verified on synthetic inputs only |
+| SF-602 | P2 | `qa.grounding` | Verified (post-UP-01) | `U:passed(1), M:passed(1)` ablation check + real `siglip2_so400m_naflex` grounding test | **YES**: `M:passed(1)` real `siglip2_so400m_naflex` |
 | SF-603 | P2 | `seq.memory` | Partial | `U:passed(1)` 4-tier hierarchical memory builder on mock upstream | Depends on `vlm.page` / `seq.coref` (`UP-05`) |
 | SF-604 | P2 | Hybrid RRF search | Verified (synthetic only) | `pytest -k semantic_search` `2 passed` | Tested on synthetic vectors/graph |
 | SF-605 | P2 | Linear heads trainer (`shot_angle`/`bubble`) | Deferred (user) | Tooling verified (`train_linear_heads.py` enforces `>=300` human labels) | Awaits `>=300` human labels |
@@ -162,18 +176,18 @@
 | ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
 |---|---|---|---|---|---|
 | SF-700 | P0 | Docs synchronization + runbook + CHANGELOG | Verified | `check_docs.py` PASS (`ai-context` 2371/2400), `generate_api_routes.py --check` PASS (`315 routes`), `failure-injection-matrix.md`, `readiness-report.md` JUnit-driven | N/A |
-| SF-701 | P0 | Full regression + soak on real library | Partial (user re-run `soak_release.py` pending `UP-04`) | Post-`AF-17` local gate (`6bfdb2b`): `check_python` 509 clean, semantic+runtimes `207 passed, 14 deselected`, `@model` `2 passed, 5 skipped`, `@real_mongo` `7 passed`, legacy `412 passed, 2 skipped`, `verify_indexes` OK, FE `check`/`typecheck`/`build` + Playwright `66 passed` | `wd_swinv2_v3` & `dwpose_onnx` only |
-| SF-702 | P0 | Release Gate (`11 §12`) | **Chưa đạt** | Structural & audit fixes (`AF-01..AF-17`) complete and local-verified, but fails full Release Gate Criteria #1 (`Partial` without remaining models) and #5 (user calibration/baseline labels `Deferred(user)`) | Partial (`2/5` GPU models) |
+| SF-701 | P0 | Full regression + soak on real library | Verified (post-UP-01/UP-04; `1277ed1`) | `check_python` 513 clean, `check_consistency` 41/41/14/64/5 OK, semantic+runtimes `211 passed, 19 deselected`, `@model` `12 passed, 0 skipped`, `@real_mongo` `7 passed`, legacy `412 passed, 2 skipped`, `verify_indexes` OK, `soak_release.py --pages 1020` (`102/102` slice reuse, `0` fail, `prod_db_untouched=true`) | **YES (`8/8` permissive models)** (`gpu_bench.json` + `ab_char_30.json` + `soak_release.py`) |
+| SF-702 | P0 | Release Gate (`11 §12`) | **Partial (`UP-01/04/07/10` Verified; human labels `Deferred(user)`)** | All code, 8/8 permissive models, real 30p A/B & 1,020p soak, consistency guard, and local gates are green on `1277ed1`; only human curation/golden labels (`UP-02`/`UP-03`/`SF-408`/`SF-504`/`SF-605`) & optional Gemini VLM pilot (`UP-05`) remain user-owned | **YES (`8/8` permissive checkpoints)** |
 
 ### Release Gate Breakdown (`03 §3` / `11 §12`)
 
 | # | Criterion | Status | Notes |
 |---|---|---|---|
-| 1 | All P0/P1 `Verified` | **Fail (`Partial`)** | `AF-01..AF-17` fixed code/readiness/audit gaps; `SF-203/204/206/301/302/303/305/308/401/408` remain `Partial` until models/labels run |
-| 2 | Command gate green (local) | **Pass** | `509` Python clean, `207+2+7+412` pytest pass (`5` `@model` skipped for missing weights), FE build + `66` Playwright pass locally |
-| 3 | Honest JUnit-driven readiness | **Pass (post-AF-09 `2e91c64`)** | `readiness-report.md` generated strictly from executed JUnit XML (`semantic-main-junit.xml`, `semantic-model-junit.xml`) |
-| 4 | Vertical slice + 100% reuse + export on real manga | **User re-verify (`UP-04`)** | Prior run reported `soak_release.py --pages 1020`; user should re-run after `install_models.py` |
-| 5 | Curation criteria + `07D §9` baselines on user labels | **Deferred (user)** | Requires >=100 curation labels (`UP-02`) and golden L1-L3 labels (`UP-03`) |
-| 6 | Safety (no unintended outbound HTTP, no secrets/weights in git, cascade, up/down migrations) | **Pass (`AF-11`, `AF-17`)** | `_generate_structured` private + AST guard, HTTP spy=0, LF restored (`db22e2c`), clean `git status` |
+| 1 | All P0/P1 `Verified` | **Fail (`Partial` — human/VLM only)** | All 8/8 permissive model stages (`SF-203/204/206/208/300..304/308/501/600/602`) promoted to `Verified`; only `SF-401/408` (`FakeVlmBackend`), `SF-305` `chr.gaze` (`unavailable`), `SF-504/507` remain `Partial` pending human labels (`UP-02/03`) or optional VLM pilot (`UP-05`) |
+| 2 | Command gate green (local) | **Pass (`1277ed1`)** | `513` Python clean, `check_consistency` OK, `211+12+7+412` pytest pass (`0` `@model` skipped), `verify_indexes` OK, `check_docs` & `api-routes` (`315`) OK |
+| 3 | Honest JUnit-driven readiness | **Pass (`1277ed1`)** | `readiness-report.md` generated strictly from executed JUnit XML (`semantic-main-junit.xml`, `semantic-model-junit.xml`): **`37 ready`** (including `13` stages with `M:passed(1)`), **`4 unavailable`** (`chr.gaze`, `vlm.page`, `seq.coref`, `seq.memory`), **`0` `UNVERIFIED_BY_TEST` / `TEST_FAILED`** across all 41 stages |
+| 4 | Vertical slice + 100% reuse + export on real manga | **Pass (`b50790e`)** | `soak_release.py --pages 1020`: `1020` T1 ok, `102/102` slice units (`100%` Run #2 reuse in `0.032s`), JSONL/Parquet `sf-page-record/1` export ok, `rss_peak_mb=301.73`, `prod_db_untouched=true` |
+| 5 | Curation criteria + `07D §9` baselines on user labels | **Deferred (user)** | `calibrate_curation.py --sample 200 --dry-run` verified (`cal-e34f69d4629f`); live `sf_labels=0` & `sf_golden_labels=0` -> never synthesize fake labels (`UP-02`, `UP-03`) |
+| 6 | Safety (no unintended outbound HTTP, no secrets/weights in git, cascade, up/down migrations) | **Pass (`AF-11`, `AF-17`, `UP-10`)** | `_generate_structured` private + AST guard, HTTP spy=0, `SEMANTIC_VLM_ALLOW_EXTERNAL_UPLOAD=false`, `SEMANTIC_ALLOW_NONCOMMERCIAL_MODELS=false`, scoped LF `.gitattributes`, `semantic_models/` & `.env` untracked |
 | 7 | Complete docs matching code | **Pass** | Updated across `AF-03..AF-17` (`check_docs.py` & `api-routes.md` green) |
 | 8 | Operational runbook | **Pass** | Covers `held` orphans, `SemanticGpuLock`, `AF-08` handlers, `AF-15` commit range, `AF-16` failure matrix |
