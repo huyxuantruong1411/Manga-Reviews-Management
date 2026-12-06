@@ -1,4 +1,6 @@
 import type {
+	AdminBackfillResponseDTO,
+	AdminReconcileResponseDTO,
 	CalibrationTableDTO,
 	CapabilitiesResponse,
 	ChapterListItem,
@@ -14,6 +16,8 @@ import type {
 	ExportFormat,
 	ExtractedPageListItem,
 	FeatureHeadItem,
+	GoldenLabelItemDTO,
+	GoldenSummaryDTO,
 	GraphCharactersResponse,
 	GraphNeighborsResponse,
 	HitlClaimItem,
@@ -23,16 +27,22 @@ import type {
 	MangaListItem,
 	PageSetDTO,
 	PageSetItemDTO,
+	QaPolicyResponseDTO,
 	QaSummaryDTO,
 	SearchMode,
 	SelectionGridPagesResponse,
 	SelectionPreviewResponse,
 	SelectionSpecV1,
 	SemanticExportItem,
+	SemanticGuiSettingsDTO,
+	SemanticGuiSettingsUpdatePayload,
 	SemanticJobDTO,
+	SemanticModelCatalogItemDTO,
+	SemanticOpsTaskDTO,
 	SemanticPageBundle,
 	SemanticPageRecord,
 	SemanticSearchResponse,
+	SemanticWorkerStatusDTO,
 	StageMetricsResponseDTO,
 	WhatIfReport,
 } from "../types/semantic";
@@ -45,6 +55,17 @@ let cachedCapabilities: {
 } | null = null;
 
 const CACHE_TTL_MS = 30_000;
+
+export function invalidateSemanticCapabilitiesCache(): void {
+	cachedCapabilities = null;
+}
+
+export function notifySemanticConfigChanged(): void {
+	invalidateSemanticCapabilitiesCache();
+	if (typeof window !== "undefined") {
+		window.dispatchEvent(new CustomEvent("semantic:config-changed"));
+	}
+}
 
 export async function checkSemanticEnabled(): Promise<boolean> {
 	const now = Date.now();
@@ -646,6 +667,296 @@ export const semanticApi = {
 		const res = await client.get<GraphNeighborsResponse>(
 			"/api/semantic/graph/neighbors",
 			{ params },
+		);
+		return res.data;
+	},
+
+	// Full GUI Settings, Worker, Models, QA Policy & Ops (`UP-GUI`)
+	getGuiSettings: async (): Promise<SemanticGuiSettingsDTO> => {
+		const res = await client.get<SemanticGuiSettingsDTO>(
+			"/api/semantic/settings",
+		);
+		return res.data;
+	},
+
+	updateGuiSettings: async (
+		body: SemanticGuiSettingsUpdatePayload,
+	): Promise<SemanticGuiSettingsDTO> => {
+		const res = await client.put<SemanticGuiSettingsDTO>(
+			"/api/semantic/settings",
+			body,
+		);
+		notifySemanticConfigChanged();
+		return res.data;
+	},
+
+	resetGuiSettings: async (body?: {
+		persist_to_env?: boolean;
+	}): Promise<SemanticGuiSettingsDTO> => {
+		const res = await client.post<SemanticGuiSettingsDTO>(
+			"/api/semantic/settings/reset",
+			body ?? { persist_to_env: true },
+		);
+		notifySemanticConfigChanged();
+		return res.data;
+	},
+
+	getWorkerStatus: async (): Promise<SemanticWorkerStatusDTO> => {
+		const res = await client.get<SemanticWorkerStatusDTO>(
+			"/api/semantic/worker/status",
+		);
+		return res.data;
+	},
+
+	startWorker: async (): Promise<{ running: boolean; pid: number | null }> => {
+		const res = await client.post<{ running: boolean; pid: number | null }>(
+			"/api/semantic/worker/start",
+		);
+		return res.data;
+	},
+
+	stopWorker: async (): Promise<{ running: boolean; stopped: boolean }> => {
+		const res = await client.post<{ running: boolean; stopped: boolean }>(
+			"/api/semantic/worker/stop",
+		);
+		return res.data;
+	},
+
+	restartWorker: async (): Promise<{
+		running: boolean;
+		pid: number | null;
+	}> => {
+		const res = await client.post<{ running: boolean; pid: number | null }>(
+			"/api/semantic/worker/restart",
+		);
+		return res.data;
+	},
+
+	listModels: async (): Promise<{
+		items: SemanticModelCatalogItemDTO[];
+		total: number;
+	}> => {
+		const res = await client.get<{
+			items: SemanticModelCatalogItemDTO[];
+			total: number;
+		}>("/api/semantic/models");
+		return res.data;
+	},
+
+	planModels: async (body?: {
+		model_keys?: string[];
+		acknowledge_license?: boolean;
+	}): Promise<{ items: Array<Record<string, unknown>> }> => {
+		const res = await client.post<{ items: Array<Record<string, unknown>> }>(
+			"/api/semantic/models/plan",
+			body ?? {},
+		);
+		return res.data;
+	},
+
+	installModel: async (
+		modelKey: string,
+		body?: { acknowledge_license?: boolean },
+	): Promise<SemanticOpsTaskDTO> => {
+		const res = await client.post<SemanticOpsTaskDTO>(
+			`/api/semantic/models/${encodeURIComponent(modelKey)}/install`,
+			body ?? {},
+		);
+		return res.data;
+	},
+
+	verifyModel: async (
+		modelKey: string,
+		body?: { verify_file_hashes?: boolean },
+	): Promise<SemanticOpsTaskDTO> => {
+		const res = await client.post<SemanticOpsTaskDTO>(
+			`/api/semantic/models/${encodeURIComponent(modelKey)}/verify`,
+			body ?? { verify_file_hashes: true },
+		);
+		return res.data;
+	},
+
+	uninstallModel: async (
+		modelKey: string,
+	): Promise<{ model_key: string; removed: boolean }> => {
+		const res = await client.delete<{ model_key: string; removed: boolean }>(
+			`/api/semantic/models/${encodeURIComponent(modelKey)}`,
+		);
+		return res.data;
+	},
+
+	getQaPolicy: async (): Promise<QaPolicyResponseDTO> => {
+		const res = await client.get<QaPolicyResponseDTO>(
+			"/api/semantic/qa/policy",
+		);
+		return res.data;
+	},
+
+	updateQaPolicy: async (body: {
+		config: Record<string, unknown>;
+		actor?: string;
+	}): Promise<QaPolicyResponseDTO> => {
+		const res = await client.put<QaPolicyResponseDTO>(
+			"/api/semantic/qa/policy",
+			body,
+		);
+		return res.data;
+	},
+
+	resetQaPolicy: async (): Promise<QaPolicyResponseDTO> => {
+		const res = await client.post<QaPolicyResponseDTO>(
+			"/api/semantic/qa/policy/reset",
+		);
+		return res.data;
+	},
+
+	fitCalibration: async (body: {
+		stage_key: string;
+		field_name?: string;
+		method?: "temperature" | "platt" | "isotonic";
+	}): Promise<Record<string, unknown>> => {
+		const res = await client.post<Record<string, unknown>>(
+			"/api/semantic/qa/calibration/fit",
+			body,
+		);
+		return res.data;
+	},
+
+	checkDrift: async (body: {
+		stage_key: string;
+		bins?: number;
+	}): Promise<Record<string, unknown>> => {
+		const res = await client.post<Record<string, unknown>>(
+			"/api/semantic/qa/drift/check",
+			body,
+		);
+		return res.data;
+	},
+
+	getGoldenSummary: async (): Promise<GoldenSummaryDTO> => {
+		const res = await client.get<GoldenSummaryDTO>("/api/semantic/qa/golden");
+		return res.data;
+	},
+
+	buildGoldenSet: async (body: {
+		target_n?: number | null;
+		unseen_author_ratio?: number;
+		seed?: number;
+		dry_run?: boolean;
+	}): Promise<Record<string, unknown>> => {
+		const res = await client.post<Record<string, unknown>>(
+			"/api/semantic/qa/golden/build",
+			body,
+		);
+		return res.data;
+	},
+
+	listGoldenLabels: async (params?: {
+		page_uid?: string;
+		label_level?: string;
+		limit?: number;
+	}): Promise<{ items: GoldenLabelItemDTO[]; total: number }> => {
+		const res = await client.get<{
+			items: GoldenLabelItemDTO[];
+			total: number;
+		}>("/api/semantic/qa/golden/labels", { params });
+		return res.data;
+	},
+
+	addGoldenLabel: async (body: {
+		page_uid: string;
+		manga_id?: string;
+		label_level: "L1" | "L2" | "L3";
+		stage_key?: string;
+		annotator?: string;
+		split?: "calibration" | "evaluation";
+		payload: Record<string, unknown>;
+	}): Promise<GoldenLabelItemDTO> => {
+		const res = await client.post<GoldenLabelItemDTO>(
+			"/api/semantic/qa/golden/labels",
+			body,
+		);
+		return res.data;
+	},
+
+	runAdminGc: async (body?: {
+		dry_run?: boolean;
+	}): Promise<Record<string, unknown>> => {
+		const res = await client.post<Record<string, unknown>>(
+			"/api/semantic/admin/gc",
+			body ?? { dry_run: true },
+		);
+		return res.data;
+	},
+
+	runAdminReconcile: async (body?: {
+		dry_run?: boolean;
+		include_vectors?: boolean;
+	}): Promise<AdminReconcileResponseDTO> => {
+		const res = await client.post<AdminReconcileResponseDTO>(
+			"/api/semantic/admin/reconcile",
+			body ?? { dry_run: true, include_vectors: true },
+		);
+		return res.data;
+	},
+
+	runAdminBackfill: async (body: {
+		stage_key: string;
+		manga_id?: string;
+		dry_run?: boolean;
+	}): Promise<AdminBackfillResponseDTO> => {
+		const res = await client.post<AdminBackfillResponseDTO>(
+			"/api/semantic/admin/backfill",
+			body,
+		);
+		return res.data;
+	},
+
+	runAdminBackup: async (body: {
+		directory: string;
+		writers_paused?: boolean;
+	}): Promise<Record<string, unknown>> => {
+		const res = await client.post<Record<string, unknown>>(
+			"/api/semantic/admin/backup",
+			body,
+		);
+		return res.data;
+	},
+
+	verifyAdminBackup: async (body: {
+		directory: string;
+	}): Promise<Record<string, unknown>> => {
+		const res = await client.post<Record<string, unknown>>(
+			"/api/semantic/admin/backup/verify",
+			body,
+		);
+		return res.data;
+	},
+
+	listOpsTasks: async (
+		limit = 30,
+	): Promise<{ items: SemanticOpsTaskDTO[]; total: number }> => {
+		const res = await client.get<{
+			items: SemanticOpsTaskDTO[];
+			total: number;
+		}>("/api/semantic/ops/tasks", { params: { limit } });
+		return res.data;
+	},
+
+	createOpsTask: async (body: {
+		kind: string;
+		params?: Record<string, unknown>;
+	}): Promise<SemanticOpsTaskDTO> => {
+		const res = await client.post<SemanticOpsTaskDTO>(
+			"/api/semantic/ops/tasks",
+			body,
+		);
+		return res.data;
+	},
+
+	getOpsTask: async (taskId: string): Promise<SemanticOpsTaskDTO> => {
+		const res = await client.get<SemanticOpsTaskDTO>(
+			`/api/semantic/ops/tasks/${encodeURIComponent(taskId)}`,
 		);
 		return res.data;
 	},

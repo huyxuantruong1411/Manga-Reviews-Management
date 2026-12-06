@@ -28,7 +28,7 @@ import {
 	PageTransition,
 } from "@/components/motion/MotionPrimitives";
 import client from "../../api/client";
-import { checkSemanticEnabled } from "../../api/semantic";
+import { checkSemanticEnabled, semanticApi } from "../../api/semantic";
 import { useAlert } from "../../hooks/useAlert";
 import { type BlurSettings, useMangaBlur } from "../../hooks/useMangaBlur";
 import { requestDesktopNotificationPermission } from "../../services/notificationService";
@@ -44,6 +44,9 @@ export const Layout: React.FC = () => {
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
 	const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 	const [semanticEnabled, setSemanticEnabled] = useState(false);
+	const [semanticDraftEnabled, setSemanticDraftEnabled] = useState<
+		boolean | null
+	>(null);
 	const [basePath, setBasePath] = useState("");
 	const [savingSettings, setSavingSettings] = useState(false);
 	const { showAlert } = useAlert();
@@ -69,12 +72,22 @@ export const Layout: React.FC = () => {
 	useEffect(() => {
 		void requestDesktopNotificationPermission();
 		void checkSemanticEnabled().then(setSemanticEnabled);
+		const onConfigChanged = () => {
+			void checkSemanticEnabled().then(setSemanticEnabled);
+		};
+		window.addEventListener("semantic:config-changed", onConfigChanged);
+		return () =>
+			window.removeEventListener("semantic:config-changed", onConfigChanged);
 	}, []);
 
 	useEffect(() => {
 		if (isSettingsOpen) {
 			fetchBasePath();
 			setTempBlurSettings(blurSettings);
+			semanticApi
+				.getGuiSettings()
+				.then((cfg) => setSemanticDraftEnabled(cfg.enabled))
+				.catch(() => setSemanticDraftEnabled(null));
 		}
 	}, [isSettingsOpen]);
 
@@ -106,6 +119,17 @@ export const Layout: React.FC = () => {
 			await client.put("/api/downloads/base-path", {
 				base_path: basePath.trim(),
 			});
+
+			if (
+				semanticDraftEnabled !== null &&
+				semanticDraftEnabled !== semanticEnabled
+			) {
+				await semanticApi.updateGuiSettings({
+					enabled: semanticDraftEnabled,
+					persist_to_env: true,
+				});
+				setSemanticEnabled(semanticDraftEnabled);
+			}
 
 			if (tempBlurSettings) {
 				updateSettings(tempBlurSettings);
@@ -615,6 +639,47 @@ export const Layout: React.FC = () => {
 										</div>
 									)}
 								</CollapsiblePanel>
+							</div>
+
+							<hr className="border-[var(--border-primary)] my-4" />
+
+							<div className="space-y-2">
+								<div className="flex items-center justify-between gap-2">
+									<div>
+										<label
+											htmlFor="global-semantic-toggle"
+											className="block text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider"
+										>
+											Phòng đặc trưng ngữ nghĩa (Semantic Lab)
+										</label>
+										<span className="text-[10px] text-[var(--text-secondary)]">
+											Bật để hiển thị mục điều hướng và tinh tuyển/trích xuất
+											trên GUI.
+										</span>
+									</div>
+									<label className="relative inline-flex items-center cursor-pointer select-none">
+										<input
+											id="global-semantic-toggle"
+											type="checkbox"
+											checked={semanticDraftEnabled ?? semanticEnabled}
+											disabled={semanticDraftEnabled === null}
+											onChange={(e) =>
+												setSemanticDraftEnabled(e.target.checked)
+											}
+											className="sr-only peer"
+										/>
+										<div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--brand-orange)]"></div>
+									</label>
+								</div>
+								{(semanticDraftEnabled ?? semanticEnabled) && (
+									<NavLink
+										to="/semantic-lab?tab=settings"
+										onClick={() => setIsSettingsOpen(false)}
+										className="inline-block text-xs font-medium text-[var(--brand-orange)] hover:underline"
+									>
+										Mở Cài đặt chi tiết Phòng đặc trưng →
+									</NavLink>
+								)}
 							</div>
 						</div>
 

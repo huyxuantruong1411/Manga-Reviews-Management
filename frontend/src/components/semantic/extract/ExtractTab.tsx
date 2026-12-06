@@ -75,7 +75,7 @@ const FAST_CPU_PRESET = [
 function formatReasonText(reason: string): string {
 	if (reason.startsWith("MODEL_NOT_INSTALLED:")) {
 		const mk = reason.split(":")[1] ?? "";
-		return `Chưa cài đặt trọng số mô hình (${mk}) — chạy script install_models.py.`;
+		return `Chưa cài đặt trọng số mô hình (${mk}) — mở Tab 8 (Cài đặt & Vận hành → Worker & Model AI) để cài đặt chỉ với 1 lần bấm.`;
 	}
 	if (reason === "NO_GPU") {
 		return "Stage yêu cầu GPU CUDA (hoặc bật SEMANTIC_ALLOW_CPU_SLOW cho stage hỗ trợ).";
@@ -130,9 +130,20 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
 	>("none");
 	const [forceRecompute, setForceRecompute] = useState(false);
 	const [includeReview, setIncludeReview] = useState(false);
-	const [vlmBackend, setVlmBackend] = useState<"off" | "ollama" | "gemini">(
-		"off",
-	);
+	const [vlmBackend, setVlmBackend] = useState<
+		"off" | "ollama" | "openai_compat" | "gemini"
+	>(() => {
+		const raw = capabilities.policy.vlm_backend;
+		if (
+			raw === "off" ||
+			raw === "ollama" ||
+			raw === "openai_compat" ||
+			raw === "gemini"
+		) {
+			return raw;
+		}
+		return "off";
+	});
 	const [externalConfirmed, setExternalConfirmed] = useState(false);
 	const [planPreview, setPlanPreview] = useState<SemanticJobDTO | null>(null);
 	const [actionError, setActionError] = useState<string | null>(null);
@@ -454,7 +465,9 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
 								<Select
 									value={vlmBackend}
 									onValueChange={(v) => {
-										setVlmBackend(v as "off" | "ollama" | "gemini");
+										setVlmBackend(
+											v as "off" | "ollama" | "openai_compat" | "gemini",
+										);
 										setExternalConfirmed(false);
 									}}
 								>
@@ -467,6 +480,9 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
 										</SelectItem>
 										<SelectItem value="ollama">
 											Ollama cục bộ (thử nghiệm)
+										</SelectItem>
+										<SelectItem value="openai_compat">
+											OpenAI-Compatible / vLLM
 										</SelectItem>
 										<SelectItem value="gemini">
 											Gemini API ngoài (cần xác nhận)

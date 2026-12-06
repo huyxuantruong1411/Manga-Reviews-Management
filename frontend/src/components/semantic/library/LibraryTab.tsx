@@ -122,6 +122,19 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 					k: 8,
 				});
 			}
+			if (mode === "hybrid") {
+				const tagList = searchInput
+					.split(",")
+					.map((s) => s.trim())
+					.filter(Boolean);
+				return semanticApi.searchFeatures({
+					mode: "hybrid",
+					page_uid: effectiveUid ?? undefined,
+					text: searchInput.trim() || undefined,
+					tags: tagList.length > 0 ? tagList : undefined,
+					k: 8,
+				});
+			}
 			return semanticApi.searchFeatures({
 				mode: "text",
 				text: searchInput.trim() || "chapter",
@@ -266,6 +279,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 								<SelectItem value="vector_similar">Tương tự ảnh</SelectItem>
 								<SelectItem value="tags">Theo thẻ WD</SelectItem>
 								<SelectItem value="text">Theo thoại OCR</SelectItem>
+								<SelectItem value="hybrid">Tìm kiếm lai (Hybrid)</SelectItem>
 							</SelectContent>
 						</Select>
 						{searchMode !== "vector_similar" && (
@@ -275,7 +289,9 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 								placeholder={
 									searchMode === "tags"
 										? "sword, night, outdoors…"
-										: "Từ khóa thoại/SFX…"
+										: searchMode === "hybrid"
+											? "Từ khóa / thẻ (ngăn cách dấu phẩy)…"
+											: "Từ khóa thoại/SFX…"
 								}
 								aria-label="Từ khóa tìm kiếm đặc trưng"
 								className="w-48 h-9 text-xs"

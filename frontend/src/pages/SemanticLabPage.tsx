@@ -11,17 +11,18 @@ import {
 	Download,
 	Filter,
 	Microscope,
+	Play,
 	RefreshCw,
+	Settings2,
 	ShieldCheck,
 	Sparkles,
 } from "lucide-react";
 import type React from "react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, startTransition, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { semanticApi } from "@/api/semantic";
+import { notifySemanticConfigChanged, semanticApi } from "@/api/semantic";
 import { CapabilityBar } from "@/components/semantic/CapabilityBar";
 import { CurationTab } from "@/components/semantic/curation/CurationTab";
-import { ReviewQueue } from "@/components/semantic/curation/ReviewQueue";
 import { StageBadge } from "@/components/semantic/StageBadge";
 import { SelectTab } from "@/components/semantic/select/SelectTab";
 import { Button } from "@/components/ui/button";
@@ -55,6 +56,11 @@ const ReviewTab = lazy(() =>
 		default: m.ReviewTab,
 	})),
 );
+const SettingsTab = lazy(() =>
+	import("@/components/semantic/settings/SettingsTab").then((m) => ({
+		default: m.SettingsTab,
+	})),
+);
 
 const semanticQueryClient = new QueryClient({
 	defaultOptions: {
@@ -72,7 +78,8 @@ type SemanticTabKey =
 	| "runs"
 	| "library"
 	| "review"
-	| "exports";
+	| "exports"
+	| "settings";
 
 const VALID_TABS = new Set<SemanticTabKey>([
 	"curation",
@@ -82,6 +89,7 @@ const VALID_TABS = new Set<SemanticTabKey>([
 	"library",
 	"review",
 	"exports",
+	"settings",
 ]);
 
 function normalizeTab(raw: string | null): SemanticTabKey {
@@ -95,11 +103,53 @@ const SemanticLabShell: React.FC = () => {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const activeTab = normalizeTab(searchParams.get("tab"));
 	const [basketSpec, setBasketSpec] = useState<SelectionSpecV1 | null>(null);
+	const [enabling, setEnabling] = useState(false);
+	const [enableErr, setEnableErr] = useState<string | null>(null);
+	const [startingWorker, setStartingWorker] = useState(false);
 
 	const { data, isLoading, isError, refetch } = useQuery({
 		queryKey: ["semantic", "capabilities"],
 		queryFn: semanticApi.getCapabilities,
 	});
+
+	const workerQuery = useQuery({
+		queryKey: ["semantic", "worker-status"],
+		queryFn: semanticApi.getWorkerStatus,
+		enabled: Boolean(data && data.stages.length > 0),
+		retry: 0,
+		refetchInterval: 10_000,
+	});
+
+	const handleEnableSemanticNow = async () => {
+		try {
+			setEnabling(true);
+			setEnableErr(null);
+			await semanticApi.updateGuiSettings({
+				enabled: true,
+				persist_to_env: true,
+			});
+			notifySemanticConfigChanged();
+			await refetch();
+		} catch (err) {
+			setEnableErr(
+				err instanceof Error
+					? err.message
+					: "Không thể bật Phòng đặc trưng từ giao diện.",
+			);
+		} finally {
+			setEnabling(false);
+		}
+	};
+
+	const handleQuickStartWorker = async () => {
+		try {
+			setStartingWorker(true);
+			await semanticApi.startWorker();
+			await workerQuery.refetch();
+		} finally {
+			setStartingWorker(false);
+		}
+	};
 
 	const handleTabChange = (
 		nextTab: string,
@@ -116,7 +166,9 @@ const SemanticLabShell: React.FC = () => {
 				}
 			}
 		}
-		setSearchParams(next, { replace: true });
+		startTransition(() => {
+			setSearchParams(next, { replace: true });
+		});
 	};
 
 	if (isLoading) {
@@ -145,12 +197,29 @@ const SemanticLabShell: React.FC = () => {
 					</CardHeader>
 					<CardContent className="space-y-4">
 						<p className="text-sm text-muted-foreground">
-							Module trích xuất đặc trưng ngữ nghĩa hiện đang tắt (
-							<code>SEMANTIC_ENABLED=false</code>) hoặc không kết nối được máy
-							chủ.
+							Module trích xuất đặc trưng ngữ nghĩa hiện đang tắt hoặc máy chủ
+							chưa bật tính năng này. Bạn có thể bật trực tiếp bằng nút bên dưới
+							mà không cần sửa tệp cấu hình.
 						</p>
+						{enableErr && (
+							<p className="text-xs text-red-700 dark:text-red-300">
+								{enableErr}
+							</p>
+						)}
 						<div className="flex flex-wrap gap-2">
-							<Button type="button" onClick={() => void refetch()}>
+							<Button
+								type="button"
+								disabled={enabling}
+								onClick={() => void handleEnableSemanticNow()}
+							>
+								<Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />
+								{enabling ? "Đang kích hoạt…" : "Bật Phòng đặc trưng ngay"}
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => void refetch()}
+							>
 								<RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
 								Thử lại
 							</Button>
@@ -207,6 +276,27 @@ const SemanticLabShell: React.FC = () => {
 
 			<CapabilityBar capabilities={data} />
 
+			{workerQuery.data && !workerQuery.data.effective_running && (
+				<Card className="border-amber-500/40 bg-amber-500/10">
+					<CardContent className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
+						<span>
+							Worker nền (<code>arq:semantic</code>) chưa chạy — các phiên quét
+							tinh tuyển và job trích xuất cần Worker hoạt động để xử lý.
+						</span>
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							disabled={startingWorker}
+							onClick={() => void handleQuickStartWorker()}
+						>
+							<Play className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+							{startingWorker ? "Đang khởi động…" : "Khởi động Worker"}
+						</Button>
+					</CardContent>
+				</Card>
+			)}
+
 			<Tabs
 				value={activeTab}
 				onValueChange={handleTabChange}
@@ -261,6 +351,13 @@ const SemanticLabShell: React.FC = () => {
 					>
 						<Download className="h-4 w-4" aria-hidden="true" />
 						<span>7. Xuất dữ liệu</span>
+					</TabsTrigger>
+					<TabsTrigger
+						value="settings"
+						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
+					>
+						<Settings2 className="h-4 w-4" aria-hidden="true" />
+						<span>8. Cài đặt &amp; Vận hành</span>
 					</TabsTrigger>
 				</TabsList>
 
@@ -343,14 +440,34 @@ const SemanticLabShell: React.FC = () => {
 
 				<TabsContent value="review" className="space-y-4">
 					<Suspense fallback={<Skeleton className="h-64 w-full" />}>
-						<ReviewTab />
+						<ReviewTab
+							subTab={searchParams.get("sub")}
+							onSubTabChange={(sub) => handleTabChange("review", { sub })}
+						/>
 					</Suspense>
-					<ReviewQueue />
 				</TabsContent>
 
 				<TabsContent value="exports">
 					<Suspense fallback={<Skeleton className="h-64 w-full" />}>
 						<ExportsTab />
+					</Suspense>
+				</TabsContent>
+
+				<TabsContent value="settings">
+					<Suspense fallback={<Skeleton className="h-64 w-full" />}>
+						<SettingsTab
+							subTab={searchParams.get("sub")}
+							onSubTabChange={(sub) => handleTabChange("settings", { sub })}
+							onGoExtract={(missingPageUids) => {
+								if (missingPageUids && missingPageUids.length > 0) {
+									setBasketSpec({
+										version: 1,
+										includes: [{ type: "page_uids", ids: missingPageUids }],
+									});
+								}
+								handleTabChange("extract");
+							}}
+						/>
 					</Suspense>
 				</TabsContent>
 			</Tabs>

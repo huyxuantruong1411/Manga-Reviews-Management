@@ -164,6 +164,9 @@ export const ExportsTab: React.FC = () => {
 									<SelectItem value="jsonl+npy">
 										JSONL + Vector (.npy)
 									</SelectItem>
+									<SelectItem value="parquet">
+										Parquet (Snappy) + manifest.json
+									</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>

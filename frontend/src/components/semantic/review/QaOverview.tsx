@@ -24,6 +24,11 @@ interface QaOverviewProps {
 	drift: DriftListResponseDTO | null;
 	busy: boolean;
 	onOverridePublishHold: (reason: string) => Promise<void>;
+	onFitCalibration?: (body: {
+		stage_key: string;
+		method: "temperature" | "platt" | "isotonic";
+	}) => Promise<void>;
+	onCheckDrift?: (stageKey: string) => Promise<void>;
 }
 
 export function QaOverview({
@@ -32,9 +37,17 @@ export function QaOverview({
 	drift,
 	busy,
 	onOverridePublishHold,
+	onFitCalibration,
+	onCheckDrift,
 }: QaOverviewProps) {
 	const [overrideOpen, setOverrideOpen] = useState(false);
 	const [overrideReason, setOverrideReason] = useState("");
+	const [calOpen, setCalOpen] = useState(false);
+	const [calStage, setCalStage] = useState("vlm.page");
+	const [calMethod, setCalMethod] = useState<
+		"temperature" | "platt" | "isotonic"
+	>("temperature");
+	const [driftStage, setDriftStage] = useState("txt.ocr");
 	const isLocked = Boolean(
 		summary.drift.publish_locked || drift?.publish_locked,
 	);
@@ -125,6 +138,18 @@ export function QaOverview({
 						<p className="text-xs text-muted-foreground mt-1">
 							Bảng hiệu chuẩn: {calTables.length}
 						</p>
+						{onFitCalibration && (
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								className="mt-2 h-7 text-[11px]"
+								disabled={busy}
+								onClick={() => setCalOpen(true)}
+							>
+								Khớp hiệu chuẩn
+							</Button>
+						)}
 					</CardContent>
 				</Card>
 
@@ -158,6 +183,26 @@ export function QaOverview({
 							Đã duyệt: {summary.hitl.resolved} · Từ chối:{" "}
 							{summary.hitl.rejected}
 						</p>
+						{onCheckDrift && (
+							<div className="mt-2 flex items-center gap-1.5">
+								<Input
+									value={driftStage}
+									onChange={(e) => setDriftStage(e.target.value)}
+									className="h-7 w-24 text-[11px] font-mono"
+									aria-label="Stage kiểm tra drift PSI"
+								/>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									className="h-7 text-[11px]"
+									disabled={busy || !driftStage.trim()}
+									onClick={() => void onCheckDrift(driftStage.trim())}
+								>
+									Kiểm Drift
+								</Button>
+							</div>
+						)}
 					</CardContent>
 				</Card>
 			</div>
@@ -200,6 +245,72 @@ export function QaOverview({
 							onClick={() => void handleConfirmOverride()}
 						>
 							Xác nhận Xuất bản dù sao
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={calOpen} onOpenChange={setCalOpen}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Khớp bảng hiệu chuẩn xác suất</DialogTitle>
+						<DialogDescription>
+							Tự động khớp bảng hiệu chuẩn trên nhãn vàng có sẵn cho stage được
+							chọn.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-3 py-2 text-xs">
+						<div className="space-y-1">
+							<label htmlFor="fit-cal-stage" className="font-medium">
+								Stage cần hiệu chuẩn
+							</label>
+							<Input
+								id="fit-cal-stage"
+								value={calStage}
+								onChange={(e) => setCalStage(e.target.value)}
+							/>
+						</div>
+						<div className="space-y-1">
+							<label htmlFor="fit-cal-method" className="font-medium">
+								Phương pháp
+							</label>
+							<select
+								id="fit-cal-method"
+								className="w-full rounded-md border border-border bg-background px-2.5 py-1.5"
+								value={calMethod}
+								onChange={(e) =>
+									setCalMethod(
+										e.target.value as "temperature" | "platt" | "isotonic",
+									)
+								}
+							>
+								<option value="temperature">Temperature Scaling</option>
+								<option value="platt">Platt Scaling</option>
+								<option value="isotonic">Isotonic Regression</option>
+							</select>
+						</div>
+					</div>
+					<DialogFooter>
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => setCalOpen(false)}
+						>
+							Đóng
+						</Button>
+						<Button
+							type="button"
+							disabled={busy || !calStage.trim()}
+							onClick={async () => {
+								if (!onFitCalibration) return;
+								await onFitCalibration({
+									stage_key: calStage.trim(),
+									method: calMethod,
+								});
+								setCalOpen(false);
+							}}
+						>
+							Chạy khớp hiệu chuẩn
 						</Button>
 					</DialogFooter>
 				</DialogContent>

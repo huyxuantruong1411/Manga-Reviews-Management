@@ -928,3 +928,203 @@ export interface GraphNeighborsResponse {
 	nodes: MnkgNodeDTO[];
 	edges: MnkgEdgeDTO[];
 }
+
+export interface SemanticGuiSettingsDTO {
+	enabled: boolean;
+	profile: "auto" | "cpu" | "gpu6" | "gpu12" | "gpu24" | "external_or_gpu24";
+	runtime_python_path: string;
+	runtime_keep_warm: boolean;
+	runtime_idle_ttl_s: number;
+	auto_start_worker: boolean;
+	models_dir: string;
+	lance_dir: string;
+	artifact_prefix: string;
+	allow_noncommercial_models: boolean;
+	allow_cpu_slow: boolean;
+	vlm_backend: "off" | "gemini" | "ollama" | "openai_compat";
+	vlm_allow_external_upload: boolean;
+	vlm_max_pages_per_job: number;
+	vlm_gemini_model: string;
+	vlm_ollama_url: string;
+	vlm_ollama_model: string;
+	vlm_openai_base_url: string;
+	vlm_openai_model: string;
+	max_pages_per_job: number;
+	max_pages_per_set: number;
+	confirm_pages: number;
+	gpu_concurrency: number;
+	gpu_lock_timeout_s: number;
+	cpu_concurrency: number;
+	respect_translation_gpu: boolean;
+	lease_seconds_cpu: number;
+	lease_seconds_gpu: number;
+	staged_ttl_min: number;
+	artifact_warn_gb: number;
+	auto_curate_on_import: boolean;
+	hitl_max_open: number;
+	thresholds_file: string;
+	qa_policy_file: string;
+	export_ttl_days: number;
+	qa_enabled: boolean;
+	psi_lock_enabled: boolean;
+	has_gemini_api_key: boolean;
+	gemini_api_key_hint: string;
+	has_vlm_openai_api_key: boolean;
+	vlm_openai_api_key_hint: string;
+	env_file_exists: boolean;
+	updated_at: string | null;
+}
+
+export type SemanticGuiSettingsUpdatePayload = Partial<
+	Omit<
+		SemanticGuiSettingsDTO,
+		| "has_gemini_api_key"
+		| "gemini_api_key_hint"
+		| "has_vlm_openai_api_key"
+		| "vlm_openai_api_key_hint"
+		| "env_file_exists"
+		| "updated_at"
+	>
+> & {
+	gemini_api_key?: string | null;
+	vlm_openai_api_key?: string | null;
+	persist_to_env?: boolean;
+	actor?: string;
+};
+
+export interface SemanticWorkerStatusDTO {
+	running: boolean;
+	redis_worker_detected: boolean;
+	effective_running: boolean;
+	pid: number | null;
+	started_at: string | null;
+	auto_start_worker: boolean;
+	services: {
+		mongodb: boolean;
+		redis: boolean;
+		minio: boolean;
+		cuda: boolean;
+		gpu_name: string;
+		vram_mb: number;
+		profile: string;
+		gpu_lock: {
+			busy: boolean;
+			semantic_lock_held: boolean;
+			holders: string[];
+			translation_busy: boolean;
+		};
+	};
+	queues: {
+		jobs_queued: number;
+		jobs_running: number;
+		curation_active: number;
+		hitl_open: number;
+	};
+	log_tail: string[];
+}
+
+export interface SemanticModelCatalogItemDTO {
+	model_key: string;
+	hf_id: string;
+	license: string;
+	license_class: string;
+	requires_noncommercial_flag: boolean;
+	vram_mb_fp16: number;
+	dim: number | null;
+	tasks: string[];
+	source_url: string;
+	notes: string;
+	stages: string[];
+	status: string;
+	allowed_by_policy: boolean;
+	policy_reason: string;
+	revision: string;
+	weights_sha256: string;
+	verified_at: string | null;
+	disk_mb: number;
+	vram_fit: {
+		execution_mode?: string;
+		fits_vram?: boolean;
+		required_vram_mb?: number;
+		free_vram_mb?: number;
+		note?: string;
+	};
+}
+
+export interface SemanticOpsTaskDTO {
+	task_id: string;
+	kind: string;
+	params: Record<string, unknown>;
+	state: "queued" | "running" | "succeeded" | "failed";
+	created_at: string;
+	started_at: string | null;
+	finished_at: string | null;
+	result: Record<string, unknown> | null;
+	error: string | null;
+}
+
+export interface QaPolicyResponseDTO {
+	config: Record<string, unknown>;
+	config_hash: string;
+}
+
+export interface GoldenLabelItemDTO {
+	label_id: string;
+	page_uid: string;
+	manga_id: string;
+	label_level: "L1" | "L2" | "L3";
+	stage_key: string;
+	annotator: string;
+	split: "calibration" | "evaluation";
+	payload: Record<string, unknown>;
+	canonical_hash: string;
+	created_at: string;
+}
+
+export interface GoldenSummaryDTO {
+	total_labels: number;
+	by_level: Record<string, number>;
+	double_annotated_pairs: number;
+	test_retest_kappa: number | null;
+	latest_split: {
+		split_id?: string;
+		population_size?: number;
+		target_n?: number;
+		selected_pages?: Array<{
+			page_uid: string;
+			manga_id: string;
+			chapter_id?: string;
+			stratum?: string;
+			split?: string;
+		}>;
+		unseen_authors?: string[];
+		seed?: number;
+		persisted?: boolean;
+		created_at?: string;
+	} | null;
+}
+
+export interface AdminReconcileResponseDTO {
+	dry_run: boolean;
+	checked_heads: number;
+	dangling_heads: number;
+	removed_heads: number;
+	vectors?: {
+		dry_run?: boolean;
+		orphan_vectors?: number;
+		missing_head_vectors?: number;
+		deleted_orphan_vectors?: number;
+		tables?: Record<string, Record<string, number>>;
+	} | null;
+}
+
+export interface AdminBackfillResponseDTO {
+	dry_run: boolean;
+	stage_key: string;
+	manga_id: string | null;
+	eligible_pages: number;
+	existing_heads: number;
+	candidate_pages: number;
+	missing_page_uids: string[];
+	checked_at: string;
+}
