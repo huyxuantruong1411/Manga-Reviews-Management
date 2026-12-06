@@ -223,3 +223,33 @@ class ModelManagerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(code_ok, 0)
             code_nc = run_cli(["--models", "magi_v2", "--dry-run", "--models-dir", tmp])
             self.assertEqual(code_nc, 2)
+
+    def test_allow_patterns_and_nested_onnx_smoke_discovery(self) -> None:
+        from backend.services.semantic.registry.model_manager import DEFAULT_ALLOW_PATTERNS, default_smoke_verifier
+        from backend.services.semantic.registry.model_registry import get_seed_model_map
+
+        self.assertIn("manga109_yolo", DEFAULT_ALLOW_PATTERNS)
+        self.assertEqual(
+            DEFAULT_ALLOW_PATTERNS["manga109_yolo"],
+            ["v2023.12.07_m_yv11/model.onnx", "v2023.12.07_m_yv11/*.json"],
+        )
+        self.assertIn("pytorch_model.bin", DEFAULT_ALLOW_PATTERNS["bge_m3"])
+        self.assertFalse(any("onnx" in p for p in DEFAULT_ALLOW_PATTERNS["bge_m3"]))
+
+        # Nested .onnx should be discovered by default_smoke_verifier (using rglob, not flat glob)
+        smap = get_seed_model_map()
+        self.assertIn("manga109_yolo", smap)
+        with tempfile.TemporaryDirectory() as tmp:
+            mdir = Path(tmp) / "manga109_yolo"
+            sub = mdir / "v2023.12.07_m_yv11"
+            sub.mkdir(parents=True, exist_ok=True)
+            (sub / "model.onnx").write_bytes(b"NOT_REAL_ONNX")
+            from backend.services.semantic.registry.model_manager import compute_model_dir_hashes
+
+            files, agg = compute_model_dir_hashes(mdir)
+            mf = {"model_key": "manga109_yolo", "revision": "a" * 40, "files": files, "weights_sha256": agg}
+            (mdir / "manifest.json").write_text(json.dumps(mf), encoding="utf-8")
+            with self.assertRaises(Exception) as ctx:
+                default_smoke_verifier("manga109_yolo", mdir, mf)
+            # Attempting to load invalid ONNX proves nested .onnx was found rather than falling through to "No .onnx found"
+            self.assertNotIn("No .onnx/.safetensors/.bin", str(ctx.exception))

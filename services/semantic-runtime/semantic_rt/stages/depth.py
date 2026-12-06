@@ -52,7 +52,7 @@ class _DepthAnythingOnnxSession:
         import onnxruntime as ort  # type: ignore[import-not-found]
 
         mdir = Path(model_dir)
-        cands = sorted(mdir.glob("*.onnx"))
+        cands = sorted(mdir.rglob("*.onnx"))
         if not cands:
             raise FileNotFoundError(f"Missing Depth Anything ONNX model in {mdir}")
         preferred = [p for p in cands if "small" in p.name.lower()]
@@ -80,6 +80,52 @@ class _DepthAnythingOnnxSession:
         return np.squeeze(out)
 
 
+class _DepthAnythingHfSession:
+    """Offline HuggingFace AutoModelForDepthEstimation fallback for `.safetensors` checkpoints."""
+
+    def __init__(self, model_dir: str, *, device_pref: str = "auto") -> None:
+        import torch  # type: ignore[import-not-found]
+        from PIL import Image
+        from transformers import AutoImageProcessor, AutoModelForDepthEstimation  # type: ignore[import-not-found]
+
+        self.torch = torch
+        self.Image = Image
+        self.device = "cuda" if (device_pref != "cpu" and torch.cuda.is_available()) else "cpu"
+        dtype = torch.float16 if self.device == "cuda" else torch.float32
+        self.processor = AutoImageProcessor.from_pretrained(model_dir, local_files_only=True)
+        self.model = AutoModelForDepthEstimation.from_pretrained(
+            model_dir,
+            local_files_only=True,
+            torch_dtype=dtype,
+            low_cpu_mem_usage=True,
+        )
+        self.model.eval().to(self.device)
+        self.dtype = dtype
+
+    def infer_crop(self, rgb_crop: np.ndarray) -> np.ndarray:
+        torch = self.torch
+        pil = self.Image.fromarray(rgb_crop).convert("RGB")
+        inputs = self.processor(images=pil, return_tensors="pt").to(self.device)
+        if "pixel_values" in inputs:
+            inputs["pixel_values"] = inputs["pixel_values"].to(dtype=self.dtype)
+        with torch.inference_mode():
+            out = self.model(**inputs)
+            pred = out.predicted_depth
+            if pred.ndim == 2:
+                pred = pred.unsqueeze(0)
+            arr = pred.float().cpu().numpy()
+        return np.squeeze(arr).astype(np.float32)
+
+
+def _open_depth_session(model_dir: str, *, device_pref: str = "auto") -> Any:
+    mdir = Path(model_dir)
+    if list(mdir.rglob("*.onnx")):
+        return _DepthAnythingOnnxSession(model_dir, device_pref=device_pref)
+    if list(mdir.rglob("*.safetensors")) or list(mdir.rglob("*.bin")):
+        return _DepthAnythingHfSession(model_dir, device_pref=device_pref)
+    raise FileNotFoundError(f"No ONNX or HuggingFace depth weights found in {mdir}")
+
+
 @register_runtime_handler("cin.depth")
 def handle_cin_depth(
     env: RuntimeEnvelope,
@@ -90,7 +136,7 @@ def handle_cin_depth(
         return 0, len(env.units), 0
 
     try:
-        sess = _DepthAnythingOnnxSession(env.models[0].dir, device_pref=env.device)
+        sess = _open_depth_session(env.models[0].dir, device_pref=env.device)
     except Exception as exc:
         emit({"type": "error", "code": "MODEL_MISSING", "message": f"Depth session error: {exc}"})
         return 0, len(env.units), 0

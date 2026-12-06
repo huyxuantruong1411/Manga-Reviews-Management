@@ -20,8 +20,14 @@ class _BgeM3Session:
 
         self.torch = torch
         self.device = "cuda" if (device_pref != "cpu" and torch.cuda.is_available()) else "cpu"
+        dtype = torch.float16 if self.device == "cuda" else torch.float32
         self.tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
-        self.model = AutoModel.from_pretrained(model_dir, local_files_only=True)
+        self.model = AutoModel.from_pretrained(
+            model_dir,
+            local_files_only=True,
+            torch_dtype=dtype,
+            low_cpu_mem_usage=True,
+        )
         self.model.eval().to(self.device)
         self.dim = int(getattr(self.model.config, "hidden_size", 1024))
 

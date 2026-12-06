@@ -107,6 +107,18 @@ def encode_images_with_fp32_fallback(
     return np.vstack(chunks).astype(np.float32), warnings
 
 
+def _as_feature_tensor(out: Any) -> Any:
+    if hasattr(out, "float"):
+        return out
+    if hasattr(out, "pooler_output") and out.pooler_output is not None:
+        return out.pooler_output
+    if hasattr(out, "last_hidden_state"):
+        return out.last_hidden_state[:, 0, :]
+    if isinstance(out, (tuple, list)) and out:
+        return out[0]
+    return out
+
+
 class _Siglip2Session:
     def __init__(self, model_dir: str, *, device_pref: str = "auto", precision_pref: str = "auto") -> None:
         import torch  # type: ignore[import-not-found]
@@ -115,8 +127,14 @@ class _Siglip2Session:
         self.torch = torch
         self.device = "cuda" if (device_pref != "cpu" and torch.cuda.is_available()) else "cpu"
         self.preferred_dtype = "fp16" if (self.device == "cuda" and precision_pref != "fp32") else "fp32"
+        load_dtype = torch.float16 if self.preferred_dtype == "fp16" else torch.float32
         self.processor = AutoProcessor.from_pretrained(model_dir, local_files_only=True)
-        self.model = AutoModel.from_pretrained(model_dir, local_files_only=True)
+        self.model = AutoModel.from_pretrained(
+            model_dir,
+            local_files_only=True,
+            torch_dtype=load_dtype,
+            low_cpu_mem_usage=True,
+        )
         self.model.eval().to(self.device)
         self.dim = int(
             getattr(getattr(self.model.config, "vision_config", None), "hidden_size", 0)
@@ -128,10 +146,14 @@ class _Siglip2Session:
         group_vecs: dict[str, np.ndarray] = {}
         with torch.no_grad():
             for gname, prompts in groups.items():
-                inputs = self.processor(text=prompts, padding="max_length", truncation=True, return_tensors="pt").to(
-                    self.device
-                )
-                feats = self.model.get_text_features(**inputs).float().cpu().numpy()
+                inputs = self.processor(
+                    text=prompts,
+                    padding="max_length",
+                    max_length=64,
+                    truncation=True,
+                    return_tensors="pt",
+                ).to(self.device)
+                feats = _as_feature_tensor(self.model.get_text_features(**inputs)).float().cpu().numpy()
                 feats = l2_normalize_np(feats)
                 centroid = l2_normalize_np(np.mean(feats, axis=0))
                 group_vecs[gname] = centroid
@@ -156,12 +178,25 @@ class _Siglip2Session:
             ).to(self.device)
             use_fp16 = dtype_name == "fp16" and self.device == "cuda"
             t_dtype = torch.float16 if use_fp16 else torch.float32
-            self.model.to(dtype=t_dtype)
-            if "pixel_values" in inputs:
-                inputs["pixel_values"] = inputs["pixel_values"].to(dtype=t_dtype)
-            with torch.no_grad():
-                feats = self.model.get_image_features(**inputs).float().cpu().numpy()
-            return feats
+            try:
+                self.model.to(dtype=t_dtype)
+                if "pixel_values" in inputs:
+                    inputs["pixel_values"] = inputs["pixel_values"].to(dtype=t_dtype)
+                with torch.no_grad():
+                    feats = _as_feature_tensor(self.model.get_image_features(**inputs)).float().cpu().numpy()
+                return feats
+            except RuntimeError:
+                if self.device == "cuda" and not use_fp16:
+                    # 6 GB VRAM fallback when FP32 cast exceeds CUDA memory
+                    self.device = "cpu"
+                    self.model.to(device="cpu", dtype=torch.float32)
+                    inputs = inputs.to("cpu")
+                    if "pixel_values" in inputs:
+                        inputs["pixel_values"] = inputs["pixel_values"].to(dtype=torch.float32)
+                    with torch.no_grad():
+                        feats = _as_feature_tensor(self.model.get_image_features(**inputs)).float().cpu().numpy()
+                    return feats
+                raise
 
         return encode_images_with_fp32_fallback(
             images=images,

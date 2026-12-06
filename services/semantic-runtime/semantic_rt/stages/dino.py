@@ -27,8 +27,14 @@ class _DinoV2Session:
         self.torch = torch
         self.device = "cuda" if (device_pref != "cpu" and torch.cuda.is_available()) else "cpu"
         self.preferred_dtype = "fp16" if (self.device == "cuda" and precision_pref != "fp32") else "fp32"
+        load_dtype = torch.float16 if self.preferred_dtype == "fp16" else torch.float32
         self.processor = AutoImageProcessor.from_pretrained(model_dir, local_files_only=True)
-        self.model = AutoModel.from_pretrained(model_dir, local_files_only=True)
+        self.model = AutoModel.from_pretrained(
+            model_dir,
+            local_files_only=True,
+            torch_dtype=load_dtype,
+            low_cpu_mem_usage=True,
+        )
         self.model.eval().to(self.device)
         self.dim = int(getattr(self.model.config, "hidden_size", 1024))
 

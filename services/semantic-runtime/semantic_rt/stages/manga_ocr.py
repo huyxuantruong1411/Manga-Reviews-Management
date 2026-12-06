@@ -39,13 +39,17 @@ class _LocalMangaOcrSession:
         import torch
         from transformers import AutoTokenizer, VisionEncoderDecoderModel, ViTImageProcessor
 
+        use_cuda = device_pref != "cpu" and torch.cuda.is_available()
+        self.device = torch.device("cuda" if use_cuda else "cpu")
+        self.dtype = torch.float16 if use_cuda else torch.float32
         self.processor = ViTImageProcessor.from_pretrained(str(mdir), local_files_only=True)
         self.tokenizer = AutoTokenizer.from_pretrained(str(mdir), local_files_only=True)
-        self.model = VisionEncoderDecoderModel.from_pretrained(str(mdir), local_files_only=True)
-        if device_pref != "cpu" and torch.cuda.is_available():
-            self.device = torch.device("cuda")
-        else:
-            self.device = torch.device("cpu")
+        self.model = VisionEncoderDecoderModel.from_pretrained(
+            str(mdir),
+            local_files_only=True,
+            torch_dtype=self.dtype,
+            low_cpu_mem_usage=True,
+        )
         self.model.to(self.device)
         self.model.eval()
         self.torch = torch
@@ -58,7 +62,7 @@ class _LocalMangaOcrSession:
         if ch > cw * 1.15 and max(cw, ch) < 224:
             scale = 224.0 / float(max(1, ch))
             pil = pil.resize((max(16, int(round(cw * scale))), 224), Image.Resampling.BICUBIC)
-        pixel_values = self.processor(pil, return_tensors="pt").pixel_values.to(self.device)
+        pixel_values = self.processor(pil, return_tensors="pt").pixel_values.to(device=self.device, dtype=self.dtype)
         beams = max(2, int(num_beams))
         with self.torch.inference_mode():
             out = self.model.generate(

@@ -110,3 +110,31 @@ def test_probe_returns_structured_hardware_json() -> None:
     assert "cuda" in info
     assert "vram_mb" in info
     assert isinstance(info["onnx_providers"], list)
+
+
+def test_depth_session_supports_safetensors_hf_fallback(tmp_path: Path, monkeypatch) -> None:
+    import numpy as np
+    from semantic_rt.stages import depth as depth_mod
+
+    mdir = tmp_path / "depth_anything_v2_small"
+    mdir.mkdir()
+    (mdir / "config.json").write_text('{"model_type":"depth_anything"}', encoding="utf-8")
+    (mdir / "model.safetensors").write_bytes(b"fake")
+
+    assert hasattr(depth_mod, "_DepthAnythingHfSession")
+    assert hasattr(depth_mod, "_open_depth_session")
+
+    called = {"hf": 0}
+
+    class _FakeHf:
+        def __init__(self, model_dir: str, *, device_pref: str = "auto") -> None:
+            called["hf"] += 1
+
+        def infer_crop(self, rgb_crop: np.ndarray) -> np.ndarray:
+            return np.zeros((4, 4), dtype=np.float32)
+
+    monkeypatch.setattr(depth_mod, "_DepthAnythingHfSession", _FakeHf)
+    sess = depth_mod._open_depth_session(str(mdir), device_pref="cpu")
+    assert called["hf"] == 1
+    out = sess.infer_crop(np.zeros((8, 8, 3), dtype=np.uint8))
+    assert out.shape == (4, 4)

@@ -30,10 +30,18 @@ NON_HF_MODELS: set[str] = {"gazelle", "emonet"}
 DEFAULT_ALLOW_PATTERNS: dict[str, list[str]] = {
     "wd_swinv2_v3": ["config.json", "selected_tags.csv", "model.onnx"],
     "dwpose_onnx": ["dw-ll_ucoco_384.onnx", "yolox_l.onnx"],
+    "manga109_yolo": ["v2023.12.07_m_yv11/model.onnx", "v2023.12.07_m_yv11/*.json"],
     "siglip2_so400m_naflex": ["*.json", "*.safetensors", "spiece.model", "*.txt"],
     "siglip2_base_naflex": ["*.json", "*.safetensors", "spiece.model", "*.txt"],
     "dinov2_vitl14_reg": ["*.json", "*.safetensors"],
-    "bge_m3": ["*.json", "*.safetensors", "sentencepiece.bpe.model", "*.txt"],
+    "bge_m3": [
+        "config.json",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "special_tokens_map.json",
+        "sentencepiece.bpe.model",
+        "pytorch_model.bin",
+    ],
     "manga_ocr_base": ["*.json", "pytorch_model.bin", "*.safetensors", "vocab.txt"],
     "depth_anything_v2_small": ["*.json", "*.safetensors"],
 }
@@ -380,7 +388,7 @@ def default_smoke_verifier(
         )
     )
 
-    onnx_files = sorted(model_dir.glob("*.onnx"))
+    onnx_files = sorted(model_dir.rglob("*.onnx"))
     if onnx_files:
         import onnxruntime as ort
 
@@ -427,7 +435,7 @@ def default_smoke_verifier(
     cfg_path = model_dir / "config.json"
     if cfg_path.is_file():
         json.loads(cfg_path.read_text(encoding="utf-8"))
-    weight_files = list(model_dir.glob("*.safetensors")) + list(model_dir.glob("*.bin"))
+    weight_files = list(model_dir.rglob("*.safetensors")) + list(model_dir.rglob("*.bin"))
     if not weight_files:
         return {"ok": False, "error": f"No .onnx/.safetensors/.bin weights found in {model_dir}"}
     return {"ok": True, "engine": "weights_manifest", "weight_files": len(weight_files)}
