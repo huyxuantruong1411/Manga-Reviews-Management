@@ -3,6 +3,8 @@
   "private": true,
   "description": "Root helper scripts. Frontend lives in ./frontend (pnpm), backend in ./backend (uv).",
   "scripts": {
+    "app:start": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/start_app.ps1 -OpenBrowser",
+    "app:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/stop_app.ps1",
     "dpi:install": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/goodbyedpi/install-dpi.ps1",
     "dpi:start": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/goodbyedpi/start-dpi.ps1",
     "dpi:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/goodbyedpi/stop-dpi.ps1",
