@@ -22,6 +22,8 @@ class SemanticSettings(BaseModel):
     enabled: bool = False
     profile: Literal["auto", "cpu", "gpu6", "gpu12", "gpu24", "external_or_gpu24"] = "auto"
     runtime_python_path: str = ""
+    runtime_keep_warm: bool = True
+    runtime_idle_ttl_s: float = Field(default=120.0, ge=5.0, le=3600.0)
     models_dir: str = "./semantic_models"
     lance_dir: str = "./lance_data"
     artifact_prefix: str = "semantic/"
@@ -78,10 +80,20 @@ class SemanticSettings(BaseModel):
 
     @classmethod
     def from_app_settings(cls, app_settings: Settings) -> "SemanticSettings":
+        keep_warm_raw = getattr(app_settings, "semantic_runtime_keep_warm", True)
+        runtime_keep_warm = keep_warm_raw if isinstance(keep_warm_raw, bool) else True
+        idle_ttl_raw = getattr(app_settings, "semantic_runtime_idle_ttl_s", 120.0)
+        runtime_idle_ttl_s = (
+            float(idle_ttl_raw)
+            if isinstance(idle_ttl_raw, (int, float)) and not isinstance(idle_ttl_raw, bool)
+            else 120.0
+        )
         return cls(
             enabled=app_settings.semantic_enabled,
             profile=app_settings.semantic_profile,
             runtime_python_path=app_settings.semantic_runtime_python_path,
+            runtime_keep_warm=runtime_keep_warm,
+            runtime_idle_ttl_s=runtime_idle_ttl_s,
             models_dir=app_settings.semantic_models_dir,
             lance_dir=app_settings.semantic_lance_dir,
             artifact_prefix=app_settings.semantic_artifact_prefix,

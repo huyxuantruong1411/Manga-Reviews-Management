@@ -97,6 +97,8 @@ class Settings(BaseSettings):
     semantic_enabled: bool = Field(default=False)
     semantic_profile: Literal["auto", "cpu", "gpu6", "gpu12", "gpu24", "external_or_gpu24"] = Field(default="auto")
     semantic_runtime_python_path: str = Field(default="")
+    semantic_runtime_keep_warm: bool = Field(default=True)
+    semantic_runtime_idle_ttl_s: float = Field(default=120.0, ge=5.0, le=3600.0)
     semantic_models_dir: str = Field(default="./semantic_models")
     semantic_lance_dir: str = Field(default="./lance_data")
     semantic_artifact_prefix: str = Field(default="semantic/")

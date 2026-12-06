@@ -6,7 +6,7 @@
   "required": ["protocol", "stage_key", "stage_version", "units", "config", "paths"],
   "additionalProperties": false,
   "properties": {
-    "protocol": {"const": "sf-runtime/1"},
+    "protocol": {"enum": ["sf-runtime/1", "sf-runtime/2"]},
     "job_id": {"type": "string"},
     "chunk_id": {"type": "string"},
     "fencing_token": {"type": "integer"},

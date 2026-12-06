@@ -138,3 +138,73 @@ def test_depth_session_supports_safetensors_hf_fallback(tmp_path: Path, monkeypa
     assert called["hf"] == 1
     out = sess.infer_crop(np.zeros((8, 8, 3), dtype=np.uint8))
     assert out.shape == (4, 4)
+
+
+def test_single_slot_session_cache_reuses_and_evicts() -> None:
+    from semantic_rt.stages._common import clear_session_cache, get_or_load_session
+
+    clear_session_cache()
+    created: list[str] = []
+
+    def _mk(name: str):
+        created.append(name)
+        return {"name": name}
+
+    s1, hit1, _ = get_or_load_session(("m1",), lambda: _mk("m1"))
+    s2, hit2, _ = get_or_load_session(("m1",), lambda: _mk("m1"))
+    s3, hit3, _ = get_or_load_session(("m2",), lambda: _mk("m2"))
+
+    assert hit1 is False and hit2 is True and hit3 is False
+    assert s1 is s2
+    assert s3["name"] == "m2"
+    assert created == ["m1", "m2"]
+    clear_session_cache()
+
+
+def test_stream_session_v2_loop_multi_chunk_ping_unload_shutdown(tmp_path: Path) -> None:
+    import io
+    import json
+
+    from semantic_rt.runner import run_session_loop
+
+    work = tmp_path / "sess_work"
+    work.mkdir()
+    img = tmp_path / "p.png"
+    Image.new("RGB", (48, 64), color=(180, 180, 180)).save(img)
+
+    env1 = {
+        "protocol": "sf-runtime/2",
+        "stage_key": "test.echo",
+        "stage_version": "1.0.0",
+        "config": {"_test_echo": True},
+        "paths": {
+            "workdir": str(work),
+            "models_dir": str(tmp_path / "models"),
+            "cancel_token": str(work / "cancel.token"),
+            "results_dir": str(work / "results"),
+        },
+        "units": [{"unit_id": "u1", "image_path": str(img), "inputs": {"n": 1}}],
+    }
+    env2 = {**env1, "units": [{"unit_id": "u2", "image_path": str(img), "inputs": {"n": 2}}]}
+
+    req_lines = [
+        json.dumps({"command": "ping", "request_id": "p-0"}),
+        json.dumps({"request_id": "r-1", "envelope": env1}),
+        json.dumps({"request_id": "r-2", "envelope": env2}),
+        json.dumps({"command": "unload", "request_id": "u-0"}),
+        json.dumps({"command": "shutdown", "request_id": "s-0"}),
+    ]
+    in_buf = io.StringIO("\n".join(req_lines) + "\n")
+    out_buf = io.StringIO()
+    exit_code = run_session_loop(in_buf, out_buf)
+    assert exit_code == 0
+
+    events = [json.loads(line[6:]) for line in out_buf.getvalue().splitlines() if line.startswith("EVENT:")]
+    assert any(ev.get("type") == "pong" and ev.get("request_id") == "p-0" for ev in events)
+    assert any(ev.get("type") == "session_unloaded" and ev.get("request_id") == "u-0" for ev in events)
+    assert any(ev.get("type") == "session_closed" and ev.get("request_id") == "s-0" for ev in events)
+    r1_res = [ev for ev in events if ev.get("type") == "unit_result" and ev.get("request_id") == "r-1"]
+    r2_res = [ev for ev in events if ev.get("type") == "unit_result" and ev.get("request_id") == "r-2"]
+    assert len(r1_res) == 1 and r1_res[0]["payload"]["echo"]["n"] == 1
+    assert len(r2_res) == 1 and r2_res[0]["payload"]["echo"]["n"] == 2
+    assert sum(1 for ev in events if ev.get("type") == "session_chunk_done" and ev.get("exit_code") == 0) == 2

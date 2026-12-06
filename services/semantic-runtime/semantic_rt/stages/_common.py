@@ -2,13 +2,64 @@
 
 from __future__ import annotations
 
+import gc
 import random
+import sys
+import time
 from pathlib import Path
+from typing import Any, Callable, TypeVar
 
 import numpy as np
 from PIL import Image
 
 MAX_SAFE_IMAGE_PIXELS = 40_000_000
+
+_T = TypeVar("_T")
+_ACTIVE_SESSION: tuple[tuple[Any, ...], Any] | None = None
+
+
+def get_cuda_vram_mb() -> float:
+    """Return current allocated CUDA memory in MiB if `torch` CUDA is active, else 0.0."""
+    torch_mod = sys.modules.get("torch")
+    if torch_mod is None:
+        return 0.0
+    try:
+        if torch_mod.cuda.is_available():
+            return round(float(torch_mod.cuda.memory_allocated()) / (1024.0 * 1024.0), 2)
+    except Exception:
+        pass
+    return 0.0
+
+
+def clear_session_cache() -> None:
+    """Release the cached runtime model session and reclaim CUDA VRAM (`UP-06`)."""
+    global _ACTIVE_SESSION
+    _ACTIVE_SESSION = None
+    gc.collect()
+    torch_mod = sys.modules.get("torch")
+    if torch_mod is not None:
+        try:
+            if torch_mod.cuda.is_available():
+                torch_mod.cuda.empty_cache()
+        except Exception:
+            pass
+
+
+def get_or_load_session(
+    cache_key: tuple[Any, ...],
+    factory: Callable[[], _T],
+) -> tuple[_T, bool, float]:
+    """Return a cached single-slot model session, evicting any different prior session first."""
+    global _ACTIVE_SESSION
+    if _ACTIVE_SESSION is not None and _ACTIVE_SESSION[0] == cache_key:
+        return _ACTIVE_SESSION[1], True, 0.0
+
+    clear_session_cache()
+    t0 = time.perf_counter()
+    sess = factory()
+    load_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    _ACTIVE_SESSION = (cache_key, sess)
+    return sess, False, load_ms
 
 
 def set_deterministic_seed(seed: int = 42) -> None:

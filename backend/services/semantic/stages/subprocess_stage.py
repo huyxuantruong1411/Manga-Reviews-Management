@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import atexit
+import contextlib
 import inspect
 import json
 import logging
@@ -11,9 +13,12 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable
+from uuid import uuid4
 
 import jsonschema
 import numpy as np
@@ -38,6 +43,8 @@ logger = logging.getLogger("semantic_subprocess")
 RUNTIME_DIR = REPO_ROOT / "services" / "semantic-runtime"
 ENVELOPE_SCHEMA_PATH = SCHEMAS_DIR / "runtime_envelope.schema.json"
 _SECRET_RE = re.compile(r"(api[_-]?key|token|secret|password)\s*[:=]\s*\S+", re.IGNORECASE)
+_STREAM_LIMIT_BYTES = 16 * 1024 * 1024
+_TRACKED_WORKER_PIDS: set[int] = set()
 
 
 class MissingRuntimeModelError(RuntimeError):
@@ -48,12 +55,17 @@ class RuntimeProtocolError(RuntimeError):
     """Raised when envelope validation fails or subprocess exits abnormally."""
 
 
+class _WarmWorkerBrokenError(RuntimeError):
+    """Internal signal to retry cold when a warm session exits before processing a chunk."""
+
+
 def _load_envelope_schema() -> dict[str, Any]:
     return json.loads(ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
 
 
 def _kill_process_tree(pid: int) -> None:
     """Terminate a subprocess and all child processes cleanly on Windows and POSIX."""
+    _TRACKED_WORKER_PIDS.discard(pid)
     if os.name == "nt":
         subprocess.run(
             ["taskkill", "/F", "/T", "/PID", str(pid)],
@@ -65,6 +77,217 @@ def _kill_process_tree(pid: int) -> None:
             os.kill(pid, 9)
         except ProcessLookupError:
             pass
+
+
+def _cleanup_tracked_workers() -> None:
+    for pid in list(_TRACKED_WORKER_PIDS):
+        _kill_process_tree(pid)
+
+
+atexit.register(_cleanup_tracked_workers)
+
+
+@dataclass
+class _WarmWorkerEntry:
+    py_exe: str
+    session_key: tuple[str, tuple[str, ...]]
+    proc: asyncio.subprocess.Process
+    loop: asyncio.AbstractEventLoop
+    loop_id: int
+    last_used: float
+    io_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+def _close_proc_transports(proc: asyncio.subprocess.Process) -> None:
+    if proc.stdin is not None:
+        with contextlib.suppress(Exception):
+            proc.stdin.close()
+    transport = getattr(proc, "_transport", None)
+    if transport is not None:
+        with contextlib.suppress(Exception):
+            transport.close()
+
+
+class WarmRuntimeSessionPool:
+    """Single-slot warm `sf-runtime/2` subprocess pool (`UP-06`: zero VRAM stacking)."""
+
+    def __init__(self) -> None:
+        self._entry: _WarmWorkerEntry | None = None
+        self._last_worker_pid: int | None = None
+
+    @property
+    def active_pid(self) -> int | None:
+        if self._entry is not None and self._entry.proc.returncode is None:
+            return int(self._entry.proc.pid)
+        return None
+
+    @property
+    def last_worker_pid(self) -> int | None:
+        return self._last_worker_pid
+
+    def _drop_entry_sync(self) -> None:
+        entry = self._entry
+        self._entry = None
+        if entry is not None:
+            _kill_process_tree(int(entry.proc.pid))
+            _close_proc_transports(entry.proc)
+
+    async def drop(self) -> None:
+        """Terminate and clear the active warm subprocess asynchronously."""
+        entry = self._entry
+        self._entry = None
+        if entry is None:
+            return
+        try:
+            if (
+                not entry.loop.is_closed()
+                and id(asyncio.get_running_loop()) == entry.loop_id
+                and entry.proc.returncode is None
+                and entry.proc.stdin is not None
+            ):
+                entry.proc.stdin.write(b'{"command":"shutdown"}\n')
+                await entry.proc.stdin.drain()
+                with contextlib.suppress(Exception):
+                    entry.proc.stdin.close()
+                await asyncio.wait_for(entry.proc.wait(), timeout=2.0)
+                _TRACKED_WORKER_PIDS.discard(int(entry.proc.pid))
+                _close_proc_transports(entry.proc)
+                return
+        except Exception:
+            pass
+        _kill_process_tree(int(entry.proc.pid))
+        _close_proc_transports(entry.proc)
+
+    async def acquire(
+        self,
+        *,
+        py_exe: str,
+        session_key: tuple[str, tuple[str, ...]],
+        env_vars: dict[str, str],
+        idle_ttl_s: float,
+    ) -> _WarmWorkerEntry:
+        """Return the matching warm worker on the active event loop or respawn one cleanly."""
+        curr_loop = asyncio.get_running_loop()
+        curr_loop_id = id(curr_loop)
+        now = time.monotonic()
+
+        entry = self._entry
+        if entry is not None:
+            stale = (now - entry.last_used) > max(1.0, float(idle_ttl_s))
+            same_loop = (not entry.loop.is_closed()) and (entry.loop_id == curr_loop_id)
+            alive = entry.proc.returncode is None
+            same_key = entry.session_key == session_key
+            if alive and same_loop and not stale and same_key:
+                entry.last_used = now
+                return entry
+            if same_loop:
+                await self.drop()
+            else:
+                self._drop_entry_sync()
+
+        proc = await asyncio.create_subprocess_exec(
+            py_exe,
+            "-m",
+            "adapter.runner",
+            "--session-stdin",
+            cwd=str(RUNTIME_DIR),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+            env=env_vars,
+            limit=_STREAM_LIMIT_BYTES,
+        )
+        _TRACKED_WORKER_PIDS.add(int(proc.pid))
+        self._last_worker_pid = int(proc.pid)
+        entry = _WarmWorkerEntry(
+            py_exe=py_exe,
+            session_key=session_key,
+            proc=proc,
+            loop=curr_loop,
+            loop_id=curr_loop_id,
+            last_used=now,
+        )
+        self._entry = entry
+        return entry
+
+
+_WARM_POOL = WarmRuntimeSessionPool()
+
+
+def get_warm_runtime_pool() -> WarmRuntimeSessionPool:
+    """Expose the process-wide single-slot warm runtime session pool (`UP-06`)."""
+    return _WARM_POOL
+
+
+async def close_warm_runtime_sessions() -> None:
+    """Shut down any active warm semantic runtime subprocess cleanly."""
+    await _WARM_POOL.drop()
+
+
+def _parse_unit_result_event(ev: dict[str, Any], *, default_mode: str) -> UnitResult:
+    payload = ev.get("payload")
+    if payload is None and ev.get("payload_path"):
+        payload = json.loads(Path(ev["payload_path"]).read_text(encoding="utf-8"))
+    vectors: list[VectorOut] = []
+    if isinstance(ev.get("vectors"), list):
+        for v_item in ev["vectors"]:
+            if not isinstance(v_item, dict):
+                continue
+            raw_data = [float(x) for x in (v_item.get("data") or [])]
+            if raw_data:
+                vectors.append(
+                    VectorOut(
+                        slot=str(v_item.get("slot") or "page"),
+                        data=raw_data,
+                        dim=int(v_item.get("dim") or len(raw_data)),
+                        normalized=bool(v_item.get("normalized", True)),
+                    )
+                )
+    if ev.get("vectors_path"):
+        vpath = Path(str(ev["vectors_path"]))
+        if vpath.suffix.lower() == ".npz":
+            with np.load(vpath) as npz_data:
+                slot_specs = ev.get("vector_slots") or []
+                if slot_specs:
+                    for sp in slot_specs:
+                        arr = np.asarray(npz_data[str(sp["key"])], dtype=np.float32).reshape(-1)
+                        vectors.append(
+                            VectorOut(
+                                slot=str(sp["slot"]),
+                                data=[float(x) for x in arr],
+                                dim=int(arr.size),
+                                normalized=bool(sp.get("normalized", True)),
+                            )
+                        )
+                else:
+                    for k in npz_data.files:
+                        arr = np.asarray(npz_data[k], dtype=np.float32).reshape(-1)
+                        vectors.append(
+                            VectorOut(
+                                slot=str(k),
+                                data=[float(x) for x in arr],
+                                dim=int(arr.size),
+                                normalized=True,
+                            )
+                        )
+        else:
+            arr = np.load(vpath)
+            vectors.append(
+                VectorOut(
+                    slot=str(ev.get("vector_slot") or "page"),
+                    data=[float(x) for x in arr.reshape(-1)],
+                    dim=int(arr.size),
+                    normalized=bool(ev.get("vector_normalized", True)),
+                )
+            )
+    return UnitResult(
+        unit_id=str(ev["unit_id"]),
+        payload=dict(payload or {}),
+        mode=str(ev.get("mode", default_mode)),
+        quality=dict(ev.get("quality") or {}),
+        vectors=vectors,
+        timings=dict(ev.get("timings") or {}),
+    )
 
 
 class SubprocessStageRunner:
@@ -237,7 +460,6 @@ class SubprocessStageRunner:
                 envelope["models"] = resolved_models
 
             jsonschema.validate(instance=envelope, schema=_load_envelope_schema())
-            envelope_bytes = json.dumps(envelope, ensure_ascii=False).encode("utf-8")
 
             env_vars = dict(os.environ)
             env_vars["PYTHONUTF8"] = "1"
@@ -246,7 +468,44 @@ class SubprocessStageRunner:
             oom_message: str | None = None
             missing_model_msg: str | None = None
 
-            async with lock_cm:
+            async def _check_fence() -> bool:
+                if fence_check is None:
+                    return True
+                fence_ok = fence_check()
+                if inspect.isawaitable(fence_ok):
+                    fence_ok = await fence_ok
+                return bool(fence_ok)
+
+            def _handle_protocol_event(ev: dict[str, Any]) -> None:
+                nonlocal oom_message, missing_model_msg
+                ev_type = ev.get("type")
+                if ev_type == "unit_result":
+                    yielded_items.append(_parse_unit_result_event(ev, default_mode=self.mode))
+                elif ev_type == "unit_failed":
+                    if ev.get("code") in {"CUDA_OOM", "INSUFFICIENT_MEMORY"}:
+                        oom_message = str(ev.get("message", "OOM"))
+                    else:
+                        yielded_items.append(
+                            UnitFailure(
+                                unit_id=str(ev["unit_id"]),
+                                code=str(ev.get("code", "RUNTIME_UNIT_ERROR")),
+                                message=str(ev.get("message", "")),
+                                retryable=bool(ev.get("retryable", False)),
+                            )
+                        )
+                elif ev_type == "error":
+                    if ev.get("code") == "MODEL_MISSING":
+                        missing_model_msg = str(ev.get("message", "Missing model"))
+                    elif ev.get("code") == "INSUFFICIENT_MEMORY":
+                        oom_message = str(ev.get("message", "Insufficient memory"))
+
+            async def _run_cold_v1() -> int:
+                nonlocal oom_message, missing_model_msg
+                yielded_items.clear()
+                oom_message = None
+                missing_model_msg = None
+                envelope_v1 = {**envelope, "protocol": "sf-runtime/1"}
+                v1_bytes = json.dumps(envelope_v1, ensure_ascii=False).encode("utf-8")
                 proc = await asyncio.create_subprocess_exec(
                     py_exe,
                     "-m",
@@ -257,26 +516,23 @@ class SubprocessStageRunner:
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
                     env=env_vars,
+                    limit=_STREAM_LIMIT_BYTES,
                 )
 
                 assert proc.stdin is not None
                 assert proc.stdout is not None
                 assert proc.stderr is not None
 
-                proc.stdin.write(envelope_bytes)
+                proc.stdin.write(v1_bytes)
                 await proc.stdin.drain()
                 proc.stdin.close()
 
                 try:
                     while True:
-                        if fence_check is not None:
-                            fence_ok = fence_check()
-                            if inspect.isawaitable(fence_ok):
-                                fence_ok = await fence_ok
-                            if not fence_ok:
-                                cancel_token.write_text("stale_fence", encoding="utf-8")
-                                _kill_process_tree(proc.pid)
-                                break
+                        if not await _check_fence():
+                            cancel_token.write_text("stale_fence", encoding="utf-8")
+                            _kill_process_tree(proc.pid)
+                            break
 
                         raw_line = await asyncio.wait_for(proc.stdout.readline(), timeout=self.timeout_sec)
                         if not raw_line:
@@ -284,92 +540,7 @@ class SubprocessStageRunner:
                         line = raw_line.decode("utf-8", errors="replace").strip()
                         if not line.startswith("EVENT:"):
                             continue
-                        ev = json.loads(line[6:])
-                        ev_type = ev.get("type")
-
-                        if ev_type == "unit_result":
-                            payload = ev.get("payload")
-                            if payload is None and ev.get("payload_path"):
-                                payload = json.loads(Path(ev["payload_path"]).read_text(encoding="utf-8"))
-                            vectors: list[VectorOut] = []
-                            if isinstance(ev.get("vectors"), list):
-                                for v_item in ev["vectors"]:
-                                    if not isinstance(v_item, dict):
-                                        continue
-                                    raw_data = [float(x) for x in (v_item.get("data") or [])]
-                                    if raw_data:
-                                        vectors.append(
-                                            VectorOut(
-                                                slot=str(v_item.get("slot") or "page"),
-                                                data=raw_data,
-                                                dim=int(v_item.get("dim") or len(raw_data)),
-                                                normalized=bool(v_item.get("normalized", True)),
-                                            )
-                                        )
-                            if ev.get("vectors_path"):
-                                vpath = Path(str(ev["vectors_path"]))
-                                if vpath.suffix.lower() == ".npz":
-                                    with np.load(vpath) as npz_data:
-                                        slot_specs = ev.get("vector_slots") or []
-                                        if slot_specs:
-                                            for sp in slot_specs:
-                                                arr = np.asarray(npz_data[str(sp["key"])], dtype=np.float32).reshape(-1)
-                                                vectors.append(
-                                                    VectorOut(
-                                                        slot=str(sp["slot"]),
-                                                        data=[float(x) for x in arr],
-                                                        dim=int(arr.size),
-                                                        normalized=bool(sp.get("normalized", True)),
-                                                    )
-                                                )
-                                        else:
-                                            for k in npz_data.files:
-                                                arr = np.asarray(npz_data[k], dtype=np.float32).reshape(-1)
-                                                vectors.append(
-                                                    VectorOut(
-                                                        slot=str(k),
-                                                        data=[float(x) for x in arr],
-                                                        dim=int(arr.size),
-                                                        normalized=True,
-                                                    )
-                                                )
-                                else:
-                                    arr = np.load(vpath)
-                                    vectors.append(
-                                        VectorOut(
-                                            slot=str(ev.get("vector_slot") or "page"),
-                                            data=[float(x) for x in arr.reshape(-1)],
-                                            dim=int(arr.size),
-                                            normalized=bool(ev.get("vector_normalized", True)),
-                                        )
-                                    )
-                            yielded_items.append(
-                                UnitResult(
-                                    unit_id=str(ev["unit_id"]),
-                                    payload=dict(payload or {}),
-                                    mode=str(ev.get("mode", self.mode)),
-                                    quality=dict(ev.get("quality") or {}),
-                                    vectors=vectors,
-                                    timings=dict(ev.get("timings") or {}),
-                                )
-                            )
-                        elif ev_type == "unit_failed":
-                            if ev.get("code") in {"CUDA_OOM", "INSUFFICIENT_MEMORY"}:
-                                oom_message = str(ev.get("message", "OOM"))
-                            else:
-                                yielded_items.append(
-                                    UnitFailure(
-                                        unit_id=str(ev["unit_id"]),
-                                        code=str(ev.get("code", "RUNTIME_UNIT_ERROR")),
-                                        message=str(ev.get("message", "")),
-                                        retryable=bool(ev.get("retryable", False)),
-                                    )
-                                )
-                        elif ev_type == "error":
-                            if ev.get("code") == "MODEL_MISSING":
-                                missing_model_msg = str(ev.get("message", "Missing model"))
-                            elif ev.get("code") == "INSUFFICIENT_MEMORY":
-                                oom_message = str(ev.get("message", "Insufficient memory"))
+                        _handle_protocol_event(json.loads(line[6:]))
 
                     stderr_bytes = await proc.stderr.read()
                     if stderr_bytes:
@@ -380,7 +551,7 @@ class SubprocessStageRunner:
                         if redacted:
                             logger.debug("semantic-runtime stderr (%s): %s", self.stage_key, redacted)
 
-                    return_code = await asyncio.wait_for(proc.wait(), timeout=10.0)
+                    return await asyncio.wait_for(proc.wait(), timeout=10.0)
                 except asyncio.TimeoutError as exc:
                     cancel_token.write_text("timeout", encoding="utf-8")
                     _kill_process_tree(proc.pid)
@@ -389,6 +560,101 @@ class SubprocessStageRunner:
                     cancel_token.write_text("cancelled", encoding="utf-8")
                     _kill_process_tree(proc.pid)
                     raise
+
+            async def _run_warm_v2() -> int:
+                nonlocal oom_message, missing_model_msg
+                yielded_items.clear()
+                oom_message = None
+                missing_model_msg = None
+                model_group = tuple(sorted(str(m.get("model_key") or "") for m in resolved_models)) or (self.stage_key,)
+                session_key = (py_exe, model_group)
+                entry = await _WARM_POOL.acquire(
+                    py_exe=py_exe,
+                    session_key=session_key,
+                    env_vars=env_vars,
+                    idle_ttl_s=sem.runtime_idle_ttl_s,
+                )
+                req_id = f"req-{uuid4().hex[:12]}"
+                envelope_v2 = {**envelope, "protocol": "sf-runtime/2"}
+                req_bytes = (
+                    json.dumps({"request_id": req_id, "envelope": envelope_v2}, ensure_ascii=False) + "\n"
+                ).encode("utf-8")
+
+                assert entry.proc.stdin is not None
+                assert entry.proc.stdout is not None
+
+                seen_any_for_req = False
+                chunk_exit_code = 0
+                async with entry.io_lock:
+                    try:
+                        entry.proc.stdin.write(req_bytes)
+                        await entry.proc.stdin.drain()
+                    except (BrokenPipeError, ConnectionResetError, OSError) as exc:
+                        await _WARM_POOL.drop()
+                        raise _WarmWorkerBrokenError("Warm worker stdin closed before chunk write") from exc
+
+                    try:
+                        while True:
+                            if not await _check_fence():
+                                cancel_token.write_text("stale_fence", encoding="utf-8")
+                                await _WARM_POOL.drop()
+                                return 130
+
+                            raw_line = await asyncio.wait_for(entry.proc.stdout.readline(), timeout=self.timeout_sec)
+                            if not raw_line:
+                                await _WARM_POOL.drop()
+                                if (
+                                    not seen_any_for_req
+                                    and not yielded_items
+                                    and not missing_model_msg
+                                    and not oom_message
+                                ):
+                                    raise _WarmWorkerBrokenError("Warm worker EOF before emitting events")
+                                raise RuntimeProtocolError(
+                                    f"Warm runtime exited unexpectedly during stage '{self.stage_key}'"
+                                )
+
+                            line = raw_line.decode("utf-8", errors="replace").strip()
+                            if not line.startswith("EVENT:"):
+                                continue
+                            ev = json.loads(line[6:])
+                            ev_req = ev.get("request_id")
+                            if ev_req is not None and str(ev_req) != req_id:
+                                continue
+                            seen_any_for_req = True
+                            if ev.get("type") == "session_chunk_done":
+                                chunk_exit_code = int(ev.get("exit_code", 0))
+                                break
+                            _handle_protocol_event(ev)
+
+                        entry.last_used = time.monotonic()
+                        if chunk_exit_code == 4 or oom_message:
+                            await _WARM_POOL.drop()
+                        elif chunk_exit_code not in (0, 3, 130):
+                            await _WARM_POOL.drop()
+                        return chunk_exit_code
+                    except asyncio.TimeoutError as exc:
+                        cancel_token.write_text("timeout", encoding="utf-8")
+                        await _WARM_POOL.drop()
+                        raise TimeoutError(f"Runtime timed out for stage '{self.stage_key}'") from exc
+                    except _WarmWorkerBrokenError:
+                        raise
+                    except BaseException:
+                        cancel_token.write_text("cancelled", encoding="utf-8")
+                        await _WARM_POOL.drop()
+                        raise
+
+            keep_warm_opt = ctx_dict.get("keep_warm")
+            use_warm = bool(sem.runtime_keep_warm if keep_warm_opt is None else keep_warm_opt)
+
+            async with lock_cm:
+                if use_warm:
+                    try:
+                        return_code = await _run_warm_v2()
+                    except _WarmWorkerBrokenError:
+                        return_code = await _run_cold_v1()
+                else:
+                    return_code = await _run_cold_v1()
 
             if return_code == 3 or missing_model_msg:
                 raise MissingRuntimeModelError(missing_model_msg or f"Missing model for '{self.stage_key}'")

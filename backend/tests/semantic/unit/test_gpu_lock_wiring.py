@@ -121,7 +121,12 @@ class GpuLockWiringTests(unittest.IsolatedAsyncioTestCase):
                 models=[{"model_key": "siglip2_so400m_naflex", "dir": str(mdir), "weights_sha256": "a" * 64}],
             )
             unit = ExecutionUnit(unit_id="u1", page_uid="u1", image_path=str(img_path))
-            sem = SemanticSettings(enabled=True, gpu_concurrency=1, gpu_lock_timeout_s=5.0)
+            sem = SemanticSettings(
+                enabled=True,
+                gpu_concurrency=1,
+                gpu_lock_timeout_s=5.0,
+                runtime_keep_warm=False,
+            )
 
             async def _run_one():
                 out = []

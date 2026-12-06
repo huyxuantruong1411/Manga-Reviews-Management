@@ -13,7 +13,13 @@ from PIL import Image
 
 from semantic_rt.protocol import RuntimeEnvelope
 from semantic_rt.runner import register_runtime_handler
-from semantic_rt.stages._common import MAX_SAFE_IMAGE_PIXELS, guard_finite_array, is_cancelled
+from semantic_rt.stages._common import (
+    MAX_SAFE_IMAGE_PIXELS,
+    get_cuda_vram_mb,
+    get_or_load_session,
+    guard_finite_array,
+    is_cancelled,
+)
 
 _INDOOR_TAGS = {
     "indoors",
@@ -233,9 +239,11 @@ def handle_ctx_tags(
         emit({"type": "error", "code": "MODEL_MISSING", "message": "ctx.tags requires verified wd_swinv2_v3 model"})
         return 0, len(env.units), 0
 
-    t_load = time.perf_counter()
     try:
-        sess = _WDTaggerSession(env.models[0].dir, device_pref=env.device)
+        sess, cache_hit, load_ms = get_or_load_session(
+            ("wd_tagger", env.models[0].dir, env.device),
+            lambda: _WDTaggerSession(env.models[0].dir, device_pref=env.device),
+        )
     except Exception as exc:
         emit(
             {"type": "error", "code": "MODEL_MISSING", "message": f"Failed initializing WD-Tagger ONNX session: {exc}"}
@@ -246,7 +254,9 @@ def handle_ctx_tags(
         {
             "type": "model_loaded",
             "model_key": env.models[0].model_key,
-            "load_ms": round((time.perf_counter() - t_load) * 1000.0, 2),
+            "cache_hit": cache_hit,
+            "load_ms": load_ms,
+            "vram_mb": get_cuda_vram_mb(),
         }
     )
 

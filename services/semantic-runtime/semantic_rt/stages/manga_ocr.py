@@ -12,7 +12,7 @@ from PIL import Image
 
 from semantic_rt.protocol import RuntimeEnvelope
 from semantic_rt.runner import register_runtime_handler
-from semantic_rt.stages._common import is_cancelled, load_rgb_image_safe
+from semantic_rt.stages._common import get_cuda_vram_mb, get_or_load_session, is_cancelled, load_rgb_image_safe
 
 
 def is_valid_ocr_crop(rgb_crop: np.ndarray) -> bool:
@@ -102,10 +102,23 @@ def handle_txt_ocr_ja(
         return 0, len(env.units), 0
 
     try:
-        sess = _LocalMangaOcrSession(env.models[0].dir, device_pref=env.device)
+        sess, cache_hit, load_ms = get_or_load_session(
+            ("manga_ocr", env.models[0].dir, env.device),
+            lambda: _LocalMangaOcrSession(env.models[0].dir, device_pref=env.device),
+        )
     except Exception as exc:
         emit({"type": "error", "code": "MODEL_MISSING", "message": f"manga_ocr_base error: {exc}"})
         return 0, len(env.units), 0
+
+    emit(
+        {
+            "type": "model_loaded",
+            "model_key": env.models[0].model_key,
+            "cache_hit": cache_hit,
+            "load_ms": load_ms,
+            "vram_mb": get_cuda_vram_mb(),
+        }
+    )
 
     beams = int((env.config or {}).get("num_beams", 3))
     ok = failed = skipped = 0

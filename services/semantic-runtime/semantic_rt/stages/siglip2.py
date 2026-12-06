@@ -12,6 +12,8 @@ from PIL import Image
 from semantic_rt.protocol import RuntimeEnvelope
 from semantic_rt.runner import register_runtime_handler
 from semantic_rt.stages._common import (
+    get_cuda_vram_mb,
+    get_or_load_session,
     guard_finite_array,
     is_cancelled,
     l2_normalize_np,
@@ -234,9 +236,11 @@ def handle_cur_t2_zeroshot(
         emit({"type": "error", "code": "MODEL_MISSING", "message": "cur.t2_zeroshot requires verified siglip2 model"})
         return 0, len(env.units), 0
 
-    t_load = time.perf_counter()
     try:
-        sess = _Siglip2Session(env.models[0].dir, device_pref=env.device, precision_pref=env.precision)
+        sess, cache_hit, load_ms = get_or_load_session(
+            ("siglip2", env.models[0].dir, env.device, env.precision),
+            lambda: _Siglip2Session(env.models[0].dir, device_pref=env.device, precision_pref=env.precision),
+        )
     except ImportError as exc:
         emit({"type": "error", "code": "MODEL_MISSING", "message": f"SigLIP2 runtime dependency missing: {exc}"})
         return 0, len(env.units), 0
@@ -247,7 +251,9 @@ def handle_cur_t2_zeroshot(
         {
             "type": "model_loaded",
             "model_key": env.models[0].model_key,
-            "load_ms": round((time.perf_counter() - t_load) * 1000.0, 2),
+            "cache_hit": cache_hit,
+            "load_ms": load_ms,
+            "vram_mb": get_cuda_vram_mb(),
         }
     )
 
@@ -341,10 +347,23 @@ def handle_vis_siglip2(
         return 0, len(env.units), 0
 
     try:
-        sess = _Siglip2Session(env.models[0].dir, device_pref=env.device, precision_pref=env.precision)
+        sess, cache_hit, load_ms = get_or_load_session(
+            ("siglip2", env.models[0].dir, env.device, env.precision),
+            lambda: _Siglip2Session(env.models[0].dir, device_pref=env.device, precision_pref=env.precision),
+        )
     except ImportError as exc:
         emit({"type": "error", "code": "MODEL_MISSING", "message": f"SigLIP2 runtime dependency missing: {exc}"})
         return 0, len(env.units), 0
+
+    emit(
+        {
+            "type": "model_loaded",
+            "model_key": env.models[0].model_key,
+            "cache_hit": cache_hit,
+            "load_ms": load_ms,
+            "vram_mb": get_cuda_vram_mb(),
+        }
+    )
 
     max_patches = int(env.config.get("max_num_patches", 256))
     ok = failed = skipped = 0
@@ -429,10 +448,23 @@ def handle_chr_emotion_zeroshot(
         emit({"type": "error", "code": "MODEL_MISSING", "message": "No SigLIP2 checkpoint verified"})
         return 0, len(env.units), 0
     try:
-        sess = _Siglip2Session(env.models[0].dir, device_pref=env.device, precision_pref=env.precision)
+        sess, cache_hit, load_ms = get_or_load_session(
+            ("siglip2", env.models[0].dir, env.device, env.precision),
+            lambda: _Siglip2Session(env.models[0].dir, device_pref=env.device, precision_pref=env.precision),
+        )
     except ImportError as exc:
         emit({"type": "error", "code": "MODEL_MISSING", "message": f"SigLIP2 runtime dependency missing: {exc}"})
         return 0, len(env.units), 0
+
+    emit(
+        {
+            "type": "model_loaded",
+            "model_key": env.models[0].model_key,
+            "cache_hit": cache_hit,
+            "load_ms": load_ms,
+            "vram_mb": get_cuda_vram_mb(),
+        }
+    )
 
     emotion_prompts = {
         cls_name: [

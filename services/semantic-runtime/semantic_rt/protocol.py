@@ -8,6 +8,8 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 PROTOCOL_ID = "sf-runtime/1"
+PROTOCOL_V2_ID = "sf-runtime/2"
+VALID_PROTOCOLS = {PROTOCOL_ID, PROTOCOL_V2_ID}
 
 EXIT_OK = 0
 EXIT_BAD_ENVELOPE = 2
@@ -75,7 +77,7 @@ class RuntimeEnvelope:
         missing = required - set(raw.keys())
         if missing:
             raise ValueError(f"Missing required envelope fields: {sorted(missing)}")
-        if raw["protocol"] != PROTOCOL_ID:
+        if raw["protocol"] not in VALID_PROTOCOLS:
             raise ValueError(f"Unsupported protocol: {raw['protocol']!r}")
 
         mode = str(raw.get("mode", "model"))
@@ -132,7 +134,7 @@ class RuntimeEnvelope:
             raise ValueError("batch_size must be >= 1")
 
         return cls(
-            protocol=PROTOCOL_ID,
+            protocol=str(raw["protocol"]),
             stage_key=str(raw["stage_key"]),
             stage_version=str(raw["stage_version"]),
             units=units,
