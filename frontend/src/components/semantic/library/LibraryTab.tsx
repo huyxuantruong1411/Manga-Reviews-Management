@@ -658,7 +658,10 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 											<div className="flex flex-wrap items-center gap-1">
 												{feat.mode && <ModeBadge mode={feat.mode} />}
 												{feat.is_stale && (
-													<Badge variant="destructive" className="text-[10px]">
+													<Badge
+														variant="outline"
+														className="text-[10px] border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
+													>
 														Cũ ({feat.stale_reason ?? "stale"})
 													</Badge>
 												)}
@@ -671,7 +674,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 										</div>
 
 										{feat.payload && (
-											<pre className="max-h-36 overflow-auto rounded bg-muted/50 p-2 font-mono text-[11px]">
+											<pre className="whitespace-pre-wrap break-words rounded bg-muted/50 p-2 font-mono text-[11px]">
 												{JSON.stringify(feat.payload, null, 2)}
 											</pre>
 										)}

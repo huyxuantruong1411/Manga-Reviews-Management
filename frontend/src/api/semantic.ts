@@ -33,6 +33,7 @@ import type {
 	SemanticPageBundle,
 	SemanticPageRecord,
 	SemanticSearchResponse,
+	StageMetricsResponseDTO,
 	WhatIfReport,
 } from "../types/semantic";
 import client from "./client";
@@ -407,6 +408,13 @@ export const semanticApi = {
 		return res.data;
 	},
 
+	getStageMetrics: async (): Promise<StageMetricsResponseDTO> => {
+		const res = await client.get<StageMetricsResponseDTO>(
+			"/api/semantic/metrics/stages",
+		);
+		return res.data;
+	},
+
 	// Feature Library & Page Record (Tab 5)
 	listExtractedPages: async (params?: {
 		manga_id?: string;
@@ -568,6 +576,20 @@ export const semanticApi = {
 		const res = await client.post<HitlItemDTO>(
 			`/api/semantic/qa/hitl/${encodeURIComponent(itemId)}/resolve`,
 			body,
+		);
+		return res.data;
+	},
+
+	undoHitlItem: async (
+		itemId: string,
+		body?: {
+			reason?: string;
+			actor?: string;
+		},
+	): Promise<HitlItemDTO> => {
+		const res = await client.post<HitlItemDTO>(
+			`/api/semantic/qa/hitl/${encodeURIComponent(itemId)}/undo`,
+			body ?? {},
 		);
 		return res.data;
 	},

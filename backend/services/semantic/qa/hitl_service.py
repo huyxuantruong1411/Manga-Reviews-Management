@@ -21,13 +21,29 @@ class HitlConflictError(ValueError):
     """Raised on invalid/duplicate state transitions for an HITL item."""
 
 
-def _serialize_hitl(doc: dict[str, Any]) -> dict[str, Any]:
+def _serialize_hitl(doc: dict[str, Any], *, feature_doc: dict[str, Any] | None = None) -> dict[str, Any]:
     out = dict(doc)
     out["item_id"] = str(out.pop("_id", out.get("item_id", "")))
+    out.pop("pre_resolution_snapshot", None)
     for dt_key in ("created_at", "updated_at", "resolved_at"):
         val = out.get(dt_key)
         if isinstance(val, datetime):
             out[dt_key] = val.isoformat()
+    if isinstance(out.get("last_undo"), dict):
+        lu = dict(out["last_undo"])
+        if isinstance(lu.get("at"), datetime):
+            lu["at"] = lu["at"].isoformat()
+        out["last_undo"] = lu
+    if feature_doc is not None and not isinstance(out.get("quality"), dict):
+        q = feature_doc.get("quality") or {}
+        out["quality"] = {
+            "raw_conf": q.get("raw_conf"),
+            "calibrated_conf": q.get("calibrated_conf"),
+            "u_aleatoric": q.get("u_aleatoric"),
+            "u_epistemic": q.get("u_epistemic"),
+            "qa_gate_tier": q.get("qa_gate_tier") or out.get("qa_gate_tier"),
+            "flags": list(q.get("flags") or []),
+        }
     return out
 
 
@@ -69,28 +85,61 @@ class HitlService:
                 "max_open": self.sem.hitl_max_open,
                 "queue_overflow": overflow_count > 0,
                 "queue_overflow_count": int(overflow_count),
+                "reasons_available": [],
             }
 
-        filt: dict[str, Any] = {}
+        base_filt: dict[str, Any] = {}
         if status:
-            filt["status"] = status
-        if reason:
-            filt["reason"] = reason
+            base_filt["status"] = status
         if manga_id:
-            filt["manga_id"] = manga_id
+            base_filt["manga_id"] = manga_id
+
+        reason_counts: dict[str, int] = {}
+        for rdoc in await col.find(base_filt, {"reason": 1, "reasons": 1}).to_list(1000):
+            r_list = rdoc.get("reasons") or ([rdoc.get("reason")] if rdoc.get("reason") else [])
+            for rk in r_list:
+                r_str = str(rk or "").strip()
+                if r_str:
+                    reason_counts[r_str] = reason_counts.get(r_str, 0) + 1
+        reasons_available = [
+            {"reason": rk, "count": cnt} for rk, cnt in sorted(reason_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        ]
+
+        filt: dict[str, Any] = dict(base_filt)
+        if reason:
+            filt["$or"] = [{"reason": reason}, {"reasons": reason}]
 
         open_count = await col.count_documents({"status": "open"})
         total = await col.count_documents(filt)
         docs = await col.find(filt).sort("created_at", 1).to_list(max(limit + skip, 200))
         docs.sort(key=lambda d: (int(d.get("priority", 99)), str(d.get("created_at") or "")))
         docs = docs[skip : skip + limit]
+
+        feature_map: dict[str, dict[str, Any]] = {}
+        if features is not None and docs:
+            foids = [
+                ObjectId(str(d.get("hold_feature_id") or d.get("vlm_feature_id")))
+                for d in docs
+                if ObjectId.is_valid(str(d.get("hold_feature_id") or d.get("vlm_feature_id") or ""))
+            ]
+            if foids:
+                for fdoc in await features.find({"_id": {"$in": foids}}).to_list(len(foids)):
+                    feature_map[str(fdoc["_id"])] = fdoc
+
         return {
-            "items": [_serialize_hitl(d) for d in docs],
+            "items": [
+                _serialize_hitl(
+                    d,
+                    feature_doc=feature_map.get(str(d.get("hold_feature_id") or d.get("vlm_feature_id") or "")),
+                )
+                for d in docs
+            ],
             "total": int(total),
             "open_count": int(open_count),
             "max_open": int(self.sem.hitl_max_open),
             "queue_overflow": bool(open_count >= self.sem.hitl_max_open or overflow_count > 0),
             "queue_overflow_count": int(overflow_count),
+            "reasons_available": reasons_available,
         }
 
     async def ensure_held_item(
@@ -224,12 +273,17 @@ class HitlService:
 
     async def get_item(self, item_id: str) -> dict[str, Any]:
         col = get_collection(self.db, "sf_hitl_items")
+        features = get_collection(self.db, "sf_features")
         if col is None or not ObjectId.is_valid(item_id):
             raise HitlNotFoundError(f"HITL item '{item_id}' not found")
         doc = await col.find_one({"_id": ObjectId(item_id)})
         if doc is None:
             raise HitlNotFoundError(f"HITL item '{item_id}' not found")
-        return _serialize_hitl(doc)
+        fdoc = None
+        vfid = str(doc.get("hold_feature_id") or doc.get("vlm_feature_id") or "")
+        if features is not None and ObjectId.is_valid(vfid):
+            fdoc = await features.find_one({"_id": ObjectId(vfid)})
+        return _serialize_hitl(doc, feature_doc=fdoc)
 
     async def resolve_item(
         self,
@@ -262,9 +316,34 @@ class HitlService:
         now = datetime.now(timezone.utc)
         target_status = "rejected" if decision == "reject" else "resolved"
         vlm_fid = item.get("hold_feature_id") or item.get("vlm_feature_id")
+        heads = get_collection(self.db, "sf_feature_heads")
 
+        snapshot: dict[str, Any] = {
+            "claims": list(item.get("claims") or []),
+            "speaker_links": list(item.get("speaker_links") or []),
+            "feature_publish_state": "held",
+            "feature_quality": {},
+            "previous_head_feature_id": None,
+        }
         if vlm_fid and ObjectId.is_valid(str(vlm_fid)) and features is not None:
             foid = ObjectId(str(vlm_fid))
+            pre_fdoc = await features.find_one({"_id": foid})
+            if pre_fdoc is not None:
+                snapshot["feature_publish_state"] = str(pre_fdoc.get("publish_state") or "held")
+                snapshot["feature_quality"] = dict(pre_fdoc.get("quality") or {})
+                snapshot["feature_claims"] = list((pre_fdoc.get("payload") or {}).get("claims") or [])
+                snapshot["feature_speaker_links"] = list((pre_fdoc.get("payload") or {}).get("speaker_links") or [])
+                if heads is not None:
+                    cur_head = await heads.find_one(
+                        {
+                            "subject_type": str(pre_fdoc.get("unit_type") or "page"),
+                            "subject_id": str(pre_fdoc.get("page_uid") or pre_fdoc.get("subject_digest") or ""),
+                            "stage_key": str(pre_fdoc.get("stage_key") or item.get("stage_key") or ""),
+                        }
+                    )
+                    if cur_head is not None and cur_head.get("feature_id") is not None:
+                        snapshot["previous_head_feature_id"] = str(cur_head["feature_id"])
+
             if decision == "reject":
                 await self.feature_store.update_quality_with_history(
                     foid,
@@ -297,6 +376,7 @@ class HitlService:
         final_links = (
             edited_speaker_links if edited_speaker_links is not None else list(item.get("speaker_links") or [])
         )
+        label_id = f"lbl-hitl-{uuid4().hex[:12]}"
 
         res = await col.update_one(
             {"_id": oid, "status": "open"},
@@ -309,6 +389,8 @@ class HitlService:
                     "resolution_note": note,
                     "resolved_by": actor,
                     "resolved_at": now,
+                    "resolution_label_id": label_id,
+                    "pre_resolution_snapshot": snapshot,
                     "updated_at": now,
                 }
             },
@@ -319,7 +401,7 @@ class HitlService:
         if labels is not None:
             await labels.insert_one(
                 {
-                    "label_id": f"lbl-hitl-{uuid4().hex[:12]}",
+                    "label_id": label_id,
                     "page_uid": item.get("page_uid", ""),
                     "manga_id": item.get("manga_id", ""),
                     "label_type": "vlm_hitl_resolution",
@@ -347,3 +429,146 @@ class HitlService:
 
         updated = await col.find_one({"_id": oid})
         return _serialize_hitl(updated or {**item, "status": target_status, "decision": decision})
+
+    async def undo_resolution(
+        self,
+        item_id: str,
+        *,
+        reason: str = "",
+        actor: str = "reviewer",
+    ) -> dict[str, Any]:
+        """Revert a resolved/rejected HITL decision back to `open` and restore feature/head state (`UP-08`)."""
+        col = get_collection(self.db, "sf_hitl_items")
+        features = get_collection(self.db, "sf_features")
+        heads = get_collection(self.db, "sf_feature_heads")
+        labels = get_collection(self.db, "sf_labels")
+        audits = get_collection(self.db, "audit_logs")
+        if col is None or not ObjectId.is_valid(item_id):
+            raise HitlNotFoundError(f"HITL item '{item_id}' not found")
+
+        oid = ObjectId(item_id)
+        item = await col.find_one({"_id": oid})
+        if item is None:
+            raise HitlNotFoundError(f"HITL item '{item_id}' not found")
+        if item.get("status") == "open":
+            raise HitlConflictError(f"HITL item '{item_id}' is already open")
+
+        now = datetime.now(timezone.utc)
+        snap = dict(item.get("pre_resolution_snapshot") or {})
+        vlm_fid = item.get("hold_feature_id") or item.get("vlm_feature_id")
+        reverted_decision = str(item.get("decision") or item.get("status") or "")
+
+        if vlm_fid and ObjectId.is_valid(str(vlm_fid)) and features is not None:
+            foid = ObjectId(str(vlm_fid))
+            fdoc = await features.find_one({"_id": foid})
+            if fdoc is not None:
+                prev_state = str(snap.get("feature_publish_state") or "held")
+                set_back: dict[str, Any] = {"publish_state": prev_state}
+                if "feature_claims" in snap:
+                    set_back["payload.claims"] = list(snap["feature_claims"])
+                if "feature_speaker_links" in snap:
+                    set_back["payload.speaker_links"] = list(snap["feature_speaker_links"])
+                await features.update_one({"_id": foid}, {"$set": set_back})
+
+                pre_q = dict(snap.get("feature_quality") or {})
+                q_restore = {
+                    "human_verified": bool(pre_q.get("human_verified", False)),
+                    "consistency_checked": bool(pre_q.get("consistency_checked", False)),
+                    "hard_contradiction": bool(pre_q.get("hard_contradiction", True)),
+                    "qa_gate_tier": str(pre_q.get("qa_gate_tier") or "HELD"),
+                }
+                await self.feature_store.update_quality_with_history(
+                    foid,
+                    updates=q_restore,
+                    by=actor,
+                    reason=f"hitl_undo:{reason or 'reverted'}",
+                )
+
+                if heads is not None:
+                    head_filt = {
+                        "subject_type": str(fdoc.get("unit_type") or "page"),
+                        "subject_id": str(fdoc.get("page_uid") or fdoc.get("subject_digest") or ""),
+                        "stage_key": str(fdoc.get("stage_key") or item.get("stage_key") or ""),
+                    }
+                    cur_head = await heads.find_one(head_filt)
+                    if cur_head is not None and str(cur_head.get("feature_id")) == str(foid):
+                        prev_hid = snap.get("previous_head_feature_id")
+                        if prev_hid and ObjectId.is_valid(str(prev_hid)):
+                            prev_hoid = ObjectId(str(prev_hid))
+                            prev_hdoc = await features.find_one({"_id": prev_hoid})
+                            await heads.update_one(
+                                {"_id": cur_head["_id"]},
+                                {
+                                    "$set": {
+                                        "feature_id": prev_hoid,
+                                        "idempotency_key": str((prev_hdoc or {}).get("idempotency_key") or ""),
+                                        "updated_at": now,
+                                    }
+                                },
+                            )
+                            await features.update_one({"_id": prev_hoid}, {"$set": {"publish_state": "published"}})
+                        else:
+                            await heads.delete_one({"_id": cur_head["_id"]})
+
+        restored_claims = list(snap.get("claims") or item.get("claims") or [])
+        restored_links = list(snap.get("speaker_links") or item.get("speaker_links") or [])
+        last_undo = {
+            "by": actor,
+            "reason": reason,
+            "at": now,
+            "reverted_decision": reverted_decision,
+        }
+        res = await col.update_one(
+            {"_id": oid, "status": {"$in": ["resolved", "rejected"]}},
+            {
+                "$set": {
+                    "status": "open",
+                    "claims": restored_claims,
+                    "speaker_links": restored_links,
+                    "last_undo": last_undo,
+                    "updated_at": now,
+                },
+                "$inc": {"undo_count": 1},
+                "$unset": {"decision": "", "resolved_at": "", "resolved_by": "", "resolution_note": ""},
+            },
+        )
+        if getattr(res, "modified_count", 1) == 0:
+            raise HitlConflictError(f"Concurrent undo on HITL item '{item_id}'")
+
+        res_label_id = item.get("resolution_label_id")
+        if labels is not None and res_label_id:
+            await labels.update_one(
+                {"label_id": res_label_id},
+                {
+                    "$set": {
+                        "reverted": True,
+                        "reverted_at": now,
+                        "reverted_by": actor,
+                        "revert_reason": reason,
+                    }
+                },
+            )
+        if audits is not None:
+            await audits.insert_one(
+                {
+                    "entity_type": "semantic_hitl",
+                    "entity_id": item_id,
+                    "action": "hitl_undo",
+                    "actor": actor,
+                    "note": reason or f"Undo HITL {reverted_decision}",
+                    "details": {
+                        "page_uid": item.get("page_uid"),
+                        "vlm_feature_id": vlm_fid,
+                        "reverted_decision": reverted_decision,
+                    },
+                    "timestamp": now,
+                }
+            )
+
+        updated = await col.find_one({"_id": oid})
+        fdoc = (
+            await features.find_one({"_id": ObjectId(str(vlm_fid))})
+            if (features is not None and vlm_fid and ObjectId.is_valid(str(vlm_fid)))
+            else None
+        )
+        return _serialize_hitl(updated or {**item, "status": "open"}, feature_doc=fdoc)

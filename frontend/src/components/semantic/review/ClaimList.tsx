@@ -29,15 +29,37 @@ const ClaimRow = memo(function ClaimRow({
 				<span className="text-xs font-mono font-medium">
 					{claim.claim_id} ({claim.subject_mark || "PAGE"})
 				</span>
-				<div className="flex items-center gap-1.5">
+				<div className="flex flex-wrap items-center gap-1.5">
+					{claim.raw_conf != null && (
+						<Badge variant="outline" className="font-mono text-[10px]">
+							conf {(claim.calibrated_conf ?? claim.raw_conf).toFixed(2)}
+						</Badge>
+					)}
+					{claim.u_aleatoric != null && (
+						<Badge variant="outline" className="font-mono text-[10px]">
+							u_a {claim.u_aleatoric.toFixed(2)}
+						</Badge>
+					)}
+					{claim.u_epistemic != null && (
+						<Badge variant="outline" className="font-mono text-[10px]">
+							u_e {claim.u_epistemic.toFixed(2)}
+						</Badge>
+					)}
 					{claim.contradiction_code && (
-						<Badge variant="destructive" className="text-[10px]">
+						<Badge
+							variant="outline"
+							className="text-[10px] border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
+						>
 							{claim.contradiction_code}
 						</Badge>
 					)}
 					<Badge
-						variant={isContradicted ? "destructive" : "secondary"}
-						className="text-[10px]"
+						variant={isContradicted ? "outline" : "secondary"}
+						className={`text-[10px] ${
+							isContradicted
+								? "border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
+								: ""
+						}`}
 					>
 						{claim.status ?? "pending"}
 					</Badge>
@@ -48,7 +70,7 @@ const ClaimRow = memo(function ClaimRow({
 				<div>
 					<label
 						htmlFor={`claim-pred-${claim.claim_id}`}
-						className="text-[11px] text-muted-foreground"
+						className="text-[11px] text-foreground/80"
 					>
 						Quan hệ (predicate)
 					</label>
@@ -62,7 +84,7 @@ const ClaimRow = memo(function ClaimRow({
 				<div>
 					<label
 						htmlFor={`claim-obj-${claim.claim_id}`}
-						className="text-[11px] text-muted-foreground"
+						className="text-[11px] text-foreground/80"
 					>
 						Đối tượng (object)
 					</label>

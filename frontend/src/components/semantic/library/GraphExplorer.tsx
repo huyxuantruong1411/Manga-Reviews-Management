@@ -47,7 +47,7 @@ const CharacterNodeButton = memo(function CharacterNodeButton({
 					{node.page_uids?.length ?? 0} trang
 				</Badge>
 			</div>
-			<p className="text-[11px] text-muted-foreground mt-0.5 truncate">
+			<p className="text-[11px] text-foreground/80 mt-0.5 truncate">
 				{node.members?.length ?? 0} lần xuất hiện
 			</p>
 		</button>

@@ -616,7 +616,7 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
 											className={`flex items-start justify-between gap-3 rounded-lg border p-3 ${
 												runnable
 													? "border-border bg-card"
-													: "border-border/60 bg-muted/30 opacity-75"
+													: "border-border/60 bg-muted/40"
 											}`}
 										>
 											<div className="flex items-start gap-2.5 min-w-0">
@@ -644,7 +644,7 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
 															</Badge>
 														)}
 													</div>
-													<p className="text-xs text-muted-foreground">
+													<p className="text-xs text-foreground/80">
 														{stage.title}
 													</p>
 												</div>
@@ -735,7 +735,7 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
 				<CardContent className="space-y-4">
 					{actionError && (
 						<div
-							className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+							className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-red-700 dark:text-red-300"
 							role="alert"
 						>
 							{actionError}
@@ -765,7 +765,7 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
 
 							{hasPreconditionBlock && (
 								<div
-									className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive space-y-1"
+									className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-red-700 dark:text-red-300 space-y-1"
 									role="alert"
 								>
 									<p className="font-semibold">

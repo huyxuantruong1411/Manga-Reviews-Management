@@ -17,8 +17,9 @@ const HitlQueueRow = memo(function HitlQueueRow({
 	return (
 		<button
 			type="button"
+			aria-pressed={selected}
 			onClick={() => onSelect(item.item_id)}
-			className={`w-full text-left rounded-lg border p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 ${
+			className={`w-full text-left rounded-lg border p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
 				selected
 					? "border-primary bg-primary/5"
 					: "border-border bg-card hover:bg-muted/50"
@@ -31,12 +32,16 @@ const HitlQueueRow = memo(function HitlQueueRow({
 				<Badge
 					variant={
 						item.status === "open"
-							? "destructive"
+							? "outline"
 							: item.status === "resolved"
 								? "default"
 								: "secondary"
 					}
-					className="text-[11px]"
+					className={`text-[11px] ${
+						item.status === "open"
+							? "border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
+							: ""
+					}`}
 				>
 					{item.status === "open"
 						? "Chờ duyệt"
@@ -45,10 +50,31 @@ const HitlQueueRow = memo(function HitlQueueRow({
 							: "Từ chối"}
 				</Badge>
 			</div>
-			<p className="text-xs text-muted-foreground mt-1 truncate">
+			<p className="text-xs text-foreground/80 mt-1 truncate">
 				{item.reason} · {item.contradictions.length} mâu thuẫn ·{" "}
 				{item.claims.length} mệnh đề
 			</p>
+			{(item.quality?.u_aleatoric != null ||
+				item.quality?.u_epistemic != null ||
+				(item.undo_count ?? 0) > 0) && (
+				<div className="flex flex-wrap gap-1.5 mt-1.5">
+					{item.quality?.u_aleatoric != null && (
+						<Badge variant="outline" className="font-mono text-[10px]">
+							u_a {item.quality.u_aleatoric.toFixed(2)}
+						</Badge>
+					)}
+					{item.quality?.u_epistemic != null && (
+						<Badge variant="outline" className="font-mono text-[10px]">
+							u_e {item.quality.u_epistemic.toFixed(2)}
+						</Badge>
+					)}
+					{(item.undo_count ?? 0) > 0 && (
+						<Badge variant="secondary" className="text-[10px]">
+							Hoàn tác ×{item.undo_count}
+						</Badge>
+					)}
+				</div>
+			)}
 		</button>
 	);
 });

@@ -30,7 +30,7 @@ export const MangaThumb: React.FC<MangaThumbProps> = ({
 		return (
 			<div
 				className={cn(
-					"flex aspect-[7/10] w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-muted/50 text-xs text-muted-foreground",
+					"flex aspect-[7/10] w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-muted/50 text-xs text-foreground/80",
 					className,
 				)}
 				role="img"

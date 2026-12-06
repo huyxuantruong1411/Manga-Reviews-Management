@@ -736,6 +736,7 @@ export interface QaSummaryDTO {
 		rejected: number;
 		max_open: number;
 		queue_overflow: boolean;
+		queue_overflow_count?: number;
 	};
 	drift: {
 		max_psi: number;
@@ -745,6 +746,15 @@ export interface QaSummaryDTO {
 	operational_metrics: QaOperationalMetricsDTO;
 }
 
+export interface HitlQualitySummary {
+	raw_conf?: number | null;
+	calibrated_conf?: number | null;
+	u_aleatoric?: number | null;
+	u_epistemic?: number | null;
+	qa_gate_tier?: string;
+	flags?: string[];
+}
+
 export interface HitlClaimItem {
 	claim_id: string;
 	subject_mark?: string;
@@ -752,9 +762,18 @@ export interface HitlClaimItem {
 	predicate: string;
 	object: string;
 	raw_conf?: number;
+	calibrated_conf?: number | null;
+	u_aleatoric?: number | null;
+	u_epistemic?: number | null;
 	grounding_panel_mark?: string;
 	status?: string;
 	contradiction_code?: string;
+}
+
+export interface HitlSpeakerCandidate {
+	entity_id?: string;
+	mark?: string;
+	score?: number;
 }
 
 export interface HitlSpeakerLink {
@@ -764,6 +783,7 @@ export interface HitlSpeakerLink {
 	speaker_entity_id?: string;
 	addressee_mark?: string;
 	confidence?: number;
+	top_k?: HitlSpeakerCandidate[];
 }
 
 export interface HitlItemDTO {
@@ -776,7 +796,9 @@ export interface HitlItemDTO {
 	status: "open" | "resolved" | "rejected";
 	priority: number;
 	reason: string;
+	reasons?: string[];
 	qa_gate_tier?: string;
+	quality?: HitlQualitySummary;
 	contradictions: Array<{
 		claim_id?: string;
 		code?: string;
@@ -787,9 +809,21 @@ export interface HitlItemDTO {
 	speaker_links: HitlSpeakerLink[];
 	decision?: string;
 	resolution_note?: string;
+	undo_count?: number;
+	last_undo?: {
+		by?: string;
+		reason?: string;
+		at?: string;
+		reverted_decision?: string;
+	};
 	thumb_url?: string | null;
 	created_at?: string;
 	updated_at?: string;
+}
+
+export interface HitlReasonFacetDTO {
+	reason: string;
+	count: number;
 }
 
 export interface HitlListResponseDTO {
@@ -798,6 +832,41 @@ export interface HitlListResponseDTO {
 	open_count: number;
 	max_open: number;
 	queue_overflow: boolean;
+	queue_overflow_count?: number;
+	reasons_available?: HitlReasonFacetDTO[];
+}
+
+export interface StageMetricEntryDTO {
+	total_runs: number;
+	succeeded: number;
+	failed: number;
+	dlq: number;
+	reused?: number;
+	reuse_rate?: number;
+	escalated?: number;
+	escalation_rate?: number;
+	failure_rate: number;
+	p50_ms: number | null;
+	p95_ms: number | null;
+}
+
+export interface OperationalAlertDTO {
+	code: "psi_drift" | "hitl_queue_full" | "gpu_busy" | string;
+	severity: "critical" | "warning" | "info" | string;
+	title: string;
+	message: string;
+	value?: number | boolean | null;
+}
+
+export interface StageMetricsResponseDTO {
+	stages: Record<string, StageMetricEntryDTO>;
+	alerts?: OperationalAlertDTO[];
+	gpu_status?: {
+		busy: boolean;
+		semantic_lock_held: boolean;
+		holders: string[];
+		translation_busy: boolean;
+	};
 }
 
 export interface CalibrationTableDTO {

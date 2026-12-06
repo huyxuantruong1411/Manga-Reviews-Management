@@ -36,6 +36,7 @@ from backend.models.semantic import (
     GoldenBuildRequest,
     GoldenLabelRequest,
     HitlResolveRequest,
+    HitlUndoRequest,
     JobCreateRequest,
     PageSetCombineRequest,
     PageSetCreateRequest,
@@ -976,6 +977,20 @@ async def resolve_hitl_item(item_id: str, body: HitlResolveRequest) -> dict[str,
             actor=body.actor,
             split=body.split,
         )
+    except HitlNotFoundError as exc:
+        raise semantic_error(404, "HITL_ITEM_NOT_FOUND", str(exc)) from exc
+    except HitlConflictError as exc:
+        raise semantic_error(409, "HITL_CONFLICT", str(exc)) from exc
+
+
+@router.post("/qa/hitl/{item_id}/undo")
+async def undo_hitl_item(
+    item_id: str,
+    body: HitlUndoRequest = Body(default_factory=HitlUndoRequest),
+) -> dict[str, Any]:
+    """Revert a resolved/rejected HITL override back to open queue (`UP-08`)."""
+    try:
+        return await _hitl_svc().undo_resolution(item_id, reason=body.reason, actor=body.actor)
     except HitlNotFoundError as exc:
         raise semantic_error(404, "HITL_ITEM_NOT_FOUND", str(exc)) from exc
     except HitlConflictError as exc:

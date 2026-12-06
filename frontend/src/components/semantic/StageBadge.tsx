@@ -14,7 +14,7 @@ const CURATION_META: Record<
 	ELIGIBLE: {
 		label: "Hợp lệ",
 		className:
-			"border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+			"border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
 		kind: "ok",
 	},
 	REVIEW: {
@@ -30,57 +30,68 @@ const CURATION_META: Record<
 	},
 	EXCLUDED_CORRUPT: {
 		label: "Lỗi tệp",
-		className: "border-destructive/50 bg-destructive/15 text-destructive",
+		className:
+			"border-destructive/50 bg-destructive/15 text-red-700 dark:text-red-300",
 		kind: "blocked",
 	},
 	EXCLUDED_TOO_SMALL: {
 		label: "Quá nhỏ",
-		className: "border-destructive/40 bg-destructive/10 text-destructive",
+		className:
+			"border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300",
 		kind: "blocked",
 	},
 	EXCLUDED_BLANK: {
 		label: "Trang trắng/đen",
-		className: "border-destructive/40 bg-destructive/10 text-destructive",
+		className:
+			"border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300",
 		kind: "blocked",
 	},
 	EXCLUDED_LOW_INFO: {
 		label: "Ít chi tiết",
-		className: "border-destructive/40 bg-destructive/10 text-destructive",
+		className:
+			"border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300",
 		kind: "blocked",
 	},
 	EXCLUDED_JUNK_CREDIT: {
 		label: "Credit/tuyển dụng",
-		className: "border-destructive/40 bg-destructive/10 text-destructive",
+		className:
+			"border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300",
 		kind: "blocked",
 	},
 	EXCLUDED_JUNK_TL_NOTE: {
 		label: "Ghi chú dịch",
-		className: "border-destructive/40 bg-destructive/10 text-destructive",
+		className:
+			"border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300",
 		kind: "blocked",
 	},
 	EXCLUDED_NON_NARRATIVE_COVER: {
 		label: "Bìa/Mục lục",
-		className: "border-destructive/40 bg-destructive/10 text-destructive",
+		className:
+			"border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300",
 		kind: "blocked",
 	},
 	EXCLUDED_FANART_MEME: {
 		label: "Fanart/Meme",
-		className: "border-destructive/40 bg-destructive/10 text-destructive",
+		className:
+			"border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300",
 		kind: "blocked",
 	},
 	EXCLUDED_DUPLICATE: {
 		label: "Trùng trong chương",
-		className: "border-destructive/40 bg-destructive/10 text-destructive",
+		className:
+			"border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300",
 		kind: "blocked",
 	},
 	EXCLUDED_UNSUPPORTED_FORMAT: {
 		label: "Dải dọc/Banner",
-		className: "border-destructive/40 bg-destructive/10 text-destructive",
+		className:
+			"border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300",
 		kind: "blocked",
 	},
 	EXCLUDED_MANUAL: {
 		label: "Loại thủ công",
-		className: "border-destructive/40 bg-destructive/10 text-destructive",
+		className:
+			"border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300",
 		kind: "blocked",
 	},
 };
@@ -121,10 +132,11 @@ export const StageBadge: React.FC<{ status: ReadinessStatus }> = ({
 	};
 	const clsMap: Record<ReadinessStatus, string> = {
 		ready:
-			"border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+			"border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
 		degraded:
 			"border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300",
-		unavailable: "border-destructive/40 bg-destructive/10 text-destructive",
+		unavailable:
+			"border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300",
 		disabled_by_policy: "border-border bg-muted text-muted-foreground",
 		not_implemented: "border-border bg-muted/60 text-muted-foreground",
 	};

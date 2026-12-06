@@ -24,9 +24,10 @@ interface HitlEditorProps {
 			note?: string;
 		},
 	) => Promise<void>;
+	onUndo?: (itemId: string, reason?: string) => Promise<void>;
 }
 
-export function HitlEditor({ item, busy, onResolve }: HitlEditorProps) {
+export function HitlEditor({ item, busy, onResolve, onUndo }: HitlEditorProps) {
 	const [claims, setClaims] = useState<HitlClaimItem[]>(item.claims);
 	const [links, setLinks] = useState<HitlSpeakerLink[]>(item.speaker_links);
 	const [note, setNote] = useState(item.resolution_note ?? "");
@@ -38,6 +39,7 @@ export function HitlEditor({ item, busy, onResolve }: HitlEditorProps) {
 	}, [item]);
 
 	const isReadOnly = item.status !== "open" || busy;
+	const canUndo = item.status !== "open" && !busy && Boolean(onUndo);
 
 	const handleDecision = useCallback(
 		(decision: "accept" | "edit" | "reject") => {
@@ -51,9 +53,13 @@ export function HitlEditor({ item, busy, onResolve }: HitlEditorProps) {
 		[claims, isReadOnly, item.item_id, links, note, onResolve],
 	);
 
+	const handleUndo = useCallback(() => {
+		if (!canUndo || !onUndo) return;
+		void onUndo(item.item_id, note.trim() || "Hoàn tác từ giao diện HITL");
+	}, [canUndo, item.item_id, note, onUndo]);
+
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (isReadOnly) return;
 			const target = e.target as HTMLElement | null;
 			if (
 				target &&
@@ -65,6 +71,12 @@ export function HitlEditor({ item, busy, onResolve }: HitlEditorProps) {
 				return;
 			}
 			const k = e.key.toLowerCase();
+			if (k === "u" && canUndo) {
+				e.preventDefault();
+				handleUndo();
+				return;
+			}
+			if (isReadOnly) return;
 			if (k === "a") {
 				e.preventDefault();
 				handleDecision("accept");
@@ -78,7 +90,7 @@ export function HitlEditor({ item, busy, onResolve }: HitlEditorProps) {
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [handleDecision, isReadOnly]);
+	}, [canUndo, handleDecision, handleUndo, isReadOnly]);
 
 	return (
 		<Card>
@@ -87,23 +99,65 @@ export function HitlEditor({ item, busy, onResolve }: HitlEditorProps) {
 					<CardTitle className="text-base font-semibold">
 						Chi tiết duyệt: <span className="font-mono">{item.page_uid}</span>
 					</CardTitle>
-					<div className="flex items-center gap-2">
+					<div className="flex flex-wrap items-center gap-2">
 						<Badge variant="outline">{item.qa_gate_tier ?? "T2_HITL"}</Badge>
-						<Badge variant={item.status === "open" ? "destructive" : "default"}>
+						<Badge
+							variant={item.status === "open" ? "outline" : "default"}
+							className={
+								item.status === "open"
+									? "border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
+									: ""
+							}
+						>
 							{item.status}
 						</Badge>
 					</div>
 				</div>
 				<p className="text-xs text-muted-foreground">
 					Phím tắt: <strong>A</strong> Chấp nhận · <strong>E</strong> Lưu sửa
-					&amp; Xuất bản · <strong>R</strong> Từ chối
+					&amp; Xuất bản · <strong>R</strong> Từ chối · <strong>J/K</strong>{" "}
+					Chuyển mục · <strong>U</strong> Hoàn tác duyệt
 				</p>
+				{(item.quality?.u_aleatoric != null ||
+					item.quality?.u_epistemic != null ||
+					item.quality?.calibrated_conf != null ||
+					item.quality?.raw_conf != null) && (
+					<div className="flex flex-wrap items-center gap-1.5 pt-1">
+						{item.quality.raw_conf != null && (
+							<Badge variant="outline" className="font-mono text-[11px]">
+								raw_conf {item.quality.raw_conf.toFixed(3)}
+							</Badge>
+						)}
+						{item.quality.calibrated_conf != null && (
+							<Badge variant="secondary" className="font-mono text-[11px]">
+								cal_conf {item.quality.calibrated_conf.toFixed(3)}
+							</Badge>
+						)}
+						{item.quality.u_aleatoric != null && (
+							<Badge variant="outline" className="font-mono text-[11px]">
+								u_aleatoric {item.quality.u_aleatoric.toFixed(3)}
+							</Badge>
+						)}
+						{item.quality.u_epistemic != null && (
+							<Badge variant="outline" className="font-mono text-[11px]">
+								u_epistemic {item.quality.u_epistemic.toFixed(3)}
+							</Badge>
+						)}
+					</div>
+				)}
+				{item.last_undo && (
+					<p className="text-xs text-muted-foreground pt-1">
+						Lần hoàn tác gần nhất (
+						{item.last_undo.reverted_decision ?? "resolved"}
+						): {item.last_undo.reason || "Không ghi lý do"}
+					</p>
+				)}
 			</CardHeader>
 
 			<CardContent className="space-y-4">
 				{item.contradictions.length > 0 && (
 					<div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 space-y-1">
-						<p className="text-xs font-semibold text-destructive">
+						<p className="text-xs font-semibold text-red-700 dark:text-red-300">
 							Mâu thuẫn đa cảm biến phát hiện ({item.contradictions.length})
 						</p>
 						{item.contradictions.map((c) => (
@@ -143,14 +197,14 @@ export function HitlEditor({ item, busy, onResolve }: HitlEditorProps) {
 
 				<div className="space-y-2">
 					<label htmlFor="hitl-resolution-note" className="text-xs font-medium">
-						Ghi chú duyệt (tùy chọn)
+						Ghi chú duyệt / lý do hoàn tác (tùy chọn)
 					</label>
 					<Input
 						id="hitl-resolution-note"
 						value={note}
-						disabled={item.status !== "open"}
+						disabled={busy}
 						onChange={(e) => setNote(e.target.value)}
-						placeholder="Ghi lý do chấp nhận / chỉnh sửa / từ chối..."
+						placeholder="Ghi lý do chấp nhận / chỉnh sửa / từ chối hoặc hoàn tác..."
 					/>
 				</div>
 
@@ -175,12 +229,24 @@ export function HitlEditor({ item, busy, onResolve }: HitlEditorProps) {
 					<Button
 						type="button"
 						size="sm"
-						variant="destructive"
+						variant="outline"
+						className="border-destructive/40 bg-destructive/10 text-red-700 hover:bg-destructive/15 dark:text-red-300"
 						disabled={isReadOnly}
 						onClick={() => handleDecision("reject")}
 					>
 						Từ chối (R)
 					</Button>
+					{item.status !== "open" && onUndo && (
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							disabled={busy}
+							onClick={handleUndo}
+						>
+							Hoàn tác duyệt (U)
+						</Button>
+					)}
 				</div>
 			</CardContent>
 		</Card>

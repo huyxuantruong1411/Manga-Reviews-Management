@@ -377,6 +377,11 @@ class HitlResolveRequest(StrictRequestModel):
     split: Literal["calibration", "evaluation"] = "calibration"
 
 
+class HitlUndoRequest(StrictRequestModel):
+    reason: str = Field(default="", max_length=1000)
+    actor: str = Field(default="reviewer", min_length=1, max_length=128)
+
+
 class AdminDryRunRequest(StrictRequestModel):
     dry_run: bool = True
 

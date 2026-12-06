@@ -439,8 +439,8 @@ export const ReviewQueue: React.FC = () => {
 								</Button>
 								<Button
 									type="button"
-									variant="destructive"
-									className="min-h-11 gap-1.5"
+									variant="outline"
+									className="min-h-11 gap-1.5 border-destructive/40 bg-destructive/10 text-red-700 hover:bg-destructive/15 dark:text-red-300"
 									disabled={submitting}
 									onClick={() => void handleRecordLabel("junk")}
 								>
@@ -449,7 +449,7 @@ export const ReviewQueue: React.FC = () => {
 								</Button>
 							</div>
 
-							<div className="flex items-center gap-1.5 rounded-md bg-muted/50 p-2 text-[11px] text-muted-foreground">
+							<div className="flex items-center gap-1.5 rounded-md bg-muted/50 p-2 text-[11px] text-foreground/80">
 								<Keyboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 								<span>
 									Phím tắt: <strong>K</strong> Giữ · <strong>X</strong> Loại ·{" "}

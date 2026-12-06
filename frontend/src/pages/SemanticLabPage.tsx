@@ -197,7 +197,7 @@ const SemanticLabShell: React.FC = () => {
 						<h1 className="text-2xl font-bold tracking-tight">
 							Phòng đặc trưng ngữ nghĩa
 						</h1>
-						<p className="text-sm text-muted-foreground">
+						<p className="text-sm text-foreground/80">
 							Tinh tuyển trang, chọn trang đa chế độ và điều phối trích xuất đặc
 							trưng theo stage.
 						</p>

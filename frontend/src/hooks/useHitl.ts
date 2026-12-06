@@ -9,7 +9,10 @@ import type {
 	QaSummaryDTO,
 } from "@/types/semantic";
 
-export function useHitl(statusFilter: string = "open") {
+export function useHitl(
+	statusFilter: string = "open",
+	reasonFilter: string = "",
+) {
 	const [summary, setSummary] = useState<QaSummaryDTO | null>(null);
 	const [hitlList, setHitlList] = useState<HitlListResponseDTO | null>(null);
 	const [calTables, setCalTables] = useState<CalibrationTableDTO[]>([]);
@@ -26,6 +29,7 @@ export function useHitl(statusFilter: string = "open") {
 				semanticApi.getQaSummary(),
 				semanticApi.listHitlItems({
 					status: statusFilter || undefined,
+					reason: reasonFilter || undefined,
 					limit: 50,
 				}),
 				semanticApi.listCalibrationTables(),
@@ -44,7 +48,7 @@ export function useHitl(statusFilter: string = "open") {
 		} finally {
 			setLoading(false);
 		}
-	}, [statusFilter]);
+	}, [reasonFilter, statusFilter]);
 
 	useEffect(() => {
 		void reload();
@@ -73,6 +77,26 @@ export function useHitl(statusFilter: string = "open") {
 			} catch (err) {
 				setError(
 					err instanceof Error ? err.message : "Không thể xử lý mục HITL.",
+				);
+			} finally {
+				setBusy(false);
+			}
+		},
+		[reload],
+	);
+
+	const undoItem = useCallback(
+		async (itemId: string, reason?: string) => {
+			setBusy(true);
+			setError(null);
+			try {
+				await semanticApi.undoHitlItem(itemId, {
+					reason: reason?.trim() || undefined,
+				});
+				await reload();
+			} catch (err) {
+				setError(
+					err instanceof Error ? err.message : "Không thể hoàn tác mục HITL.",
 				);
 			} finally {
 				setBusy(false);
@@ -111,6 +135,7 @@ export function useHitl(statusFilter: string = "open") {
 		error,
 		reload,
 		resolveItem,
+		undoItem,
 		managePublishHold,
 	};
 }

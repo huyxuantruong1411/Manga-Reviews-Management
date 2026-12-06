@@ -301,8 +301,10 @@ export const CurationOverview: React.FC<CurationOverviewProps> = ({
 									</div>
 								</div>
 								<div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-									<div className="text-xs text-destructive">Đã loại</div>
-									<div className="text-xl font-bold text-destructive">
+									<div className="text-xs text-red-700 dark:text-red-300">
+										Đã loại
+									</div>
+									<div className="text-xl font-bold text-red-700 dark:text-red-300">
 										{excludedCount.toLocaleString()}
 									</div>
 								</div>

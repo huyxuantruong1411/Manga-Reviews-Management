@@ -139,6 +139,34 @@ class TestQaGateAndHitl(unittest.IsolatedAsyncioTestCase):
         for k in ("held_backlog", "contradiction_rate", "calibration_coverage", "human_agreement_rate"):
             self.assertIn(k, summary["operational_metrics"])
 
+        # Reason facets & uncertainty quality projection on list_items
+        resolved_q = await hitl.list_items(status="resolved")
+        self.assertEqual(len(resolved_q["items"]), 1)
+        self.assertIn("reasons_available", resolved_q)
+        self.assertEqual(resolved_q["reasons_available"][0]["reason"], "vlm_hard_contradiction")
+        self.assertIn("quality", resolved_q["items"][0])
+
+        # Undo gold-override reverts item 1 back to open, restores feature/head & marks label reverted
+        undone = await hitl.undo_resolution(item1_id, reason="Mistaken edit", actor="auditor-1")
+        self.assertEqual(undone["status"], "open")
+        self.assertEqual(undone["undo_count"], 1)
+        self.assertEqual(undone["claims"][0]["object"], "sword")
+        head1_after = await db["sf_feature_heads"].find_one(
+            {"subject_type": "page", "subject_id": "p-h-1", "stage_key": "vlm.page"}
+        )
+        self.assertIsNone(head1_after)
+        feat1_after = await db["sf_features"].find_one({"_id": feat1["_id"]})
+        self.assertEqual(feat1_after["publish_state"], "held")
+        self.assertFalse(feat1_after["quality"]["human_verified"])
+        lbl_reverted = await db["sf_labels"].find_one({"page_uid": "p-h-1", "reverted": True})
+        self.assertIsNotNone(lbl_reverted)
+        audit_undo = await db["audit_logs"].find_one({"entity_id": item1_id, "action": "hitl_undo"})
+        self.assertIsNotNone(audit_undo)
+
+        # Undoing already open item raises HitlConflictError
+        with self.assertRaises(HitlConflictError):
+            await hitl.undo_resolution(item1_id, reason="Duplicate undo")
+
     async def test_qa_and_admin_http_endpoints(self) -> None:
         from unittest.mock import patch
 
@@ -159,6 +187,11 @@ class TestQaGateAndHitl(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(r_sum.status_code, 200)
                     r_hitl = await client.get("/api/semantic/qa/hitl")
                     self.assertEqual(r_hitl.status_code, 200)
+                    r_undo = await client.post(
+                        "/api/semantic/qa/hitl/000000000000000000000000/undo",
+                        json={"reason": "test"},
+                    )
+                    self.assertEqual(r_undo.status_code, 404)
                     r_rec = await client.post("/api/semantic/admin/reconcile", json={"dry_run": True})
                     self.assertEqual(r_rec.status_code, 200)
                     r_gc = await client.post("/api/semantic/admin/gc", json={"dry_run": True})

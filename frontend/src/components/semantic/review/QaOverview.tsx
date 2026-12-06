@@ -55,11 +55,11 @@ export function QaOverview({
 						<div className="flex items-start gap-2.5 min-w-0">
 							<ShieldAlert className="h-5 w-5 shrink-0 text-destructive mt-0.5" />
 							<div className="space-y-0.5">
-								<p className="text-sm font-semibold text-destructive">
+								<p className="text-sm font-semibold text-red-700 dark:text-red-300">
 									Khóa xuất bản do lệch phân phối PSI (PSI ={" "}
 									{summary.drift.max_psi.toFixed(3)})
 								</p>
-								<p className="text-xs text-muted-foreground">
+								<p className="text-xs text-foreground/80">
 									Phân phối độ tin cậy vượt ngưỡng 0.25. Cần hiệu chuẩn lại
 									trước khi tự động xuất bản.
 								</p>
@@ -67,8 +67,9 @@ export function QaOverview({
 						</div>
 						<Button
 							type="button"
-							variant="destructive"
+							variant="outline"
 							size="sm"
+							className="border-destructive/40 bg-destructive/10 text-red-700 hover:bg-destructive/15 dark:text-red-300"
 							disabled={busy}
 							onClick={() => setOverrideOpen(true)}
 						>
@@ -139,7 +140,10 @@ export function QaOverview({
 								{(ops.human_agreement_rate * 100).toFixed(1)}%
 							</span>
 							{isLocked ? (
-								<Badge variant="destructive" className="gap-1">
+								<Badge
+									variant="outline"
+									className="gap-1 border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
+								>
 									<AlertTriangle className="h-3 w-3" />
 									PSI Lock
 								</Badge>
