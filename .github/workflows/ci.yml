@@ -207,14 +207,31 @@ jobs:
       - name: Install Locked Test Dependencies
         run: uv sync --project backend --locked --group test --no-install-project
 
+      - name: Run Semantic Registry & Consistency Guard
+        run: uv run --project backend --no-sync python scripts/semantic/check_consistency.py
+
       - name: Run Backend Pytest Suite
-        run: uv run --project backend --no-sync python -m pytest backend/tests services/translator-runtime/tests services/semantic-runtime/tests
+        run: uv run --project backend --no-sync python -m pytest backend/tests services/translator-runtime/tests services/semantic-runtime/tests --junitxml=.pytest_cache/semantic-main-junit.xml
 
       - name: Run Real MongoDB Semantic Tests
         env:
           MONGODB_URI: mongodb://127.0.0.1:27017
           SEMANTIC_REQUIRE_REAL_MONGO: "1"
         run: uv run --project backend --no-sync python -m pytest backend/tests/semantic -m real_mongo -q
+
+      - name: Generate Semantic Readiness Report Artifact
+        if: ${{ always() }}
+        run: uv run --project backend --no-sync python scripts/semantic/report_readiness.py --junit-xml .pytest_cache/semantic-main-junit.xml --out .pytest_cache/readiness-report-ci.md
+
+      - name: Upload Semantic Readiness & JUnit Artifacts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: semantic-readiness-ci
+          path: |
+            .pytest_cache/semantic-main-junit.xml
+            .pytest_cache/readiness-report-ci.md
+          if-no-files-found: warn
 
   frontend:
     name: Frontend Quality & Build

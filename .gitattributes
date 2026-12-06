@@ -5,3 +5,10 @@ infra/elk/** text eol=lf
 # Windows-native scripts need CRLF (cmd.exe / Windows PowerShell 5.1)
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+
+# Semantic pipeline sources (LF)
+backend/services/semantic/** text eol=lf
+backend/tests/semantic/** text eol=lf
+services/semantic-runtime/** text eol=lf
+scripts/semantic/** text eol=lf
+backend/pyproject.toml text eol=lf
