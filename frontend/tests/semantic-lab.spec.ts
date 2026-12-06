@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { expect, type Page, type Route, test } from "@playwright/test";
 import type {
 	CoordMode,
@@ -39,6 +40,8 @@ interface MockSemanticEnvOptions {
 	semanticEnabled?: boolean;
 	failFirstCurationLoad?: boolean;
 	emptyCuration?: boolean;
+	extraHitlItems?: boolean;
+	gpuBusyAlert?: boolean;
 }
 
 async function setupSemanticMockRoutes(
@@ -49,6 +52,8 @@ async function setupSemanticMockRoutes(
 		semanticEnabled = true,
 		failFirstCurationLoad = false,
 		emptyCuration = false,
+		extraHitlItems = false,
+		gpuBusyAlert = false,
 	} = options;
 
 	let failedSummaryCount = 0;
@@ -79,21 +84,43 @@ async function setupSemanticMockRoutes(
 			predicate?: string;
 			object?: string;
 		}>;
+		quality?: {
+			raw_conf?: number | null;
+			calibrated_conf?: number | null;
+			u_aleatoric?: number | null;
+			u_epistemic?: number | null;
+			qa_gate_tier?: string;
+			flags?: string[];
+		};
 		claims: Array<{
 			claim_id: string;
 			subject_mark?: string;
 			predicate: string;
 			object: string;
+			raw_conf?: number;
+			calibrated_conf?: number | null;
+			u_aleatoric?: number | null;
+			u_epistemic?: number | null;
 			status?: string;
 			contradiction_code?: string;
 		}>;
 		speaker_links: Array<{
 			bubble_mark?: string;
 			speaker_mark?: string;
+			speaker_entity_id?: string;
 			addressee_mark?: string;
 			confidence?: number;
+			top_k?: Array<{ entity_id?: string; mark?: string; score?: number }>;
 		}>;
 		decision?: string;
+		resolution_note?: string;
+		undo_count?: number;
+		last_undo?: {
+			by?: string;
+			reason?: string;
+			at?: string;
+			reverted_decision?: string;
+		};
 	}> = [
 		{
 			item_id: "hitl-e2e-1",
@@ -105,6 +132,13 @@ async function setupSemanticMockRoutes(
 			priority: 1,
 			reason: "vlm_hard_contradiction",
 			qa_gate_tier: "T2_HITL",
+			quality: {
+				raw_conf: 0.72,
+				calibrated_conf: 0.61,
+				u_aleatoric: 0.21,
+				u_epistemic: 0.14,
+				qa_gate_tier: "T2_HITL",
+			},
 			contradictions: [
 				{
 					claim_id: "cl-1",
@@ -119,6 +153,10 @@ async function setupSemanticMockRoutes(
 					subject_mark: "C1",
 					predicate: "holding",
 					object: "katana",
+					raw_conf: 0.72,
+					calibrated_conf: 0.61,
+					u_aleatoric: 0.21,
+					u_epistemic: 0.14,
 					status: "contradicted",
 					contradiction_code: "EMPTY_HANDS_WEAPON_CONTRADICTION",
 				},
@@ -127,11 +165,55 @@ async function setupSemanticMockRoutes(
 				{
 					bubble_mark: "B1",
 					speaker_mark: "C1",
+					speaker_entity_id: "ent-1",
 					addressee_mark: "PAGE",
 					confidence: 0.85,
+					top_k: [
+						{ mark: "C1", entity_id: "ent-1", score: 0.85 },
+						{ mark: "C2", entity_id: "ent-2", score: 0.15 },
+					],
 				},
 			],
+			undo_count: 0,
 		},
+		...(extraHitlItems
+			? [
+					{
+						item_id: "hitl-e2e-2",
+						page_uid: "p-hitl-e2e-2",
+						manga_id: "m-1",
+						chapter_id: "c-1",
+						stage_key: "vlm.page",
+						status: "open" as const,
+						priority: 2,
+						reason: "low_grounding_confidence",
+						qa_gate_tier: "T2_HITL",
+						quality: {
+							raw_conf: 0.58,
+							calibrated_conf: 0.49,
+							u_aleatoric: 0.34,
+							u_epistemic: 0.28,
+							qa_gate_tier: "T2_HITL",
+						},
+						contradictions: [],
+						claims: [
+							{
+								claim_id: "cl-2",
+								subject_mark: "C2",
+								predicate: "action",
+								object: "running",
+								raw_conf: 0.58,
+								calibrated_conf: 0.49,
+								u_aleatoric: 0.34,
+								u_epistemic: 0.28,
+								status: "unverifiable",
+							},
+						],
+						speaker_links: [],
+						undo_count: 0,
+					},
+				]
+			: []),
 	];
 	const overrideCalls: Array<{
 		pageUid: string;
@@ -612,17 +694,83 @@ async function setupSemanticMockRoutes(
 				});
 			}
 
+			if (path === "/api/semantic/metrics/stages" && req.method() === "GET") {
+				const openCount = hitlItems.filter((x) => x.status === "open").length;
+				const alerts = [
+					...(psiLocked
+						? [
+								{
+									code: "psi_drift",
+									severity: "critical",
+									title: "Lệch phân phối PSI",
+									message: "PSI đạt 0.310 và đang khóa xuất bản tự động.",
+									value: 0.31,
+								},
+							]
+						: []),
+					...(gpuBusyAlert
+						? [
+								{
+									code: "gpu_busy",
+									severity: "info",
+									title: "GPU đang bận",
+									message: "Khóa semantic GPU đang được giữ (worker-1:vlm).",
+									value: true,
+								},
+							]
+						: []),
+				];
+				return reply(route, {
+					stages: {
+						"vis.siglip2": {
+							total_runs: 12,
+							succeeded: 11,
+							failed: 1,
+							dlq: 0,
+							reused: 8,
+							reuse_rate: 0.4,
+							escalated: 2,
+							escalation_rate: 0.1667,
+							failure_rate: 0.0833,
+							p50_ms: 820,
+							p95_ms: 1190,
+						},
+					},
+					alerts,
+					gpu_status: {
+						busy: gpuBusyAlert,
+						semantic_lock_held: gpuBusyAlert,
+						holders: gpuBusyAlert ? ["worker-1:vlm"] : [],
+						translation_busy: false,
+					},
+					open_hitl: openCount,
+				});
+			}
+
 			if (path === "/api/semantic/qa/hitl") {
 				const st = parsedUrl.searchParams.get("status");
-				const filtered = st
+				const rsn = parsedUrl.searchParams.get("reason");
+				const byStatus = st
 					? hitlItems.filter((x) => x.status === st)
 					: hitlItems;
+				const reasonMap = new Map<string, number>();
+				for (const it of byStatus) {
+					reasonMap.set(it.reason, (reasonMap.get(it.reason) ?? 0) + 1);
+				}
+				const reasons_available = Array.from(reasonMap.entries()).map(
+					([reason, count]) => ({ reason, count }),
+				);
+				const filtered = rsn
+					? byStatus.filter((x) => x.reason === rsn)
+					: byStatus;
 				return reply(route, {
 					items: filtered,
 					total: filtered.length,
 					open_count: hitlItems.filter((x) => x.status === "open").length,
 					max_open: 200,
 					queue_overflow: false,
+					queue_overflow_count: 0,
+					reasons_available,
 				});
 			}
 
@@ -633,11 +781,40 @@ async function setupSemanticMockRoutes(
 			) {
 				const parts = path.split("/");
 				const itemId = decodeURIComponent(parts[parts.length - 2] ?? "");
-				const body = (req.postDataJSON() ?? {}) as { decision?: string };
+				const body = (req.postDataJSON() ?? {}) as {
+					decision?: string;
+					note?: string;
+				};
 				const target = hitlItems.find((x) => x.item_id === itemId);
 				if (target) {
 					target.status = body.decision === "reject" ? "rejected" : "resolved";
 					target.decision = body.decision;
+					target.resolution_note = body.note;
+				}
+				return reply(route, target ?? {});
+			}
+
+			if (
+				path.startsWith("/api/semantic/qa/hitl/") &&
+				path.endsWith("/undo") &&
+				req.method() === "POST"
+			) {
+				const parts = path.split("/");
+				const itemId = decodeURIComponent(parts[parts.length - 2] ?? "");
+				const body = (req.postDataJSON() ?? {}) as { reason?: string };
+				const target = hitlItems.find((x) => x.item_id === itemId);
+				if (target) {
+					const prevDecision = target.decision ?? target.status;
+					target.status = "open";
+					target.decision = undefined;
+					target.resolution_note = undefined;
+					target.undo_count = (target.undo_count ?? 0) + 1;
+					target.last_undo = {
+						by: "reviewer",
+						reason: body.reason ?? "",
+						at: "2026-12-06T12:00:00Z",
+						reverted_decision: prevDecision,
+					};
 				}
 				return reply(route, target ?? {});
 			}
@@ -1291,5 +1468,204 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 			}
 			expect(geometry.panelTop).toBeGreaterThanOrEqual(geometry.listBottom - 1);
 		}
+	});
+
+	test("supports UP-08 HITL reason filter, Top-K speakers, uncertainty badges, J/K/U undo & UP-09 alerts/metrics", async ({
+		page,
+	}) => {
+		await setupSemanticMockRoutes(page, {
+			semanticEnabled: true,
+			extraHitlItems: true,
+			gpuBusyAlert: true,
+		});
+		await openSemanticLab(page, "/semantic-lab?tab=review");
+
+		await expect(page.getByText(/Trần hàng đợi HITL: 2 \/ 200/)).toBeVisible({
+			timeout: 10000,
+		});
+		await expect(page.getByText(/u_aleatoric 0\.210/)).toBeVisible();
+
+		// One-click Top-K candidate speaker assignment (`C2`)
+		await page.getByRole("button", { name: /#2 C2/ }).click();
+		await expect(page.locator("#spk-ent-0")).toHaveValue("C2");
+
+		// J/K keyboard navigation moves selection cleanly
+		await page.keyboard.press("j");
+		await expect(
+			page
+				.getByRole("heading", { name: /p-hitl-e2e-2/ })
+				.or(page.getByText(/Chi tiết duyệt:\s*p-hitl-e2e-2/)),
+		).toBeVisible();
+		await page.keyboard.press("k");
+		await expect(
+			page.getByText(/Chi tiết duyệt:\s*p-hitl-e2e-1/),
+		).toBeVisible();
+
+		// Reason filter dropdown narrows queue to low_grounding_confidence
+		await page.getByLabel("Lọc theo lý do giữ HITL").click();
+		await page
+			.getByRole("option", { name: /low_grounding_confidence/ })
+			.click();
+		await expect(
+			page.getByText(/Chi tiết duyệt:\s*p-hitl-e2e-2/),
+		).toBeVisible();
+
+		// Reset reason filter, accept p-hitl-e2e-1, then switch to resolved & Undo (`U`)
+		await page.getByLabel("Lọc theo lý do giữ HITL").click();
+		await page.getByRole("option", { name: "Tất cả lý do" }).click();
+		await page.getByRole("button", { name: "Chấp nhận (A)" }).click();
+
+		await page.getByLabel("Lọc trạng thái hàng đợi HITL").click();
+		await page.getByRole("option", { name: "Đã duyệt (resolved)" }).click();
+		await expect(
+			page.getByRole("button", { name: "Hoàn tác duyệt (U)" }),
+		).toBeVisible();
+		await page.getByRole("button", { name: "Hoàn tác duyệt (U)" }).click();
+
+		await page.getByLabel("Lọc trạng thái hàng đợi HITL").click();
+		await page.getByRole("option", { name: "Chờ duyệt (open)" }).click();
+		await expect(page.getByText("Hoàn tác ×1")).toBeVisible();
+
+		// Check UP-09 alerts + /metrics/stages table in RunsTab
+		await page.getByRole("tab", { name: "4. Tiến trình" }).click();
+		await expect(page.getByText("Lệch phân phối PSI:")).toBeVisible();
+		await expect(page.getByText("GPU đang bận:")).toBeVisible();
+		await expect(
+			page.getByText("Chỉ số vận hành Stage (/metrics/stages)"),
+		).toBeVisible();
+		await expect(page.getByText("8 (40%)")).toBeVisible();
+	});
+
+	test("passes axe-core WCAG AA (0 serious/critical violations) across all Semantic Lab tabs", async ({
+		page,
+	}, testInfo) => {
+		test.setTimeout(90_000);
+		const reqFromPkg = createRequire(
+			new URL("../package.json", import.meta.url),
+		);
+		const cliPkg = reqFromPkg.resolve("@axe-core/cli/package.json");
+		const axePath = createRequire(cliPkg).resolve("axe-core/axe.min.js");
+
+		const tabQueries = [
+			"curation",
+			"select",
+			"extract",
+			"runs",
+			"library",
+			"review",
+			"exports",
+		];
+
+		await setupSemanticMockRoutes(page, {
+			semanticEnabled: true,
+			extraHitlItems: true,
+			gpuBusyAlert: true,
+		});
+
+		const allViolations: Array<{
+			tab: string;
+			id: string;
+			impact?: string;
+			targets: string[];
+			summary?: string;
+		}> = [];
+
+		for (const tab of tabQueries) {
+			await openSemanticLab(page, `/semantic-lab?tab=${tab}`);
+			await expect(page.getByRole("tabpanel")).toBeVisible();
+			await expect(
+				page.locator('[role="status"][aria-label*="Đang tải"]'),
+			).toHaveCount(0, { timeout: 10000 });
+			await expect(
+				page.locator('[role="tabpanel"] [data-slot="skeleton"]'),
+			).toHaveCount(0, {
+				timeout: 10000,
+			});
+			if (tab === "library") {
+				const markStaleBtn = page.getByRole("button", { name: "Đánh dấu cũ" });
+				const exportJsonBtn = page.getByRole("button", {
+					name: "JSON",
+					exact: true,
+				});
+				await expect(markStaleBtn).toBeEnabled({ timeout: 10000 });
+				await expect(exportJsonBtn).toBeEnabled({ timeout: 10000 });
+				await expect
+					.poll(async () =>
+						Promise.all([
+							markStaleBtn.evaluate((el) => getComputedStyle(el).opacity),
+							exportJsonBtn.evaluate((el) => getComputedStyle(el).opacity),
+						]),
+					)
+					.toEqual(["1", "1"]);
+			} else if (tab === "runs") {
+				await expect(page.getByText(/\/metrics\/stages/)).toBeVisible({
+					timeout: 10000,
+				});
+			}
+			await page.evaluate(
+				() =>
+					new Promise<void>((resolve) =>
+						requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+					),
+			);
+			await page.addScriptTag({ path: axePath });
+			const audit = await page.evaluate(async () => {
+				const w = window as unknown as {
+					axe: {
+						run: (
+							ctx?: Element | Document,
+							opts?: Record<string, unknown>,
+						) => Promise<{
+							violations: Array<{
+								id: string;
+								impact?: string;
+								description: string;
+								nodes: Array<{
+									html: string;
+									target: string[];
+									failureSummary?: string;
+								}>;
+							}>;
+						}>;
+					};
+				};
+				// Wait for finite CSS transitions to finish so opacity fades don't skew computed contrast
+				await Promise.all(
+					document
+						.getAnimations()
+						.filter(
+							(a) =>
+								a.effect?.getComputedTiming().iterations !==
+								Number.POSITIVE_INFINITY,
+						)
+						.map((a) => a.finished.catch(() => undefined)),
+				);
+				// Scope to SemanticLabPage's `main` container (excludes shared `Layout.tsx` sidebar pill outside Semantic Lab scope).
+				const root = document.querySelector("main") ?? document;
+				const res = await w.axe.run(root, {
+					runOnly: {
+						type: "tag",
+						values: ["wcag2a", "wcag2aa", "wcag21aa"],
+					},
+				});
+				return res.violations
+					.filter((v) => v.impact === "serious" || v.impact === "critical")
+					.map((v) => ({
+						id: v.id,
+						impact: v.impact,
+						targets: v.nodes.slice(0, 5).map((n) => n.target.join(" ")),
+						html: v.nodes[0]?.html?.slice(0, 220),
+						summary: v.nodes[0]?.failureSummary,
+					}));
+			});
+			for (const v of audit) {
+				allViolations.push({ tab, ...v });
+			}
+		}
+
+		expect(
+			allViolations,
+			`axe-core found serious/critical violations in ${testInfo.project.name}: ${JSON.stringify(allViolations)}`,
+		).toEqual([]);
 	});
 });
