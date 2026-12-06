@@ -3,6 +3,7 @@ import { expect, type Page, type Route, test } from "@playwright/test";
 import type {
 	CoordMode,
 	CurationPageDTO,
+	ExportFormat,
 	ExtractedPageListItem,
 	PageSetDTO,
 	SelectionSpecV1,
@@ -58,6 +59,7 @@ async function setupSemanticMockRoutes(
 
 	let failedSummaryCount = 0;
 	let failedPagesCount = 0;
+	let semanticEnabledState = semanticEnabled;
 	const curationPages: CurationPageDTO[] = structuredClone(CURATION_PAGES_MOCK);
 	const pageSets: PageSetDTO[] = structuredClone(INITIAL_PAGE_SETS_MOCK);
 	const jobs: SemanticJobDTO[] = structuredClone(INITIAL_JOBS_MOCK);
@@ -222,6 +224,165 @@ async function setupSemanticMockRoutes(
 	const labelCalls: Array<Record<string, unknown>> = [];
 	const cancelCalls: string[] = [];
 	let scanCalls = 0;
+	const settingsSaves: Array<Record<string, unknown>> = [];
+	const qaPolicySaves: Array<Record<string, unknown>> = [];
+	const opsTaskCalls: Array<{
+		kind: string;
+		params?: Record<string, unknown>;
+	}> = [];
+	const calibrationFits: Array<Record<string, unknown>> = [];
+	const driftChecks: Array<Record<string, unknown>> = [];
+	const goldenBuildCalls: Array<Record<string, unknown>> = [];
+	const goldenLabelCalls: Array<Record<string, unknown>> = [];
+
+	let guiSettingsState = {
+		enabled: semanticEnabledState,
+		profile: "gpu6",
+		runtime_python_path: "",
+		runtime_keep_warm: true,
+		runtime_idle_ttl_s: 300,
+		auto_start_worker: false,
+		models_dir: "semantic_models",
+		lance_dir: "semantic_lancedb",
+		artifact_prefix: "semantic",
+		allow_noncommercial_models: false,
+		allow_cpu_slow: false,
+		vlm_backend: "off",
+		vlm_allow_external_upload: false,
+		vlm_max_pages_per_job: 50,
+		vlm_gemini_model: "gemini-2.5-flash",
+		vlm_ollama_url: "",
+		vlm_ollama_model: "qwen2.5-vl:7b",
+		vlm_openai_base_url: "http://127.0.0.1:8001/v1",
+		vlm_openai_model: "Qwen/Qwen2.5-VL-7B-Instruct",
+		max_pages_per_job: 2000,
+		max_pages_per_set: 5000,
+		confirm_pages: 50,
+		gpu_concurrency: 1,
+		gpu_lock_timeout_s: 30,
+		cpu_concurrency: 0,
+		respect_translation_gpu: true,
+		lease_seconds_cpu: 120,
+		lease_seconds_gpu: 300,
+		staged_ttl_min: 180,
+		artifact_warn_gb: 20,
+		auto_curate_on_import: true,
+		hitl_max_open: 200,
+		thresholds_file: "",
+		qa_policy_file: "",
+		export_ttl_days: 14,
+		qa_enabled: true,
+		psi_lock_enabled: true,
+		has_gemini_api_key: false,
+		gemini_api_key_hint: "",
+		has_vlm_openai_api_key: false,
+		vlm_openai_api_key_hint: "",
+		env_file_exists: true,
+		updated_at: null as string | null,
+	};
+
+	let workerRunning = false;
+	const opsTasksState: Array<Record<string, unknown>> = [];
+	let qaPolicyState: Record<string, unknown> = {
+		version: 1,
+		routing: {
+			hitl_max_open: 50,
+			t1_min_conf: 0.85,
+			t2_min_conf: 0.65,
+			high_aleatoric_u: 0.35,
+			high_epistemic_u: 0.25,
+		},
+		consistency: { block_hard_contradiction: true, max_warn_ratio: 0.25 },
+		psi: {
+			bins: 10,
+			warn_threshold: 0.1,
+			lock_threshold: 0.25,
+			min_samples: 20,
+		},
+		golden: {
+			target_n: 300,
+			unseen_author_ratio: 0.2,
+			seed: 42,
+			min_kappa: 0.7,
+		},
+		calibration: { default_method: "temperature", min_samples: 30 },
+		semantic_entropy: { samples: 3, warn_threshold: 0.6 },
+		grounding: { min_overlap: 0.5 },
+		crc: { alpha: 0.1 },
+	};
+	const modelsCatalogState = [
+		{
+			model_key: "wd_swinv2_v3",
+			hf_id: "SmilingWolf/wd-swinv2-tagger-v3",
+			license: "Apache-2.0",
+			license_class: "permissive",
+			requires_noncommercial_flag: false,
+			vram_mb_fp16: 1200,
+			dim: null,
+			tasks: ["tagging"],
+			source_url: "https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3",
+			notes: "Tagger anime/manga mở",
+			stages: ["ctx.tags"],
+			status: "verified",
+			allowed_by_policy: true,
+			policy_reason: "OK",
+			revision: "a".repeat(40),
+			weights_sha256: "b".repeat(64),
+			verified_at: "2026-12-01T00:00:00Z",
+			disk_mb: 446.2,
+			vram_fit: {
+				execution_mode: "gpu",
+				fits_vram: true,
+				required_vram_mb: 1200,
+				free_vram_mb: 5500,
+			},
+		},
+		{
+			model_key: "magi_v2",
+			hf_id: "ragavsachdeva/magi",
+			license: "CC-BY-NC-4.0",
+			license_class: "noncommercial",
+			requires_noncommercial_flag: true,
+			vram_mb_fp16: 2400,
+			dim: null,
+			tasks: ["panels", "bubbles", "speakers"],
+			source_url: "https://huggingface.co/ragavsachdeva/magi",
+			notes: "Chỉ nghiên cứu phi thương mại",
+			stages: ["struct.panels", "struct.bubbles", "story.speakers"],
+			status: "not_installed",
+			allowed_by_policy: false,
+			policy_reason: "Cần bật Cho phép model phi thương mại (NC)",
+			revision: "",
+			weights_sha256: "",
+			verified_at: null,
+			disk_mb: 0,
+			vram_fit: {
+				execution_mode: "gpu",
+				fits_vram: true,
+				required_vram_mb: 2400,
+				free_vram_mb: 5500,
+			},
+		},
+	];
+	const goldenLabelsState: Array<Record<string, unknown>> = [];
+	let goldenSplitState: Record<string, unknown> | null = {
+		split_id: "gold-e2e-1",
+		population_size: 50,
+		target_n: 300,
+		selected_pages: [
+			{
+				page_uid: "uid-csm-1",
+				manga_id: "manga-csm",
+				chapter_id: "ch-csm-1",
+				stratum: "standard",
+				split: "evaluation",
+			},
+		],
+		unseen_authors: ["Fujimoto Tatsuki"],
+		seed: 42,
+		persisted: true,
+		created_at: "2026-12-01T00:00:00Z",
+	};
 
 	await page.route(
 		(url) => url.pathname.startsWith("/api/"),
@@ -240,7 +401,7 @@ async function setupSemanticMockRoutes(
 			if (path === "/api/downloads/tasks") {
 				return reply(route, []);
 			}
-			if (path === "/api/tags") {
+			if (path === "/api/tags" || path === "/api/tags/") {
 				return reply(route, []);
 			}
 
@@ -266,7 +427,7 @@ async function setupSemanticMockRoutes(
 			}
 
 			if (path === "/api/semantic/capabilities") {
-				if (!semanticEnabled) {
+				if (!semanticEnabledState) {
 					return reply(
 						route,
 						{ detail: { code: "SEMANTIC_DISABLED", message: "Disabled" } },
@@ -274,6 +435,66 @@ async function setupSemanticMockRoutes(
 					);
 				}
 				return reply(route, CAPABILITIES_MOCK);
+			}
+
+			if (path === "/api/semantic/settings") {
+				if (req.method() === "GET") {
+					return reply(route, {
+						...guiSettingsState,
+						enabled: semanticEnabledState,
+					});
+				}
+				if (req.method() === "PUT") {
+					const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
+					settingsSaves.push(body);
+					const {
+						gemini_api_key,
+						vlm_openai_api_key,
+						persist_to_env: _pte,
+						actor: _actor,
+						...rest
+					} = body;
+					guiSettingsState = {
+						...guiSettingsState,
+						...rest,
+						updated_at: "2026-12-07T02:00:00Z",
+					};
+					if (typeof body.enabled === "boolean") {
+						semanticEnabledState = body.enabled;
+						guiSettingsState.enabled = body.enabled;
+					}
+					if (typeof gemini_api_key === "string") {
+						if (gemini_api_key === "") {
+							guiSettingsState.has_gemini_api_key = false;
+							guiSettingsState.gemini_api_key_hint = "";
+						} else {
+							guiSettingsState.has_gemini_api_key = true;
+							guiSettingsState.gemini_api_key_hint = `${gemini_api_key.slice(0, 4)}...${gemini_api_key.slice(-4)}`;
+						}
+					}
+					if (typeof vlm_openai_api_key === "string") {
+						if (vlm_openai_api_key === "") {
+							guiSettingsState.has_vlm_openai_api_key = false;
+							guiSettingsState.vlm_openai_api_key_hint = "";
+						} else {
+							guiSettingsState.has_vlm_openai_api_key = true;
+							guiSettingsState.vlm_openai_api_key_hint = `${vlm_openai_api_key.slice(0, 4)}...${vlm_openai_api_key.slice(-4)}`;
+						}
+					}
+					return reply(route, guiSettingsState);
+				}
+			}
+
+			if (path === "/api/semantic/settings/reset" && req.method() === "POST") {
+				guiSettingsState = {
+					...guiSettingsState,
+					confirm_pages: 50,
+					vlm_backend: "off",
+					vlm_allow_external_upload: false,
+					allow_noncommercial_models: false,
+					updated_at: "2026-12-07T02:05:00Z",
+				};
+				return reply(route, guiSettingsState);
 			}
 
 			if (path === "/api/semantic/curation/summary") {
@@ -628,11 +849,12 @@ async function setupSemanticMockRoutes(
 				if (req.method() === "POST") {
 					const body = (req.postDataJSON() ?? {}) as {
 						coords?: CoordMode;
+						format?: ExportFormat;
 					};
 					const createdExp: SemanticExportItem = {
 						export_id: `exp-e2e-${exportsList.length + 1}`,
 						source: { type: "page_set", set_id: "set-init-1" },
-						format: "jsonl",
+						format: body.format ?? "jsonl",
 						coords: body.coords ?? "normalized",
 						record_count: 3,
 						files: [
@@ -898,6 +1120,300 @@ async function setupSemanticMockRoutes(
 				});
 			}
 
+			if (path === "/api/semantic/worker/status") {
+				return reply(route, {
+					running: workerRunning,
+					redis_worker_detected: workerRunning,
+					effective_running: workerRunning,
+					pid: workerRunning ? 42424 : null,
+					started_at: workerRunning ? "2026-12-07T02:00:00Z" : null,
+					auto_start_worker: guiSettingsState.auto_start_worker,
+					services: {
+						mongodb: true,
+						redis: true,
+						minio: true,
+						cuda: true,
+						gpu_name: "RTX 3060",
+						vram_mb: 6144,
+						profile: guiSettingsState.profile,
+						gpu_lock: {
+							busy: false,
+							semantic_lock_held: false,
+							holders: [],
+							translation_busy: false,
+						},
+					},
+					queues: {
+						jobs_queued: 0,
+						jobs_running: 0,
+						curation_active: 0,
+						hitl_open: hitlItems.filter((x) => x.status === "open").length,
+					},
+					log_tail: workerRunning ? ["[arq:semantic] worker ready"] : [],
+				});
+			}
+
+			if (
+				(path === "/api/semantic/worker/start" ||
+					path === "/api/semantic/worker/restart") &&
+				req.method() === "POST"
+			) {
+				workerRunning = true;
+				return reply(route, { running: true, pid: 42424 });
+			}
+
+			if (path === "/api/semantic/worker/stop" && req.method() === "POST") {
+				workerRunning = false;
+				return reply(route, { running: false, pid: null });
+			}
+
+			if (path === "/api/semantic/models" && req.method() === "GET") {
+				return reply(route, {
+					items: modelsCatalogState,
+					total: modelsCatalogState.length,
+				});
+			}
+
+			if (path === "/api/semantic/models/plan" && req.method() === "POST") {
+				return reply(route, {
+					items: modelsCatalogState.map((m) => ({
+						model_key: m.model_key,
+						hf_id: m.hf_id,
+						license: m.license,
+						license_class: m.license_class,
+						vram_mb_fp16: m.vram_mb_fp16,
+						allowed: m.allowed_by_policy,
+						reason: m.policy_reason,
+						vram_fit: m.vram_fit,
+					})),
+				});
+			}
+
+			if (
+				path.startsWith("/api/semantic/models/") &&
+				(path.endsWith("/install") || path.endsWith("/verify")) &&
+				req.method() === "POST"
+			) {
+				const parts = path.split("/");
+				const mkey = decodeURIComponent(parts[4] ?? "");
+				const opKind = path.endsWith("/install")
+					? "model_install"
+					: "model_verify";
+				const task = {
+					task_id: `ops-m-${opsTasksState.length + 1}`,
+					kind: opKind,
+					params: { model_key: mkey },
+					state: "succeeded",
+					created_at: "2026-12-07T02:00:00Z",
+					started_at: "2026-12-07T02:00:00Z",
+					finished_at: "2026-12-07T02:00:01Z",
+					result: { model_key: mkey, status: "verified" },
+					error: null,
+				};
+				opsTasksState.unshift(task);
+				return reply(route, task, 202);
+			}
+
+			if (path === "/api/semantic/qa/policy") {
+				if (req.method() === "GET") {
+					return reply(route, {
+						config: qaPolicyState,
+						config_hash: "qa_hash_e2e_1234",
+					});
+				}
+				if (req.method() === "PUT") {
+					const body = (req.postDataJSON() ?? {}) as {
+						config?: Record<string, unknown>;
+					};
+					qaPolicySaves.push(body);
+					if (body.config) {
+						qaPolicyState = body.config;
+					}
+					return reply(route, {
+						config: qaPolicyState,
+						config_hash: "qa_hash_e2e_5678",
+					});
+				}
+			}
+
+			if (path === "/api/semantic/qa/policy/reset" && req.method() === "POST") {
+				return reply(route, {
+					config: qaPolicyState,
+					config_hash: "qa_hash_e2e_reset",
+				});
+			}
+
+			if (
+				path === "/api/semantic/qa/calibration/fit" &&
+				req.method() === "POST"
+			) {
+				const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
+				calibrationFits.push(body);
+				return reply(route, {
+					table_id: "cal-e2e-1",
+					stage_key: body.stage_key ?? "vlm.page",
+					method: body.method ?? "temperature",
+					n_samples: 40,
+					active: true,
+				});
+			}
+
+			if (path === "/api/semantic/qa/drift/check" && req.method() === "POST") {
+				const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
+				driftChecks.push(body);
+				return reply(route, {
+					stage_key: body.stage_key ?? "txt.ocr",
+					psi: 0.04,
+					status: "stable",
+					locked: false,
+				});
+			}
+
+			if (path === "/api/semantic/qa/golden" && req.method() === "GET") {
+				const by_level: Record<string, number> = { L1: 0, L2: 0, L3: 0 };
+				for (const l of goldenLabelsState) {
+					const lv = String(l.label_level ?? "L1");
+					by_level[lv] = (by_level[lv] ?? 0) + 1;
+				}
+				return reply(route, {
+					total_labels: goldenLabelsState.length,
+					by_level,
+					double_annotated_pairs: 0,
+					test_retest_kappa: null,
+					latest_split: goldenSplitState,
+				});
+			}
+
+			if (path === "/api/semantic/qa/golden/build" && req.method() === "POST") {
+				const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
+				goldenBuildCalls.push(body);
+				const persisted = !body.dry_run;
+				const out = {
+					...(goldenSplitState ?? {}),
+					split_id: persisted ? "gold-e2e-2" : "dry-gold-e2e",
+					target_n: Number(body.target_n ?? 300),
+					persisted,
+				};
+				if (persisted) goldenSplitState = out;
+				return reply(route, out);
+			}
+
+			if (path === "/api/semantic/qa/golden/labels") {
+				if (req.method() === "GET") {
+					return reply(route, {
+						items: goldenLabelsState,
+						total: goldenLabelsState.length,
+					});
+				}
+				if (req.method() === "POST") {
+					const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
+					goldenLabelCalls.push(body);
+					const created = {
+						label_id: `glbl-${goldenLabelsState.length + 1}`,
+						...body,
+						canonical_hash: "deadbeef",
+						created_at: "2026-12-07T02:00:00Z",
+					};
+					goldenLabelsState.unshift(created);
+					return reply(route, created);
+				}
+			}
+
+			if (path === "/api/semantic/admin/gc" && req.method() === "POST") {
+				return reply(route, {
+					dry_run: true,
+					orphan_features_found: 0,
+					orphan_artifacts_found: 0,
+					deleted_features: 0,
+					deleted_artifacts: 0,
+				});
+			}
+
+			if (path === "/api/semantic/admin/reconcile" && req.method() === "POST") {
+				return reply(route, {
+					dry_run: true,
+					checked_heads: 12,
+					dangling_heads: 0,
+					removed_heads: 0,
+					vectors: {
+						dry_run: true,
+						orphan_vectors: 0,
+						deleted_orphan_vectors: 0,
+					},
+				});
+			}
+
+			if (path === "/api/semantic/admin/backfill" && req.method() === "POST") {
+				return reply(route, {
+					dry_run: true,
+					stage_key: "vis.siglip2",
+					manga_id: null,
+					eligible_pages: 10,
+					existing_heads: 8,
+					candidate_pages: 2,
+					missing_page_uids: ["uid-csm-1", "uid-csm-2"],
+					checked_at: "2026-12-07T02:00:00Z",
+				});
+			}
+
+			if (
+				(path === "/api/semantic/admin/backup" ||
+					path === "/api/semantic/admin/backup/verify") &&
+				req.method() === "POST"
+			) {
+				return reply(route, { ok: true, verified: true, collections: 12 });
+			}
+
+			if (path === "/api/semantic/ops/tasks") {
+				if (req.method() === "GET") {
+					return reply(route, {
+						items: opsTasksState,
+						total: opsTasksState.length,
+					});
+				}
+				if (req.method() === "POST") {
+					const body = (req.postDataJSON() ?? {}) as {
+						kind?: string;
+						params?: Record<string, unknown>;
+					};
+					const kind = body.kind ?? "probe_env";
+					opsTaskCalls.push({ kind, params: body.params });
+					const result =
+						kind === "train_linear_heads"
+							? {
+									status: "blocked",
+									code: "INSUFFICIENT_HUMAN_LABELS",
+									n_labels: goldenLabelsState.length,
+									min_required: 300,
+								}
+							: { ok: true, kind };
+					const created = {
+						task_id: `ops-e2e-${opsTasksState.length + 1}`,
+						kind,
+						params: body.params ?? {},
+						state: "succeeded",
+						created_at: "2026-12-07T02:00:00Z",
+						started_at: "2026-12-07T02:00:00Z",
+						finished_at: "2026-12-07T02:00:01Z",
+						result,
+						error: null,
+					};
+					opsTasksState.unshift(created);
+					return reply(route, created, 202);
+				}
+			}
+
+			if (
+				path.startsWith("/api/semantic/ops/tasks/") &&
+				req.method() === "GET"
+			) {
+				const tid = decodeURIComponent(path.split("/").pop() ?? "");
+				const found = opsTasksState.find((t) => t.task_id === tid);
+				return found
+					? reply(route, found)
+					: reply(route, { detail: "Not found" }, 404);
+			}
+
 			return reply(route, {});
 		},
 	);
@@ -908,6 +1424,13 @@ async function setupSemanticMockRoutes(
 		getScanCalls: () => scanCalls,
 		getPageSets: () => pageSets,
 		getCancelCalls: () => cancelCalls,
+		getSettingsSaves: () => settingsSaves,
+		getQaPolicySaves: () => qaPolicySaves,
+		getOpsTaskCalls: () => opsTaskCalls,
+		getCalibrationFits: () => calibrationFits,
+		getDriftChecks: () => driftChecks,
+		getGoldenBuildCalls: () => goldenBuildCalls,
+		getGoldenLabelCalls: () => goldenLabelCalls,
 	};
 }
 
@@ -961,15 +1484,28 @@ async function assertNoHorizontalOverflowAndAccessibleControls(page: Page) {
 }
 
 test.describe("Semantic Lab Phase 1 (Curation, Selection, ReviewQueue, A11y & Responsive)", () => {
-	test("hides nav item and shows disabled state when SEMANTIC_ENABLED=false (503)", async ({
+	test("hides nav item, shows disabled state, and enables in 1 click from GUI when disabled", async ({
 		page,
 	}) => {
-		await setupSemanticMockRoutes(page, { semanticEnabled: false });
+		const tracker = await setupSemanticMockRoutes(page, {
+			semanticEnabled: false,
+		});
 		await openSemanticLab(page, "/semantic-lab");
 
 		await expect(page.locator('a[href="/semantic-lab"]')).toHaveCount(0);
 		await expect(page.getByText("Phòng đặc trưng chưa khả dụng")).toBeVisible();
 		await assertNoHorizontalOverflowAndAccessibleControls(page);
+
+		await page
+			.getByRole("button", { name: "Bật Phòng đặc trưng ngay" })
+			.click();
+		await expect.poll(() => tracker.getSettingsSaves().length).toBe(1);
+		expect(tracker.getSettingsSaves()[0]).toMatchObject({
+			enabled: true,
+			persist_to_env: true,
+		});
+		await expect(page.getByText("Hồ sơ: gpu6")).toBeVisible();
+		await expect(page.locator('a[href="/semantic-lab"]')).toHaveCount(1);
 	});
 
 	test("renders nav item, CapabilityBar, Error->Retry, Empty->CTA, Override & Thresholds What-If", async ({
@@ -1049,6 +1585,7 @@ test.describe("Semantic Lab Phase 1 (Curation, Selection, ReviewQueue, A11y & Re
 			semanticEnabled: true,
 		});
 		await openSemanticLab(page, "/semantic-lab?tab=review");
+		await page.getByRole("tab", { name: "Gán nhãn Tinh tuyển" }).click();
 
 		await expect(page.getByText("uid-review-1")).toBeVisible();
 		await assertNoHorizontalOverflowAndAccessibleControls(page);
@@ -1461,7 +1998,7 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 
 		expect(geometry).not.toBeNull();
 		if (geometry) {
-			expect(geometry.tabs.length).toBe(7);
+			expect(geometry.tabs.length).toBe(8);
 			for (const t of geometry.tabs) {
 				expect(t.top).toBeGreaterThanOrEqual(geometry.listTop - 1);
 				expect(t.bottom).toBeLessThanOrEqual(geometry.listBottom + 1);
@@ -1536,6 +2073,126 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		await expect(page.getByText("8 (40%)")).toBeVisible();
 	});
 
+	test("exposes full GUI control plane (Global Settings toggle, Tab 8 Config/Worker/QA/Ops, Golden Set, Calibration/Drift, Backfill->Tab 3)", async ({
+		page,
+	}) => {
+		test.setTimeout(60_000);
+		const tracker = await setupSemanticMockRoutes(page, {
+			semanticEnabled: true,
+		});
+
+		// 1. Global Settings quick toggle in Layout modal
+		await openSemanticLab(page, "/semantic-lab?tab=curation");
+		await page
+			.getByRole("button", { name: "Global Settings" })
+			.or(page.locator('button[title="Global Settings"]'))
+			.first()
+			.click();
+		await expect(page.locator("#global-semantic-toggle")).toBeChecked();
+		await expect(
+			page.getByRole("link", { name: /Mở Cài đặt chi tiết Phòng đặc trưng/ }),
+		).toBeVisible();
+		await page
+			.getByRole("link", { name: /Mở Cài đặt chi tiết Phòng đặc trưng/ })
+			.click();
+
+		// 2. Tab 8 -> Config sub-tab (save masked key + settings)
+		await expect(page.locator("#cfg-confirm-pages")).toBeVisible({
+			timeout: 10000,
+		});
+		await page.locator("#cfg-confirm-pages").fill("75");
+		await page.locator("#cfg-gemini-key").fill("AIzaTest1234567890");
+		await page.getByRole("button", { name: "Lưu cấu hình" }).click();
+		await expect.poll(() => tracker.getSettingsSaves().length).toBe(1);
+		expect(tracker.getSettingsSaves()[0]).toMatchObject({
+			confirm_pages: 75,
+			gemini_api_key: "AIzaTest1234567890",
+		});
+		await expect(page.getByText(/Đã lưu \(AIza\.\.\.7890\)/)).toBeVisible();
+		expect(await page.locator("main").innerText()).not.toContain(
+			"AIzaTest1234567890",
+		);
+
+		// 3. Tab 8 -> Worker & Model AI sub-tab
+		await page.getByRole("tab", { name: "Worker & Model AI" }).click();
+		await expect(page.getByText("Worker: Chưa chạy")).toBeVisible();
+		await page.getByRole("button", { name: "Khởi động" }).first().click();
+		await expect(page.getByText(/Worker: Đang chạy/)).toBeVisible();
+		await page
+			.getByRole("button", { name: "Dự toán VRAM & Bản quyền" })
+			.click();
+		await expect(page.getByText(/Đã kiểm tra 2 model/)).toBeVisible();
+		await expect(page.getByText("wd_swinv2_v3")).toBeVisible();
+		await expect(page.getByText("magi_v2")).toBeVisible();
+
+		// 4. Tab 8 -> QA Policy sub-tab
+		await page.getByRole("tab", { name: "Chính sách QA" }).click();
+		await expect(
+			page.getByRole("button", { name: "Lưu chính sách QA" }),
+		).toBeVisible();
+		await page.getByRole("button", { name: "Lưu chính sách QA" }).click();
+		await expect.poll(() => tracker.getQaPolicySaves().length).toBe(1);
+
+		// 5. Tab 8 -> Ops & Maintenance sub-tab + Backfill -> Tab 3 fill
+		await page.getByRole("tab", { name: "Bảo trì & Chẩn đoán" }).click();
+		await page
+			.getByRole("button", { name: "Kiểm tra phần cứng & dịch vụ" })
+			.click();
+		await expect
+			.poll(() => tracker.getOpsTaskCalls().some((t) => t.kind === "probe_env"))
+			.toBe(true);
+		await page
+			.getByRole("button", { name: "Kiểm tra trang còn thiếu" })
+			.click();
+		const fillTab3Btn = page.getByRole("button", {
+			name: /Điền sang Tab 3 \(2 trang\)/,
+		});
+		await expect(fillTab3Btn).toBeVisible();
+		await fillTab3Btn.click();
+
+		// Now on Tab 3: verify OpenAI-compat option exists in VLM select
+		await expect(
+			page.getByRole("tab", { name: "3. Trích xuất" }),
+		).toHaveAttribute("aria-selected", "true");
+		await page.getByLabel("Chọn Backend VLM").click();
+		await expect(
+			page.getByRole("option", { name: /OpenAI-Compatible/ }),
+		).toBeVisible();
+		await page.keyboard.press("Escape");
+
+		// 6. Tab 5 Hybrid search & Tab 7 Parquet export options
+		await page.getByRole("tab", { name: "5. Thư viện đặc trưng" }).click();
+		await page.getByLabel("Chế độ tìm kiếm đặc trưng").click();
+		await expect(
+			page.getByRole("option", { name: /Tìm kiếm lai \(Hybrid\)/ }),
+		).toBeVisible();
+		await page.keyboard.press("Escape");
+
+		await page.getByRole("tab", { name: "7. Xuất dữ liệu" }).click();
+		await page.getByLabel("Định dạng gói xuất bản").click();
+		await expect(
+			page.getByRole("option", { name: /Parquet \(Snappy\)/ }),
+		).toBeVisible();
+		await page.keyboard.press("Escape");
+
+		// 7. Tab 6 Fit Calibration, Check Drift & Golden Set sub-tab
+		await page.getByRole("tab", { name: "6. Duyệt chất lượng" }).click();
+		await page.getByRole("button", { name: "Kiểm Drift" }).click();
+		await expect.poll(() => tracker.getDriftChecks().length).toBe(1);
+		await page.getByRole("button", { name: "Khớp hiệu chuẩn" }).click();
+		await page.getByRole("button", { name: "Chạy khớp hiệu chuẩn" }).click();
+		await expect.poll(() => tracker.getCalibrationFits().length).toBe(1);
+
+		await page.getByRole("tab", { name: "Bộ vàng (Golden Set)" }).click();
+		await page.getByRole("button", { name: "Xem trước phân bổ" }).click();
+		await expect.poll(() => tracker.getGoldenBuildCalls().length).toBe(1);
+		await page.locator("#gold-page-uid").fill("uid-csm-1");
+		await page.getByRole("button", { name: "Lưu nhãn Bộ vàng" }).click();
+		await expect.poll(() => tracker.getGoldenLabelCalls().length).toBe(1);
+		await page.getByRole("button", { name: "Huấn luyện Linear Head" }).click();
+		await expect(page.getByText(/INSUFFICIENT_HUMAN_LABELS/)).toBeVisible();
+	});
+
 	test("passes axe-core WCAG AA (0 serious/critical violations) across all Semantic Lab tabs", async ({
 		page,
 	}, testInfo) => {
@@ -1547,13 +2204,19 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		const axePath = createRequire(cliPkg).resolve("axe-core/axe.min.js");
 
 		const tabQueries = [
-			"curation",
-			"select",
-			"extract",
-			"runs",
-			"library",
-			"review",
-			"exports",
+			"tab=curation",
+			"tab=select",
+			"tab=extract",
+			"tab=runs",
+			"tab=library",
+			"tab=review&sub=hitl",
+			"tab=review&sub=curation",
+			"tab=review&sub=golden",
+			"tab=exports",
+			"tab=settings&sub=config",
+			"tab=settings&sub=runtime",
+			"tab=settings&sub=qa",
+			"tab=settings&sub=ops",
 		];
 
 		await setupSemanticMockRoutes(page, {
@@ -1570,9 +2233,9 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 			summary?: string;
 		}> = [];
 
-		for (const tab of tabQueries) {
-			await openSemanticLab(page, `/semantic-lab?tab=${tab}`);
-			await expect(page.getByRole("tabpanel")).toBeVisible();
+		for (const q of tabQueries) {
+			await openSemanticLab(page, `/semantic-lab?${q}`);
+			await expect(page.getByRole("tabpanel").first()).toBeVisible();
 			await expect(
 				page.locator('[role="status"][aria-label*="Đang tải"]'),
 			).toHaveCount(0, { timeout: 10000 });
@@ -1581,7 +2244,7 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 			).toHaveCount(0, {
 				timeout: 10000,
 			});
-			if (tab === "library") {
+			if (q === "tab=library") {
 				const markStaleBtn = page.getByRole("button", { name: "Đánh dấu cũ" });
 				const exportJsonBtn = page.getByRole("button", {
 					name: "JSON",
@@ -1597,10 +2260,18 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 						]),
 					)
 					.toEqual(["1", "1"]);
-			} else if (tab === "runs") {
+			} else if (q === "tab=runs") {
 				await expect(page.getByText(/\/metrics\/stages/)).toBeVisible({
 					timeout: 10000,
 				});
+			} else if (q === "tab=settings&sub=runtime") {
+				await expect(page.getByText("wd_swinv2_v3")).toBeVisible({
+					timeout: 10000,
+				});
+			} else if (q === "tab=settings&sub=qa") {
+				await expect(
+					page.getByRole("button", { name: "Lưu chính sách QA" }),
+				).toBeVisible({ timeout: 10000 });
 			}
 			await page.evaluate(
 				() =>
@@ -1659,7 +2330,7 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 					}));
 			});
 			for (const v of audit) {
-				allViolations.push({ tab, ...v });
+				allViolations.push({ tab: q, ...v });
 			}
 		}
 
