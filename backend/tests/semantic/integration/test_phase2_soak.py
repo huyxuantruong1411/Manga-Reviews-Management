@@ -27,7 +27,14 @@ def _compact_story_png(seed: int) -> tuple[bytes, str]:
 
 
 class Phase2SoakTests(unittest.IsolatedAsyncioTestCase):
-    @pytest.mark.stage("bun.assemble", "vis.tone_motion", "txt.bubble_type", "cin.pacing", "cur.t4_spread")
+    @pytest.mark.stage(
+        "cur.t2_layout",
+        "bun.assemble",
+        "vis.tone_motion",
+        "txt.bubble_type",
+        "cin.pacing",
+        "cur.t4_spread",
+    )
     async def test_210_page_soak_full_cpu_dag_and_100_percent_second_run_reuse(self) -> None:
         db = InMemoryAsyncDB()
         minio = InMemoryMinioService()
