@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -351,15 +352,42 @@ def default_hf_downloader(
 
             dl_url = f"https://huggingface.co/{hf_id}/resolve/{revision}/{rel_path}"
             part = dest.with_suffix(dest.suffix + ".part")
-            with client.stream("GET", dl_url) as stream:
-                if stream.status_code != 200:
-                    raise ModelVerificationError(
-                        "FILE_DOWNLOAD_FAILED",
-                        f"Failed downloading {rel_path} (HTTP {stream.status_code})",
-                    )
-                with part.open("wb") as fh:
-                    for chunk in stream.iter_bytes(chunk_size=1024 * 1024):
-                        fh.write(chunk)
+            for attempt in range(6):
+                existing_bytes = part.stat().st_size if part.is_file() else 0
+                if expected_size > 0 and existing_bytes > expected_size:
+                    part.unlink(missing_ok=True)
+                    existing_bytes = 0
+                if expected_size > 0 and existing_bytes == expected_size:
+                    break
+                req_headers = {"Range": f"bytes={existing_bytes}-"} if existing_bytes > 0 else {}
+                try:
+                    with client.stream("GET", dl_url, headers=req_headers) as stream:
+                        if stream.status_code == 416 and expected_size > 0 and existing_bytes == expected_size:
+                            break
+                        if stream.status_code not in (200, 206):
+                            raise ModelVerificationError(
+                                "FILE_DOWNLOAD_FAILED",
+                                f"Failed downloading {rel_path} (HTTP {stream.status_code})",
+                            )
+                        file_mode = "ab" if stream.status_code == 206 else "wb"
+                        with part.open(file_mode) as fh:
+                            for chunk in stream.iter_bytes(chunk_size=1024 * 1024):
+                                fh.write(chunk)
+                    if expected_size == 0 or part.stat().st_size >= expected_size:
+                        break
+                except (httpx.HTTPError, httpx.StreamError) as exc:
+                    if attempt == 5:
+                        raise ModelVerificationError(
+                            "FILE_DOWNLOAD_FAILED",
+                            f"Failed downloading {rel_path} after retries: {exc}",
+                        ) from exc
+                    time.sleep(min(10.0, 1.5 * (attempt + 1)))
+            if expected_size > 0 and (not part.is_file() or part.stat().st_size != expected_size):
+                actual_size = part.stat().st_size if part.is_file() else 0
+                raise ModelVerificationError(
+                    "FILE_DOWNLOAD_INCOMPLETE",
+                    f"Downloaded {rel_path} size mismatch ({actual_size} != {expected_size})",
+                )
             part.replace(dest)
             downloaded.append(dest)
 
