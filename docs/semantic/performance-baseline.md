@@ -70,3 +70,60 @@
   - **Run #1**: `completed` (`102 / 102` done, `0` failed, `0` skipped) in `114.875 s`.
   - **Run #2 (Reuse Check)**: `completed` (**`102 / 102` reused**, `units_to_compute = 0`, reuse ratio `1.0000`) in **`0.078 s`**.
   - **Export & Reopen**: Both `records.jsonl` (`6` records) and Snappy `records.parquet` (`6` records) exported cleanly; `assemble_page_record` reopened valid `sf-page-record/1`; production `mangas`/`chapters`/`pages/*` completely untouched.
+
+---
+
+## 6. Real GPU & ONNX Runtime Benchmarks Across 8 Permissive Checkpoints (`UP-01` / `UP-06`)
+
+> Measured on `2026-12-06` via `uv run --project backend python scripts/semantic/bench_gpu_models.py --json .pytest_cache/gpu_bench.json` on `NVIDIA GeForce GTX 1660 Ti` (6,144 MB VRAM). Each model ran inside an isolated fresh `services/semantic-runtime/.venv` subprocess (`cold_infer_ms` on unit 1, steady-state `infer_ms` on unit 2).
+
+| Model | Stage | Runtime / Dtype | Load (ms) | Cold Infer (ms) | Steady Infer (ms) | Peak CUDA VRAM (MB) | Load % of Total | `UP-06` Keep-Warm (>=10%) |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| `wd_swinv2_v3` | `ctx.tags` | `onnxruntime` (CPU EP) | `977.58` | `7352.87` | `8204.81` | `0.0` | `10.65%` | `true` |
+| `dwpose_onnx` | `chr.pose` | `onnxruntime` (CPU EP) | `329.99` | `46.0` | `33.84` | `0.0` | `90.7%` | `true` |
+| `manga109_yolo` | `bun.layout` | `onnxruntime` (CPU EP) | `269.26` | `126.12` | `107.84` | `0.0` | `71.4%` | `true` |
+| `depth_anything_v2_small` | `cin.depth` | PyTorch CUDA `float16` | `3797.56` | `751.48` | `298.63` | `179.22` | `92.71%` | `true` |
+| `manga_ocr_base` | `txt.ocr` | PyTorch CUDA `float16` | `4199.9` | `869.54` | `193.03` | `235.89` | `95.61%` | `true` |
+| `dinov2_vitl14_reg` | `vis.dino` | PyTorch CUDA `float16` | `4430.82` | `1968.99` | `1663.38` | `628.34` | `72.71%` | `true` |
+| `bge_m3` | `txt.embed` | PyTorch CUDA `float16` | `7141.75` | `435.73` | `90.77` | `1093.1` | `98.74%` | `true` |
+| `siglip2_so400m_naflex` | `vis.siglip2` | PyTorch CUDA `float16` | `10923.37` | `1198.63` | `852.75` | `2205.18` | `92.76%` | `true` |
+
+- **VRAM Safety Margin (`gpu6`)**: Maximum single-model CUDA peak (`siglip2_so400m_naflex`) is `2,205.18 MB` in `float16` (well within the `6,144 MB` GTX 1660 Ti budget when GPU stages execute sequentially under `SemanticGpuLock`).
+- **ONNX Runtime Note**: Base `services/semantic-runtime/.venv` installs CPU `onnxruntime` (`CUDAExecutionProvider` absent unless `onnxruntime-gpu` is installed), hence `peak_vram_mb = 0.0` for the 3 ONNX models.
+- **`UP-06` Finding**: Every checkpoint exhibits `load_pct >= 10.65%` (`72.71%`–`98.74%` across the 5 PyTorch CUDA models). Furthermore, `SemanticJobExecutor.execute_single_unit_in_chunk` currently dispatches 1 unit per subprocess (`executor.py`), causing repeated cold reloads in single-unit orchestrator runs and justifying persistent keep-warm workers (`UP-06`, planned future optimization).
+
+---
+
+## 7. 30-Page Real-Manga Character-Chain A/B (`UP-04`)
+
+> Measured on `2026-12-06` via `uv run --project backend python scripts/semantic/ab_character_chain.py --pages 30 --json .pytest_cache/ab_char_30.json` across `30` non-blank real manga pages (`3` mangas, `4` multi-page chapters, read-only MongoDB/MinIO -> `InMemoryAsyncDB`, `0` production writes). Stages executed batched per stage call so each checkpoint loaded once per arm.
+
+| Metric | Arm A: Heuristic Baseline (Empty `semantic_models_dir`) | Arm B: Real Checkpoints (`manga109_yolo`, `manga_ocr_base`, `dwpose_onnx`, `wd_swinv2_v3`, `dinov2_vitl14_reg`) |
+|---|---:|---:|
+| Stages executed | `bun.layout`, `bun.order`, `bun.layers`, `txt.ocr`, `bun.links`, `bun.assemble`, `seq.reid` | + `chr.pose`, `ctx.tags`, `vis.dino` |
+| Wall elapsed (`s`) | `115.171` | `663.865` |
+| `bun.layout` model pages | `0 / 30` | `30 / 30` |
+| Faces / Bodies detected | `0 / 0` | `48 / 61` (`109` entities) |
+| `bun.links` `speaker_links_total` | `775` | `80` |
+| `speaker_links_to_character` (`face_`/`body_`/`ent_`) | `0` (`0%`) | `63` (`78.75%`) |
+| `chr.pose` characters / keypoints | `0 / 0` | `109 / 14497` (`133` pts each) |
+| `ctx.tags` panels / general tags | `0 / 0` | `134 / 1418` |
+| `seq.reid` entities / clusters | `0 / 0` | `109 / 83` |
+| `seq.reid` `cannot_link_violations` | `0` | `0` |
+
+- **Takeaway**: Installing real permissive checkpoints unlocks full character-grounded speaker attribution (`0 -> 63` character speaker links), wholebody pose (`14,497` keypoints), dense Danbooru-style panel tagging (`1,418` general tags across `134` panels), and conservative DINOv2 Re-ID (`109` entities -> `83` clusters with `0` same-panel cannot-link violations).
+
+---
+
+## 8. Post-`UP-01` Release Soak (`1,020` Pages) & Calibration Dry-Run (`SF-701` / `UP-02`)
+
+> Re-run on `2026-12-06` after installing all 8 permissive checkpoints and fixing `_ReadOnlyMinioProxy.put_object_bytes` return value (`True` -> enabling `bun.layers` artifact commit through the proxy).
+
+- **Soak (`scripts/semantic/soak_release.py --pages 1020`)**:
+  - `real_mangas_sampled = 4`, `real_pages_soaked = 1020`, `t1_integrity_ok = 1020`, `t1_dedup_clusters = 0`, `t1_elapsed_s = 40.411 s` (`25.24 pages/s`).
+  - Vertical Slice (`6` pages x `9` stages = `102` planned units): Run #1 `completed` (`102 / 102` done, `0` failed, `0` skipped) in `65.376 s`; Run #2 (`102 / 102` reused, `units_to_compute = 0`) in `0.032 s`.
+  - Exports & Reopen: `export_jsonl_records = 6`, `export_parquet_records = 6`, `reopened_schema = "sf-page-record/1"`.
+  - Memory & Safety: `rss_start_mb = 105.32`, `rss_peak_mb = 301.73`, `rss_end_mb = 301.73`, `prod_db_untouched = true`.
+- **Dry-Run Curation Calibration (`scripts/semantic/calibrate_curation.py --sample 200 --dry-run`)**:
+  - `run_id = "cal-e34f69d4629f"`, `sample_size = 198`, `excluded_or_review_ratio = 0.1313`, `what_if_changed = 1`.
+  - Acceptance: `status = "uncalibrated_insufficient_labels"`, `accepted = false`, `n_labels = 0 / 100`, `n_junk = 0 / 30` -> zero fake labels or auto-applied threshold mutations.

@@ -88,8 +88,9 @@ class _ReadOnlyMinioProxy:
             return self._mem[key]
         return self._real.get_object_stream(key)
 
-    def put_object_bytes(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None:
+    def put_object_bytes(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> bool:
         self._mem[key] = (data, content_type)
+        return True
 
     def delete_object(self, key: str) -> None:
         self._mem.pop(key, None)
