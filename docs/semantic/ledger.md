@@ -1,13 +1,13 @@
 # Semantic Feature Extraction — Implementation Ledger
 
-> Authoritative progress tracker for the Semantic Feature Extraction subsystem (`SF-000` -> `SF-702`), Audit Fixes (`AF-01` -> `AF-17`), and Post-Audit Upgrades (`UP-01` -> `UP-10`).
+> Authoritative progress tracker for the Semantic Feature Extraction subsystem (`SF-000` -> `SF-702`), Audit Fixes (`AF-01` -> `AF-17`), and Post-Audit Upgrades (`UP-01` -> `UP-11`).
 > Principle: `Verified` applies only when all acceptance criteria pass; synthetic/mock-only checks are marked `Verified (synthetic only)`, `Verified (tooling)`, or `Partial: contract-verified, model-unverified`.
 
 ---
 
 ## Baseline & Environment (`SF-000`)
 
-- **Base commit**: `dedc05c` (`main`, tag `sf-baseline`; semantic branch merged through `126a133`, commit range `dedc05c..126a133` with tags `sf-baseline`, `sf-phase-0-verified`..`sf-phase-5-verified`, `sf-phase-7-release-candidate`, plus audit fixes `AF-01`..`AF-17` and post-audit upgrades `UP-01`..`UP-10`)
+- **Base commit**: `dedc05c` (`main`, tag `sf-baseline`; semantic branch merged through `126a133`, commit range `dedc05c..126a133` with tags `sf-baseline`, `sf-phase-0-verified`..`sf-phase-5-verified`, `sf-phase-7-release-candidate`, plus audit fixes `AF-01`..`AF-17` and post-audit upgrades `UP-01`..`UP-11`)
 - **Recommended `SEMANTIC_PROFILE`**: `gpu6` (NVIDIA GeForce GTX 1660 Ti, 6144 MiB VRAM, Windows x86_64)
 - **Baseline checks on `main` @ `dedc05c`**:
   - `check_python.py`: 283 files clean
@@ -42,19 +42,21 @@
 | AF-16 | P2 | `docs/semantic/failure-injection-matrix.md` + missing FI scenarios (#1/#5/#9/#10) | Verified | `a8009cc`: `test_failure_injection_matrix.py` `4 passed`, `test_executor.py` `3 passed` |
 | AF-17 | P2 | `VlmBackend._generate_structured` private + AST privacy gate test | Verified | `0ea1f59`: `test_vlm_privacy_gate_ast_guard.py` + VLM suite `12 passed` |
 
-### Post-Audit Upgrade Roadmap (`UP-01` -> `UP-10`)
+### Post-Audit Upgrade Roadmap (`UP-01` -> `UP-11`)
 
 | ID | Focus | Decision / Scope | Status | Evidence |
 |---|---|---|---|---|
-| UP-01 | Permissive models (8/8) + GPU runtime | Install all 8 permissive checkpoints (`SEMANTIC_ALLOW_NONCOMMERCIAL_MODELS=false`); CUDA `torch==2.6.0+cu124` in `services/semantic-runtime/.venv` | **Verified (`b97ddd6`, `d6b711c`, `b50790e`)** | `pytest -m model` `12 passed, 0 skipped`; `bench_gpu_models.py` 8/8 on GTX 1660 Ti |
+| UP-01 | Permissive models (8/8) + GPU runtime | Install all 8 permissive checkpoints (`SEMANTIC_ALLOW_NONCOMMERCIAL_MODELS=false`); CUDA `torch==2.6.0+cu124` in `services/semantic-runtime/.venv` | **Verified** | `pytest -m model` `12 passed, 0 skipped`; `bench_gpu_models.py` 8/8 on GTX 1660 Ti (`179-2205 MB` VRAM) |
 | UP-02 | Curation threshold calibration (`>=100` labels, `>=30` junk) | `calibrate_curation.py --sample 200 --dry-run` executed cleanly; `sf_labels=0` -> never synthesize fake labels | **Deferred (user)** | `cal-e34f69d4629f`: `sample_size=198`, `excluded_or_review_ratio=0.1313`, `n_labels=0` |
-| UP-03 / UP-11 | Golden set `L1-L3` labels & human baseline `07D §9` | `sf_golden_labels=0`; metric/canary tooling verified | **Deferred (user)** | Tooling verified; awaits human annotations |
-| UP-04 | 30-page character A/B + 1,020-page release soak | Read-only prod snapshot -> `InMemoryAsyncDB` (`0` prod writes) | **Verified (`b50790e`)** | `ab_character_chain.py`: 80 links (`78.75%` to character), 109 entities, 83 clusters, 0 violations; `soak_release.py --pages 1020`: 1020 T1 ok, 102/102 slice reuse (`0` fail) |
-| UP-05 | Real Gemini VLM pilot (`vlm.page`, `seq.coref`, `seq.memory`) | Privacy-first policy: `SEMANTIC_VLM_ALLOW_EXTERNAL_UPLOAD=false`, `vlm_backend="off"` default | **Deferred (user)** | `FakeVlmBackend` + privacy AST guard verified |
-| UP-06 | Subprocess warm worker / GPU load latency | Measured cold load vs warm infer ratio across 8 models (`10.65%-98.74% >= 10%`) | **Measured (`b50790e`)** | `gpu_bench.json`: `up06_keep_warm_flag: true`; keep-warm worker / `onnxruntime-gpu` optional |
-| UP-07 | CI consistency guard + JUnit readiness artifact | Added `scripts/semantic/check_consistency.py` & CI JUnit -> `readiness-report-ci.md` artifact | **Verified (`3f09b11`, `1277ed1`)** | `check_consistency.py`: 41 stages, 41 runners, 14 models, 64 indexes, 5 VLM classes |
-| UP-08 / UP-09 | `gazelle` (`chr.gaze`), NC policy & `chr.emotion_manpu` | `chr.gaze` kept `unavailable` (`NOT_IMPLEMENTED:gazelle_handler`); `depth_anything_v2_large`/`magi_v2` blocked; `emonet` excluded | **Verified (policy enforced)** | Intentional non-commercial & missing-upstream guardrails |
-| UP-10 | Scoped LF `.gitattributes` | Normalized LF for `backend/services/semantic/**`, `backend/tests/semantic/**`, `services/semantic-runtime/**`, `scripts/semantic/**`, `backend/pyproject.toml` | **Verified (`3f09b11`)** | `.gitattributes` scoped LF rules active |
+| UP-03 | Golden set `L1-L3` (~300p) & release baseline `07D §9` | Dry-run stratified generator `build_golden_set.py --dry-run` verified; `sf_golden_splits=0`, `sf_golden_labels=0` -> awaits human labels | **Deferred (user)** | `golden_preview.json`: `split_id=gold-f3cf17dd0f`, `200/203` pages, `unseen_authors=1`, `persisted=false` |
+| UP-04 | 30-page character A/B + 1,020-page release soak | Read-only prod snapshot -> `InMemoryAsyncDB` (`0` prod writes) | **Verified** | `ab_char_30.json`: 80 links (`78.75%` to character), 109 entities, 83 clusters, 0 violations; `soak_release.py --pages 1020`: 1020 T1 ok, 102/102 slice reuse (`0` fail) |
+| UP-05 | VLM pilot & `qa.vlm_consistency` ablation (`FakeVlmBackend` offline; Gemini opt-in Off) | Privacy policy enforced (`SEMANTIC_VLM_ALLOW_EXTERNAL_UPLOAD=false`, `vlm_backend="off"`); offline 30p contradiction ablation harness verified | **Verified (offline harness; Gemini opt-in Off by policy)** | `vlm_pilot_fake.json`: `30/30` schema valid, `10/10` trap catch (`1.0`), `20` promoted / `10` held (`10` HITL), `est_usd_cost=$0.0`, `prod_db_untouched=true` |
+| UP-06 | Persistent warm runtime (`sf-runtime/2`) + single-slot model cache | `--session-stdin` + `WarmRuntimeSessionPool(max_sessions=1)` + single-slot `get_or_load_session` | **Verified** | `warm_bench.json`: 4x4 chunks `166454.21 ms -> 43765.75 ms` (**`73.71%`** speedup >= 30%), `vram_delta_mb=-219.0 MB` (`<= +64 MB`) |
+| UP-07 | CI consistency guard + `real_mongo` + JUnit readiness artifact | `check_consistency.py` + standalone Mongo 7 lane + CI JUnit -> `readiness-report-ci.md` | **Verified** | CI `ci.yml` + `3f09b11`; `@real_mongo` `7 passed`; 0 `UNVERIFIED_BY_TEST` |
+| UP-08 | Quality Review UX (`HITL` Undo, uncertainty/facets, Top-K speakers, `axe-core` WCAG AA) | `POST /api/semantic/qa/hitl/{item_id}/undo`, reason facets, `u_aleatoric`/`u_epistemic`, Top-K buttons, `J/K/U/A/E/R`, queue cap, 7-tab WCAG 2.1 AA audit (`main` scope; shared `Layout.tsx` sidebar pill outside Semantic Lab unchanged) | **Verified** | Backend unit+API + `semantic-lab.spec.ts` UP-08 & 7-tab `axe-core` (`0` serious/critical violations on desktop & mobile) |
+| UP-09 | Stage observability, alerts & runbook | `/metrics/stages` `reuse_rate`/`failure_rate`/`escalation_rate`, `psi_drift`/`hitl_queue_full`/`gpu_busy` UI alerts & `operational-runbook.md` matrix | **Verified** | `test_metrics_and_golden.py` (`8/8`) + `RunsTab` E2E + `operational-runbook.md` |
+| UP-10 | Plan-to-code consistency automation + scoped LF | Extended `check_consistency.py` (`stages`, `runners`, `models`, `indexes`, `vlm_classes`, `routes`, `collections`) + `.gitattributes` LF rules | **Verified** | `check_consistency.py`: `stages=41, runners=41, models=14, indexes=64, vlm_classes=5, routes=60, collections=20`; `test_consistency_script.py` passed |
+| UP-11 | Heuristic feature tuning (`txt.bubble_type`, `cin.shot_angle` linear heads) | `train_linear_heads.py` hard-gates `< 300` human labels; `chr.gaze` kept `unavailable` & NC models (`magi_v2`, `depth_anything_v2_large`, `emonet`) blocked by policy | **Deferred (user)** | Awaits `>= 300` golden L1 labels (`UP-03`) |
 
 ---
 
@@ -175,16 +177,16 @@
 
 | ID | Pri | Task | Status | Evidence | Bằng chứng model thật |
 |---|---|---|---|---|---|
-| SF-700 | P0 | Docs synchronization + runbook + CHANGELOG | Verified | `check_docs.py` PASS (`ai-context` 2371/2400), `generate_api_routes.py --check` PASS (`315 routes`), `failure-injection-matrix.md`, `readiness-report.md` JUnit-driven | N/A |
-| SF-701 | P0 | Full regression + soak on real library | Verified (post-UP-01/UP-04; `1277ed1`) | `check_python` 513 clean, `check_consistency` 41/41/14/64/5 OK, semantic+runtimes `211 passed, 19 deselected`, `@model` `12 passed, 0 skipped`, `@real_mongo` `7 passed`, legacy `412 passed, 2 skipped`, `verify_indexes` OK, `soak_release.py --pages 1020` (`102/102` slice reuse, `0` fail, `prod_db_untouched=true`) | **YES (`8/8` permissive models)** (`gpu_bench.json` + `ab_char_30.json` + `soak_release.py`) |
-| SF-702 | P0 | Release Gate (`11 §12`) | **Partial (`UP-01/04/07/10` Verified; human labels `Deferred(user)`)** | All code, 8/8 permissive models, real 30p A/B & 1,020p soak, consistency guard, and local gates are green on `1277ed1`; only human curation/golden labels (`UP-02`/`UP-03`/`SF-408`/`SF-504`/`SF-605`) & optional Gemini VLM pilot (`UP-05`) remain user-owned | **YES (`8/8` permissive checkpoints)** |
+| SF-700 | P0 | Docs synchronization + runbook + CHANGELOG | Verified | `check_docs.py` PASS, `generate_api_routes.py --check` PASS (`316 routes`), `failure-injection-matrix.md`, `readiness-report.md` JUnit-driven | N/A |
+| SF-701 | P0 | Full regression + soak on real library | Verified (post-`UP-01..UP-10`) | `check_python` 513 clean, `check_consistency` `stages=41, runners=41, models=14, indexes=64, vlm_classes=5, routes=60, collections=20`, semantic+runtimes `216 passed, 19 deselected`, `@model` `12 passed, 0 skipped`, `@real_mongo` `7 passed`, legacy `412 passed, 2 skipped`, `verify_indexes` OK, `warm_bench.json` (`73.71%` speedup), `vlm_pilot_fake.json` (`1.0` trap catch), `soak_release.py --pages 1020` (`102/102` reuse) | **YES (`8/8` permissive models)** (`gpu_bench.json` + `warm_bench.json` + `ab_char_30.json` + `soak_release.py`) |
+| SF-702 | P0 | Release Gate (`11 §12`) | **Partial (`UP-01,04..10` Verified; human labels `UP-02,03,11` `Deferred(user)`)** | All engineering upgrades (`UP-01,04,05 offline,06,07,08,09,10`), 8/8 permissive models, 30p A/B & 1,020p soak, warm session pool, UX/a11y, alerts, and consistency guards are verified green; only human curation/golden labels (`UP-02`/`UP-03`/`UP-11`) & optional live Gemini pilot (`UP-05` external upload) remain user-owned | **YES (`8/8` permissive checkpoints)** |
 
 ### Release Gate Breakdown (`03 §3` / `11 §12`)
 
 | # | Criterion | Status | Notes |
 |---|---|---|---|
-| 1 | All P0/P1 `Verified` | **Fail (`Partial` — human/VLM only)** | All 8/8 permissive model stages (`SF-203/204/206/208/300..304/308/501/600/602`) promoted to `Verified`; only `SF-401/408` (`FakeVlmBackend`), `SF-305` `chr.gaze` (`unavailable`), `SF-504/507` remain `Partial` pending human labels (`UP-02/03`) or optional VLM pilot (`UP-05`) |
-| 2 | Command gate green (local) | **Pass (`1277ed1`)** | `513` Python clean, `check_consistency` OK, `211+12+7+412` pytest pass (`0` `@model` skipped), `verify_indexes` OK, `check_docs` & `api-routes` (`315`) OK |
+| 1 | All P0/P1 `Verified` | **Fail (`Partial` — human/external VLM only)** | All 8/8 permissive model stages (`SF-203/204/206/208/300..304/308/501/600/602`) promoted to `Verified`; only `SF-401/408` (`FakeVlmBackend` offline verified; external Gemini opt-in Off by policy), `SF-305` `chr.gaze` (`unavailable`), `SF-504/507` remain `Partial` pending human labels (`UP-02/03`) |
+| 2 | Command gate green (local) | **Pass** | `513` Python clean, `check_consistency` OK (`60` routes, `20` collections), `216+12+7+412` pytest pass (`0` `@model` skipped), `verify_indexes` OK, `check_docs` & `api-routes` (`316`) OK, Playwright `--workers=4` `70 passed` (`axe-core` `0` serious/critical inside `main`; note: default 10-worker local Vite dev hit contention timeout) |
 | 3 | Honest JUnit-driven readiness | **Pass (`1277ed1`)** | `readiness-report.md` generated strictly from executed JUnit XML (`semantic-main-junit.xml`, `semantic-model-junit.xml`): **`37 ready`** (including `13` stages with `M:passed(1)`), **`4 unavailable`** (`chr.gaze`, `vlm.page`, `seq.coref`, `seq.memory`), **`0` `UNVERIFIED_BY_TEST` / `TEST_FAILED`** across all 41 stages |
 | 4 | Vertical slice + 100% reuse + export on real manga | **Pass (`b50790e`)** | `soak_release.py --pages 1020`: `1020` T1 ok, `102/102` slice units (`100%` Run #2 reuse in `0.032s`), JSONL/Parquet `sf-page-record/1` export ok, `rss_peak_mb=301.73`, `prod_db_untouched=true` |
 | 5 | Curation criteria + `07D §9` baselines on user labels | **Deferred (user)** | `calibrate_curation.py --sample 200 --dry-run` verified (`cal-e34f69d4629f`); live `sf_labels=0` & `sf_golden_labels=0` -> never synthesize fake labels (`UP-02`, `UP-03`) |

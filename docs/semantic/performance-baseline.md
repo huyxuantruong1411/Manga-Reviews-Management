@@ -127,3 +127,36 @@
 - **Dry-Run Curation Calibration (`scripts/semantic/calibrate_curation.py --sample 200 --dry-run`)**:
   - `run_id = "cal-e34f69d4629f"`, `sample_size = 198`, `excluded_or_review_ratio = 0.1313`, `what_if_changed = 1`.
   - Acceptance: `status = "uncalibrated_insufficient_labels"`, `accepted = false`, `n_labels = 0 / 100`, `n_junk = 0 / 30` -> zero fake labels or auto-applied threshold mutations.
+
+---
+
+## 9. Persistent Warm Session Benchmark (`sf-runtime/2` vs `sf-runtime/1`, `UP-06`)
+
+> Measured on `2026-12-06` via `uv run --project backend python scripts/semantic/bench_warm_session.py --out .pytest_cache/warm_bench.json` across `4` consecutive single-unit chunks per GPU stage (`NVIDIA GeForce GTX 1660 Ti`, 6,144 MiB WDDM). `nvidia-smi` samples system-wide GPU memory on shared WDDM, explaining minor transient fluctuations between desktop processes.
+
+| Stage | Model | Cold 4x Total (ms) | Warm 4x Total (ms) | Warm Chunks 2..4 (ms) | Speedup | Cold Peak VRAM (MB) | Warm Peak VRAM (MB) | Delta VRAM (MB) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `txt.embed` | `bge_m3` | `42083.14` | `10884.14` | `352.66 / 258.96 / 191.69` | **`74.14%`** | `3106.0` | `3247.0` | `+141.0` |
+| `txt.ocr` | `manga_ocr_base` | `32857.95` | `8597.84` | `200.26 / 200.42 / 197.63` | **`73.83%`** | `4466.0` | `2119.0` | `-2347.0` |
+| `cin.depth` | `depth_anything_v2_small` | `33624.03` | `7980.13` | `259.15 / 261.39 / 177.7` | **`76.27%`** | `4124.0` | `4247.0` | `+123.0` |
+| `vis.siglip2` | `siglip2_so400m_naflex` | `57889.09` | `16303.64` | `954.08 / 972.38 / 950.56` | **`71.84%`** | `4124.0` | `4122.0` | `-2.0` |
+| **Overall (4x4)** | **Single-slot pool** | **`166454.21`** | **`43765.75`** | **Sub-second steady chunks** | **`73.71%`** | **`4466.0`** | **`4247.0`** | **`-219.0`** |
+
+- **Acceptance (`UP-06`)**: `speedup_pct = 73.71%` (target `>= 30%`) and `vram_delta_mb = -219.0 MB` (target `<= +64 MB` on 6 GB VRAM) — **PASS**.
+
+---
+
+## 10. Offline VLM + `qa.vlm_consistency` 30-Page Ablation (`UP-05`) & Golden Dry-Run (`UP-03`)
+
+> Privacy & cost guardrail preserved: `SEMANTIC_VLM_ALLOW_EXTERNAL_UPLOAD=false` and `SEMANTIC_VLM_BACKEND=off`. Executed completely offline against `30` real manga pages snapshot read-only into `InMemoryAsyncDB` via `uv run --project backend python scripts/semantic/pilot_vlm.py --backend fake --pages 30 --out .pytest_cache/vlm_pilot_fake.json`.
+
+| Metric | Value | Notes |
+|---|---:|---|
+| Pages evaluated (`FakeVlmBackend`) | `30` | Real library pages loaded read-only; `prod_db_untouched = true` |
+| Schema-valid `vlm.page` payloads | `30 / 30` (`100.0%`) | `VlmPageStage.validate()` + non-empty `claims` |
+| Seeded contradiction traps (`holding` `katana` vs `hands_free=True`) | `10` | `0 / 10` flagged without `qa.vlm_consistency` |
+| Caught by `qa.vlm_consistency` | **`10 / 10` (`100.0%`)** | All `10` traps stayed `held` & enqueued into `sf_hitl_items` |
+| Clean pages promoted after consistency | `20 / 20` | Promoted to `published`; total `held_count = 10` |
+| Latency / External tokens / Cost | `p50 = 1.0 ms`, `p95 = 1.0 ms` | `external_upload_allowed = false`, `est_usd_cost = $0.00` |
+
+- **Golden Set Dry-Run (`UP-03`)**: `uv run --project backend python scripts/semantic/build_golden_set.py --target-n 200 --unseen-ratio 0.20 --dry-run --out .pytest_cache/golden_preview.json` -> `dry_run = true`, `persisted = false`, `split_id = "gold-f3cf17dd0f"`, `population_size = 203`, `selected_count = 200`, `unseen_authors = 1` (live `sf_labels = 0`, `sf_golden_splits = 0`, `sf_golden_labels = 0`, `sf_hitl_items = 0`).
