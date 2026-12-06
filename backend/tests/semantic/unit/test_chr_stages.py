@@ -111,7 +111,11 @@ class ChrStagesTests(unittest.IsolatedAsyncioTestCase):
                 },
             },
         )
-        res = [r async for r in stage.run([u], {})][0]
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            sem_empty = SemanticSettings.from_app_settings(
+                Settings(_env_file=None, semantic_enabled=True, semantic_models_dir=tmp_dir)
+            )
+            res = [r async for r in stage.run([u], {"sem_settings": sem_empty})][0]
         assert isinstance(res, UnitResult)
         self.assertEqual(res.mode, "tag_mapped")
         self.assertEqual(stage.validate(res), [])

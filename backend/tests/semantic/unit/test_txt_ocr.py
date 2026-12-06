@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import io
+import tempfile
 import unittest
 from unittest.mock import patch
 
 import numpy as np
+import pytest
 from PIL import Image, ImageDraw, ImageFont
 
+from backend.config import Settings
+from backend.services.semantic.config import SemanticSettings
 from backend.services.semantic.stages.base import ExecutionUnit
 from backend.tests.fixtures.semantic.in_memory_infra import InMemoryAsyncDB
 
@@ -50,6 +54,7 @@ def _render_clean_speech_page(lines: list[str]) -> bytes:
     return buf.getvalue()
 
 
+@pytest.mark.stage("txt.ocr")
 class TxtOcrStageTests(unittest.IsolatedAsyncioTestCase):
     async def test_txt_ocr_clean_cer_and_vietnamese_diacritics_preservation(self) -> None:
         from backend.services.semantic.stages.txt_ocr import TxtOcrStage, normalize_ocr_text
@@ -79,7 +84,11 @@ class TxtOcrStageTests(unittest.IsolatedAsyncioTestCase):
                 },
             },
         )
-        res = [r async for r in stage.run([unit], {})][0]
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            sem_empty = SemanticSettings.from_app_settings(
+                Settings(_env_file=None, semantic_enabled=True, semantic_models_dir=tmp_dir)
+            )
+            res = [r async for r in stage.run([unit], {"sem_settings": sem_empty})][0]
         texts = res.payload["texts"]
         self.assertGreaterEqual(len(texts), 1)
         joined = " ".join(t["normalized"] for t in texts)
@@ -114,7 +123,11 @@ class TxtOcrStageTests(unittest.IsolatedAsyncioTestCase):
                 "bun.order": {"panels": [], "balloons": []},
             },
         )
-        res_noise = [r async for r in stage.run([u_noise], {})][0]
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            sem_empty = SemanticSettings.from_app_settings(
+                Settings(_env_file=None, semantic_enabled=True, semantic_models_dir=tmp_dir)
+            )
+            res_noise = [r async for r in stage.run([u_noise], {"sem_settings": sem_empty})][0]
         self.assertEqual(res_noise.payload["texts"], [])
         self.assertGreaterEqual(res_noise.payload["rejected_noise_count"], 1)
 
