@@ -1,6 +1,29 @@
 # Semantic Feature Extraction — Operational Runbook
 
-> **Status**: Release Candidate (`SF-700`, Phases 0–7 verified locally). Covers model setup, workers, stuck jobs/DLQ recovery, GC/reconcile/backfill, and backup/restore (`11 §12` item 8).
+> **Status**: Release Candidate (`SF-700`, Phases 0–7 + GUI Control Plane verified locally). Covers zero-CLI GUI setup & operations, model setup, workers, stuck jobs/DLQ recovery, GC/reconcile/backfill, and backup/restore (`11 §12` item 8).
+
+---
+
+## 0. GUI-First Quick Start (Zero CLI Required)
+
+End users can launch, enable, configure, operate, and maintain **Phòng đặc trưng** (`/semantic-lab`) strictly through the browser GUI:
+
+1. **One-Click Local Stack Launcher**:
+   - Start Docker infrastructure (Redis/MinIO), Backend FastAPI (`http://127.0.0.1:8000`), and Frontend (`http://localhost:5173`) together:
+     - `pnpm run app:start` (runs `scripts/start_app.ps1`; pass `-AutoStartWorker` to also start `arq:semantic`)
+     - Stop managed local processes: `pnpm run app:stop` (`scripts/stop_app.ps1`)
+2. **One-Click Activation**:
+   - Toggle **Phòng đặc trưng ngữ nghĩa (Semantic Lab)** inside the header **Global Settings** modal, OR click **"Bật Phòng đặc trưng ngay"** on `/semantic-lab` when disabled (`503 SEMANTIC_DISABLED` stays enforced until enabled).
+   - Both persist to MongoDB (`settings._id = "semantic_config"`), apply live across routers/workers, and optionally sync to `backend/.env` without manual file edits.
+3. **Tab 8 — `8. Cài đặt & Vận hành` (`/semantic-lab?tab=settings`)**:
+   - **`Cài đặt hệ thống` (`?sub=config`)**: Full GUI editor for all `SEMANTIC_*` runtime, directory, privacy (`vlm_backend`, `vlm_allow_external_upload`, `allow_noncommercial_models`), quota, lease, custom config path, and masked API key fields (`GEMINI_API_KEY`, `SEMANTIC_VLM_OPENAI_API_KEY` — keys are write-only, never echoed in plaintext in API responses or `audit_logs`), plus safe-default reset.
+   - **`Worker & Model AI` (`?sub=runtime`)**: Live MongoDB/Redis/MinIO/CUDA health badges, `arq:semantic` Start/Stop/Restart controls + log tail, and the full 14-model catalog with dry-run VRAM/license planner, SHA-256 install/verify, NC license modal confirmation, and uninstall.
+   - **`Chính sách QA` (`?sub=qa`)**: Typed editor for `QaPolicyConfig` (`config_hash` badge, Save to `semantic_qa_policy.local.yaml`, and Reset to repo defaults).
+   - **`Bảo trì & Chẩn đoán` (`?sub=ops`)**: GC dry-run/live, MongoDB <-> LanceDB vector reconcile, single-stage Backfill -> 1-click fill into Tab 3, BSON backup & restore drill (enforced outside repo root), plus allowlisted async diagnostics (`probe_env`, `check_consistency`, `report_readiness`, `bench_warm_session`, `pilot_vlm`) and ops task history.
+4. **Tab 6 — `6. Duyệt chất lượng` (`/semantic-lab?tab=review`)**:
+   - Three isolated sub-tabs (`Duyệt HITL`, `Gán nhãn Tinh tuyển`, `Bộ vàng (Golden Set)`) eliminating `K` key shortcut conflicts; **`QaOverview`** exposes 1-click **`Khớp hiệu chuẩn`** and **`Kiểm Drift`**. **`Bộ vàng`** provides stratified dry-run/build split preview, page-by-page L1/L2/L3 visual annotation, `eval_canary`/`eval_release` checks, and `train_linear_heads` (`n / 300` progress bar & gate).
+
+*(The CLI commands in Sections 1–6 remain available as optional fallbacks for headless automation and CI.)*
 
 ---
 
