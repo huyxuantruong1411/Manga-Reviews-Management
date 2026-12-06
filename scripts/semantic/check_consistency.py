@@ -43,6 +43,8 @@ def run_consistency_checks(
     stage_model_keys: dict[str, list[str]] | None = None,
     index_tuples: Iterable[tuple[Any, ...]] | None = None,
     vlm_classes: Iterable[type[Any]] | None = None,
+    route_paths: set[str] | None = None,
+    indexed_collections: set[str] | None = None,
     expected_stage_count: int = 41,
 ) -> tuple[list[str], dict[str, int]]:
     """Run all semantic consistency invariants and return `(errors, stats)`."""
@@ -141,12 +143,74 @@ def run_consistency_checks(
         if not callable(getattr(cls, "_generate_structured", None)):
             errors.append(f"VlmBackend class '{cls.__name__}' missing callable '_generate_structured'")
 
+    # (f) Semantic FastAPI router exposes all canonical API endpoints (`UP-10`)
+    if route_paths is None:
+        from backend.routers.semantic import router as semantic_router
+
+        route_paths = {str(getattr(r, "path", "")) for r in semantic_router.routes}
+    required_routes = {
+        "/capabilities",
+        "/curation/summary",
+        "/curation/pages",
+        "/selection/preview",
+        "/page-sets",
+        "/jobs",
+        "/metrics/stages",
+        "/pages",
+        "/exports",
+        "/search",
+        "/qa/summary",
+        "/qa/hitl",
+        "/qa/hitl/{item_id}/resolve",
+        "/qa/hitl/{item_id}/undo",
+        "/qa/calibration",
+        "/qa/drift",
+        "/qa/publish-hold",
+        "/graph/characters",
+        "/graph/neighbors",
+    }
+    norm_routes = {p.removeprefix("/api/semantic") for p in route_paths}
+    missing_routes = sorted(required_routes - norm_routes)
+    if missing_routes:
+        errors.append(f"Semantic router missing canonical endpoints: {missing_routes}")
+
+    # (g) Canonical sf_* MongoDB collections have at least one declared index (`UP-10`)
+    if indexed_collections is None:
+        indexed_collections = {str(item[0]) for item in index_tuples}
+    required_collections = {
+        "sf_artifacts",
+        "sf_curation_runs",
+        "sf_drift_snapshots",
+        "sf_exports",
+        "sf_feature_heads",
+        "sf_features",
+        "sf_golden_labels",
+        "sf_graph_edges",
+        "sf_graph_nodes",
+        "sf_hitl_items",
+        "sf_job_chunks",
+        "sf_job_pages",
+        "sf_jobs",
+        "sf_labels",
+        "sf_model_registry",
+        "sf_page_bundles",
+        "sf_page_curation",
+        "sf_page_set_items",
+        "sf_page_sets",
+        "sf_stage_runs",
+    }
+    missing_cols = sorted(required_collections - indexed_collections)
+    if missing_cols:
+        errors.append(f"Canonical semantic collections missing index definitions: {missing_cols}")
+
     stats = {
         "stages": len(stages),
         "runners": len(runner_keys),
         "models": len(seed_model_keys),
         "indexes": idx_count,
         "vlm_classes": len(vlm_list),
+        "routes": len(norm_routes),
+        "collections": len(indexed_collections),
     }
     return errors, stats
 
@@ -164,7 +228,8 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "[OK] Semantic consistency checks passed: "
         f"stages={stats['stages']}, runners={stats['runners']}, "
-        f"models={stats['models']}, indexes={stats['indexes']}, vlm_classes={stats['vlm_classes']}"
+        f"models={stats['models']}, indexes={stats['indexes']}, vlm_classes={stats['vlm_classes']}, "
+        f"routes={stats['routes']}, collections={stats['collections']}"
     )
     return 0
 

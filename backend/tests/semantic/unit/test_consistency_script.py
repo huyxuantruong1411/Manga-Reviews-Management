@@ -17,6 +17,8 @@ class ConsistencyScriptTests(unittest.TestCase):
         self.assertEqual(stats["stages"], 41)
         self.assertEqual(stats["runners"], 41)
         self.assertGreaterEqual(stats["models"], 8)
+        self.assertGreaterEqual(stats["routes"], 19)
+        self.assertEqual(stats["collections"], 20)
         self.assertEqual(main([]), 0)
 
     def test_consistency_checks_detect_cycle_mismatch_dup_index_and_public_vlm(self) -> None:
@@ -64,6 +66,8 @@ class ConsistencyScriptTests(unittest.TestCase):
                 ("sf_y", [("b", 1)], "dup_idx", {}),
             ],
             vlm_classes=[_LeakyVlmBackend],
+            route_paths={"/capabilities"},
+            indexed_collections={"sf_features"},
             expected_stage_count=len(live_reg.list_stages()),
         )
         joined = "\n".join(errors)
@@ -73,3 +77,5 @@ class ConsistencyScriptTests(unittest.TestCase):
         self.assertIn("missing_model", joined)
         self.assertIn("Duplicate semantic index", joined)
         self.assertIn("_LeakyVlmBackend", joined)
+        self.assertIn("missing canonical endpoints", joined)
+        self.assertIn("missing index definitions", joined)

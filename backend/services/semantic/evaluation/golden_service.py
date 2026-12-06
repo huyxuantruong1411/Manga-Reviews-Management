@@ -28,6 +28,7 @@ class GoldenService:
         target_n: int | None = None,
         unseen_author_ratio: float = 0.25,
         seed: int = 42,
+        persist: bool = True,
     ) -> dict[str, Any]:
         """Build stratified + manga-clustered + Unseen-Author golden split from eligible pages."""
         curation = get_collection(self.db, "sf_page_curation")
@@ -98,8 +99,9 @@ class GoldenService:
             "seed": seed,
             "created_at": now,
         }
-        if splits_col is not None:
+        if splits_col is not None and persist:
             await splits_col.insert_one(dict(split_doc))
+        split_doc["persisted"] = bool(persist and splits_col is not None)
         split_doc["created_at"] = now.isoformat()
         return split_doc
 
