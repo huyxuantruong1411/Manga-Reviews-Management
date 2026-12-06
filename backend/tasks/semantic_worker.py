@@ -37,6 +37,9 @@ async def recover_stuck_chunks(
         await init_redis_pool()
         db = get_db()
 
+    from backend.services.semantic.config_service import sync_semantic_settings_from_db
+
+    await sync_semantic_settings_from_db(db)
     executor = SemanticJobExecutor(db=db, minio_svc=minio_service)
     chunks_col = get_collection(db, "sf_job_chunks")
     recovered = 0

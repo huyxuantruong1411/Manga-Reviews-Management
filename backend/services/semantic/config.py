@@ -24,6 +24,7 @@ class SemanticSettings(BaseModel):
     runtime_python_path: str = ""
     runtime_keep_warm: bool = True
     runtime_idle_ttl_s: float = Field(default=120.0, ge=5.0, le=3600.0)
+    auto_start_worker: bool = False
     models_dir: str = "./semantic_models"
     lance_dir: str = "./lance_data"
     artifact_prefix: str = "semantic/"
@@ -32,6 +33,12 @@ class SemanticSettings(BaseModel):
     vlm_backend: Literal["off", "gemini", "ollama", "openai_compat"] = "off"
     vlm_allow_external_upload: bool = False
     vlm_max_pages_per_job: int = Field(default=200, ge=1, le=5000)
+    vlm_gemini_model: str = "gemini-2.5-flash"
+    vlm_ollama_url: str = ""
+    vlm_ollama_model: str = "qwen2.5-vl:7b"
+    vlm_openai_base_url: str = "http://127.0.0.1:8001/v1"
+    vlm_openai_model: str = "Qwen/Qwen2.5-VL-7B-Instruct"
+    vlm_openai_api_key: str = ""
     max_pages_per_job: int = Field(default=5000, ge=1, le=50000)
     max_pages_per_set: int = Field(default=50000, ge=1, le=50000)
     confirm_pages: int = Field(default=1000, ge=1, le=50000)
@@ -80,46 +87,68 @@ class SemanticSettings(BaseModel):
 
     @classmethod
     def from_app_settings(cls, app_settings: Settings) -> "SemanticSettings":
-        keep_warm_raw = getattr(app_settings, "semantic_runtime_keep_warm", True)
-        runtime_keep_warm = keep_warm_raw if isinstance(keep_warm_raw, bool) else True
-        idle_ttl_raw = getattr(app_settings, "semantic_runtime_idle_ttl_s", 120.0)
-        runtime_idle_ttl_s = (
-            float(idle_ttl_raw)
-            if isinstance(idle_ttl_raw, (int, float)) and not isinstance(idle_ttl_raw, bool)
-            else 120.0
+        def _b(attr: str, default: bool) -> bool:
+            v = getattr(app_settings, attr, default)
+            return v if isinstance(v, bool) else default
+
+        def _f(attr: str, default: float) -> float:
+            v = getattr(app_settings, attr, default)
+            return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
+
+        def _i(attr: str, default: int) -> int:
+            v = getattr(app_settings, attr, default)
+            return int(v) if isinstance(v, int) and not isinstance(v, bool) else default
+
+        def _s(attr: str, default: str) -> str:
+            v = getattr(app_settings, attr, default)
+            return v if isinstance(v, str) else default
+
+        profile_raw = _s("semantic_profile", "auto")
+        profile = (
+            profile_raw if profile_raw in {"auto", "cpu", "gpu6", "gpu12", "gpu24", "external_or_gpu24"} else "auto"
         )
+        vlm_raw = _s("semantic_vlm_backend", "off")
+        vlm_backend = vlm_raw if vlm_raw in {"off", "gemini", "ollama", "openai_compat"} else "off"
+
         return cls(
-            enabled=app_settings.semantic_enabled,
-            profile=app_settings.semantic_profile,
-            runtime_python_path=app_settings.semantic_runtime_python_path,
-            runtime_keep_warm=runtime_keep_warm,
-            runtime_idle_ttl_s=runtime_idle_ttl_s,
-            models_dir=app_settings.semantic_models_dir,
-            lance_dir=app_settings.semantic_lance_dir,
-            artifact_prefix=app_settings.semantic_artifact_prefix,
-            allow_noncommercial_models=app_settings.semantic_allow_noncommercial_models,
-            allow_cpu_slow=app_settings.semantic_allow_cpu_slow,
-            vlm_backend=app_settings.semantic_vlm_backend,
-            vlm_allow_external_upload=app_settings.semantic_vlm_allow_external_upload,
-            vlm_max_pages_per_job=app_settings.semantic_vlm_max_pages_per_job,
-            max_pages_per_job=app_settings.semantic_max_pages_per_job,
-            max_pages_per_set=app_settings.semantic_max_pages_per_set,
-            confirm_pages=app_settings.semantic_confirm_pages,
-            gpu_concurrency=app_settings.semantic_gpu_concurrency,
-            gpu_lock_timeout_s=app_settings.semantic_gpu_lock_timeout_s,
-            cpu_concurrency=app_settings.semantic_cpu_concurrency,
-            respect_translation_gpu=app_settings.semantic_respect_translation_gpu,
-            lease_seconds_cpu=app_settings.semantic_lease_seconds_cpu,
-            lease_seconds_gpu=app_settings.semantic_lease_seconds_gpu,
-            staged_ttl_min=app_settings.semantic_staged_ttl_min,
-            artifact_warn_gb=app_settings.semantic_artifact_warn_gb,
-            auto_curate_on_import=app_settings.semantic_auto_curate_on_import,
-            hitl_max_open=app_settings.semantic_hitl_max_open,
-            thresholds_file=app_settings.semantic_thresholds_file,
-            qa_policy_file=app_settings.semantic_qa_policy_file,
-            export_ttl_days=app_settings.semantic_export_ttl_days,
-            qa_enabled=app_settings.semantic_qa_enabled,
-            psi_lock_enabled=app_settings.semantic_psi_lock_enabled,
+            enabled=_b("semantic_enabled", False),
+            profile=profile,  # type: ignore[arg-type]
+            runtime_python_path=_s("semantic_runtime_python_path", ""),
+            runtime_keep_warm=_b("semantic_runtime_keep_warm", True),
+            runtime_idle_ttl_s=_f("semantic_runtime_idle_ttl_s", 120.0),
+            auto_start_worker=_b("semantic_auto_start_worker", False),
+            models_dir=_s("semantic_models_dir", "./semantic_models"),
+            lance_dir=_s("semantic_lance_dir", "./lance_data"),
+            artifact_prefix=_s("semantic_artifact_prefix", "semantic/"),
+            allow_noncommercial_models=_b("semantic_allow_noncommercial_models", False),
+            allow_cpu_slow=_b("semantic_allow_cpu_slow", False),
+            vlm_backend=vlm_backend,  # type: ignore[arg-type]
+            vlm_allow_external_upload=_b("semantic_vlm_allow_external_upload", False),
+            vlm_max_pages_per_job=_i("semantic_vlm_max_pages_per_job", 200),
+            vlm_gemini_model=_s("semantic_vlm_gemini_model", "gemini-2.5-flash"),
+            vlm_ollama_url=_s("semantic_vlm_ollama_url", ""),
+            vlm_ollama_model=_s("semantic_vlm_ollama_model", "qwen2.5-vl:7b"),
+            vlm_openai_base_url=_s("semantic_vlm_openai_base_url", "http://127.0.0.1:8001/v1"),
+            vlm_openai_model=_s("semantic_vlm_openai_model", "Qwen/Qwen2.5-VL-7B-Instruct"),
+            vlm_openai_api_key=_s("semantic_vlm_openai_api_key", ""),
+            max_pages_per_job=_i("semantic_max_pages_per_job", 5000),
+            max_pages_per_set=_i("semantic_max_pages_per_set", 50000),
+            confirm_pages=_i("semantic_confirm_pages", 1000),
+            gpu_concurrency=_i("semantic_gpu_concurrency", 1),
+            gpu_lock_timeout_s=_f("semantic_gpu_lock_timeout_s", 30.0),
+            cpu_concurrency=_i("semantic_cpu_concurrency", 0),
+            respect_translation_gpu=_b("semantic_respect_translation_gpu", True),
+            lease_seconds_cpu=_i("semantic_lease_seconds_cpu", 90),
+            lease_seconds_gpu=_i("semantic_lease_seconds_gpu", 180),
+            staged_ttl_min=_i("semantic_staged_ttl_min", 60),
+            artifact_warn_gb=_i("semantic_artifact_warn_gb", 20),
+            auto_curate_on_import=_b("semantic_auto_curate_on_import", False),
+            hitl_max_open=_i("semantic_hitl_max_open", 50),
+            thresholds_file=_s("semantic_thresholds_file", "backend/semantic_thresholds.local.yaml"),
+            qa_policy_file=_s("semantic_qa_policy_file", "backend/semantic_qa_policy.local.yaml"),
+            export_ttl_days=_i("semantic_export_ttl_days", 14),
+            qa_enabled=_b("semantic_qa_enabled", True),
+            psi_lock_enabled=_b("semantic_psi_lock_enabled", True),
         )
 
 

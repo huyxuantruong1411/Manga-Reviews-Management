@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -8,7 +9,7 @@ from backend.config import settings
 from backend.core.connector_security import ConnectorExposureMiddleware
 from backend.core.logging_config import setup_logging
 from backend.core.request_logging import RequestLoggingMiddleware
-from backend.database.connection import close_mongo_connection, connect_to_mongo
+from backend.database.connection import close_mongo_connection, connect_to_mongo, get_db
 from backend.database.indexes import init_db_indexes
 from backend.routers import (
     ai,
@@ -65,12 +66,33 @@ async def lifespan(app: FastAPI):
         from backend.services.download_service import download_service
 
         await download_service.auto_resume_tasks()
+
+        # Sync GUI-persisted Semantic Lab overrides and optionally auto-start worker
+        try:
+            from backend.services.semantic.config_service import sync_semantic_settings_from_db
+            from backend.services.semantic.worker_manager import semantic_worker_manager
+
+            await sync_semantic_settings_from_db(get_db())
+            if (
+                settings.semantic_enabled
+                and settings.semantic_auto_start_worker
+                and not os.environ.get("PYTEST_CURRENT_TEST")
+            ):
+                semantic_worker_manager.start()
+        except Exception as sem_exc:
+            logger.warning(f"Semantic Lab startup sync skipped: {sem_exc}")
     except Exception as e:
         logger.critical(f"Failed to start database connections: {e}")
         await close_mongo_connection()
         raise
     yield
-    # Shutdown: close ES, Redis & Mongo connections
+    # Shutdown: stop managed semantic worker, close ES, Redis & Mongo connections
+    try:
+        from backend.services.semantic.worker_manager import semantic_worker_manager
+
+        semantic_worker_manager.stop()
+    except Exception:
+        pass
     from backend.core.elasticsearch import close_es_client
     from backend.core.redis import close_arq_pool, close_redis_pool
 
@@ -152,6 +174,7 @@ app.include_router(translation.router)
 app.include_router(datasources.router)
 app.include_router(metadata.router)
 app.include_router(system_logs.router)
+app.include_router(semantic.config_router)
 app.include_router(semantic.router)
 
 

@@ -175,3 +175,29 @@ class GoldenService:
             "test_retest_kappa": retest_kappa,
             "latest_split": latest_split,
         }
+
+    async def list_labels(
+        self,
+        *,
+        page_uid: str | None = None,
+        label_level: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        """List stored golden labels ordered newest-first."""
+        col = get_collection(self.db, "sf_golden_labels")
+        if col is None:
+            return []
+        filt: dict[str, Any] = {}
+        if page_uid:
+            filt["page_uid"] = page_uid
+        if label_level:
+            filt["label_level"] = label_level
+        docs = await col.find(filt).sort("created_at", -1).limit(limit).to_list(limit)
+        out: list[dict[str, Any]] = []
+        for d in docs:
+            row = dict(d)
+            row.pop("_id", None)
+            if isinstance(row.get("created_at"), datetime):
+                row["created_at"] = row["created_at"].isoformat()
+            out.append(row)
+        return out

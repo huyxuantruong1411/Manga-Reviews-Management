@@ -23,9 +23,11 @@ async def run_semantic_job(ctx: dict[str, Any], job_id: str) -> dict[str, Any]:
     """Execute a planned semantic extraction job via `SemanticJobExecutor` (`SF-201`)."""
     from backend.database.connection import get_db
     from backend.services.minio_service import minio_service
+    from backend.services.semantic.config_service import sync_semantic_settings_from_db
     from backend.services.semantic.orchestrator.executor import SemanticJobExecutor
 
     db = get_db()
+    await sync_semantic_settings_from_db(db)
     executor = SemanticJobExecutor(db=db, minio_svc=minio_service)
     return await executor.run_job(job_id)
 
@@ -39,9 +41,11 @@ async def run_curation_scan(
     """Execute background curation scan via CurationService."""
     from backend.database.connection import get_db
     from backend.services.minio_service import minio_service
+    from backend.services.semantic.config_service import sync_semantic_settings_from_db
     from backend.services.semantic.curation.service import CurationService
 
     db = get_db()
+    await sync_semantic_settings_from_db(db)
     svc = CurationService(db=db, minio_svc=minio_service)
     return await svc.scan_scope(scope, force=force, what_if=False, run_id=run_id)
 
@@ -51,11 +55,13 @@ async def run_semantic_gc(ctx: dict[str, Any], dry_run: bool = True) -> dict[str
     from backend.database.connection import get_db
     from backend.services.minio_service import minio_service
     from backend.services.semantic.config import get_semantic_settings
+    from backend.services.semantic.config_service import sync_semantic_settings_from_db
     from backend.services.semantic.store.artifact_store import ArtifactStore
     from backend.services.semantic.store.feature_store import FeatureStore
     from backend.services.semantic.store.lance_store import LanceVectorStore
 
     db = get_db()
+    await sync_semantic_settings_from_db(db)
     sem = get_semantic_settings()
     astore = ArtifactStore(db=db, minio_svc=minio_service)
     vstore = LanceVectorStore(base_dir=sem.resolved_lance_dir)
@@ -70,9 +76,11 @@ async def run_calibration_job(ctx: dict[str, Any], run_id: str, params: dict[str
     from backend.database.connection import get_db
     from backend.services.minio_service import minio_service
     from backend.services.semantic.config import REPO_ROOT
+    from backend.services.semantic.config_service import sync_semantic_settings_from_db
     from backend.services.semantic.curation.calibration import run_curation_calibration
 
     db = get_db()
+    await sync_semantic_settings_from_db(db)
     sheet_dir = REPO_ROOT / "semantic_artifacts" / "calibration"
     return await run_curation_calibration(
         db=db,

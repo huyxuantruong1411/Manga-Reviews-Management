@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -697,6 +698,101 @@ class ModelManager:
                 }
             )
         return refs
+
+    async def list_catalog_status(self) -> list[dict[str, Any]]:
+        """Return merged 14-model catalog with local manifest status, disk size, VRAM fit, and stage links."""
+        from backend.services.semantic.registry.stage_registry import get_stage_registry
+
+        seed_map = get_seed_model_map()
+        reg = get_stage_registry()
+        stage_by_model: dict[str, list[str]] = {}
+        for st in reg.list_stages():
+            for mk in st.model_keys:
+                stage_by_model.setdefault(mk, []).append(st.key)
+
+        db_records: dict[str, dict[str, Any]] = {}
+        if self.db is not None:
+            col = getattr(self.db, "sf_model_registry", None) or (
+                self.db["sf_model_registry"] if hasattr(self.db, "__getitem__") else None
+            )
+            if col is not None:
+                docs = await col.find({}).to_list(length=200)
+                db_records = {str(d.get("model_key")): d for d in docs if d.get("model_key")}
+
+        hw_probe = self._probe if self._probe is not None else _probe_local_hardware_cached()
+        out: list[dict[str, Any]] = []
+        for mk, spec in seed_map.items():
+            allowed, policy_reason = check_model_install_policy(spec, self.sem, acknowledge_license=False)
+            vram_fit = plan_vram_execution(spec.vram_mb_fp16, hw_probe, allow_cpu_slow=self.sem.allow_cpu_slow)
+            mdir = self.models_dir / mk
+            mf_path = mdir / "manifest.json"
+            mf: dict[str, Any] = {}
+            if mf_path.is_file():
+                try:
+                    mf = json.loads(mf_path.read_text(encoding="utf-8"))
+                except Exception:
+                    mf = {}
+
+            disk_bytes = 0
+            if mdir.is_dir():
+                for fp in mdir.rglob("*"):
+                    if fp.is_file():
+                        disk_bytes += fp.stat().st_size
+
+            db_rec = db_records.get(mk, {})
+            status = str(
+                mf.get("status") or db_rec.get("status") or ("excluded" if mk == "emonet" else "not_installed")
+            )
+            if mk in NON_HF_MODELS and status == "not_installed":
+                status = "unavailable" if mk == "gazelle" else "excluded"
+
+            out.append(
+                {
+                    "model_key": mk,
+                    "hf_id": spec.hf_id,
+                    "license": spec.license,
+                    "license_class": spec.license_class,
+                    "requires_noncommercial_flag": spec.requires_noncommercial_flag,
+                    "vram_mb_fp16": spec.vram_mb_fp16,
+                    "dim": spec.dim,
+                    "tasks": list(spec.tasks),
+                    "source_url": spec.source_url,
+                    "notes": spec.notes,
+                    "stages": sorted(stage_by_model.get(mk, [])),
+                    "status": status,
+                    "allowed_by_policy": allowed,
+                    "policy_reason": policy_reason,
+                    "revision": str(mf.get("revision") or db_rec.get("revision") or spec.revision),
+                    "weights_sha256": str(mf.get("weights_sha256") or db_rec.get("weights_sha256") or ""),
+                    "verified_at": mf.get("verified_at") or db_rec.get("verified_at"),
+                    "disk_mb": round(disk_bytes / (1024 * 1024), 2),
+                    "vram_fit": vram_fit,
+                }
+            )
+        return out
+
+    async def uninstall_model(self, model_key: str) -> dict[str, Any]:
+        """Safely remove an installed model directory inside `SEMANTIC_MODELS_DIR` and update registry."""
+        spec = self.get_spec(model_key)
+        base_dir = self.models_dir.resolve()
+        target_dir = (base_dir / spec.model_key).resolve()
+        if target_dir.parent != base_dir:
+            raise ValueError(f"Refusing to remove directory outside models root: {target_dir}")
+        removed = False
+        if target_dir.exists():
+            shutil.rmtree(target_dir)
+            removed = True
+
+        if self.db is not None:
+            col = getattr(self.db, "sf_model_registry", None) or (
+                self.db["sf_model_registry"] if hasattr(self.db, "__getitem__") else None
+            )
+            if col is not None:
+                await col.update_one(
+                    {"model_key": spec.model_key},
+                    {"$set": {"status": "not_installed", "files": [], "weights_sha256": "", "verified_at": None}},
+                )
+        return {"model_key": spec.model_key, "removed": removed}
 
 
 def inspect_local_verified_manifests(sem_settings: SemanticSettings | None = None) -> dict[str, dict[str, Any]]:

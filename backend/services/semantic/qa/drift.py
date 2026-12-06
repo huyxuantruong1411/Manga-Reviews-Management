@@ -193,3 +193,53 @@ async def list_drift_snapshots(
         "total": len(serialized),
         "publish_locked": locked,
     }
+
+
+async def check_drift_for_stage(
+    *,
+    db: Any,
+    stage_key: str,
+    baseline_scores: Sequence[float] | None = None,
+    current_scores: Sequence[float] | None = None,
+    bins: int = 10,
+    sem_settings: SemanticSettings | None = None,
+) -> dict[str, Any]:
+    """Compute PSI from supplied scores or chronological auto-sampling over published `sf_features`."""
+    if baseline_scores is not None and current_scores is not None:
+        return await record_drift_snapshot(
+            db=db,
+            stage_key=stage_key,
+            baseline_scores=baseline_scores,
+            current_scores=current_scores,
+            bins=bins,
+            sem_settings=sem_settings,
+        )
+
+    feat_col = get_collection(db, "sf_features")
+    docs = (
+        await feat_col.find({"stage_key": stage_key, "publish_state": "published"})
+        .sort("created_at", 1)
+        .limit(5000)
+        .to_list(5000)
+        if feat_col is not None
+        else []
+    )
+    scores: list[float] = []
+    for d in docs:
+        q = d.get("quality") or {}
+        raw = q.get("calibrated_conf", q.get("raw_conf"))
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            scores.append(float(raw))
+    if len(scores) < 20:
+        raise ValueError(
+            f"Cần tối thiểu 20 bản ghi có điểm tin cậy cho '{stage_key}' để kiểm tra drift PSI (hiện có {len(scores)})."
+        )
+    mid = len(scores) // 2
+    return await record_drift_snapshot(
+        db=db,
+        stage_key=stage_key,
+        baseline_scores=scores[:mid],
+        current_scores=scores[mid:],
+        bins=bins,
+        sem_settings=sem_settings,
+    )

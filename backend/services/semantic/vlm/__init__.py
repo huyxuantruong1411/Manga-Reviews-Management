@@ -37,17 +37,20 @@ def create_vlm_backend(
     if kind == "off":
         return None
     if kind == "gemini":
-        return GeminiVlmBackend(api_key=gemini_api_key or app_settings.gemini_api_key)
+        return GeminiVlmBackend(
+            api_key=gemini_api_key or app_settings.gemini_api_key,
+            model=sem_settings.vlm_gemini_model or "gemini-2.5-flash",
+        )
     if kind == "ollama":
         return OllamaVlmBackend(
-            base_url=ollama_url or app_settings.datasource_captcha_ollama_url,
-            model=ollama_model or app_settings.datasource_captcha_ollama_model,
+            base_url=ollama_url or sem_settings.vlm_ollama_url or app_settings.datasource_captcha_ollama_url,
+            model=ollama_model or sem_settings.vlm_ollama_model or app_settings.datasource_captcha_ollama_model,
         )
     if kind == "openai_compat":
         return OpenAICompatVlmBackend(
-            base_url=openai_base_url or "http://127.0.0.1:8001/v1",
-            model=openai_model or "Qwen/Qwen2.5-VL-7B-Instruct",
-            api_key=openai_api_key or "",
+            base_url=openai_base_url or sem_settings.vlm_openai_base_url or "http://127.0.0.1:8001/v1",
+            model=openai_model or sem_settings.vlm_openai_model or "Qwen/Qwen2.5-VL-7B-Instruct",
+            api_key=openai_api_key or sem_settings.vlm_openai_api_key or "",
         )
     raise ValueError(f"Unsupported vlm_backend: {kind}")
 

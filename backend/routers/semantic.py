@@ -16,6 +16,7 @@ from backend.database.connection import get_db
 from backend.models.semantic import (
     AdminBackfillRequest,
     AdminDryRunRequest,
+    BackupMetadataRequest,
     CalibrationFitRequest,
     CapabilitiesResponseDTO,
     CoordMode,
@@ -38,19 +39,27 @@ from backend.models.semantic import (
     HitlResolveRequest,
     HitlUndoRequest,
     JobCreateRequest,
+    ModelInstallRequest,
+    ModelPlanRequest,
+    ModelVerifyRequest,
+    OpsTaskCreateRequest,
     PageSetCombineRequest,
     PageSetCreateRequest,
     PageSetDTO,
     PageSetDuplicateRequest,
     PageSetUpdateRequest,
     PublishHoldRequest,
+    QaPolicyUpdateRequest,
     SelectionPreviewRequest,
     SemanticSearchRequest,
     SemanticSearchResponse,
+    SemanticSettingsResetRequest,
+    SemanticSettingsUpdateRequest,
     StageCatalogItemDTO,
 )
 from backend.services.minio_service import minio_service
 from backend.services.semantic.config import SemanticSettings
+from backend.services.semantic.config_service import SemanticConfigService
 from backend.services.semantic.curation.service import (
     CurationConflictError,
     CurationNotFoundError,
@@ -69,6 +78,7 @@ from backend.services.semantic.export.record_assembler import (
     SemanticRecordNotFoundError,
 )
 from backend.services.semantic.graph.mnkg_service import MnkgService
+from backend.services.semantic.ops_service import semantic_ops_runner
 from backend.services.semantic.orchestrator.events import get_event_broker
 from backend.services.semantic.orchestrator.executor import (
     JobNotFoundError,
@@ -78,17 +88,23 @@ from backend.services.semantic.orchestrator.executor import (
 from backend.services.semantic.orchestrator.planner import PlanningError, SemanticJobPlanner
 from backend.services.semantic.qa.admin_service import AdminService
 from backend.services.semantic.qa.drift import (
+    check_drift_for_stage,
     list_drift_snapshots,
     override_publish_hold,
-    record_drift_snapshot,
 )
 from backend.services.semantic.qa.hitl_service import (
     HitlConflictError,
     HitlNotFoundError,
     HitlService,
 )
+from backend.services.semantic.qa.policy import (
+    load_effective_qa_policy,
+    reset_local_qa_policy,
+    save_local_qa_policy,
+)
 from backend.services.semantic.qa.qa_service import QaService
 from backend.services.semantic.registry.capabilities import evaluate_capabilities_from_db
+from backend.services.semantic.registry.model_manager import ModelManager
 from backend.services.semantic.registry.stage_registry import get_stage_registry
 from backend.services.semantic.search.search_service import SearchValidationError, SemanticSearchService
 from backend.services.semantic.selection.page_set_service import PageSetError, PageSetService
@@ -96,6 +112,7 @@ from backend.services.semantic.selection.resolver import SelectionError, Selecti
 from backend.services.semantic.store.artifact_store import ArtifactStore, get_collection
 from backend.services.semantic.store.feature_store import FeatureStore
 from backend.services.semantic.store.lance_store import LanceVectorStore
+from backend.services.semantic.worker_manager import semantic_worker_manager
 from backend.tasks.semantic import enqueue_semantic_task
 
 
@@ -124,7 +141,7 @@ def require_semantic_enabled() -> None:
             503,
             "SEMANTIC_DISABLED",
             "Module trích xuất đặc trưng ngữ nghĩa đang tắt.",
-            hint="Đặt SEMANTIC_ENABLED=true trong cấu hình backend để sử dụng.",
+            hint="Bấm 'Bật Phòng đặc trưng ngay' trên giao diện hoặc bật trong Cài đặt hệ thống.",
         )
 
 
@@ -133,6 +150,44 @@ def get_db_safe() -> Any | None:
         return get_db()
     except RuntimeError:
         return None
+
+
+# Accessible even when SEMANTIC_ENABLED=false so end users can turn on & configure everything via GUI.
+config_router = APIRouter(
+    prefix="/api/semantic/settings",
+    tags=["semantic-settings"],
+)
+
+
+def _config_svc() -> SemanticConfigService:
+    return SemanticConfigService(db=get_db_safe(), app_settings=settings)
+
+
+@config_router.get("")
+async def get_semantic_gui_settings() -> dict[str, Any]:
+    """Return effective Semantic Lab settings (with API secrets masked)."""
+    return await _config_svc().get_effective_settings()
+
+
+@config_router.put("")
+async def update_semantic_gui_settings(body: SemanticSettingsUpdateRequest) -> dict[str, Any]:
+    """Update Semantic Lab settings live in memory, MongoDB `settings`, and optionally `backend/.env`."""
+    raw = body.model_dump(exclude={"persist_to_env", "actor"}, exclude_none=True)
+    for secret_key in ("gemini_api_key", "vlm_openai_api_key"):
+        if secret_key in body.model_fields_set and getattr(body, secret_key) == "":
+            raw[secret_key] = ""
+    try:
+        return await _config_svc().update_settings(raw, persist_to_env=body.persist_to_env, actor=body.actor)
+    except ValueError as exc:
+        raise semantic_error(422, "SETTINGS_VALIDATION_ERROR", str(exc)) from exc
+
+
+@config_router.post("/reset")
+async def reset_semantic_gui_settings(
+    body: SemanticSettingsResetRequest = Body(default_factory=SemanticSettingsResetRequest),
+) -> dict[str, Any]:
+    """Reset Semantic Lab settings back to safe defaults."""
+    return await _config_svc().reset_settings(persist_to_env=body.persist_to_env, actor=body.actor)
 
 
 router = APIRouter(
@@ -204,7 +259,7 @@ async def start_curation_scan(body: CurationScanRequest) -> Any:
             503,
             "QUEUE_UNAVAILABLE",
             "Redis / hàng đợi arq:semantic không khả dụng.",
-            hint="Khởi động Redis và worker arq:semantic trước khi quét nền.",
+            hint="Vào Tab 8 (Cài đặt & Vận hành -> Worker & Model AI) để kiểm tra Redis và bật Worker.",
         )
 
     run_id = f"cur-{uuid4().hex[:12]}"
@@ -1005,8 +1060,8 @@ async def run_semantic_gc(body: AdminDryRunRequest = Body(default_factory=AdminD
 
 @router.post("/admin/reconcile")
 async def run_semantic_reconcile(body: AdminDryRunRequest = Body(default_factory=AdminDryRunRequest)) -> dict[str, Any]:
-    """Check or repair dangling `sf_feature_heads` pointers."""
-    return await _admin_svc().reconcile(dry_run=body.dry_run)
+    """Check or repair dangling `sf_feature_heads` pointers and orphaned vector rows."""
+    return await _admin_svc().reconcile(dry_run=body.dry_run, include_vectors=body.include_vectors)
 
 
 @router.post("/admin/backfill")
@@ -1017,6 +1072,190 @@ async def run_semantic_backfill(body: AdminBackfillRequest) -> dict[str, Any]:
         manga_id=body.manga_id,
         dry_run=body.dry_run,
     )
+
+
+@router.post("/admin/backup")
+async def run_semantic_backup(body: BackupMetadataRequest) -> dict[str, Any]:
+    """Create a BSON metadata backup (including `sf_labels`, `sf_page_sets`, overrides) outside repository root."""
+    try:
+        return await _admin_svc().backup_metadata(directory=body.directory, writers_paused=body.writers_paused)
+    except ValueError as exc:
+        raise semantic_error(422, "INVALID_BACKUP_DIRECTORY", str(exc)) from exc
+    except FileExistsError as exc:
+        raise semantic_error(409, "BACKUP_DIRECTORY_EXISTS", f"Thư mục sao lưu đã tồn tại: {body.directory}") from exc
+
+
+@router.post("/admin/backup/verify")
+async def verify_semantic_backup(body: BackupMetadataRequest) -> dict[str, Any]:
+    """Verify SHA-256 checksums and run an isolated temporary DB restore drill on a backup directory."""
+    try:
+        return await _admin_svc().verify_backup(directory=body.directory)
+    except (ValueError, FileNotFoundError) as exc:
+        raise semantic_error(422, "INVALID_BACKUP_VERIFY", str(exc)) from exc
+
+
+@router.get("/worker/status")
+async def get_semantic_worker_status() -> dict[str, Any]:
+    """Return local ARQ semantic worker process status, Redis heartbeat, backing services, and queue counts."""
+    return await semantic_worker_manager.get_status(
+        db=get_db_safe(),
+        sem_settings=SemanticSettings.from_app_settings(settings),
+    )
+
+
+@router.post("/worker/start")
+async def start_semantic_worker() -> dict[str, Any]:
+    """Start the managed local `arq:semantic` worker process."""
+    return semantic_worker_manager.start()
+
+
+@router.post("/worker/stop")
+async def stop_semantic_worker() -> dict[str, Any]:
+    """Stop the managed local `arq:semantic` worker process."""
+    return semantic_worker_manager.stop()
+
+
+@router.post("/worker/restart")
+async def restart_semantic_worker() -> dict[str, Any]:
+    """Restart the managed local `arq:semantic` worker process."""
+    return semantic_worker_manager.restart()
+
+
+@router.get("/models")
+async def list_semantic_models() -> dict[str, Any]:
+    """Return full 14-model catalog with install state, license gate, VRAM fit, SHA-256 & stage links."""
+    mgr = ModelManager(sem_settings=SemanticSettings.from_app_settings(settings), db=get_db_safe())
+    items = await mgr.list_catalog_status()
+    return {"items": items, "total": len(items)}
+
+
+@router.post("/models/plan")
+async def plan_semantic_models(body: ModelPlanRequest = Body(default_factory=ModelPlanRequest)) -> dict[str, Any]:
+    """Preview VRAM headroom and license eligibility before downloading checkpoints."""
+    mgr = ModelManager(sem_settings=SemanticSettings.from_app_settings(settings), db=get_db_safe())
+    try:
+        plans = mgr.dry_run(body.model_keys, acknowledge_license=body.acknowledge_license)
+    except KeyError as exc:
+        raise semantic_error(404, "MODEL_NOT_FOUND", str(exc)) from exc
+    return {
+        "items": [
+            {
+                "model_key": p.model_key,
+                "hf_id": p.hf_id,
+                "license": p.license,
+                "license_class": p.license_class,
+                "vram_mb_fp16": p.vram_mb_fp16,
+                "allowed": p.allowed,
+                "reason": p.reason,
+                "target_dir": p.target_dir,
+                "allow_patterns": p.allow_patterns,
+                "vram_fit": p.vram_fit,
+            }
+            for p in plans
+        ]
+    }
+
+
+@router.post("/models/{model_key}/install", status_code=202)
+async def install_semantic_model_task(
+    model_key: str,
+    body: ModelInstallRequest = Body(default_factory=ModelInstallRequest),
+) -> dict[str, Any]:
+    """Start async verified checkpoint installation (SHA-256 + smoke check) tracked via `/ops/tasks`."""
+    mgr = ModelManager(sem_settings=SemanticSettings.from_app_settings(settings), db=get_db_safe())
+    try:
+        mgr.get_spec(model_key)
+    except KeyError as exc:
+        raise semantic_error(404, "MODEL_NOT_FOUND", str(exc)) from exc
+    return await semantic_ops_runner.start_task(
+        "model_install",
+        {"model_key": model_key, "acknowledge_license": body.acknowledge_license},
+        db=get_db_safe(),
+        sem_settings=SemanticSettings.from_app_settings(settings),
+    )
+
+
+@router.post("/models/{model_key}/verify", status_code=202)
+async def verify_semantic_model_task(
+    model_key: str,
+    body: ModelVerifyRequest = Body(default_factory=ModelVerifyRequest),
+) -> dict[str, Any]:
+    """Start async SHA-256 verification for an installed local model."""
+    mgr = ModelManager(sem_settings=SemanticSettings.from_app_settings(settings), db=get_db_safe())
+    try:
+        mgr.get_spec(model_key)
+    except KeyError as exc:
+        raise semantic_error(404, "MODEL_NOT_FOUND", str(exc)) from exc
+    return await semantic_ops_runner.start_task(
+        "model_verify",
+        {"model_key": model_key, "verify_file_hashes": body.verify_file_hashes},
+        db=get_db_safe(),
+        sem_settings=SemanticSettings.from_app_settings(settings),
+    )
+
+
+@router.delete("/models/{model_key}")
+async def uninstall_semantic_model(model_key: str) -> dict[str, Any]:
+    """Uninstall local weights directory for `model_key` and reset its registry status."""
+    mgr = ModelManager(sem_settings=SemanticSettings.from_app_settings(settings), db=get_db_safe())
+    try:
+        return await mgr.uninstall_model(model_key)
+    except KeyError as exc:
+        raise semantic_error(404, "MODEL_NOT_FOUND", str(exc)) from exc
+
+
+@router.get("/qa/policy")
+async def get_qa_policy() -> dict[str, Any]:
+    """Return effective merged QA policy config and deterministic `config_hash`."""
+    cfg, cfg_hash = load_effective_qa_policy()
+    return {"config": cfg.model_dump(mode="json"), "config_hash": cfg_hash}
+
+
+@router.put("/qa/policy")
+async def update_qa_policy(body: QaPolicyUpdateRequest) -> dict[str, Any]:
+    """Validate and save local QA policy override YAML (`semantic_qa_policy.local.yaml`)."""
+    try:
+        cfg, cfg_hash = await save_local_qa_policy(body.config, db=get_db_safe(), actor=body.actor)
+    except ValidationError as exc:
+        raise semantic_error(422, "QA_POLICY_VALIDATION_ERROR", str(exc)) from exc
+    return {"config": cfg.model_dump(mode="json"), "config_hash": cfg_hash}
+
+
+@router.post("/qa/policy/reset")
+async def reset_qa_policy() -> dict[str, Any]:
+    """Remove local QA policy overrides and restore defaults."""
+    cfg, cfg_hash = await reset_local_qa_policy(db=get_db_safe())
+    return {"config": cfg.model_dump(mode="json"), "config_hash": cfg_hash}
+
+
+@router.get("/ops/tasks")
+async def list_semantic_ops_tasks(limit: int = Query(default=30, ge=1, le=50)) -> dict[str, Any]:
+    """List recent diagnostic, model, benchmark, and evaluation ops tasks."""
+    items = semantic_ops_runner.list_tasks(limit=limit)
+    return {"items": items, "total": len(items)}
+
+
+@router.post("/ops/tasks", status_code=202)
+async def create_semantic_ops_task(body: OpsTaskCreateRequest) -> dict[str, Any]:
+    """Launch an allowlisted diagnostic, pilot, benchmark, or evaluation task asynchronously."""
+    try:
+        return await semantic_ops_runner.start_task(
+            body.kind,
+            body.params,
+            db=get_db_safe(),
+            sem_settings=SemanticSettings.from_app_settings(settings),
+        )
+    except ValueError as exc:
+        raise semantic_error(422, "INVALID_OPS_TASK", str(exc)) from exc
+
+
+@router.get("/ops/tasks/{task_id}")
+async def get_semantic_ops_task(task_id: str) -> dict[str, Any]:
+    """Fetch current state and output payload for a diagnostic ops task."""
+    rec = semantic_ops_runner.get_task(task_id)
+    if rec is None:
+        raise semantic_error(404, "OPS_TASK_NOT_FOUND", f"Không tìm thấy tác vụ '{task_id}'.")
+    return rec
 
 
 @router.get("/qa/calibration")
@@ -1059,18 +1298,21 @@ async def get_qa_drift(
 
 @router.post("/qa/drift/check")
 async def check_qa_drift(body: DriftCheckRequest) -> dict[str, Any]:
-    """Compute 10-bin PSI drift snapshot and auto-engage lock when PSI >= 0.25."""
+    """Compute 10-bin PSI drift snapshot (from supplied scores or live published features) & lock if PSI >= 0.25."""
     db = get_db_safe()
     if db is None:
         raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
-    return await record_drift_snapshot(
-        db=db,
-        stage_key=body.stage_key,
-        baseline_scores=body.baseline_scores,
-        current_scores=body.current_scores,
-        bins=body.bins,
-        sem_settings=SemanticSettings.from_app_settings(settings),
-    )
+    try:
+        return await check_drift_for_stage(
+            db=db,
+            stage_key=body.stage_key,
+            baseline_scores=body.baseline_scores,
+            current_scores=body.current_scores,
+            bins=body.bins,
+            sem_settings=SemanticSettings.from_app_settings(settings),
+        )
+    except ValueError as exc:
+        raise semantic_error(422, "INSUFFICIENT_DRIFT_SAMPLES", str(exc)) from exc
 
 
 @router.post("/qa/publish-hold")
@@ -1102,12 +1344,24 @@ async def get_golden_summary() -> dict[str, Any]:
 
 @router.post("/qa/golden/build")
 async def build_golden_set(body: GoldenBuildRequest = Body(default_factory=GoldenBuildRequest)) -> dict[str, Any]:
-    """Generate stratified + Unseen-Author golden evaluation split."""
+    """Generate (or dry-run preview) stratified + Unseen-Author golden evaluation split."""
     return await _golden_svc().build_golden_set(
         target_n=body.target_n,
         unseen_author_ratio=body.unseen_author_ratio,
         seed=body.seed,
+        persist=not body.dry_run,
     )
+
+
+@router.get("/qa/golden/labels")
+async def list_golden_labels(
+    page_uid: str | None = Query(default=None),
+    label_level: str | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=500),
+) -> dict[str, Any]:
+    """List recorded golden set L1-L3 labels."""
+    items = await _golden_svc().list_labels(page_uid=page_uid, label_level=label_level, limit=limit)
+    return {"items": items, "total": len(items)}
 
 
 @router.post("/qa/golden/labels")

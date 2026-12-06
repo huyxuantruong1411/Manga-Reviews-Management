@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.config import settings
 from backend.services.semantic.config import SCHEMAS_DIR, SemanticSettings
+from backend.services.semantic.store.artifact_store import get_collection
 from backend.services.semantic.store.idempotency import compute_config_hash
 
 
@@ -147,3 +151,70 @@ def load_effective_qa_policy(override_path: Path | None = None) -> tuple[QaPolic
     cfg = QaPolicyConfig.model_validate(merged)
     cfg_hash = compute_config_hash(cfg.model_dump())
     return cfg, cfg_hash
+
+
+async def save_local_qa_policy(
+    raw_config: dict[str, Any],
+    *,
+    override_path: Path | None = None,
+    db: Any | None = None,
+    actor: str = "ui-user",
+) -> tuple[QaPolicyConfig, str]:
+    """Validate and atomically persist local QA policy YAML override (`UP-08`/GUI)."""
+    cfg = QaPolicyConfig.model_validate(raw_config)
+    cfg_hash = compute_config_hash(cfg.model_dump())
+
+    target = override_path
+    if target is None:
+        sem = SemanticSettings.from_app_settings(settings)
+        target = sem.resolved_qa_policy_file
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    yaml_text = yaml.safe_dump(cfg.model_dump(mode="json"), sort_keys=False, allow_unicode=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".qa_policy.tmp.", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(yaml_text)
+        os.replace(tmp_name, target)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+
+    audit_col = get_collection(db, "audit_logs")
+    if audit_col is not None:
+        await audit_col.insert_one(
+            {
+                "action": "semantic_qa_policy_updated",
+                "actor": actor,
+                "timestamp": datetime.now(timezone.utc),
+                "details": {"config_hash": cfg_hash, "path": str(target)},
+            }
+        )
+    return cfg, cfg_hash
+
+
+async def reset_local_qa_policy(
+    *,
+    override_path: Path | None = None,
+    db: Any | None = None,
+    actor: str = "ui-user",
+) -> tuple[QaPolicyConfig, str]:
+    """Remove local QA policy override YAML and return effective defaults."""
+    target = override_path
+    if target is None:
+        sem = SemanticSettings.from_app_settings(settings)
+        target = sem.resolved_qa_policy_file
+    if target.exists() and target.is_file():
+        target.unlink()
+
+    audit_col = get_collection(db, "audit_logs")
+    if audit_col is not None:
+        await audit_col.insert_one(
+            {
+                "action": "semantic_qa_policy_reset",
+                "actor": actor,
+                "timestamp": datetime.now(timezone.utc),
+                "details": {"path": str(target)},
+            }
+        )
+    return load_effective_qa_policy(override_path=target)

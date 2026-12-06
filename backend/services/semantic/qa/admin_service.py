@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
+from backend.services.semantic.config import REPO_ROOT
 from backend.services.semantic.store.artifact_store import get_collection
 from backend.services.semantic.store.vector_store import VectorStore
 
@@ -41,32 +44,84 @@ class AdminService:
             "deleted_artifacts": deleted_artifacts,
         }
 
-    async def reconcile(self, *, dry_run: bool = True) -> dict[str, Any]:
-        """Detect & optionally clean dangling `sf_feature_heads` referencing missing/unpublished docs."""
+    async def reconcile(self, *, dry_run: bool = True, include_vectors: bool = True) -> dict[str, Any]:
+        """Detect & optionally clean dangling `sf_feature_heads` and orphaned vector rows."""
         heads = get_collection(self.db, "sf_feature_heads")
         features = get_collection(self.db, "sf_features")
-        if heads is None or features is None:
-            return {"dry_run": dry_run, "dangling_heads": 0, "removed_heads": 0}
-
-        all_heads = await heads.find({}).to_list(20000)
+        checked_heads = 0
         dangling_ids: list[Any] = []
-        for h in all_heads:
-            fid = h.get("feature_id")
-            fdoc = await features.find_one({"_id": fid}) if fid is not None else None
-            if fdoc is None or fdoc.get("publish_state") != "published":
-                dangling_ids.append(h["_id"])
+        if heads is not None and features is not None:
+            all_heads = await heads.find({}).to_list(20000)
+            checked_heads = len(all_heads)
+            for h in all_heads:
+                fid = h.get("feature_id")
+                fdoc = await features.find_one({"_id": fid}) if fid is not None else None
+                if fdoc is None or fdoc.get("publish_state") != "published":
+                    dangling_ids.append(h["_id"])
 
         removed = 0
-        if not dry_run and dangling_ids:
+        if not dry_run and dangling_ids and heads is not None:
             res = await heads.delete_many({"_id": {"$in": dangling_ids}})
             removed = int(getattr(res, "deleted_count", len(dangling_ids)))
 
+        vectors_report: dict[str, Any] | None = None
+        if include_vectors and self.vector_store is not None:
+            from scripts.semantic.reconcile_vectors import reconcile as reconcile_vec_store
+
+            vectors_report = await reconcile_vec_store(self.db, self.vector_store, dry_run=dry_run)
+
         return {
             "dry_run": dry_run,
-            "checked_heads": len(all_heads),
+            "checked_heads": checked_heads,
             "dangling_heads": len(dangling_ids),
             "removed_heads": removed,
+            "vectors": vectors_report,
         }
+
+    def _validate_external_dir(self, directory: str) -> Path:
+        raw = str(directory or "").strip()
+        if not raw:
+            raise ValueError("Target backup directory cannot be empty.")
+        resolved = Path(raw).expanduser().resolve()
+        if resolved == REPO_ROOT or REPO_ROOT in resolved.parents:
+            raise ValueError("Backups must be stored outside the repository root.")
+        return resolved
+
+    async def backup_metadata(self, *, directory: str, writers_paused: bool = False) -> dict[str, Any]:
+        """Create BSON backup + SHA-256 manifest in a directory outside REPO_ROOT."""
+        from pymongo import MongoClient
+
+        from backend.config import settings
+        from scripts.backup_metadata import backup as run_bson_backup
+
+        target = self._validate_external_dir(directory)
+
+        def _backup_sync() -> dict[str, Any]:
+            client: MongoClient[Any] = MongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=5000)
+            try:
+                return run_bson_backup(client[settings.database_name], target, writers_paused=writers_paused)
+            finally:
+                client.close()
+
+        return await asyncio.to_thread(_backup_sync)
+
+    async def verify_backup(self, *, directory: str) -> dict[str, Any]:
+        """Verify SHA-256 backup integrity and isolated restore drill."""
+        from pymongo import MongoClient
+
+        from backend.config import settings
+        from scripts.backup_metadata import restore_drill
+
+        target = self._validate_external_dir(directory)
+
+        def _verify_sync() -> dict[str, Any]:
+            client: MongoClient[Any] = MongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=5000)
+            try:
+                return restore_drill(client, target)
+            finally:
+                client.close()
+
+        return await asyncio.to_thread(_verify_sync)
 
     async def backfill_stage(
         self,
@@ -79,7 +134,13 @@ class AdminService:
         curation = get_collection(self.db, "sf_page_curation")
         heads = get_collection(self.db, "sf_feature_heads")
         if curation is None:
-            return {"dry_run": dry_run, "stage_key": stage_key, "candidate_pages": 0, "missing_pages": []}
+            return {
+                "dry_run": dry_run,
+                "stage_key": stage_key,
+                "candidate_pages": 0,
+                "missing_pages": [],
+                "missing_page_uids": [],
+            }
 
         filt: dict[str, Any] = {"effective_eligible": True}
         if manga_id:

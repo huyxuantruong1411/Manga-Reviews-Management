@@ -384,6 +384,7 @@ class HitlUndoRequest(StrictRequestModel):
 
 class AdminDryRunRequest(StrictRequestModel):
     dry_run: bool = True
+    include_vectors: bool = True
 
 
 class AdminBackfillRequest(StrictRequestModel):
@@ -402,8 +403,8 @@ class CalibrationFitRequest(StrictRequestModel):
 
 class DriftCheckRequest(StrictRequestModel):
     stage_key: str = Field(min_length=1, max_length=64)
-    baseline_scores: list[float] = Field(min_length=10, max_length=50000)
-    current_scores: list[float] = Field(min_length=10, max_length=50000)
+    baseline_scores: list[float] | None = Field(default=None, min_length=10, max_length=50000)
+    current_scores: list[float] | None = Field(default=None, min_length=10, max_length=50000)
     bins: int = Field(default=10, ge=2, le=50)
 
 
@@ -417,6 +418,7 @@ class GoldenBuildRequest(StrictRequestModel):
     target_n: int | None = Field(default=None, ge=1, le=5000)
     unseen_author_ratio: float = Field(default=0.25, ge=0.05, le=0.5)
     seed: int = Field(default=42, ge=0)
+    dry_run: bool = False
 
 
 class GoldenLabelRequest(StrictRequestModel):
@@ -427,3 +429,80 @@ class GoldenLabelRequest(StrictRequestModel):
     annotator: str = Field(default="annotator-1", min_length=1, max_length=128)
     split: Literal["calibration", "evaluation"] = "evaluation"
     payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class SemanticSettingsUpdateRequest(StrictRequestModel):
+    enabled: bool | None = None
+    profile: Literal["auto", "cpu", "gpu6", "gpu12", "gpu24", "external_or_gpu24"] | None = None
+    runtime_python_path: str | None = Field(default=None, max_length=512)
+    runtime_keep_warm: bool | None = None
+    runtime_idle_ttl_s: float | None = Field(default=None, ge=5.0, le=3600.0)
+    auto_start_worker: bool | None = None
+    models_dir: str | None = Field(default=None, min_length=1, max_length=512)
+    lance_dir: str | None = Field(default=None, min_length=1, max_length=512)
+    artifact_prefix: str | None = Field(default=None, min_length=1, max_length=128)
+    allow_noncommercial_models: bool | None = None
+    allow_cpu_slow: bool | None = None
+    vlm_backend: Literal["off", "gemini", "ollama", "openai_compat"] | None = None
+    vlm_allow_external_upload: bool | None = None
+    vlm_max_pages_per_job: int | None = Field(default=None, ge=1, le=5000)
+    vlm_gemini_model: str | None = Field(default=None, min_length=1, max_length=128)
+    vlm_ollama_url: str | None = Field(default=None, max_length=512)
+    vlm_ollama_model: str | None = Field(default=None, min_length=1, max_length=128)
+    vlm_openai_base_url: str | None = Field(default=None, min_length=1, max_length=512)
+    vlm_openai_model: str | None = Field(default=None, min_length=1, max_length=128)
+    gemini_api_key: str | None = Field(default=None, max_length=512)
+    vlm_openai_api_key: str | None = Field(default=None, max_length=512)
+    max_pages_per_job: int | None = Field(default=None, ge=1, le=50000)
+    max_pages_per_set: int | None = Field(default=None, ge=1, le=50000)
+    confirm_pages: int | None = Field(default=None, ge=1, le=50000)
+    gpu_concurrency: int | None = Field(default=None, ge=1, le=8)
+    gpu_lock_timeout_s: float | None = Field(default=None, ge=0.1, le=600.0)
+    cpu_concurrency: int | None = Field(default=None, ge=0, le=64)
+    respect_translation_gpu: bool | None = None
+    lease_seconds_cpu: int | None = Field(default=None, ge=15, le=3600)
+    lease_seconds_gpu: int | None = Field(default=None, ge=30, le=3600)
+    staged_ttl_min: int | None = Field(default=None, ge=5, le=10080)
+    artifact_warn_gb: int | None = Field(default=None, ge=1, le=2000)
+    auto_curate_on_import: bool | None = None
+    hitl_max_open: int | None = Field(default=None, ge=1, le=5000)
+    thresholds_file: str | None = Field(default=None, min_length=1, max_length=256)
+    qa_policy_file: str | None = Field(default=None, min_length=1, max_length=256)
+    export_ttl_days: int | None = Field(default=None, ge=1, le=365)
+    qa_enabled: bool | None = None
+    psi_lock_enabled: bool | None = None
+    persist_to_env: bool = True
+    actor: str = Field(default="ui-user", min_length=1, max_length=128)
+
+
+class SemanticSettingsResetRequest(StrictRequestModel):
+    persist_to_env: bool = True
+    actor: str = Field(default="ui-user", min_length=1, max_length=128)
+
+
+class QaPolicyUpdateRequest(StrictRequestModel):
+    config: dict[str, Any]
+    actor: str = Field(default="ui-user", min_length=1, max_length=128)
+
+
+class ModelPlanRequest(StrictRequestModel):
+    model_keys: list[str] | None = Field(default=None, max_length=32)
+    acknowledge_license: bool = False
+
+
+class ModelInstallRequest(StrictRequestModel):
+    acknowledge_license: bool = False
+
+
+class ModelVerifyRequest(StrictRequestModel):
+    verify_file_hashes: bool = True
+
+
+class OpsTaskCreateRequest(StrictRequestModel):
+    kind: str = Field(min_length=1, max_length=64)
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class BackupMetadataRequest(StrictRequestModel):
+    directory: str = Field(min_length=1, max_length=512)
+    writers_paused: bool = False
