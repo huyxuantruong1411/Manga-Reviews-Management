@@ -159,3 +159,43 @@ class ChrStagesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(res.payload["characters"]), len(ents))
         for ch in res.payload["characters"]:
             self.assertIn(len(ch["keypoints"]), {17, 133})
+
+    @pytest.mark.model
+    @pytest.mark.stage("chr.emotion_manpu")
+    async def test_chr_emotion_real_siglip2_zero_shot(self) -> None:
+        from backend.services.semantic.stages.chr_stages import ChrEmotionManpuStage
+
+        if "siglip2_so400m_naflex" not in inspect_local_verified_manifests():
+            pytest.skip("MODEL_NOT_INSTALLED: siglip2_so400m_naflex")
+
+        stage = ChrEmotionManpuStage()
+        _, png_bytes, gt = make_page("characters_scene", seed=305)
+        ents = [
+            {
+                "entity_id": e["entity_id"],
+                "panel_id": "p0",
+                "bbox": e["body_bbox"],
+                "body_bbox": e["body_bbox"],
+                "face_bbox": e.get("face_bbox"),
+            }
+            for e in gt.entities
+        ]
+        u = ExecutionUnit(
+            unit_id="u-emo-real",
+            page_uid="p-emo-real",
+            image_bytes=png_bytes,
+            inputs={
+                "bun.assemble": {
+                    "bundle": {"panels": [{"panel_id": "p0", "bbox": [0.0, 0.0, 1.0, 1.0]}], "entities": ents}
+                }
+            },
+        )
+        res = [r async for r in stage.run([u], {})][0]
+        assert isinstance(res, UnitResult)
+        self.assertEqual(stage.validate(res), [])
+        self.assertEqual(res.mode, "zero_shot")
+        self.assertEqual(len(res.payload["characters"]), len(ents))
+        for ch in res.payload["characters"]:
+            probs = ch["emotion"]["probs"]
+            self.assertEqual(len(probs), 8)
+            self.assertAlmostEqual(sum(probs.values()), 1.0, delta=0.02)

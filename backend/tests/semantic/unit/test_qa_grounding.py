@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import unittest
 
-from backend.services.semantic.stages.base import ExecutionUnit
+import pytest
+from PIL import Image, ImageDraw
+
+from backend.services.semantic.stages.base import ExecutionUnit, UnitResult
 
 
 class TestQaGrounding(unittest.IsolatedAsyncioTestCase):
@@ -81,3 +85,55 @@ class TestQaGrounding(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(payload["checks"][0]["grounded"], True)
         self.assertEqual(payload["checks"][1]["flag"], "LOW_VISUAL_SENSITIVITY")
         self.assertEqual(runner.validate(out[0]), [])
+
+    @pytest.mark.model
+    @pytest.mark.stage("qa.grounding")
+    async def test_qa_grounding_with_real_siglip2_embedding(self) -> None:
+        from backend.services.semantic.qa.grounding import QaGroundingStage
+        from backend.services.semantic.registry.model_manager import inspect_local_verified_manifests
+        from backend.services.semantic.stages.vis_encoders import VisSiglip2Stage
+
+        if "siglip2_so400m_naflex" not in inspect_local_verified_manifests():
+            pytest.skip("MODEL_NOT_INSTALLED: siglip2_so400m_naflex")
+
+        im = Image.new("RGB", (320, 420), (242, 242, 242))
+        draw = ImageDraw.Draw(im)
+        draw.rectangle((20, 20, 300, 400), outline=(10, 10, 10), width=4)
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+
+        sig_stage = VisSiglip2Stage()
+        sig_u = ExecutionUnit(
+            unit_id="u-qa-sig",
+            page_uid="pg-qa-real",
+            image_bytes=buf.getvalue(),
+            inputs={"bun.assemble": {"bundle": {"panels": [{"panel_id": "P1", "bbox": [0.05, 0.05, 0.95, 0.95]}]}}},
+        )
+        sig_res = [r async for r in sig_stage.run([sig_u], {})][0]
+        assert isinstance(sig_res, UnitResult)
+        p1_vec = next(v.data for v in sig_res.vectors if v.slot == "panel:0")
+
+        qa_stage = QaGroundingStage()
+        qa_u = ExecutionUnit(
+            unit_id="pg-qa-real",
+            page_uid="pg-qa-real",
+            inputs={
+                "bun.assemble": {"bundle": {"panels": [{"panel_id": "P1", "bbox": [0.05, 0.05, 0.95, 0.95]}]}},
+                "vlm.page": {
+                    "claims": [
+                        {
+                            "claim_id": "c-real-1",
+                            "text": "panel border frame",
+                            "subject_ref": "P1",
+                            "grounding_score": 0.80,
+                            "black_ablation_score": 0.25,
+                        }
+                    ]
+                },
+                "vis.siglip2": {"panels": [{"panel_id": "P1", "embedding": p1_vec}]},
+            },
+        )
+        qa_res = [r async for r in qa_stage.run([qa_u], {})][0]
+        assert isinstance(qa_res, UnitResult)
+        self.assertEqual(qa_stage.validate(qa_res), [])
+        self.assertEqual(qa_res.payload["grounded_count"], 1)

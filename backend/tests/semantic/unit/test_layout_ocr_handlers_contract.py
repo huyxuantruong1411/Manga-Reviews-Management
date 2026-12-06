@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import tempfile
 import unittest
 from typing import Any, AsyncIterator
 
@@ -108,10 +109,21 @@ class LayoutOcrHandlersContractTests(unittest.IsolatedAsyncioTestCase):
 
         # Without installed manga109_yolo weights -> honest unavailable (no silent fake entities)
         plain_stage = BunLayoutStage()
-        no_weights_out = [r async for r in plain_stage.run([u], {"sem_settings": sem, "model_records": {}})][0]
-        self.assertEqual(no_weights_out.payload["component_modes"]["faces"], "unavailable")
-        self.assertEqual(no_weights_out.payload["component_modes"]["bodies"], "unavailable")
-        self.assertEqual(no_weights_out.payload["entities"], [])
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            sem_empty = SemanticSettings.from_app_settings(
+                Settings(
+                    _env_file=None,
+                    semantic_enabled=True,
+                    semantic_profile="gpu6",
+                    semantic_models_dir=tmp_dir,
+                )
+            )
+            no_weights_out = [r async for r in plain_stage.run([u], {"sem_settings": sem_empty, "model_records": {}})][
+                0
+            ]
+            self.assertEqual(no_weights_out.payload["component_modes"]["faces"], "unavailable")
+            self.assertEqual(no_weights_out.payload["component_modes"]["bodies"], "unavailable")
+            self.assertEqual(no_weights_out.payload["entities"], [])
 
     @pytest.mark.stage("txt.ocr")
     async def test_txt_ocr_uses_manga_ocr_handler_with_nbest_and_degrades_when_missing(self) -> None:
@@ -203,18 +215,36 @@ class LayoutOcrHandlersContractTests(unittest.IsolatedAsyncioTestCase):
         stage = BunLayoutStage()
         u = ExecutionUnit(unit_id="u-yolo-real", page_uid="u-yolo-real", image_bytes=_png_bytes())
         res = [r async for r in stage.run([u], {})][0]
+        assert isinstance(res, UnitResult)
         self.assertEqual(res.payload["component_modes"]["faces"], "model")
 
     @pytest.mark.model
     @pytest.mark.stage("txt.ocr")
     async def test_txt_ocr_real_manga_ocr_base(self) -> None:
+        from PIL import ImageDraw
+
         from backend.services.semantic.registry.model_manager import inspect_local_verified_manifests
         from backend.services.semantic.stages.txt_ocr import TxtOcrStage
 
         if "manga_ocr_base" not in inspect_local_verified_manifests():
             pytest.skip("MODEL_NOT_INSTALLED: manga_ocr_base")
 
+        im = Image.new("RGB", (320, 420), (255, 255, 255))
+        draw = ImageDraw.Draw(im)
+        for y in range(90, 260, 36):
+            draw.rectangle((64, y, 124, y + 10), fill=(0, 0, 0))
+            draw.rectangle((88, y - 8, 98, y + 26), fill=(0, 0, 0))
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+
         stage = TxtOcrStage()
-        u = ExecutionUnit(unit_id="u-mocr-real", page_uid="u-mocr-real", image_bytes=_png_bytes())
+        u = ExecutionUnit(
+            unit_id="u-mocr-real",
+            page_uid="u-mocr-real",
+            image_bytes=buf.getvalue(),
+            inputs={"bun.layout": {"text_regions": [{"bbox": [0.15, 0.15, 0.45, 0.75]}]}},
+        )
         res = [r async for r in stage.run([u], {})][0]
+        assert isinstance(res, UnitResult)
+        self.assertEqual(stage.validate(res), [])
         self.assertEqual(res.payload["engines"]["ja"], "manga_ocr_base")

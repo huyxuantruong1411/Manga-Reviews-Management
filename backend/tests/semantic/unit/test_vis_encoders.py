@@ -201,10 +201,48 @@ class VisEncodersTests(unittest.IsolatedAsyncioTestCase):
     @pytest.mark.model
     @pytest.mark.stage("vis.siglip2", "vis.dino")
     async def test_vis_siglip2_and_dino_real_models(self) -> None:
+        import io
+
+        from PIL import ImageDraw
+
         from backend.services.semantic.registry.model_manager import inspect_local_verified_manifests
         from backend.services.semantic.stages.vis_encoders import VisDinoStage, VisSiglip2Stage
 
         verified = inspect_local_verified_manifests()
         if "siglip2_so400m_naflex" not in verified or "dinov2_vitl14_reg" not in verified:
             pytest.skip("MODEL_NOT_INSTALLED: siglip2_so400m_naflex/dinov2_vitl14_reg")
-        _ = VisSiglip2Stage(), VisDinoStage()
+
+        im = Image.new("RGB", (320, 440), (242, 242, 242))
+        draw = ImageDraw.Draw(im)
+        draw.rectangle((24, 24, 296, 416), outline=(15, 15, 15), width=4)
+        draw.ellipse((110, 100, 210, 200), fill=(70, 70, 70), outline=(10, 10, 10), width=3)
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+
+        unit = ExecutionUnit(
+            unit_id="u-vis-real",
+            page_uid="p-vis-real",
+            image_bytes=buf.getvalue(),
+            inputs={"bun.assemble": {"bundle": {"panels": [{"panel_id": "p0", "bbox": [0.05, 0.05, 0.95, 0.95]}]}}},
+        )
+
+        sig_stage = VisSiglip2Stage()
+        sig_res = [r async for r in sig_stage.run([unit], {})][0]
+        assert isinstance(sig_res, UnitResult)
+        self.assertEqual(sig_res.mode, "model")
+        self.assertEqual(sig_stage.validate(sig_res), [])
+        sig_slots = {v.slot: v for v in sig_res.vectors}
+        self.assertIn("page", sig_slots)
+        self.assertIn("panel:0", sig_slots)
+        self.assertGreater(sig_slots["page"].dim, 0)
+        self.assertTrue(np.all(np.isfinite(sig_slots["page"].data)))
+
+        dino_stage = VisDinoStage()
+        dino_res = [r async for r in dino_stage.run([unit], {})][0]
+        assert isinstance(dino_res, UnitResult)
+        self.assertEqual(dino_res.mode, "model")
+        self.assertEqual(dino_stage.validate(dino_res), [])
+        dino_slots = {v.slot: v for v in dino_res.vectors}
+        self.assertIn("panel:0", dino_slots)
+        self.assertEqual(dino_slots["panel:0"].dim, 1024)
+        self.assertTrue(np.all(np.isfinite(dino_slots["panel:0"].data)))

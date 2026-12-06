@@ -133,6 +133,30 @@ class TxtEmbedAffectTests(unittest.IsolatedAsyncioTestCase):
     @pytest.mark.stage("txt.embed")
     async def test_txt_embed_real_bge_m3(self) -> None:
         from backend.services.semantic.registry.model_manager import inspect_local_verified_manifests
+        from backend.services.semantic.stages.txt_embed_affect import TxtEmbedStage
 
         if "bge_m3" not in inspect_local_verified_manifests():
             pytest.skip("MODEL_NOT_INSTALLED: bge_m3")
+
+        stage = TxtEmbedStage()
+        unit = ExecutionUnit(
+            unit_id="u-embed-real",
+            page_uid="p-embed-real",
+            inputs={
+                "txt.ocr": {
+                    "texts": [
+                        {"text_id": "t0", "normalized": "剣を抜いて戦う"},
+                        {"text_id": "t1", "normalized": "Stand your ground!"},
+                    ]
+                }
+            },
+        )
+        res = [r async for r in stage.run([unit], {})][0]
+        assert isinstance(res, UnitResult)
+        self.assertEqual(res.mode, "model")
+        self.assertEqual(stage.validate(res), [])
+        self.assertGreaterEqual(len(res.vectors), 1)
+        vec0 = res.vectors[0]
+        self.assertEqual(vec0.dim, 1024)
+        self.assertTrue(all(math.isfinite(x) for x in vec0.data))
+        self.assertAlmostEqual(math.sqrt(sum(x * x for x in vec0.data)), 1.0, delta=0.02)

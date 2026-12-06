@@ -12,6 +12,7 @@ from backend.tests.fixtures.semantic.synthetic_pages import make_page
 
 
 @pytest.mark.model
+@pytest.mark.stage("ctx.tags")
 class CtxTagsRealModelTests(unittest.IsolatedAsyncioTestCase):
     async def test_ctx_tags_real_wd_swinv2_v3_onnx_end_to_end(self) -> None:
         from backend.services.semantic.stages.ctx_tags import CtxTagsStage

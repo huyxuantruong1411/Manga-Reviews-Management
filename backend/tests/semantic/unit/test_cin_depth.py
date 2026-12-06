@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import tempfile
 import unittest
 
+import pytest
+from PIL import Image, ImageDraw
+
 from backend.config import Settings
 from backend.services.semantic.config import SemanticSettings
-from backend.services.semantic.stages.base import ExecutionUnit
+from backend.services.semantic.stages.base import ExecutionUnit, UnitResult
 
 
 class TestCinDepth(unittest.IsolatedAsyncioTestCase):
@@ -56,3 +60,35 @@ class TestCinDepth(unittest.IsolatedAsyncioTestCase):
             1.0,
             places=3,
         )
+
+    @pytest.mark.model
+    @pytest.mark.stage("cin.depth")
+    async def test_cin_depth_real_depth_anything_v2_small(self) -> None:
+        from backend.services.semantic.registry.model_manager import inspect_local_verified_manifests
+        from backend.services.semantic.stages.cin_depth import CinDepthStage
+
+        if "depth_anything_v2_small" not in inspect_local_verified_manifests():
+            pytest.skip("MODEL_NOT_INSTALLED: depth_anything_v2_small")
+
+        im = Image.new("RGB", (320, 420), (235, 235, 235))
+        draw = ImageDraw.Draw(im)
+        draw.rectangle((20, 20, 300, 400), outline=(15, 15, 15), width=4)
+        draw.rectangle((90, 120, 230, 360), fill=(70, 70, 70), outline=(0, 0, 0), width=3)
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+
+        stage = CinDepthStage()
+        u = ExecutionUnit(
+            unit_id="u-depth-real",
+            page_uid="p-depth-real",
+            image_bytes=buf.getvalue(),
+            inputs={"bun.assemble": {"bundle": {"panels": [{"panel_id": "p0", "bbox": [0.05, 0.05, 0.95, 0.95]}]}}},
+        )
+        res = [r async for r in stage.run([u], {})][0]
+        assert isinstance(res, UnitResult)
+        self.assertEqual(res.mode, "model")
+        self.assertEqual(stage.validate(res), [])
+        self.assertEqual(len(res.payload["panels"]), 1)
+        p0 = res.payload["panels"][0]
+        total = p0["foreground_ratio"] + p0["midground_ratio"] + p0["background_ratio"]
+        self.assertAlmostEqual(total, 1.0, delta=0.02)

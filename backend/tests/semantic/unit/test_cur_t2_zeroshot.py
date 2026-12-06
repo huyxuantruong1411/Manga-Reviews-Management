@@ -140,6 +140,7 @@ class CurT2ZeroshotTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("zeroshot", (doc.get("fusion") or {}).get("signals_missing", []))
 
     @pytest.mark.model
+    @pytest.mark.stage("cur.t2_zeroshot")
     async def test_cur_t2_zeroshot_real_model(self) -> None:
         from backend.services.semantic.curation.tier2_zeroshot import Tier2ZeroshotStage
         from backend.services.semantic.registry.model_manager import inspect_local_verified_manifests

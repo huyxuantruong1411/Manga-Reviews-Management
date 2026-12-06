@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import io
 import math
 import unittest
 
+import pytest
+from PIL import Image, ImageDraw
+
 from backend.services.semantic.evaluation.metrics import compute_bcubed
-from backend.services.semantic.stages.base import ExecutionUnit
+from backend.services.semantic.stages.base import ExecutionUnit, UnitResult
 
 
 def _norm(vec: list[float]) -> list[float]:
@@ -162,3 +166,58 @@ class TestSeqReid(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(e2c["ambig1"], {e2c["a1"], e2c["b1"]})
         self.assertNotIn(e2c["out1"], {e2c["a1"], e2c["b1"], e2c["ambig1"]})
         self.assertEqual(res.payload["cannot_link_violations"], 0)
+
+    @pytest.mark.model
+    @pytest.mark.stage("seq.reid")
+    async def test_seq_reid_with_real_dinov2_embeddings(self) -> None:
+        from backend.services.semantic.registry.model_manager import inspect_local_verified_manifests
+        from backend.services.semantic.stages.seq_reid import SeqReidStage
+        from backend.services.semantic.stages.vis_encoders import VisDinoStage
+
+        if "dinov2_vitl14_reg" not in inspect_local_verified_manifests():
+            pytest.skip("MODEL_NOT_INSTALLED: dinov2_vitl14_reg")
+
+        im = Image.new("RGB", (320, 420), (242, 242, 242))
+        draw = ImageDraw.Draw(im)
+        draw.rectangle((30, 30, 290, 390), outline=(10, 10, 10), width=4)
+        draw.ellipse((115, 90, 205, 180), fill=(60, 60, 60))
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        img_bytes = buf.getvalue()
+
+        dino = VisDinoStage()
+        u_d1 = ExecutionUnit(
+            unit_id="u-reid-d1",
+            page_uid="p1",
+            image_bytes=img_bytes,
+            inputs={"bun.assemble": {"bundle": {"panels": [{"panel_id": "pan1", "bbox": [0.1, 0.1, 0.9, 0.9]}]}}},
+        )
+        u_d2 = ExecutionUnit(
+            unit_id="u-reid-d2",
+            page_uid="p2",
+            image_bytes=img_bytes,
+            inputs={"bun.assemble": {"bundle": {"panels": [{"panel_id": "pan2", "bbox": [0.1, 0.1, 0.9, 0.9]}]}}},
+        )
+        dino_out = [r async for r in dino.run([u_d1, u_d2], {})]
+        assert len(dino_out) == 2
+        v1 = next(v.data for v in dino_out[0].vectors if v.slot == "panel:0")
+        v2 = next(v.data for v in dino_out[1].vectors if v.slot == "panel:0")
+
+        reid = SeqReidStage()
+        seq_u = ExecutionUnit(
+            unit_id="chap-reid-real",
+            chapter_id="chap-reid-real",
+            inputs={
+                "bun.assemble": {
+                    "p1": {"bundle": {"entities": [{"entity_id": "e1", "panel_id": "pan1", "embedding": v1}]}},
+                    "p2": {"bundle": {"entities": [{"entity_id": "e2", "panel_id": "pan2", "embedding": v2}]}},
+                }
+            },
+            context={"sequence_pages": [{"page_uid": "p1"}, {"page_uid": "p2"}]},
+        )
+        res = [r async for r in reid.run([seq_u], {})][0]
+        assert isinstance(res, UnitResult)
+        self.assertEqual(reid.validate(res), [])
+        self.assertEqual(res.payload["cannot_link_violations"], 0)
+        self.assertEqual(res.payload["entity_count"], 2)
+        self.assertEqual(res.payload["entity_to_cluster"]["e1"], res.payload["entity_to_cluster"]["e2"])

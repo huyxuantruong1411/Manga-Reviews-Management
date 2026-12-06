@@ -199,3 +199,48 @@ class TxtBubbleAndSfxTests(unittest.IsolatedAsyncioTestCase):
             by_tid2 = {s["text_id"]: s for s in res2.payload["sfx"]}
             self.assertEqual(by_tid2["t_long"]["gloss"], "menacing rumble / thud")
             self.assertEqual(by_tid2["t_long"]["sfx_type"], "giongo")
+
+    @pytest.mark.model
+    @pytest.mark.stage("txt.sfx")
+    async def test_sfx_with_real_manga_ocr_pipeline(self) -> None:
+        from PIL import ImageDraw
+
+        from backend.services.semantic.registry.model_manager import inspect_local_verified_manifests
+        from backend.services.semantic.stages.txt_bubble_sfx import TxtSfxStage
+        from backend.services.semantic.stages.txt_ocr import TxtOcrStage
+
+        if "manga_ocr_base" not in inspect_local_verified_manifests():
+            pytest.skip("MODEL_NOT_INSTALLED: manga_ocr_base")
+
+        im = Image.new("RGB", (320, 420), (255, 255, 255))
+        draw = ImageDraw.Draw(im)
+        for y in range(90, 260, 36):
+            draw.rectangle((64, y, 124, y + 10), fill=(0, 0, 0))
+            draw.rectangle((88, y - 8, 98, y + 26), fill=(0, 0, 0))
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        img_bytes = buf.getvalue()
+
+        ocr_stage = TxtOcrStage()
+        ocr_u = ExecutionUnit(
+            unit_id="u-sfx-ocr",
+            page_uid="p-sfx-ocr",
+            image_bytes=img_bytes,
+            inputs={"bun.layout": {"text_regions": [{"bbox": [0.15, 0.15, 0.45, 0.75]}]}},
+        )
+        ocr_res = [r async for r in ocr_stage.run([ocr_u], {})][0]
+        assert ocr_res.payload["engines"]["ja"] == "manga_ocr_base"
+
+        texts = list(ocr_res.payload.get("texts") or [])
+        if not texts:
+            texts = [{"text_id": "t_fb", "bbox": [0.15, 0.15, 0.45, 0.75], "role": "sfx", "normalized": "ドドド"}]
+
+        sfx_stage = TxtSfxStage()
+        sfx_u = ExecutionUnit(
+            unit_id="u-sfx-real",
+            page_uid="p-sfx-ocr",
+            image_bytes=img_bytes,
+            inputs={"bun.assemble": {"bundle": {"text_elements": []}}, "txt.ocr": {"texts": texts}},
+        )
+        sfx_res = [r async for r in sfx_stage.run([sfx_u], {})][0]
+        self.assertEqual(sfx_stage.validate(sfx_res), [])
