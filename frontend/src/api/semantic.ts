@@ -27,6 +27,9 @@ import type {
 	MangaListItem,
 	PageSetDTO,
 	PageSetItemDTO,
+	PipelineCreatePayload,
+	PipelineResumePayload,
+	PipelineRunDTO,
 	QaPolicyResponseDTO,
 	QaSummaryDTO,
 	SearchMode,
@@ -115,6 +118,23 @@ export const semanticApi = {
 					: undefined,
 		}));
 		return { items, total: Number(res.data.total || items.length) };
+	},
+
+	getMangaById: async (mangaId: string): Promise<MangaListItem | null> => {
+		const res = await client.get<Record<string, unknown>>(
+			`/api/manga/${encodeURIComponent(mangaId)}`,
+		);
+		const raw = res.data;
+		const id = String(raw.id ?? raw._id ?? mangaId);
+		if (!id) return null;
+		return {
+			id,
+			title: String(raw.title ?? "Không rõ tên"),
+			original_language:
+				typeof raw.original_language === "string"
+					? raw.original_language
+					: undefined,
+		};
 	},
 
 	listMangaChapters: async (mangaId: string): Promise<ChapterListItem[]> => {
@@ -957,6 +977,68 @@ export const semanticApi = {
 	getOpsTask: async (taskId: string): Promise<SemanticOpsTaskDTO> => {
 		const res = await client.get<SemanticOpsTaskDTO>(
 			`/api/semantic/ops/tasks/${encodeURIComponent(taskId)}`,
+		);
+		return res.data;
+	},
+
+	// End-to-end Auto-Pipeline orchestrator
+	createPipeline: async (
+		body: PipelineCreatePayload,
+	): Promise<PipelineRunDTO> => {
+		const res = await client.post<PipelineRunDTO>(
+			"/api/semantic/pipelines",
+			body,
+		);
+		return res.data;
+	},
+
+	listPipelines: async (params?: {
+		state?: string;
+		manga_id?: string;
+		limit?: number;
+	}): Promise<{ items: PipelineRunDTO[]; total: number }> => {
+		const res = await client.get<{ items: PipelineRunDTO[]; total: number }>(
+			"/api/semantic/pipelines",
+			{ params },
+		);
+		return res.data;
+	},
+
+	getPipeline: async (pipelineId: string): Promise<PipelineRunDTO> => {
+		const res = await client.get<PipelineRunDTO>(
+			`/api/semantic/pipelines/${encodeURIComponent(pipelineId)}`,
+		);
+		return res.data;
+	},
+
+	pausePipeline: async (pipelineId: string): Promise<PipelineRunDTO> => {
+		const res = await client.post<PipelineRunDTO>(
+			`/api/semantic/pipelines/${encodeURIComponent(pipelineId)}/pause`,
+		);
+		return res.data;
+	},
+
+	resumePipeline: async (
+		pipelineId: string,
+		body?: PipelineResumePayload,
+	): Promise<PipelineRunDTO> => {
+		const res = await client.post<PipelineRunDTO>(
+			`/api/semantic/pipelines/${encodeURIComponent(pipelineId)}/resume`,
+			body ?? {},
+		);
+		return res.data;
+	},
+
+	cancelPipeline: async (pipelineId: string): Promise<PipelineRunDTO> => {
+		const res = await client.post<PipelineRunDTO>(
+			`/api/semantic/pipelines/${encodeURIComponent(pipelineId)}/cancel`,
+		);
+		return res.data;
+	},
+
+	retryPipeline: async (pipelineId: string): Promise<PipelineRunDTO> => {
+		const res = await client.post<PipelineRunDTO>(
+			`/api/semantic/pipelines/${encodeURIComponent(pipelineId)}/retry`,
 		);
 		return res.data;
 	},

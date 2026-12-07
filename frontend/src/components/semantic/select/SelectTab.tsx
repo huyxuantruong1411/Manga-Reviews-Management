@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderHeart, LayoutGrid } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { semanticApi } from "@/api/semantic";
 import { Button } from "@/components/ui/button";
 import { usePageSets } from "@/hooks/usePageSets";
@@ -31,6 +31,8 @@ import { SourceTree } from "./SourceTree";
 interface SelectTabProps {
 	initialSetId?: string | null;
 	fromSource?: string | null;
+	initialMangaId?: string | null;
+	initialMangaTitle?: string | null;
 	onProceedExtract: (spec: SelectionSpecV1) => void;
 }
 
@@ -45,12 +47,45 @@ const DEFAULT_SAMPLE: SampleDraft = {
 export const SelectTab: React.FC<SelectTabProps> = ({
 	initialSetId,
 	fromSource,
+	initialMangaId = null,
+	initialMangaTitle = null,
 	onProceedExtract,
 }) => {
 	const queryClient = useQueryClient();
+	const appliedInitialMangaRef = useRef<string | null>(null);
 	const [subView, setSubView] = useState<"builder" | "sets">("builder");
 	const [focusedManga, setFocusedManga] = useState<MangaListItem | null>(null);
 	const [focusedChapterId, setFocusedChapterId] = useState<string | null>(null);
+
+	useEffect(() => {
+		if (!initialMangaId || appliedInitialMangaRef.current === initialMangaId) {
+			return;
+		}
+		appliedInitialMangaRef.current = initialMangaId;
+		setFocusedChapterId(null);
+		if (initialMangaTitle) {
+			setFocusedManga({ id: initialMangaId, title: initialMangaTitle });
+			return;
+		}
+		let cancelled = false;
+		semanticApi
+			.getMangaById(initialMangaId)
+			.then((resolved) => {
+				if (!cancelled) {
+					setFocusedManga(
+						resolved ?? { id: initialMangaId, title: initialMangaId },
+					);
+				}
+			})
+			.catch(() => {
+				if (!cancelled) {
+					setFocusedManga({ id: initialMangaId, title: initialMangaId });
+				}
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [initialMangaId, initialMangaTitle]);
 	const [extraGridPages, setExtraGridPages] = useState<SelectionGridPageItem[]>(
 		[],
 	);
@@ -338,6 +373,8 @@ export const SelectTab: React.FC<SelectTabProps> = ({
 						mangaDrafts={mangaDrafts}
 						focusedMangaId={focusedManga?.id ?? null}
 						focusedChapterId={focusedChapterId}
+						pinnedManga={focusedManga}
+						autoExpandMangaId={initialMangaId ?? null}
 						includeReview={includeReview}
 						sample={sample}
 						selectedPageSetIds={selectedPageSetIds}

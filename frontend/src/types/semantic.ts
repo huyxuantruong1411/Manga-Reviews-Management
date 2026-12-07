@@ -1128,3 +1128,154 @@ export interface AdminBackfillResponseDTO {
 	missing_page_uids: string[];
 	checked_at: string;
 }
+
+export type PipelineState =
+	| "queued"
+	| "running"
+	| "waiting_review"
+	| "paused"
+	| "completed"
+	| "partial"
+	| "failed"
+	| "cancelled";
+
+export type PipelinePhaseKey = "curation" | "page_set" | "extract" | "export";
+
+export type PipelinePhaseState =
+	| "pending"
+	| "running"
+	| "waiting_review"
+	| "paused"
+	| "completed"
+	| "partial"
+	| "skipped"
+	| "failed"
+	| "cancelled";
+
+export type PipelinePreset =
+	| "fast_cpu"
+	| "full_local_gpu"
+	| "full_with_vlm"
+	| "bundle_only"
+	| "custom";
+
+export type PipelineReviewPolicy =
+	| "eligible_only"
+	| "include_review"
+	| "pause_if_review";
+
+export interface PipelineLogEntryDTO {
+	seq: number;
+	ts: string;
+	phase: string;
+	level: "info" | "warn" | "error" | string;
+	message: string;
+	data?: Record<string, unknown>;
+}
+
+export interface PipelineBatchSummaryDTO {
+	job_id: string;
+	name: string;
+	state: string;
+	done: number;
+	reused: number;
+	failed: number;
+	total: number;
+	active_stage?: string | null;
+}
+
+export interface PipelinePhaseDTO {
+	state: PipelinePhaseState;
+	progress_pct: number;
+	started_at: string | null;
+	finished_at: string | null;
+	duration_ms: number | null;
+	message: string;
+	metrics: Record<string, unknown>;
+	batches: PipelineBatchSummaryDTO[];
+}
+
+export interface PipelineRefsDTO {
+	curation_run_id: string | null;
+	page_set_id: string | null;
+	page_set_name: string | null;
+	job_ids: string[];
+	active_job_id: string | null;
+	export_id: string | null;
+	export_files: string[];
+}
+
+export interface PipelineConfigDTO {
+	run_curation: boolean;
+	force_curation: boolean;
+	review_policy: PipelineReviewPolicy;
+	review_pause_threshold: number;
+	save_page_set: boolean;
+	page_set_name: string | null;
+	freeze_page_set: boolean;
+	context_policy: "none" | "window" | "full_chapter";
+	force_extract: boolean;
+	vlm_backend: "off" | "ollama" | "openai_compat" | "gemini";
+	external_upload_confirmed: boolean;
+	auto_batch_vlm: boolean;
+	auto_export: boolean;
+	export_format: ExportFormat;
+	export_coords: CoordMode;
+	include_vectors: boolean;
+}
+
+export interface PipelineRunDTO {
+	pipeline_id: string;
+	name: string;
+	state: PipelineState;
+	manga_id: string | null;
+	manga_ids: string[];
+	manga_title: string;
+	chapter_ids: string[];
+	preset: PipelinePreset;
+	resolved_stages: string[];
+	config: PipelineConfigDTO;
+	refs: PipelineRefsDTO;
+	phases: Record<PipelinePhaseKey, PipelinePhaseDTO>;
+	overall_progress_pct: number;
+	control_signal: string | null;
+	review_gate_acknowledged: boolean;
+	error: string | null;
+	log_seq: number;
+	log_count?: number;
+	logs: PipelineLogEntryDTO[];
+	created_at: string;
+	updated_at: string;
+	started_at: string | null;
+	finished_at: string | null;
+}
+
+export interface PipelineCreatePayload {
+	name?: string;
+	manga_id?: string | null;
+	manga_title?: string | null;
+	chapter_ids?: string[];
+	preset: PipelinePreset;
+	stages?: string[];
+	run_curation: boolean;
+	force_curation: boolean;
+	review_policy: PipelineReviewPolicy;
+	review_pause_threshold: number;
+	save_page_set: boolean;
+	page_set_name?: string;
+	freeze_page_set: boolean;
+	context_policy: "none" | "window" | "full_chapter";
+	force_extract: boolean;
+	vlm_backend: "off" | "ollama" | "openai_compat" | "gemini";
+	external_upload_confirmed: boolean;
+	auto_batch_vlm: boolean;
+	auto_export: boolean;
+	export_format: ExportFormat;
+	export_coords: CoordMode;
+	include_vectors: boolean;
+	auto_start_worker: boolean;
+}
+
+export interface PipelineResumePayload {
+	include_review?: boolean | null;
+}

@@ -14,8 +14,10 @@ import {
 	XCircle,
 } from "lucide-react";
 import type React from "react";
+import { useEffect, useState } from "react";
 import { semanticApi } from "@/api/semantic";
 import { ModeBadge } from "@/components/semantic/ModeBadge";
+import { PipelineRunsPanel } from "@/components/semantic/pipeline/PipelineRunsPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +30,11 @@ interface RunsTabProps {
 	selectedJobId: string | null;
 	onSelectJob: (jobId: string) => void;
 	onGoSelect: () => void;
+	selectedPipelineId?: string | null;
+	initialView?: "jobs" | "pipelines";
+	onSelectPipeline?: (pipelineId: string | null) => void;
+	onOpenAutoPipeline?: () => void;
+	onNavigateTab?: (tab: string, extra?: Record<string, string | null>) => void;
 }
 
 function renderJobStateBadge(state: JobState) {
@@ -75,11 +82,31 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 	selectedJobId,
 	onSelectJob,
 	onGoSelect,
+	selectedPipelineId = null,
+	initialView = "jobs",
+	onSelectPipeline,
+	onOpenAutoPipeline,
+	onNavigateTab,
 }) => {
 	const queryClient = useQueryClient();
+	const [subView, setSubView] = useState<"jobs" | "pipelines">(() =>
+		selectedPipelineId || initialView === "pipelines" ? "pipelines" : "jobs",
+	);
+
+	useEffect(() => {
+		if (selectedPipelineId || initialView === "pipelines") {
+			setSubView("pipelines");
+		}
+	}, [selectedPipelineId, initialView]);
+
 	const jobsQuery = useQuery({
 		queryKey: ["semantic", "jobs"],
 		queryFn: () => semanticApi.listJobs({ limit: 40 }),
+	});
+	const pipelinesCountQuery = useQuery({
+		queryKey: ["semantic", "pipelines"],
+		queryFn: () => semanticApi.listPipelines({ limit: 30 }),
+		retry: 0,
 	});
 	const metricsQuery = useQuery({
 		queryKey: ["semantic", "metrics", "stages"],
@@ -87,6 +114,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 	});
 
 	const jobs = jobsQuery.data?.items ?? [];
+	const pipelinesCount = pipelinesCountQuery.data?.items?.length ?? 0;
 	const effectiveJobId = selectedJobId ?? jobs[0]?.job_id ?? null;
 	const detail = useSemanticJob(effectiveJobId);
 
@@ -108,36 +136,94 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 		},
 	});
 
+	const subViewHeader = (
+		<div className="flex flex-wrap items-center justify-between gap-2">
+			<div className="flex flex-wrap items-center gap-2">
+				<Button
+					type="button"
+					size="sm"
+					variant={subView === "jobs" ? "default" : "outline"}
+					onClick={() => setSubView("jobs")}
+				>
+					Job trích xuất ({jobs.length})
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					variant={subView === "pipelines" ? "default" : "outline"}
+					onClick={() => setSubView("pipelines")}
+				>
+					Pipeline trọn gói ({pipelinesCount})
+				</Button>
+			</div>
+			{onOpenAutoPipeline && (
+				<Button
+					type="button"
+					size="sm"
+					variant="outline"
+					onClick={onOpenAutoPipeline}
+				>
+					<Play className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+					Chạy trọn gói
+				</Button>
+			)}
+		</div>
+	);
+
+	if (subView === "pipelines") {
+		return (
+			<div className="space-y-4">
+				{subViewHeader}
+				<PipelineRunsPanel
+					selectedPipelineId={selectedPipelineId}
+					onSelectPipeline={(pid) => onSelectPipeline?.(pid)}
+					onOpenLaunchDialog={() => onOpenAutoPipeline?.()}
+					onInspectJob={(jid) => {
+						setSubView("jobs");
+						onSelectJob(jid);
+					}}
+					onNavigateTab={(tab, extra) => onNavigateTab?.(tab, extra)}
+				/>
+			</div>
+		);
+	}
+
 	if (jobsQuery.isLoading) {
 		return (
-			<div
-				className="space-y-4"
-				role="status"
-				aria-label="Đang tải danh sách job"
-			>
-				<Skeleton className="h-24 w-full" />
-				<Skeleton className="h-64 w-full" />
+			<div className="space-y-4">
+				{subViewHeader}
+				<div
+					className="space-y-4"
+					role="status"
+					aria-label="Đang tải danh sách job"
+				>
+					<Skeleton className="h-24 w-full" />
+					<Skeleton className="h-64 w-full" />
+				</div>
 			</div>
 		);
 	}
 
 	if (jobsQuery.isError) {
 		return (
-			<Card className="border-destructive/40">
-				<CardContent className="py-8 flex flex-col items-center gap-3 text-center">
-					<AlertCircle
-						className="h-8 w-8 text-destructive"
-						aria-hidden="true"
-					/>
-					<p className="text-sm text-muted-foreground">
-						Không tải được danh sách tiến trình trích xuất.
-					</p>
-					<Button type="button" onClick={() => void jobsQuery.refetch()}>
-						<RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
-						Thử lại
-					</Button>
-				</CardContent>
-			</Card>
+			<div className="space-y-4">
+				{subViewHeader}
+				<Card className="border-destructive/40">
+					<CardContent className="py-8 flex flex-col items-center gap-3 text-center">
+						<AlertCircle
+							className="h-8 w-8 text-destructive"
+							aria-hidden="true"
+						/>
+						<p className="text-sm text-muted-foreground">
+							Không tải được danh sách tiến trình trích xuất.
+						</p>
+						<Button type="button" onClick={() => void jobsQuery.refetch()}>
+							<RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
+							Thử lại
+						</Button>
+					</CardContent>
+				</Card>
+			</div>
 		);
 	}
 
@@ -288,6 +374,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 	if (jobs.length === 0) {
 		return (
 			<div className="space-y-4">
+				{subViewHeader}
 				{renderAlertsStrip()}
 				<Card>
 					<CardContent className="py-12 text-center space-y-3">
@@ -320,6 +407,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 
 	return (
 		<div className="space-y-4">
+			{subViewHeader}
 			{renderAlertsStrip()}
 			<div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
 				{/* Left column: Job list */}

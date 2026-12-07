@@ -18,7 +18,7 @@ import {
 	Sparkles,
 } from "lucide-react";
 import type React from "react";
-import { lazy, Suspense, startTransition, useState } from "react";
+import { lazy, Suspense, startTransition, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { notifySemanticConfigChanged, semanticApi } from "@/api/semantic";
 import { CapabilityBar } from "@/components/semantic/CapabilityBar";
@@ -27,6 +27,7 @@ import { GuideToolbarButton } from "@/components/semantic/guide/GuideToolbarButt
 import { SemanticGuideTour } from "@/components/semantic/guide/SemanticGuideTour";
 import { TabGuideBanner } from "@/components/semantic/guide/TabGuideBanner";
 import { useSemanticGuide } from "@/components/semantic/guide/useSemanticGuide";
+import { AutoPipelineDialog } from "@/components/semantic/pipeline/AutoPipelineDialog";
 import { StageBadge } from "@/components/semantic/StageBadge";
 import { SelectTab } from "@/components/semantic/select/SelectTab";
 import { Button } from "@/components/ui/button";
@@ -106,10 +107,29 @@ function normalizeTab(raw: string | null): SemanticTabKey {
 const SemanticLabShell: React.FC = () => {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const activeTab = normalizeTab(searchParams.get("tab"));
+	const rawMangaId = searchParams.get("manga_id");
+	const urlMangaId = rawMangaId && rawMangaId !== "all" ? rawMangaId : null;
+	const urlMangaTitle = searchParams.get("manga_title");
+	const urlPipelineId = searchParams.get("pipeline");
+	const urlSub = searchParams.get("sub");
+	const [autoPipelineOpen, setAutoPipelineOpen] = useState(
+		() => searchParams.get("auto") === "1",
+	);
 	const [basketSpec, setBasketSpec] = useState<SelectionSpecV1 | null>(null);
 	const [enabling, setEnabling] = useState(false);
 	const [enableErr, setEnableErr] = useState<string | null>(null);
 	const [startingWorker, setStartingWorker] = useState(false);
+
+	useEffect(() => {
+		if (searchParams.get("auto") === "1") {
+			setAutoPipelineOpen(true);
+			const next = new URLSearchParams(searchParams);
+			next.delete("auto");
+			startTransition(() => {
+				setSearchParams(next, { replace: true });
+			});
+		}
+	}, [searchParams, setSearchParams]);
 
 	const { data, isLoading, isError, refetch } = useQuery({
 		queryKey: ["semantic", "capabilities"],
@@ -168,6 +188,27 @@ const SemanticLabShell: React.FC = () => {
 				} else {
 					next.set(k, v);
 				}
+			}
+		}
+		startTransition(() => {
+			setSearchParams(next, { replace: true });
+		});
+	};
+
+	const handleMangaScopeChange = (
+		mangaId: string,
+		mangaTitle?: string | null,
+	) => {
+		const next = new URLSearchParams(searchParams);
+		if (!mangaId || mangaId === "all") {
+			next.delete("manga_id");
+			next.delete("manga_title");
+		} else {
+			next.set("manga_id", mangaId);
+			if (mangaTitle) {
+				next.set("manga_title", mangaTitle);
+			} else {
+				next.delete("manga_title");
 			}
 		}
 		startTransition(() => {
@@ -282,15 +323,26 @@ const SemanticLabShell: React.FC = () => {
 						</p>
 					</div>
 				</div>
-				<GuideToolbarButton
-					hintsEnabled={guide.hintsEnabled}
-					lastSavedStep={guide.lastSavedStep}
-					onToggleHints={guide.toggleHints}
-					onSetHintsEnabled={guide.setHintsEnabled}
-					onStartFullTour={() => guide.startTour(0)}
-					onStartTabTour={guide.startTabTour}
-					onResumeTour={guide.resumeTour}
-				/>
+				<div className="flex flex-wrap items-center gap-2">
+					<Button
+						type="button"
+						size="sm"
+						onClick={() => setAutoPipelineOpen(true)}
+						className="gap-1.5"
+					>
+						<Play className="h-4 w-4" aria-hidden="true" />
+						<span>Chạy trọn gói</span>
+					</Button>
+					<GuideToolbarButton
+						hintsEnabled={guide.hintsEnabled}
+						lastSavedStep={guide.lastSavedStep}
+						onToggleHints={guide.toggleHints}
+						onSetHintsEnabled={guide.setHintsEnabled}
+						onStartFullTour={() => guide.startTour(0)}
+						onStartTabTour={guide.startTabTour}
+						onResumeTour={guide.resumeTour}
+					/>
+				</div>
 			</div>
 
 			<div data-guide-id="semantic-capability-bar">
@@ -406,7 +458,13 @@ const SemanticLabShell: React.FC = () => {
 				</TabsList>
 
 				<TabsContent value="curation" className="space-y-6">
-					<CurationTab />
+					<CurationTab
+						initialMangaId={urlMangaId}
+						initialMangaTitle={urlMangaTitle}
+						onMangaScopeChange={handleMangaScopeChange}
+						onGoSelect={() => handleTabChange("select")}
+						onOpenAutoPipeline={() => setAutoPipelineOpen(true)}
+					/>
 
 					<Card data-guide-id="semantic-stage-grid">
 						<CardHeader className="pb-3">
@@ -441,6 +499,8 @@ const SemanticLabShell: React.FC = () => {
 					<SelectTab
 						initialSetId={searchParams.get("set")}
 						fromSource={searchParams.get("from")}
+						initialMangaId={urlMangaId}
+						initialMangaTitle={urlMangaTitle}
 						onProceedExtract={(spec) => {
 							setBasketSpec(spec);
 							handleTabChange("extract");
@@ -464,8 +524,23 @@ const SemanticLabShell: React.FC = () => {
 					<Suspense fallback={<Skeleton className="h-64 w-full" />}>
 						<RunsTab
 							selectedJobId={searchParams.get("job")}
-							onSelectJob={(jobId) => handleTabChange("runs", { job: jobId })}
+							onSelectJob={(jobId) =>
+								handleTabChange("runs", { job: jobId, sub: "jobs" })
+							}
 							onGoSelect={() => handleTabChange("select")}
+							selectedPipelineId={urlPipelineId}
+							initialView={
+								urlSub === "pipelines" || urlPipelineId ? "pipelines" : "jobs"
+							}
+							onSelectPipeline={(pid) =>
+								handleTabChange("runs", {
+									pipeline: pid,
+									sub: "pipelines",
+									job: null,
+								})
+							}
+							onOpenAutoPipeline={() => setAutoPipelineOpen(true)}
+							onNavigateTab={handleTabChange}
 						/>
 					</Suspense>
 				</TabsContent>
@@ -487,6 +562,8 @@ const SemanticLabShell: React.FC = () => {
 						<ReviewTab
 							subTab={searchParams.get("sub")}
 							onSubTabChange={(sub) => handleTabChange("review", { sub })}
+							initialMangaId={urlMangaId}
+							initialMangaTitle={urlMangaTitle}
 						/>
 					</Suspense>
 				</TabsContent>
@@ -515,6 +592,25 @@ const SemanticLabShell: React.FC = () => {
 					</Suspense>
 				</TabsContent>
 			</Tabs>
+
+			<AutoPipelineDialog
+				open={autoPipelineOpen}
+				onOpenChange={setAutoPipelineOpen}
+				capabilities={data}
+				initialMangaId={urlMangaId}
+				initialMangaTitle={urlMangaTitle}
+				onStarted={(pipelineId) =>
+					handleTabChange("runs", {
+						pipeline: pipelineId,
+						sub: "pipelines",
+						job: null,
+					})
+				}
+				onOpenSettings={() => {
+					setAutoPipelineOpen(false);
+					handleTabChange("settings", { sub: "config" });
+				}}
+			/>
 
 			<SemanticGuideTour
 				open={guide.tourOpen}

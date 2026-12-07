@@ -20,6 +20,7 @@ import {
 	Info,
 	Layers,
 	Loader2,
+	Microscope,
 	Plus,
 	RefreshCw,
 	Search,
@@ -31,7 +32,13 @@ import {
 	X,
 	Zap,
 } from "lucide-react";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+	startTransition,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
 	AnimatedTabPanel,
@@ -52,6 +59,7 @@ import { RecommendationsPanel } from "../components/manga/RecommendationsPanel";
 import { BlurredCover } from "../components/ui/BlurredCover";
 import { CreatorLiveSearchInput } from "../components/ui/CreatorLiveSearchInput";
 import { GroupedTagSelector } from "../components/ui/GroupedTagSelector";
+import { PaginationBar } from "../components/ui/PaginationBar";
 import { Skeleton } from "../components/ui/skeleton";
 import { useAlert } from "../hooks/useAlert";
 import { useConfirm } from "../hooks/useConfirm";
@@ -937,6 +945,68 @@ export const MangaDetailPage: React.FC = () => {
 	const detailRequestRef = useRef<AbortController | null>(null);
 	const [zoomedCoverUrl, setZoomedCoverUrl] = useState<string | null>(null);
 	const [pushingToPool, setPushingToPool] = useState(false);
+	const [historySearch, setHistorySearch] = useState("");
+	const [historyActionFilter, setHistoryActionFilter] = useState<string>("all");
+	const [historySortOrder, setHistorySortOrder] = useState<"desc" | "asc">(
+		"desc",
+	);
+	const [historyPage, setHistoryPage] = useState(1);
+	const [historyPageSize, setHistoryPageSize] = useState(15);
+
+	const historyActionOptions = useMemo(() => {
+		const actions = new Set<string>();
+		for (const item of history) {
+			if (item.action) actions.add(item.action);
+		}
+		return Array.from(actions).sort();
+	}, [history]);
+
+	const filteredHistory = useMemo(() => {
+		const query = historySearch.trim().toLowerCase();
+		const filtered = history.filter((log) => {
+			if (historyActionFilter !== "all" && log.action !== historyActionFilter) {
+				return false;
+			}
+			if (!query) return true;
+			const oldStr = String(log.old_value ?? "").toLowerCase();
+			const newStr = String(log.new_value ?? "").toLowerCase();
+			return (
+				(log.action || "").toLowerCase().includes(query) ||
+				(log.field || "").toLowerCase().includes(query) ||
+				(log.note || "").toLowerCase().includes(query) ||
+				oldStr.includes(query) ||
+				newStr.includes(query)
+			);
+		});
+		return [...filtered].sort((a, b) => {
+			const timeA = new Date(a.timestamp).getTime() || 0;
+			const timeB = new Date(b.timestamp).getTime() || 0;
+			return historySortOrder === "desc" ? timeB - timeA : timeA - timeB;
+		});
+	}, [history, historyActionFilter, historySearch, historySortOrder]);
+
+	useEffect(() => {
+		setHistoryPage(1);
+	}, [
+		id,
+		historySearch,
+		historyActionFilter,
+		historySortOrder,
+		historyPageSize,
+	]);
+
+	const safeHistoryPage = Math.min(
+		historyPage,
+		Math.max(1, Math.ceil(filteredHistory.length / historyPageSize)),
+	);
+	const paginatedHistory = useMemo(
+		() =>
+			filteredHistory.slice(
+				(safeHistoryPage - 1) * historyPageSize,
+				safeHistoryPage * historyPageSize,
+			),
+		[filteredHistory, safeHistoryPage, historyPageSize],
+	);
 
 	useEffect(() => {
 		if (!zoomedCoverUrl) return;
@@ -1016,18 +1086,20 @@ export const MangaDetailPage: React.FC = () => {
 			| "recommendations"
 			| "logs",
 	) => {
-		setSearchParams(
-			(prev) => {
-				const next = new URLSearchParams(prev);
-				if (newTab === "details") {
-					next.delete("tab");
-				} else {
-					next.set("tab", newTab);
-				}
-				return next;
-			},
-			{ replace: true },
-		);
+		startTransition(() => {
+			setSearchParams(
+				(prev) => {
+					const next = new URLSearchParams(prev);
+					if (newTab === "details") {
+						next.delete("tab");
+					} else {
+						next.set("tab", newTab);
+					}
+					return next;
+				},
+				{ replace: true },
+			);
+		});
 	};
 
 	const reviewTabParam = searchParams.get("reviewTab");
@@ -1132,7 +1204,7 @@ export const MangaDetailPage: React.FC = () => {
 		if (!status) return null;
 		const s = status.toLowerCase();
 		let colorClass =
-			"bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300 border-zinc-200 dark:border-zinc-750";
+			"bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700";
 		if (s === "completed") {
 			colorClass =
 				"bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30";
@@ -3231,6 +3303,25 @@ export const MangaDetailPage: React.FC = () => {
 
 							<button
 								type="button"
+								onClick={() => {
+									const params = new URLSearchParams({
+										tab: "curation",
+										manga_id: manga._id,
+									});
+									if (manga.title) {
+										params.set("manga_title", manga.title);
+									}
+									navigate(`/semantic-lab?${params.toString()}`);
+								}}
+								className="flex items-center space-x-1.5 px-3 py-2 border border-indigo-500/30 text-indigo-700 dark:text-indigo-300 bg-indigo-500/5 hover:bg-indigo-500/15 rounded-xl font-bold text-xs transition whitespace-nowrap shadow-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)]"
+								title="Mở bộ truyện này trong Phòng đặc trưng ngữ nghĩa (tinh tuyển & trích xuất)"
+							>
+								<Microscope size={13} className="shrink-0" aria-hidden="true" />
+								<span>Phòng đặc trưng</span>
+							</button>
+
+							<button
+								type="button"
 								onClick={handlePushToPool}
 								disabled={pushingToPool}
 								className="flex items-center space-x-1.5 px-3 py-2 border border-orange-500/30 text-orange-600 dark:text-orange-400 bg-orange-500/5 hover:bg-orange-500/15 rounded-xl font-bold text-xs transition disabled:opacity-50 whitespace-nowrap shadow-sm cursor-pointer"
@@ -4175,7 +4266,7 @@ export const MangaDetailPage: React.FC = () => {
 						{/* Logs & Activity Tab */}
 						{activeTab === "logs" && (
 							<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm space-y-6">
-								<div className="flex items-center justify-between border-b border-[var(--border-primary)]/60 pb-4">
+								<div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[var(--border-primary)]/60 pb-4">
 									<div>
 										<h3 className="text-lg font-bold flex items-center space-x-2 text-[var(--text-primary)]">
 											<History
@@ -4183,7 +4274,12 @@ export const MangaDetailPage: React.FC = () => {
 												className="text-[var(--brand-orange)]"
 											/>
 											<span>
-												Review & Metadata Activity History ({history.length})
+												Review & Metadata Activity History (
+												{filteredHistory.length}
+												{filteredHistory.length !== history.length
+													? ` / ${history.length}`
+													: ""}
+												)
 											</span>
 										</h3>
 										<p className="text-xs text-[var(--text-secondary)] mt-1">
@@ -4191,97 +4287,181 @@ export const MangaDetailPage: React.FC = () => {
 											nhật ký hoạt động của manga
 										</p>
 									</div>
+
+									{history.length > 0 && (
+										<div className="flex flex-wrap items-center gap-2">
+											<div className="relative min-w-[200px] flex-1 sm:flex-initial">
+												<Search
+													size={14}
+													className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] pointer-events-none"
+												/>
+												<input
+													type="text"
+													value={historySearch}
+													onChange={(e) => setHistorySearch(e.target.value)}
+													placeholder="Tìm action, trường, ghi chú..."
+													aria-label="Tìm kiếm lịch sử hoạt động"
+													className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand-orange)]"
+												/>
+											</div>
+
+											<div className="flex items-center gap-1.5">
+												<Filter
+													size={13}
+													className="text-[var(--text-secondary)]"
+												/>
+												<select
+													value={historyActionFilter}
+													onChange={(e) =>
+														setHistoryActionFilter(e.target.value)
+													}
+													aria-label="Lọc theo loại hành động"
+													className="px-2.5 py-1.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand-orange)] cursor-pointer"
+												>
+													<option value="all">Tất cả hành động</option>
+													{historyActionOptions.map((action) => (
+														<option key={action} value={action}>
+															{action}
+														</option>
+													))}
+												</select>
+											</div>
+
+											<button
+												type="button"
+												onClick={() =>
+													setHistorySortOrder((prev) =>
+														prev === "desc" ? "asc" : "desc",
+													)
+												}
+												className="px-2.5 py-1.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] hover:border-zinc-400 dark:hover:border-zinc-600 text-xs font-medium text-[var(--text-primary)] transition cursor-pointer"
+												title="Đổi thứ tự thời gian"
+											>
+												{historySortOrder === "desc" ? "Mới nhất" : "Cũ nhất"}
+											</button>
+
+											{(historySearch || historyActionFilter !== "all") && (
+												<button
+													type="button"
+													onClick={() => {
+														setHistorySearch("");
+														setHistoryActionFilter("all");
+													}}
+													className="px-2.5 py-1.5 rounded-xl border border-[var(--border-primary)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+												>
+													Xóa lọc
+												</button>
+											)}
+										</div>
+									)}
 								</div>
 
-								{history.length > 0 ? (
-									<div className="relative border-l-2 border-zinc-200 dark:border-zinc-800/80 pl-6 space-y-6 ml-3">
-										{history.map((log) => {
-											const badge = getActionBadge(log.action);
-											const formattedOld = formatHistoryValue(
-												log.field,
-												log.old_value,
-											);
-											const formattedNew = formatHistoryValue(
-												log.field,
-												log.new_value,
-											);
-											const hasDiff =
-												(log.old_value !== null &&
-													log.old_value !== undefined &&
-													log.old_value !== "") ||
-												(log.new_value !== null &&
-													log.new_value !== undefined &&
-													log.new_value !== "");
-											const isDiffMeaningful =
-												hasDiff && formattedOld !== formattedNew;
+								{paginatedHistory.length > 0 ? (
+									<div className="space-y-6">
+										<div className="relative border-l-2 border-zinc-200 dark:border-zinc-800/80 pl-6 space-y-6 ml-3">
+											{paginatedHistory.map((log) => {
+												const badge = getActionBadge(log.action);
+												const formattedOld = formatHistoryValue(
+													log.field,
+													log.old_value,
+												);
+												const formattedNew = formatHistoryValue(
+													log.field,
+													log.new_value,
+												);
+												const hasDiff =
+													(log.old_value !== null &&
+														log.old_value !== undefined &&
+														log.old_value !== "") ||
+													(log.new_value !== null &&
+														log.new_value !== undefined &&
+														log.new_value !== "");
+												const isDiffMeaningful =
+													hasDiff && formattedOld !== formattedNew;
 
-											return (
-												<div key={log._id} className="relative group">
-													{/* Circle marker */}
-													<div className="absolute -left-[31px] top-1.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-[var(--bg-card)] bg-[var(--brand-orange)] shadow-sm group-hover:scale-125 transition-transform" />
+												return (
+													<div key={log._id} className="relative group">
+														{/* Circle marker */}
+														<div className="absolute -left-[31px] top-1.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-[var(--bg-card)] bg-[var(--brand-orange)] shadow-sm group-hover:scale-125 transition-transform" />
 
-													<div className="space-y-2 bg-[var(--bg-primary)] p-4 rounded-2xl border border-[var(--border-primary)] shadow-sm hover:border-zinc-400 dark:hover:border-zinc-700 transition">
-														{/* Header: Action badge & Timestamp */}
-														<div className="flex items-center justify-between gap-2 flex-wrap">
-															<div className="flex items-center gap-2 flex-wrap">
-																<span
-																	className={`px-2.5 py-0.5 text-xs font-bold rounded-lg border ${badge.bg}`}
-																>
-																	{badge.label}
-																</span>
-																{log.field && (
-																	<span className="text-xs text-[var(--text-secondary)]">
-																		on{" "}
-																		<code className="px-1.5 py-0.5 bg-zinc-200/70 dark:bg-zinc-800 text-[var(--text-primary)] rounded font-mono text-[11px]">
-																			{log.field}
-																		</code>
+														<div className="space-y-2 bg-[var(--bg-primary)] p-4 rounded-2xl border border-[var(--border-primary)] shadow-sm hover:border-zinc-400 dark:hover:border-zinc-700 transition">
+															{/* Header: Action badge & Timestamp */}
+															<div className="flex items-center justify-between gap-2 flex-wrap">
+																<div className="flex items-center gap-2 flex-wrap">
+																	<span
+																		className={`px-2.5 py-0.5 text-xs font-bold rounded-lg border ${badge.bg}`}
+																	>
+																		{badge.label}
 																	</span>
-																)}
+																	{log.field && (
+																		<span className="text-xs text-[var(--text-secondary)]">
+																			on{" "}
+																			<code className="px-1.5 py-0.5 bg-zinc-200/70 dark:bg-zinc-800 text-[var(--text-primary)] rounded font-mono text-[11px]">
+																				{log.field}
+																			</code>
+																		</span>
+																	)}
+																</div>
+																<span className="text-xs text-[var(--text-secondary)] font-medium">
+																	{formatLogTimestamp(log.timestamp)}
+																</span>
 															</div>
-															<span className="text-xs text-[var(--text-secondary)] font-medium">
-																{formatLogTimestamp(log.timestamp)}
-															</span>
+
+															{/* Diff changes if meaningful */}
+															{isDiffMeaningful && (
+																<div className="mt-2 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-[var(--border-primary)] text-xs font-mono flex items-center gap-3 flex-wrap">
+																	<span
+																		className="text-rose-500 line-through max-w-sm truncate"
+																		title={formattedOld}
+																	>
+																		{formattedOld || "(empty)"}
+																	</span>
+																	<ArrowRight
+																		size={14}
+																		className="text-zinc-400 shrink-0"
+																	/>
+																	<span
+																		className="text-emerald-500 font-semibold max-w-sm truncate"
+																		title={formattedNew}
+																	>
+																		{formattedNew || "(empty)"}
+																	</span>
+																</div>
+															)}
+
+															{/* Note / Details */}
+															{log.note && (
+																<p className="text-xs text-[var(--text-secondary)] pt-1 leading-relaxed">
+																	<span className="font-bold text-[var(--text-primary)]">
+																		Details:{" "}
+																	</span>
+																	{log.note}
+																</p>
+															)}
 														</div>
-
-														{/* Diff changes if meaningful */}
-														{isDiffMeaningful && (
-															<div className="mt-2 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-[var(--border-primary)] text-xs font-mono flex items-center gap-3 flex-wrap">
-																<span
-																	className="text-rose-500 line-through max-w-sm truncate"
-																	title={formattedOld}
-																>
-																	{formattedOld || "(empty)"}
-																</span>
-																<ArrowRight
-																	size={14}
-																	className="text-zinc-400 shrink-0"
-																/>
-																<span
-																	className="text-emerald-500 font-semibold max-w-sm truncate"
-																	title={formattedNew}
-																>
-																	{formattedNew || "(empty)"}
-																</span>
-															</div>
-														)}
-
-														{/* Note / Details */}
-														{log.note && (
-															<p className="text-xs text-[var(--text-secondary)] pt-1 leading-relaxed">
-																<span className="font-bold text-[var(--text-primary)]">
-																	Details:{" "}
-																</span>
-																{log.note}
-															</p>
-														)}
 													</div>
-												</div>
-											);
-										})}
+												);
+											})}
+										</div>
+
+										<PaginationBar
+											currentPage={safeHistoryPage}
+											totalItems={filteredHistory.length}
+											pageSize={historyPageSize}
+											onPageChange={setHistoryPage}
+											onPageSizeChange={(size) => {
+												setHistoryPageSize(size);
+												setHistoryPage(1);
+											}}
+											pageSizeOptions={[10, 15, 30, 50]}
+											itemLabel="nhật ký"
+										/>
 									</div>
 								) : (
 									<div className="py-12 text-center text-xs text-[var(--text-secondary)] border-2 border-dashed border-[var(--border-primary)] rounded-2xl">
-										Chưa có bản ghi hoạt động nào.
+										{history.length === 0
+											? "Chưa có bản ghi hoạt động nào."
+											: "Không tìm thấy bản ghi phù hợp với bộ lọc."}
 									</div>
 								)}
 							</div>
@@ -4670,13 +4850,13 @@ export const MangaDetailPage: React.FC = () => {
 
 						{/* Overall progress bar */}
 						<div className="space-y-1">
-							<div className="flex justify-between text-[10px] font-extrabold text-zinc-450 uppercase tracking-wider">
+							<div className="flex justify-between text-[10px] font-extrabold text-zinc-400 uppercase tracking-wider">
 								<span>Overall Progress</span>
 								<span className="text-[var(--brand-orange)]">
 									{syncProgress}%
 								</span>
 							</div>
-							<div className="w-full bg-zinc-150 dark:bg-zinc-850 h-2 rounded-full overflow-hidden border border-zinc-200 dark:border-zinc-800">
+							<div className="w-full bg-zinc-200 dark:bg-zinc-800 h-2 rounded-full overflow-hidden border border-zinc-200 dark:border-zinc-700">
 								<div
 									className="bg-gradient-to-r from-orange-500 to-amber-500 h-full transition-all duration-300 rounded-full"
 									style={{ width: `${syncProgress}%` }}

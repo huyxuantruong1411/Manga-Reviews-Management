@@ -72,6 +72,8 @@ const FAST_CPU_PRESET = [
 	"cin.shot_angle",
 ];
 
+const VLM_STAGE_KEYS = new Set(["vlm.page", "seq.coref", "seq.memory"]);
+
 function formatReasonText(reason: string): string {
 	if (reason.startsWith("MODEL_NOT_INSTALLED:")) {
 		const mk = reason.split(":")[1] ?? "";
@@ -571,6 +573,26 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
 							3. Chọn stage trích xuất ({requestedStages.length} đã chọn)
 						</CardTitle>
 						<div className="flex flex-wrap gap-2">
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								onClick={() => {
+									setPlanPreview(null);
+									setRequestedStages(
+										capabilities.stages
+											.filter(
+												(s) =>
+													isStageRunnable(s) &&
+													!s.key.startsWith("cur.") &&
+													!VLM_STAGE_KEYS.has(s.key),
+											)
+											.map((s) => s.key),
+									);
+								}}
+							>
+								Preset: Đầy đủ cục bộ (GPU)
+							</Button>
 							<Button
 								type="button"
 								size="sm"

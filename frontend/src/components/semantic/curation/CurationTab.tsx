@@ -1,24 +1,58 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardCheck, LayoutList } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useState } from "react";
+import { startTransition, useCallback, useEffect, useState } from "react";
 import { semanticApi } from "@/api/semantic";
-import { Button } from "@/components/ui/button";
+import {
+	AnimatedTabPanel,
+	AnimatedTabPill,
+} from "@/components/motion/MotionPrimitives";
 import type { CurationPageDTO } from "@/types/semantic";
 import { CurationList } from "./CurationList";
 import { CurationOverview } from "./CurationOverview";
 import { ReviewQueue } from "./ReviewQueue";
 
-export const CurationTab: React.FC = () => {
+export interface CurationTabProps {
+	initialMangaId?: string | null;
+	initialMangaTitle?: string | null;
+	onMangaScopeChange?: (mangaId: string, mangaTitle?: string | null) => void;
+	onGoSelect?: () => void;
+	onOpenAutoPipeline?: () => void;
+}
+
+export const CurationTab: React.FC<CurationTabProps> = ({
+	initialMangaId = null,
+	initialMangaTitle = null,
+	onMangaScopeChange,
+	onGoSelect,
+	onOpenAutoPipeline,
+}) => {
 	const queryClient = useQueryClient();
 	const [viewMode, setViewMode] = useState<"list" | "review">("list");
-	const [selectedMangaId, setSelectedMangaId] = useState("all");
+	const [selectedMangaId, setSelectedMangaId] = useState(() =>
+		initialMangaId && initialMangaId !== "all" ? initialMangaId : "all",
+	);
+	const [selectedMangaTitle, setSelectedMangaTitle] = useState<string | null>(
+		initialMangaTitle ?? null,
+	);
 	const [statusFilter, setStatusFilter] = useState("all");
 	const [flagFilter, setFlagFilter] = useState("all");
 	const [searchText, setSearchText] = useState("");
 	const [extraPages, setExtraPages] = useState<CurationPageDTO[]>([]);
 	const [nextCursor, setNextCursor] = useState<string | null>(null);
 	const [loadingMore, setLoadingMore] = useState(false);
+
+	useEffect(() => {
+		const nextId =
+			initialMangaId && initialMangaId !== "all" ? initialMangaId : "all";
+		setSelectedMangaId((prev) => {
+			if (prev !== nextId) {
+				setExtraPages([]);
+			}
+			return nextId;
+		});
+		setSelectedMangaTitle(initialMangaTitle ?? null);
+	}, [initialMangaId, initialMangaTitle]);
 
 	const summaryQuery = useQuery({
 		queryKey: ["semantic", "curation", "summary", selectedMangaId],
@@ -97,56 +131,93 @@ export const CurationTab: React.FC = () => {
 				isLoading={summaryQuery.isLoading}
 				isError={summaryQuery.isError}
 				selectedMangaId={selectedMangaId}
-				onSelectMangaId={(val) => {
+				selectedMangaTitle={selectedMangaTitle}
+				onSelectMangaId={(val, title) => {
 					setSelectedMangaId(val);
+					setSelectedMangaTitle(title ?? null);
 					setExtraPages([]);
+					onMangaScopeChange?.(val, title ?? null);
 				}}
 				onRetry={() => void summaryQuery.refetch()}
 				onScanFinished={refreshCuration}
+				onGoSelect={onGoSelect}
+				onOpenAutoPipeline={onOpenAutoPipeline}
 			/>
 
-			<div className="flex flex-wrap items-center gap-2">
-				<Button
+			<div
+				role="group"
+				aria-label="Chế độ xem tinh tuyển"
+				className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-card)] p-1 shadow-xs"
+			>
+				<button
 					type="button"
-					size="sm"
-					variant={viewMode === "list" ? "default" : "outline"}
-					onClick={() => setViewMode("list")}
+					aria-pressed={viewMode === "list"}
+					onClick={() => startTransition(() => setViewMode("list"))}
+					className={`relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)] ${
+						viewMode === "list"
+							? "text-white dark:text-zinc-950"
+							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+					}`}
 				>
-					<LayoutList className="mr-1.5 h-4 w-4" aria-hidden="true" />
-					Danh sách trang
-				</Button>
-				<Button
+					{viewMode === "list" && (
+						<AnimatedTabPill
+							layoutId="curation-subtab"
+							className="rounded-xl bg-zinc-900 dark:bg-zinc-100 shadow-sm"
+						/>
+					)}
+					<LayoutList className="relative z-10 h-4 w-4" aria-hidden="true" />
+					<span className="relative z-10">Danh sách trang</span>
+				</button>
+				<button
 					type="button"
-					size="sm"
-					variant={viewMode === "review" ? "default" : "outline"}
-					onClick={() => setViewMode("review")}
+					aria-pressed={viewMode === "review"}
+					onClick={() => startTransition(() => setViewMode("review"))}
+					className={`relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)] ${
+						viewMode === "review"
+							? "text-white dark:text-zinc-950"
+							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+					}`}
 				>
-					<ClipboardCheck className="mr-1.5 h-4 w-4" aria-hidden="true" />
-					Hàng đợi duyệt nhanh (REVIEW)
-				</Button>
+					{viewMode === "review" && (
+						<AnimatedTabPill
+							layoutId="curation-subtab"
+							className="rounded-xl bg-zinc-900 dark:bg-zinc-100 shadow-sm"
+						/>
+					)}
+					<ClipboardCheck
+						className="relative z-10 h-4 w-4"
+						aria-hidden="true"
+					/>
+					<span className="relative z-10">Hàng đợi duyệt nhanh (REVIEW)</span>
+				</button>
 			</div>
 
-			{viewMode === "review" ? (
-				<ReviewQueue />
-			) : (
-				<CurationList
-					items={dedupedItems}
-					total={pagesQuery.data?.total ?? 0}
-					nextCursor={nextCursor}
-					isLoading={pagesQuery.isLoading || loadingMore}
-					isError={pagesQuery.isError}
-					statusFilter={statusFilter}
-					flagFilter={flagFilter}
-					searchText={searchText}
-					onStatusFilterChange={setStatusFilter}
-					onFlagFilterChange={setFlagFilter}
-					onSearchTextChange={setSearchText}
-					onLoadMore={() => void handleLoadMore()}
-					onRetry={() => void pagesQuery.refetch()}
-					onEmptyScanCta={() => void handleQuickScanFromEmpty()}
-					onPageUpdated={() => refreshCuration()}
-				/>
-			)}
+			<AnimatedTabPanel tabKey={viewMode}>
+				{viewMode === "review" ? (
+					<ReviewQueue
+						initialMangaId={selectedMangaId !== "all" ? selectedMangaId : null}
+						initialMangaTitle={selectedMangaTitle}
+					/>
+				) : (
+					<CurationList
+						items={dedupedItems}
+						total={pagesQuery.data?.total ?? 0}
+						nextCursor={nextCursor}
+						isLoading={pagesQuery.isLoading || loadingMore}
+						isError={pagesQuery.isError}
+						statusFilter={statusFilter}
+						flagFilter={flagFilter}
+						searchText={searchText}
+						onStatusFilterChange={setStatusFilter}
+						onFlagFilterChange={setFlagFilter}
+						onSearchTextChange={setSearchText}
+						onLoadMore={() => void handleLoadMore()}
+						onRetry={() => void pagesQuery.refetch()}
+						onEmptyScanCta={() => void handleQuickScanFromEmpty()}
+						onPageUpdated={() => refreshCuration()}
+					/>
+				)}
+			</AnimatedTabPanel>
 		</div>
 	);
 };

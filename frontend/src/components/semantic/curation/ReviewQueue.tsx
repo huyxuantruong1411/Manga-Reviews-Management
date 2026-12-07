@@ -12,6 +12,7 @@ import {
 import type React from "react";
 import { useCallback, useEffect, useState } from "react";
 import { semanticApi } from "@/api/semantic";
+import { MangaSearchPicker } from "@/components/semantic/MangaSearchPicker";
 import { MangaThumb } from "@/components/semantic/MangaThumb";
 import { ReasonPopover } from "@/components/semantic/ReasonPopover";
 import { CurationStatusBadge } from "@/components/semantic/StageBadge";
@@ -28,7 +29,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { CurationPageDTO, MangaListItem } from "@/types/semantic";
+import type { CurationPageDTO } from "@/types/semantic";
 
 const JUNK_KINDS: Array<{ key: string; label: string }> = [
 	{ key: "credit", label: "Credit/tuyển dụng" },
@@ -40,13 +41,25 @@ const JUNK_KINDS: Array<{ key: string; label: string }> = [
 	{ key: "other", label: "Khác" },
 ];
 
-export const ReviewQueue: React.FC = () => {
+export interface ReviewQueueProps {
+	initialMangaId?: string | null;
+	initialMangaTitle?: string | null;
+}
+
+export const ReviewQueue: React.FC<ReviewQueueProps> = ({
+	initialMangaId = null,
+	initialMangaTitle = null,
+}) => {
 	const queryClient = useQueryClient();
 	const [strategy, setStrategy] = useState<
 		"boundary" | "stratified" | "random"
 	>("boundary");
-	const [selectedMangaId, setSelectedMangaId] = useState("all");
-	const [mangas, setMangas] = useState<MangaListItem[]>([]);
+	const [selectedMangaId, setSelectedMangaId] = useState(() =>
+		initialMangaId && initialMangaId !== "all" ? initialMangaId : "all",
+	);
+	const [selectedMangaTitle, setSelectedMangaTitle] = useState<string | null>(
+		initialMangaTitle ?? null,
+	);
 
 	const [activeIndex, setActiveIndex] = useState(0);
 	const [dismissedUids, setDismissedUids] = useState<string[]>([]);
@@ -59,19 +72,18 @@ export const ReviewQueue: React.FC = () => {
 	const [submitError, setSubmitError] = useState<string | null>(null);
 
 	useEffect(() => {
-		let cancelled = false;
-		semanticApi
-			.listMangas("", 100)
-			.then((res) => {
-				if (!cancelled) setMangas(res.items);
-			})
-			.catch(() => {
-				// Non-critical scope dropdown fallback
-			});
-		return () => {
-			cancelled = true;
-		};
-	}, []);
+		const nextId =
+			initialMangaId && initialMangaId !== "all" ? initialMangaId : "all";
+		setSelectedMangaId((prev) => {
+			if (prev !== nextId) {
+				setActiveIndex(0);
+				setDismissedUids([]);
+				setLocalAddedLabels(0);
+			}
+			return nextId;
+		});
+		setSelectedMangaTitle(initialMangaTitle ?? null);
+	}, [initialMangaId, initialMangaTitle]);
 
 	const queueQuery = useQuery({
 		queryKey: [
@@ -205,25 +217,18 @@ export const ReviewQueue: React.FC = () => {
 						</SelectContent>
 					</Select>
 
-					<Select
+					<MangaSearchPicker
 						value={selectedMangaId}
-						onValueChange={(val) => {
+						selectedTitleHint={selectedMangaTitle}
+						onChange={(val, item) => {
 							setSelectedMangaId(val);
+							setSelectedMangaTitle(item?.title ?? null);
 							resetBatchView();
 						}}
-					>
-						<SelectTrigger className="w-52" aria-label="Lọc hàng đợi theo bộ">
-							<SelectValue placeholder="Tất cả manga" />
-						</SelectTrigger>
-						<SelectContent>
-							<SelectItem value="all">Tất cả manga</SelectItem>
-							{mangas.map((m) => (
-								<SelectItem key={m.id} value={m.id}>
-									{m.title}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
+						ariaLabel="Lọc hàng đợi theo bộ"
+						className="w-full sm:w-56"
+						testId="review-queue-manga-picker"
+					/>
 
 					<Button
 						type="button"

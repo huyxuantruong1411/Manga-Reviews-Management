@@ -1,25 +1,21 @@
-import { AlertCircle, Play, RefreshCw, Sliders } from "lucide-react";
+import {
+	AlertCircle,
+	ArrowRight,
+	Play,
+	RefreshCw,
+	Sliders,
+} from "lucide-react";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { semanticApi } from "@/api/semantic";
+import { MangaSearchPicker } from "@/components/semantic/MangaSearchPicker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import type {
-	CurationRunResponse,
-	CurationSummaryDTO,
-	MangaListItem,
-} from "@/types/semantic";
+import type { CurationRunResponse, CurationSummaryDTO } from "@/types/semantic";
 import { ThresholdsDrawer } from "./ThresholdsDrawer";
 
 interface CurationOverviewProps {
@@ -27,9 +23,12 @@ interface CurationOverviewProps {
 	isLoading: boolean;
 	isError: boolean;
 	selectedMangaId: string;
-	onSelectMangaId: (mangaId: string) => void;
+	selectedMangaTitle?: string | null;
+	onSelectMangaId: (mangaId: string, mangaTitle?: string | null) => void;
 	onRetry: () => void;
 	onScanFinished: () => void;
+	onGoSelect?: () => void;
+	onOpenAutoPipeline?: () => void;
 }
 
 export const CurationOverview: React.FC<CurationOverviewProps> = ({
@@ -37,31 +36,18 @@ export const CurationOverview: React.FC<CurationOverviewProps> = ({
 	isLoading,
 	isError,
 	selectedMangaId,
+	selectedMangaTitle = null,
 	onSelectMangaId,
 	onRetry,
 	onScanFinished,
+	onGoSelect,
+	onOpenAutoPipeline,
 }) => {
-	const [mangas, setMangas] = useState<MangaListItem[]>([]);
 	const [forceScan, setForceScan] = useState(false);
 	const [startingScan, setStartingScan] = useState(false);
 	const [activeRun, setActiveRun] = useState<CurationRunResponse | null>(null);
 	const [scanError, setScanError] = useState<string | null>(null);
 	const [drawerOpen, setDrawerOpen] = useState(false);
-
-	useEffect(() => {
-		let cancelled = false;
-		semanticApi
-			.listMangas("", 100)
-			.then((res) => {
-				if (!cancelled) setMangas(res.items);
-			})
-			.catch(() => {
-				// Non-critical dropdown failure; scope defaults to All Mangas
-			});
-		return () => {
-			cancelled = true;
-		};
-	}, []);
 
 	useEffect(() => {
 		if (
@@ -145,22 +131,15 @@ export const CurationOverview: React.FC<CurationOverviewProps> = ({
 							</p>
 						</div>
 						<div className="flex flex-wrap items-center gap-2">
-							<Select value={selectedMangaId} onValueChange={onSelectMangaId}>
-								<SelectTrigger
-									className="w-56"
-									aria-label="Chọn phạm vi bộ manga"
-								>
-									<SelectValue placeholder="Tất cả manga" />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="all">Tất cả manga</SelectItem>
-									{mangas.map((manga) => (
-										<SelectItem key={manga.id} value={manga.id}>
-											{manga.title}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
+							<MangaSearchPicker
+								value={selectedMangaId}
+								selectedTitleHint={selectedMangaTitle}
+								onChange={(val, item) =>
+									onSelectMangaId(val, item?.title ?? null)
+								}
+								ariaLabel="Chọn phạm vi bộ manga"
+								testId="curation-manga-picker"
+							/>
 
 							<Button
 								type="button"
@@ -175,6 +154,11 @@ export const CurationOverview: React.FC<CurationOverviewProps> = ({
 								type="button"
 								disabled={startingScan}
 								onClick={() => void handleStartScan()}
+								title={
+									selectedMangaId !== "all"
+										? `Quét riêng bộ: ${selectedMangaTitle || selectedMangaId}`
+										: "Quét toàn bộ thư viện manga"
+								}
 							>
 								<Play className="mr-1.5 h-4 w-4" aria-hidden="true" />
 								{startingScan ? "Đang xếp hàng…" : "Quét tinh tuyển"}
@@ -202,6 +186,62 @@ export const CurationOverview: React.FC<CurationOverviewProps> = ({
 								Đã xử lý {summary.curated.toLocaleString()} /{" "}
 								{summary.total.toLocaleString()} trang ({curatedPct}%)
 							</span>
+						)}
+					</div>
+
+					<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs">
+						{selectedMangaId !== "all" ? (
+							<>
+								<div className="flex flex-wrap items-center gap-2 min-w-0">
+									<Badge variant="secondary">Phạm vi riêng</Badge>
+									<span className="truncate font-medium text-foreground">
+										{selectedMangaTitle || selectedMangaId}
+									</span>
+								</div>
+								<div className="flex flex-wrap items-center gap-2">
+									<Button
+										type="button"
+										size="sm"
+										variant="ghost"
+										onClick={() => onSelectMangaId("all", null)}
+									>
+										Bỏ lọc
+									</Button>
+									{onGoSelect && eligibleCount > 0 && (
+										<Button
+											type="button"
+											size="sm"
+											variant="outline"
+											onClick={onGoSelect}
+										>
+											<span>Sang Chọn trang</span>
+											<ArrowRight
+												className="ml-1.5 h-3.5 w-3.5"
+												aria-hidden="true"
+											/>
+										</Button>
+									)}
+									{onOpenAutoPipeline && (
+										<Button
+											type="button"
+											size="sm"
+											onClick={onOpenAutoPipeline}
+										>
+											<Play className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+											<span>Chạy trọn gói</span>
+										</Button>
+									)}
+								</div>
+							</>
+						) : (
+							<p className="text-foreground/75">
+								<strong className="font-semibold text-foreground">
+									Phạm vi: Toàn bộ thư viện
+								</strong>
+								{(summary?.total ?? 0) > 2000
+									? " — hãy tìm và chọn 1 bộ manga ở ô trên nếu chỉ muốn quét riêng bộ đó."
+									: "."}
+							</p>
 						)}
 					</div>
 

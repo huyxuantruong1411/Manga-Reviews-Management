@@ -420,6 +420,20 @@ async function setupSemanticMockRoutes(
 				});
 			}
 
+			const mangaByIdMatch = /^\/api\/manga\/([^/]+)$/.exec(path);
+			if (mangaByIdMatch) {
+				const mid = decodeURIComponent(mangaByIdMatch[1]);
+				const found = MANGAS_MOCK.find((m) => m.id === mid);
+				return found
+					? reply(route, {
+							_id: found.id,
+							id: found.id,
+							title: found.title,
+							original_language: found.original_language ?? "ja",
+						})
+					: reply(route, { detail: "Not found" }, 404);
+			}
+
 			const chapMatch = /^\/api\/manga\/([^/]+)\/chapters$/.exec(path);
 			if (chapMatch) {
 				const chapters = CHAPTERS_MOCK[chapMatch[1]] ?? [];
@@ -1412,6 +1426,10 @@ async function setupSemanticMockRoutes(
 				return found
 					? reply(route, found)
 					: reply(route, { detail: "Not found" }, 404);
+			}
+
+			if (path === "/api/semantic/pipelines" && req.method() === "GET") {
+				return reply(route, { items: [], total: 0 });
 			}
 
 			return reply(route, {});
@@ -2501,5 +2519,663 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 			allViolations,
 			`axe-core found serious/critical violations in ${testInfo.project.name}: ${JSON.stringify(allViolations)}`,
 		).toEqual([]);
+	});
+
+	test("supports searchable MangaSearchPicker beyond 100 titles, ID paste, and scope propagation to ReviewQueue & SourceTree", async ({
+		page,
+	}) => {
+		const targetId = "6a0e4c3bcd623607054f0c32";
+		const targetManga = {
+			id: targetId,
+			title: "Reverberation",
+			original_language: "ja",
+		};
+		const scanPayloads: Array<Record<string, unknown>> = [];
+
+		await setupSemanticMockRoutes(page, { semanticEnabled: true });
+
+		await page.route(
+			(url) => url.pathname === "/api/manga",
+			(route) => {
+				const parsed = new URL(route.request().url());
+				const search = (parsed.searchParams.get("search") ?? "")
+					.trim()
+					.toLowerCase();
+				if (search === "") {
+					return reply(route, {
+						items: MANGAS_MOCK,
+						total: 2874,
+						skip: 0,
+						limit: 50,
+					});
+				}
+				if ("reverberation".includes(search)) {
+					return reply(route, {
+						items: [targetManga],
+						total: 1,
+						skip: 0,
+						limit: 50,
+					});
+				}
+				return reply(route, { items: [], total: 0, skip: 0, limit: 50 });
+			},
+		);
+
+		await page.route(
+			(url) => url.pathname === `/api/manga/${targetId}`,
+			(route) =>
+				reply(route, {
+					_id: targetId,
+					title: "Reverberation",
+					original_language: "ja",
+				}),
+		);
+
+		await page.route(
+			(url) => url.pathname === `/api/manga/${targetId}/chapters`,
+			(route) =>
+				reply(route, {
+					chapters: [
+						{
+							id: "ch-rev-1",
+							manga_id: targetId,
+							chapter_number: "1",
+							language: "en",
+						},
+					],
+					total: 1,
+				}),
+		);
+
+		await page.route("**/api/semantic/curation/scan", async (route) => {
+			const req = route.request();
+			if (req.method() === "POST") {
+				scanPayloads.push(
+					(req.postDataJSON() ?? {}) as Record<string, unknown>,
+				);
+				return reply(route, {
+					run_id: "run-reverb-1",
+					state: "completed",
+					counts: {
+						total: 617,
+						processed: 617,
+						skipped_unchanged: 0,
+						failed: 0,
+					},
+				});
+			}
+			return route.fallback();
+		});
+
+		await openSemanticLab(page, "/semantic-lab?tab=curation");
+		const curationPicker = page.getByTestId("curation-manga-picker");
+		await expect(curationPicker).toBeVisible();
+		await expect(curationPicker).toContainText("Tất cả manga");
+
+		await curationPicker.click();
+		await expect(page.getByText(/2[,.]874/)).toBeVisible();
+
+		const searchInput = page.getByRole("textbox", {
+			name: "Tìm kiếm bộ manga",
+		});
+		await searchInput.fill("reverb");
+		const reverbOpt = page.getByRole("option", { name: /Reverberation/ });
+		await expect(reverbOpt).toBeVisible();
+		await reverbOpt.click();
+
+		await expect(curationPicker).toContainText("Reverberation");
+		await expect(page).toHaveURL(new RegExp(`manga_id=${targetId}`));
+
+		await page.getByRole("button", { name: "Quét tinh tuyển" }).click();
+		await expect.poll(() => scanPayloads.length).toBe(1);
+		expect(scanPayloads[0]?.manga_ids).toEqual([targetId]);
+
+		// Reset to all, then resolve via pasting raw 24-hex ObjectId
+		await curationPicker.click();
+		await page.getByRole("button", { name: "Đặt lại: Tất cả manga" }).click();
+		await expect(curationPicker).toContainText("Tất cả manga");
+
+		await curationPicker.click();
+		await searchInput.fill(targetId);
+		await expect(reverbOpt).toBeVisible();
+		await reverbOpt.click();
+		await expect(curationPicker).toContainText("Reverberation");
+
+		// ReviewQueue sub-tab inherits selected manga scope
+		await page
+			.getByRole("button", { name: "Hàng đợi duyệt nhanh (REVIEW)" })
+			.click();
+		const rqPicker = page.getByTestId("review-queue-manga-picker");
+		await expect(rqPicker).toBeVisible();
+		await expect(rqPicker).toContainText("Reverberation");
+
+		// Select tab pins and auto-expands Reverberation in SourceTree
+		await page.getByRole("tab", { name: /2\. Chọn trang/ }).click();
+		await expect(
+			page.getByRole("button", { name: "Reverberation" }),
+		).toBeVisible();
+		await expect(page.getByText("Ch. 1 [en]")).toBeVisible();
+	});
+
+	test("navigates from MangaDetailPage shortcut into Semantic Lab pre-scoped, resolves ID without title param, and passes WCAG AA with picker open", async ({
+		page,
+	}, testInfo) => {
+		const targetId = "6a0e4c3bcd623607054f0c32";
+		const reqFromPkg = createRequire(
+			new URL("../package.json", import.meta.url),
+		);
+		const cliPkg = reqFromPkg.resolve("@axe-core/cli/package.json");
+		const axePath = createRequire(cliPkg).resolve("axe-core/axe.min.js");
+
+		await setupSemanticMockRoutes(page, { semanticEnabled: true });
+
+		await page.route(
+			(url) => url.pathname.startsWith(`/api/manga/${targetId}`),
+			(route) => {
+				const path = new URL(route.request().url()).pathname;
+				if (path === `/api/manga/${targetId}`) {
+					return reply(route, {
+						_id: targetId,
+						title: "Reverberation",
+						alt_titles: [],
+						description: "Mystery psychological manga",
+						author: "Author",
+						artist: "Artist",
+						status: "completed",
+						original_language: "ja",
+						tag_ids: [],
+						links: [],
+						added_at: "2026-01-01T00:00:00Z",
+						updated_at: "2026-01-01T00:00:00Z",
+					});
+				}
+				if (path.endsWith("/chapters")) {
+					return reply(route, { chapters: [], total: 0 });
+				}
+				if (path.endsWith("/stats") || path.endsWith("/storage")) {
+					return reply(route, {});
+				}
+				return reply(route, []);
+			},
+		);
+
+		await page.goto(`/manga/${targetId}`);
+		const shortcutBtn = page.getByRole("button", { name: "Phòng đặc trưng" });
+		await expect(shortcutBtn).toBeVisible({ timeout: 10000 });
+		await shortcutBtn.click();
+
+		await expect(page).toHaveURL(
+			new RegExp(`/semantic-lab\\?tab=curation&manga_id=${targetId}`),
+		);
+		const curationPicker = page.getByTestId("curation-manga-picker");
+		await expect(curationPicker).toContainText("Reverberation");
+
+		// Direct URL without manga_title resolves title via getMangaById
+		await openSemanticLab(page, `/semantic-lab?manga_id=${targetId}`);
+		await expect(curationPicker).toContainText("Reverberation");
+
+		// Open picker popover and audit WCAG AA
+		await curationPicker.click();
+		await expect(
+			page.getByRole("textbox", { name: "Tìm kiếm bộ manga" }),
+		).toBeVisible();
+		await page.evaluate(
+			() =>
+				new Promise<void>((resolve) =>
+					requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+				),
+		);
+		await page.addScriptTag({ path: axePath });
+		const pickerViolations = await page.evaluate(async () => {
+			const w = window as unknown as {
+				axe: {
+					run: (
+						ctx?: Element | Document | { include: string[][] },
+						opts?: Record<string, unknown>,
+					) => Promise<{
+						violations: Array<{
+							id: string;
+							impact?: string;
+							nodes: Array<{ html: string; target: string[] }>;
+						}>;
+					}>;
+				};
+			};
+			await Promise.all(
+				document
+					.getAnimations()
+					.filter(
+						(a) =>
+							a.effect?.getComputedTiming().iterations !==
+							Number.POSITIVE_INFINITY,
+					)
+					.map((a) => a.finished.catch(() => undefined)),
+			);
+			// Audit Semantic Lab <main> and the portaled Popover content (excludes shared Layout sidebar pill).
+			const res = await w.axe.run(
+				{ include: [["main"], ["[data-radix-popper-content-wrapper]"]] },
+				{
+					runOnly: {
+						type: "tag",
+						values: ["wcag2a", "wcag2aa", "wcag21aa"],
+					},
+				},
+			);
+			return res.violations
+				.filter((v) => v.impact === "serious" || v.impact === "critical")
+				.map((v) => ({
+					id: v.id,
+					impact: v.impact,
+					targets: v.nodes.slice(0, 5).map((n) => n.target.join(" ")),
+				}));
+		});
+		expect(
+			pickerViolations,
+			`axe-core found violations with picker open in ${testInfo.project.name}: ${JSON.stringify(pickerViolations)}`,
+		).toEqual([]);
+	});
+
+	test("launches end-to-end Auto-Pipeline, inspects 4-phase stepper & logs, resumes REVIEW gate, passes WCAG AA, and jumps to Job SSE", async ({
+		page,
+	}, testInfo) => {
+		const reqFromPkg = createRequire(
+			new URL("../package.json", import.meta.url),
+		);
+		const cliPkg = reqFromPkg.resolve("@axe-core/cli/package.json");
+		const axePath = createRequire(cliPkg).resolve("axe-core/axe.min.js");
+
+		await setupSemanticMockRoutes(page, { semanticEnabled: true });
+
+		const createdPayloads: Array<Record<string, unknown>> = [];
+		const resumePayloads: Array<Record<string, unknown>> = [];
+		const pipeId = "pipe-e2e-auto1";
+
+		const waitingDoc = {
+			pipeline_id: pipeId,
+			name: "Auto: Chainsaw Man",
+			state: "waiting_review",
+			manga_id: "manga-csm",
+			manga_ids: ["manga-csm"],
+			manga_title: "Chainsaw Man",
+			chapter_ids: [],
+			preset: "full_local_gpu",
+			resolved_stages: ["bun.assemble", "vis.tone_motion", "vis.siglip2"],
+			config: {
+				run_curation: true,
+				force_curation: false,
+				review_policy: "pause_if_review",
+				review_pause_threshold: 1,
+				save_page_set: true,
+				page_set_name: null,
+				freeze_page_set: false,
+				context_policy: "full_chapter",
+				force_extract: false,
+				vlm_backend: "off",
+				external_upload_confirmed: false,
+				auto_batch_vlm: true,
+				auto_export: true,
+				export_format: "parquet",
+				export_coords: "normalized",
+				include_vectors: false,
+			},
+			refs: {
+				curation_run_id: "cur-e2e-1",
+				page_set_id: null,
+				page_set_name: null,
+				job_ids: [],
+				active_job_id: null,
+				export_id: null,
+				export_files: [],
+			},
+			phases: {
+				curation: {
+					state: "waiting_review",
+					progress_pct: 100,
+					started_at: "2026-12-07T08:00:00Z",
+					finished_at: "2026-12-07T08:00:04Z",
+					duration_ms: 4000,
+					message: "Đã quét 50 trang: 38 hợp lệ, 4 REVIEW.",
+					metrics: {
+						total: 50,
+						eligible: 38,
+						review: 4,
+						blocked: 8,
+						skipped_unchanged: 0,
+						failed: 0,
+					},
+					batches: [],
+				},
+				page_set: {
+					state: "pending",
+					progress_pct: 0,
+					started_at: null,
+					finished_at: null,
+					duration_ms: null,
+					message: "",
+					metrics: {},
+					batches: [],
+				},
+				extract: {
+					state: "pending",
+					progress_pct: 0,
+					started_at: null,
+					finished_at: null,
+					duration_ms: null,
+					message: "",
+					metrics: {},
+					batches: [],
+				},
+				export: {
+					state: "pending",
+					progress_pct: 0,
+					started_at: null,
+					finished_at: null,
+					duration_ms: null,
+					message: "",
+					metrics: {},
+					batches: [],
+				},
+			},
+			overall_progress_pct: 20,
+			control_signal: null,
+			review_gate_acknowledged: false,
+			error: null,
+			log_seq: 3,
+			log_count: 3,
+			logs: [
+				{
+					seq: 1,
+					ts: "2026-12-07T08:00:00Z",
+					phase: "system",
+					level: "info",
+					message: "Đã xếp hàng Auto-Pipeline.",
+				},
+				{
+					seq: 2,
+					ts: "2026-12-07T08:00:04Z",
+					phase: "curation",
+					level: "info",
+					message: "Đã quét 50 trang: 38 hợp lệ, 4 REVIEW.",
+				},
+				{
+					seq: 3,
+					ts: "2026-12-07T08:00:04Z",
+					phase: "curation",
+					level: "warn",
+					message: "Phát hiện 4 trang REVIEW — tạm dừng chờ duyệt.",
+				},
+			],
+			created_at: "2026-12-07T08:00:00Z",
+			updated_at: "2026-12-07T08:00:04Z",
+			started_at: "2026-12-07T08:00:00Z",
+			finished_at: null,
+		};
+
+		const completedDoc = {
+			...waitingDoc,
+			state: "completed",
+			overall_progress_pct: 100,
+			review_gate_acknowledged: true,
+			refs: {
+				curation_run_id: "cur-e2e-1",
+				page_set_id: "set-e2e-auto",
+				page_set_name: "auto-csm-42",
+				job_ids: ["job-e2e-1"],
+				active_job_id: null,
+				export_id: "exp-e2e-1",
+				export_files: ["records.parquet", "manifest.json"],
+			},
+			phases: {
+				curation: {
+					...waitingDoc.phases.curation,
+					state: "completed",
+				},
+				page_set: {
+					state: "completed",
+					progress_pct: 100,
+					started_at: "2026-12-07T08:00:10Z",
+					finished_at: "2026-12-07T08:00:11Z",
+					duration_ms: 1000,
+					message: "Đã lưu tập trang tĩnh 'auto-csm-42' (42 trang).",
+					metrics: { selected_count: 42, frozen: false },
+					batches: [],
+				},
+				extract: {
+					state: "completed",
+					progress_pct: 100,
+					started_at: "2026-12-07T08:00:11Z",
+					finished_at: "2026-12-07T08:00:25Z",
+					duration_ms: 14000,
+					message: "Hoàn thành 1 lô trích xuất.",
+					metrics: {
+						batches_count: 1,
+						units_done: 126,
+						units_reused: 0,
+						units_failed: 0,
+					},
+					batches: [
+						{
+							job_id: "job-e2e-1",
+							name: "Auto: Chainsaw Man",
+							state: "completed",
+							done: 126,
+							reused: 0,
+							failed: 0,
+							total: 126,
+						},
+					],
+				},
+				export: {
+					state: "completed",
+					progress_pct: 100,
+					started_at: "2026-12-07T08:00:25Z",
+					finished_at: "2026-12-07T08:00:27Z",
+					duration_ms: 2000,
+					message: "Đã đóng gói export exp-e2e-1 (2 tệp).",
+					metrics: {
+						export_id: "exp-e2e-1",
+						format: "parquet",
+						records_count: 42,
+						files: ["records.parquet", "manifest.json"],
+					},
+					batches: [],
+				},
+			},
+			logs: [
+				...waitingDoc.logs,
+				{
+					seq: 4,
+					ts: "2026-12-07T08:00:27Z",
+					phase: "export",
+					level: "info",
+					message: "Đã đóng gói export exp-e2e-1 (2 tệp).",
+				},
+			],
+			finished_at: "2026-12-07T08:00:27Z",
+		};
+
+		let currentDoc: Record<string, unknown> | null = null;
+		await page.route(
+			(url) => url.pathname.startsWith("/api/semantic/pipelines"),
+			async (route) => {
+				const req = route.request();
+				const path = new URL(req.url()).pathname;
+				if (path === "/api/semantic/pipelines" && req.method() === "POST") {
+					createdPayloads.push(
+						(req.postDataJSON() ?? {}) as Record<string, unknown>,
+					);
+					currentDoc = waitingDoc;
+					return reply(route, currentDoc, 202);
+				}
+				if (path === "/api/semantic/pipelines" && req.method() === "GET") {
+					return reply(route, {
+						items: currentDoc ? [currentDoc] : [],
+						total: currentDoc ? 1 : 0,
+					});
+				}
+				if (
+					path === `/api/semantic/pipelines/${pipeId}` &&
+					req.method() === "GET"
+				) {
+					return currentDoc
+						? reply(route, currentDoc)
+						: reply(route, { detail: "Not found" }, 404);
+				}
+				if (
+					path === `/api/semantic/pipelines/${pipeId}/resume` &&
+					req.method() === "POST"
+				) {
+					resumePayloads.push(
+						(req.postDataJSON() ?? {}) as Record<string, unknown>,
+					);
+					currentDoc = completedDoc;
+					return reply(route, currentDoc);
+				}
+				return route.fallback();
+			},
+		);
+
+		await openSemanticLab(page, "/semantic-lab?tab=curation");
+		await page.getByRole("button", { name: "Chạy trọn gói" }).first().click();
+
+		const dialog = page.getByRole("dialog");
+		await expect(dialog).toBeVisible();
+
+		await page.getByTestId("auto-pipeline-manga-picker").click();
+		await page.getByRole("option", { name: /Chainsaw Man/ }).click();
+
+		await dialog
+			.getByRole("combobox", { name: "Chính sách trang REVIEW" })
+			.click();
+		await page
+			.getByRole("option", { name: /Tạm dừng chờ duyệt nếu có trang REVIEW/ })
+			.click();
+
+		await dialog.locator("#pipe-auto-export").click();
+		await dialog
+			.getByRole("combobox", { name: "Định dạng xuất tự động" })
+			.click();
+		await page.getByRole("option", { name: "Parquet (Snappy)" }).click();
+
+		// Audit AutoPipelineDialog for WCAG AA contrast & semantics
+		await page.addScriptTag({ path: axePath });
+		const dialogViolations = await page.evaluate(async () => {
+			const w = window as unknown as {
+				axe: {
+					run: (
+						ctx?: Element | Document | { include: string[][] },
+						opts?: Record<string, unknown>,
+					) => Promise<{
+						violations: Array<{
+							id: string;
+							impact?: string;
+							nodes: Array<{ html: string; target: string[] }>;
+						}>;
+					}>;
+				};
+			};
+			await Promise.all(
+				document
+					.getAnimations()
+					.filter(
+						(a) =>
+							a.effect?.getComputedTiming().iterations !==
+							Number.POSITIVE_INFINITY,
+					)
+					.map((a) => a.finished.catch(() => undefined)),
+			);
+			const res = await w.axe.run(
+				{ include: [["[role='dialog']"]] },
+				{ runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] } },
+			);
+			return res.violations
+				.filter((v) => v.impact === "serious" || v.impact === "critical")
+				.map((v) => ({
+					id: v.id,
+					impact: v.impact,
+					targets: v.nodes.slice(0, 5).map((n) => n.target.join(" ")),
+				}));
+		});
+		expect(
+			dialogViolations,
+			`axe-core violations in AutoPipelineDialog (${testInfo.project.name}): ${JSON.stringify(dialogViolations)}`,
+		).toEqual([]);
+
+		await dialog.getByRole("button", { name: "Bắt đầu chạy trọn gói" }).click();
+		await expect.poll(() => createdPayloads.length).toBe(1);
+		expect(createdPayloads[0]?.manga_id).toBe("manga-csm");
+		expect(createdPayloads[0]?.review_policy).toBe("pause_if_review");
+		expect(createdPayloads[0]?.auto_export).toBe(true);
+		expect(createdPayloads[0]?.export_format).toBe("parquet");
+
+		await expect(page).toHaveURL(new RegExp(`pipeline=${pipeId}`));
+		await expect(
+			page.getByText(/Phát hiện 4 trang REVIEW — đang chờ bạn quyết định/),
+		).toBeVisible();
+
+		// Filter logs by WARN level
+		await page.getByRole("button", { name: "WARN", exact: true }).click();
+		await expect(
+			page.getByText("Phát hiện 4 trang REVIEW — tạm dừng chờ duyệt."),
+		).toBeVisible();
+		await expect(page.getByText("Đã xếp hàng Auto-Pipeline.")).toHaveCount(0);
+		await page.getByRole("button", { name: "Mọi mức" }).click();
+
+		// Resume with include_review=true -> completes all 4 phases
+		await page.locator("#pipe-resume-include-review").click();
+		await page
+			.getByRole("button", { name: "Tiếp tục chạy các pha sau" })
+			.click();
+		await expect.poll(() => resumePayloads.length).toBe(1);
+		expect(resumePayloads[0]).toEqual({ include_review: true });
+
+		await expect(page.getByText("100%").first()).toBeVisible();
+
+		// Inspect each phase in stepper
+		await page.getByRole("button", { name: /2\. Tập trang/ }).click();
+		await expect(page.getByText("auto-csm-42", { exact: true })).toBeVisible();
+		await page.getByRole("button", { name: /4\. Xuất dữ liệu/ }).click();
+		await expect(
+			page.getByRole("link", { name: "records.parquet" }),
+		).toBeVisible();
+		await page.getByRole("button", { name: /3\. Trích xuất/ }).click();
+		await expect(page.getByText("job-e2e-1")).toBeVisible();
+
+		// Audit PipelineRunsPanel WCAG AA
+		const panelViolations = await page.evaluate(async () => {
+			const w = window as unknown as {
+				axe: {
+					run: (
+						ctx?: Element | Document,
+						opts?: Record<string, unknown>,
+					) => Promise<{
+						violations: Array<{
+							id: string;
+							impact?: string;
+							nodes: Array<{ html: string; target: string[] }>;
+						}>;
+					}>;
+				};
+			};
+			const root = document.querySelector("main") ?? document.body;
+			const res = await w.axe.run(root, {
+				runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] },
+			});
+			return res.violations
+				.filter((v) => v.impact === "serious" || v.impact === "critical")
+				.map((v) => ({
+					id: v.id,
+					impact: v.impact,
+					targets: v.nodes.slice(0, 5).map((n) => n.target.join(" ")),
+				}));
+		});
+		expect(
+			panelViolations,
+			`axe-core violations in PipelineRunsPanel (${testInfo.project.name}): ${JSON.stringify(panelViolations)}`,
+		).toEqual([]);
+
+		// Jump into Job SSE inspector view
+		await page.getByRole("button", { name: "Xem SSE & log stage" }).click();
+		await expect(page.getByText(/\/metrics\/stages/)).toBeVisible();
 	});
 });

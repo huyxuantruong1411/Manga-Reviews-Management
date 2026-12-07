@@ -33,6 +33,8 @@ export type ReviewSubTabKey = "hitl" | "curation" | "golden";
 interface ReviewTabProps {
 	subTab?: string | null;
 	onSubTabChange?: (next: ReviewSubTabKey) => void;
+	initialMangaId?: string | null;
+	initialMangaTitle?: string | null;
 }
 
 const VALID_REVIEW_SUBS = new Set<ReviewSubTabKey>([
@@ -41,7 +43,12 @@ const VALID_REVIEW_SUBS = new Set<ReviewSubTabKey>([
 	"golden",
 ]);
 
-export function ReviewTab({ subTab, onSubTabChange }: ReviewTabProps) {
+export function ReviewTab({
+	subTab,
+	onSubTabChange,
+	initialMangaId = null,
+	initialMangaTitle = null,
+}: ReviewTabProps) {
 	const [localSubTab, setLocalSubTab] = useState<ReviewSubTabKey>("hitl");
 	const activeSubTab: ReviewSubTabKey =
 		subTab && VALID_REVIEW_SUBS.has(subTab as ReviewSubTabKey)
@@ -377,7 +384,10 @@ export function ReviewTab({ subTab, onSubTabChange }: ReviewTabProps) {
 			</TabsContent>
 
 			<TabsContent value="curation">
-				<ReviewQueue />
+				<ReviewQueue
+					initialMangaId={initialMangaId}
+					initialMangaTitle={initialMangaTitle}
+				/>
 			</TabsContent>
 
 			<TabsContent value="golden">

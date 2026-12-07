@@ -6,7 +6,7 @@ import {
 	SlidersHorizontal,
 } from "lucide-react";
 import type React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { semanticApi } from "@/api/semantic";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,6 +37,8 @@ interface SourceTreeProps {
 	mangaDrafts: Record<string, MangaSelectionDraft>;
 	focusedMangaId: string | null;
 	focusedChapterId: string | null;
+	pinnedManga?: MangaListItem | null;
+	autoExpandMangaId?: string | null;
 	includeReview: boolean;
 	sample: SampleDraft;
 	selectedPageSetIds: string[];
@@ -56,6 +58,8 @@ export const SourceTree: React.FC<SourceTreeProps> = ({
 	mangaDrafts,
 	focusedMangaId,
 	focusedChapterId,
+	pinnedManga = null,
+	autoExpandMangaId = null,
 	includeReview,
 	sample,
 	selectedPageSetIds,
@@ -67,6 +71,7 @@ export const SourceTree: React.FC<SourceTreeProps> = ({
 	onSampleChange,
 	onTogglePageSet,
 }) => {
+	const autoExpandedRef = useRef<string | null>(null);
 	const [searchQuery, setSearchQuery] = useState("");
 	const [mangas, setMangas] = useState<MangaListItem[]>([]);
 	const [loadingMangas, setLoadingMangas] = useState(false);
@@ -76,6 +81,49 @@ export const SourceTree: React.FC<SourceTreeProps> = ({
 	const [chaptersByManga, setChaptersByManga] = useState<
 		Record<string, ChapterListItem[]>
 	>({});
+
+	const displayedMangas = useMemo(() => {
+		if (
+			!searchQuery.trim() &&
+			pinnedManga &&
+			!mangas.some((m) => m.id === pinnedManga.id)
+		) {
+			return [pinnedManga, ...mangas];
+		}
+		return mangas;
+	}, [searchQuery, pinnedManga, mangas]);
+
+	useEffect(() => {
+		if (
+			!autoExpandMangaId ||
+			pinnedManga?.id !== autoExpandMangaId ||
+			autoExpandedRef.current === autoExpandMangaId
+		) {
+			return;
+		}
+		autoExpandedRef.current = autoExpandMangaId;
+		setExpandedMangas((prev) => ({ ...prev, [autoExpandMangaId]: true }));
+		if (chaptersByManga[autoExpandMangaId]) return;
+		let cancelled = false;
+		semanticApi
+			.listMangaChapters(autoExpandMangaId)
+			.then((chaps) => {
+				if (!cancelled) {
+					setChaptersByManga((prev) => ({
+						...prev,
+						[autoExpandMangaId]: chaps,
+					}));
+				}
+			})
+			.catch(() => {
+				if (!cancelled) {
+					setChaptersByManga((prev) => ({ ...prev, [autoExpandMangaId]: [] }));
+				}
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [autoExpandMangaId, pinnedManga, chaptersByManga]);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -140,17 +188,17 @@ export const SourceTree: React.FC<SourceTreeProps> = ({
 					</div>
 
 					<ScrollArea className="h-64 rounded-md border border-border p-2">
-						{loadingMangas && mangas.length === 0 ? (
+						{loadingMangas && displayedMangas.length === 0 ? (
 							<p className="p-2 text-xs text-muted-foreground">
 								Đang tải danh sách bộ truyện…
 							</p>
-						) : mangas.length === 0 ? (
+						) : displayedMangas.length === 0 ? (
 							<p className="p-2 text-xs text-muted-foreground">
 								Không tìm thấy bộ manga phù hợp.
 							</p>
 						) : (
 							<ul className="space-y-1">
-								{mangas.map((manga) => {
+								{displayedMangas.map((manga) => {
 									const isChecked = Boolean(mangaDrafts[manga.id]);
 									const isFocused = focusedMangaId === manga.id;
 									const isOpen = Boolean(expandedMangas[manga.id]);
