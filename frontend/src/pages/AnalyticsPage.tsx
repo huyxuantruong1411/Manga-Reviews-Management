@@ -2175,7 +2175,7 @@ export const AnalyticsPage: React.FC = () => {
 
 									<div className="flex flex-wrap items-center gap-4">
 										{/* Mode Toggle */}
-										<div className="flex rounded-xl overflow-hidden border border-[var(--border-primary)] p-0.5 bg-[var(--bg-primary)]">
+										<div className="flex flex-wrap max-w-full rounded-xl overflow-hidden border border-[var(--border-primary)] p-0.5 bg-[var(--bg-primary)]">
 											{(
 												[
 													"total",
@@ -2188,7 +2188,7 @@ export const AnalyticsPage: React.FC = () => {
 													key={mode}
 													type="button"
 													onClick={() => setYearChartMode(mode)}
-													className={`px-3 py-1.5 text-xs font-bold rounded-lg transition capitalize focus:outline-none cursor-pointer ${
+													className={`px-2.5 sm:px-3 py-1.5 text-xs font-bold rounded-lg transition capitalize focus:outline-none cursor-pointer ${
 														yearChartMode === mode
 															? "bg-[var(--brand-orange)] text-white shadow-sm"
 															: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -2636,17 +2636,18 @@ export const AnalyticsPage: React.FC = () => {
 
 									<div className="flex flex-wrap items-center gap-4">
 										{/* Timeline Grouping Option */}
-										<div className="flex items-center space-x-2">
+										<div className="flex flex-wrap items-center gap-2 max-w-full">
 											<span className="text-xs font-semibold text-[var(--text-secondary)]">
 												Group by:
 											</span>
-											<div className="flex rounded-xl overflow-hidden border border-[var(--border-primary)] p-0.5 bg-[var(--bg-primary)]">
+											<div className="flex flex-wrap max-w-full rounded-xl overflow-hidden border border-[var(--border-primary)] p-0.5 bg-[var(--bg-primary)]">
 												{["hour", "day", "week", "month", "year"].map(
 													(unit) => (
 														<button
 															key={unit}
+															type="button"
 															onClick={() => setTimelineGroupBy(unit)}
-															className={`px-3 py-1 text-xs font-bold rounded-lg transition capitalize ${
+															className={`px-2.5 sm:px-3 py-1 text-xs font-bold rounded-lg transition capitalize ${
 																timelineGroupBy === unit
 																	? "bg-[var(--brand-orange)] text-white shadow-sm"
 																	: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
