@@ -49,7 +49,7 @@ flowchart TD
 | `backend-quality` | `backend_required == 'true'` | `uv sync --only-group lint`<br>`python scripts/ci/check_python.py` | Locked Ruff lint and format check across all tracked Python files. |
 | `backend-tests` | `backend_required == 'true'` | `uv sync --group test`<br>`python -m pytest backend/tests services/translator-runtime/tests services/semantic-runtime/tests` | Runs backend, translator, and semantic runtime regression tests; includes the readiness boundaries. |
 | `frontend` | `frontend_required == 'true'` | `pnpm --dir frontend run check`<br>`pnpm --dir frontend run typecheck`<br>`pnpm --dir frontend run build` | Biome lint/format, TypeScript project reference typecheck (`tsc -b`), and Vite production bundle. |
-| `ui-smoke` | `ui_required == 'true'` | `playwright install --with-deps chromium`<br>`pnpm --dir frontend run test:e2e` | Runs responsive Playwright browser smoke tests on Desktop (1440px) and Mobile (375px). |
+| `ui-smoke` | `ui_required == 'true'` | `playwright install --with-deps chromium`<br>`pnpm --dir frontend run test:e2e` | Runs Playwright E2E, `ui-ux-overhaul.spec.ts`, and automated UX geometry invariants (`ux-audit-semantic.spec.ts`, `ux-audit-pages.spec.ts`) across Desktop (1440px) and Mobile (375px). |
 | `ci-gate` | `always()` after all jobs | `python scripts/ci/assert_gate.py` | Evaluates results against change requirements. Ensures required jobs succeeded and skips were intentional. |
 
 ---
@@ -78,8 +78,11 @@ pnpm --dir frontend run typecheck
 # Production build validation
 pnpm --dir frontend run build
 
-# Playwright smoke tests
+# Playwright smoke tests (all specs)
 pnpm --dir frontend run test:e2e
+
+# Targeted UX/UI geometry audit (Semantic Lab stress + 13 routes)
+pnpm --dir frontend run test:ux-audit
 ```
 
 ### Documentation & Routes

@@ -90,9 +90,10 @@ graph TD
 
 ### Quy Tắc 5: Visual Auditing & Accessibility (A11y)
 Trước khi bàn giao hoặc hoàn tất giao diện:
-1. **Kiểm tra Responsive tự động với Playwright**:
+1. **Kiểm tra Responsive & Geometry Invariants tự động với Playwright**:
    ```bash
-   pnpm test:visual --routes / manga/1 panel-words-detector
+   pnpm --dir frontend run test:ux-audit
+   pnpm --dir frontend run test:visual -- --all-routes --html-report
    ```
 2. **Kiểm tra Accessibility tự động với axe-core**:
    ```bash
@@ -111,4 +112,5 @@ Trước khi bàn giao hoặc hoàn tất giao diện:
 - [ ] Ảnh manga có Skeleton loading và fallback error image chưa?
 - [ ] Text OCR có độ tương phản cao, tách biệt rõ ràng text gốc và nghĩa tiếng Việt?
 - [ ] Đã có đủ 4 trạng thái (Loading, Normal, Empty, Error) chưa?
-- [ ] Đã kiểm tra responsive trên mobile (375px) không bị tràn ngang (horizontal overflow) chưa?
+- [ ] Đã kiểm tra responsive trên mobile (375px) và desktop (1024px–1920px) không bị tràn ngang hay tràn `ScrollArea`/`Popover`/`Dialog` chưa?
+- [ ] Nút bật hiển thị `cursor-pointer`, nút disabled hiển thị `cursor-not-allowed`, chữ tĩnh hiển thị `cursor-default`?

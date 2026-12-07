@@ -23,7 +23,11 @@ End users can launch, enable, configure, operate, and maintain **Phòng đặc t
 4. **Tab 6 — `6. Duyệt chất lượng` (`/semantic-lab?tab=review`)**:
    - Three isolated sub-tabs (`Duyệt HITL`, `Gán nhãn Tinh tuyển`, `Bộ vàng (Golden Set)`) eliminating `K` key shortcut conflicts; **`QaOverview`** exposes 1-click **`Khớp hiệu chuẩn`** and **`Kiểm Drift`**. **`Bộ vàng`** provides stratified dry-run/build split preview, page-by-page L1/L2/L3 visual annotation, `eval_canary`/`eval_release` checks, and `train_linear_heads` (`n / 300` progress bar & gate).
 5. **In-App Toggleable Contextual Help & Guided Tour** (`/semantic-lab`):
-   - Header controls **`Gợi ý`** (`HelpPin` arrow popovers + 1–8 mini workflow banner) and **`Tour hướng dẫn`** (14-step interactive arrow tour with free Back/Next/Jump/Esc, non-blocking spotlight, `localStorage` persistence, and Global Settings toggle) — disabled by default so regular users are never interrupted.
+   - Header controls **`Gợi ý`** (`HelpPin` arrow popovers + 1–8 mini workflow banner) and **`Tour hướng dẫn`** (14-step interactive arrow tour with free Back/Next/Jump/Esc, non-blocking spotlight, `localStorage` persistence, scrollable `<ScrollArea>` step body, and Global Settings toggle) — disabled by default so regular users are never interrupted.
+6. **End-to-End Auto-Pipeline (`Chạy tự động toàn pipeline`)**:
+   - Searchable `MangaSearchPicker` (search or paste MongoDB ID across full library) and 1-click entry shortcut from `MangaDetailPage` (`/manga/:id`). `AutoPipelineDialog` launches a 4-phase background ARQ orchestration run (`Curation -> Page Selection -> Feature Extraction -> Export`, tracked in `sf_pipeline_runs`, 21 `sf_*` collections total) with selectable presets/custom stage search, live per-phase logs & stepper in `PipelineRunsPanel` (Tab 4 `Runs`), cancel support, and optional `REVIEW` curation pause/resume gate.
+7. **Ergonomic Workspace Controls & Selection UX**:
+   - Collapsible desktop navigation sidebar (`localStorage` key `manga_sidebar_collapsed`), collapsible left/right panels in Tab 2 (`Select`) with responsive bottom-docked `SelectionBasket` below `xl`, dynamic column density (`To`/`Vừa`/`Gọn`), status filter pills (`Tất cả`, `Hợp lệ`, `Cần duyệt`, `Chờ quét`, `Đã loại`, `Đã chọn`), contextual quick-scan banner when pages are `PENDING`, and keyboard-navigable Zoom dialogs (`CurationList` & `PageGrid` Left/Right arrows).
 
 *(The CLI commands in Sections 1–6 remain available as optional fallbacks for headless automation and CI.)*
 
@@ -99,7 +103,7 @@ uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
 
 ## 6. Backup & Recovery (`sf_labels`, `sf_page_sets`, Overrides)
 
-- Always include user-created semantic collections (`sf_labels`, `sf_page_sets`, `sf_page_set_items`, `sf_page_curation` manual overrides, `sf_calibration_tables`, `sf_hitl_items`) in metadata backups:
+- Always include user-created and orchestration semantic collections (`sf_labels`, `sf_page_sets`, `sf_page_set_items`, `sf_page_curation` manual overrides, `sf_calibration_tables`, `sf_hitl_items`, `sf_pipeline_runs`) in metadata backups:
   ```bash
   uv run --project backend python scripts/backup_metadata.py backup D:/backups/manga-meta
   uv run --project backend python scripts/backup_metadata.py verify D:/backups/manga-meta

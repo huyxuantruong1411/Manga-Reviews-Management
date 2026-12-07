@@ -21,7 +21,11 @@ pnpm --dir frontend run check
 pnpm --dir frontend run typecheck
 pnpm --dir frontend run build
 
-# Run Playwright E2E and axe-core accessibility audit
+# Run Playwright E2E, UX geometry audit, and axe-core accessibility audit
 pnpm --dir frontend run test:e2e
+pnpm --dir frontend run test:ux-audit
 pnpm --dir frontend test:a11y
+
+# Capture multi-viewport screenshots + HTML overflow/broken-image report
+pnpm --dir frontend run test:visual -- --all-routes --html-report
 ```

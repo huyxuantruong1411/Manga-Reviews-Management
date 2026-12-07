@@ -1,9 +1,9 @@
 # 📜 Changelog — Manga Reviews Management & AI Vision Lexis System
 
-> **Phiên bản tài liệu**: 1.1.0  
-> **Cập nhật lần cuối**: 03/12/2026  
-> **Tổng số commit**: 230+ (single contributor: **Huy1411**)  
-> **Giai đoạn**: 24/05/2026 → 14/10/2026 (~5 tháng phát triển liên tục)  
+> **Phiên bản tài liệu**: 1.2.0  
+> **Cập nhật lần cuối**: 07/12/2026  
+> **Tổng số commit**: 370+ (single contributor: **Huy1411**)  
+> **Giai đoạn**: 24/05/2026 → 07/12/2026  
 > **Nhánh chính**: `main` (trước đó: `master`)
 
 ---
@@ -28,6 +28,9 @@
 
 | Phiên bản (Version) | Ngày cập nhật | Hạng mục / Tính năng | Loại thay đổi | Mô tả chi tiết công việc | Người thực hiện | Trạng thái |
 |---|---|---|---|---|---|---|
+| **v0.18.1** | 07/12/2026 | UX/UI Overhaul, Cursor Affordances & Automated Geometry Audit | 🎨 Style | Chuẩn hóa cursor tương tác (`pointer` / `not-allowed` / `default`) toàn hệ thống; sửa containment cho `ScrollArea` (hết tràn đè footer ở `MangaSearchPicker`), `Popover`, `Dialog`, `Select`; bổ sung nút thu gọn sidebar desktop (`Layout.tsx`); cải tổ bố cục `Semantic Lab` (lưới `PageGrid` tính cột động kèm mật độ `To`/`Vừa`/`Gọn`, filter chip trạng thái, banner quét nhanh `PENDING`, Zoom Trước/Sau, ẩn/hiện panel hai bên ở Tab 2, mở rộng log/search ở Auto-Pipeline, Extract, Runs, Library, zoom ảnh `CurationList`, scroll `SemanticGuideTour`); sửa tràn ngang mobile `375px` & guard `entity_id` ở `AuditLogsPage.tsx`; bật scroll ngang bảng rộng (`ChapterStorageManager`, `MetadataComparisonDrawer`); xây dựng bộ test bất biến hình học Playwright (`uxInvariants.ts`, `ux-audit-semantic.spec.ts`, `ux-audit-pages.spec.ts`, `pnpm --dir frontend run test:ux-audit`) và nâng cấp `scripts/visual_responsive_check.py` (`--all-routes`, `1024x768`, `1440x900`, `--html-report`). | Huy1411 | ✅ Đã hoàn thành |
+| **v0.18.0** | 07/12/2026 | Semantic Auto-Pipeline Orchestrator, Guided Tour & GUI Control Plane | 🆕 Added | Bổ sung bộ điều phối **Auto-Pipeline** 4 pha chạy ngầm qua ARQ (`pipeline_service.py`, collection `sf_pipeline_runs` — nâng tổng lên 21 collection `sf_*`, migration `m_20261207_semantic_pipeline_indexes.py`, `AutoPipelineDialog`, `PipelineRunsPanel` kèm stepper, log chi tiết từng pha và cổng dừng/tiếp tục `REVIEW`), bộ chọn truyện tìm kiếm toàn thư viện `MangaSearchPicker` & lối tắt từ `MangaDetailPage`, cơ chế bật/tắt hướng dẫn trực tiếp (`Gợi ý` `HelpPin` + `Tour hướng dẫn` 14 bước có mũi tên), Tab 8 `Cài đặt & Vận hành` GUI Control Plane + script `start_app`/`stop_app`, cùng nâng cấp UI `AnalyticsPage`, `DownloadsPage`, `SyncManagerPage` (`ui-ux-overhaul.spec.ts`). | Huy1411 | ✅ Đã hoàn thành |
+| **v0.17.2** | 05–06/12/2026 | Semantic Hardening (AF-01..AF-17) & GPU Runtime Pool (UP-01..UP-11) | 🔧 Changed | Hoàn thiện 17 hạng mục kiểm toán `AF-01..AF-17` (atomic reclaim, `SemanticGpuLock` heartbeat & tôn trọng translation GPU, chuẩn hóa `sf_stage_runs.state`, `qa.vlm_consistency`, ONNX `yolo_layout` + offline `manga_ocr`, lane test MongoDB 7 thực, failure-injection matrix) và `UP-01..UP-11` (inference GPU thực 8 checkpoint permissive, `sf-runtime/2` warm session pool, HITL undo `U`, metrics/alert banner, CI consistency guard & readiness artifact). | Huy1411 | ✅ Đã hoàn thành |
 | **v0.17.1** | 03/12/2026 | MangaDex Cover Proxy, Sync Error Handling & Recommendation Cover Fallbacks | 🔧 Changed | Bổ sung `GET /api/mangadex/cover-proxy` với kiểm soát URL an toàn (`uploads.mangadex.org/covers/`), chuẩn hóa lỗi `MangaDexSyncError` (HTTP 502) khi đồng bộ metadata, fallback ảnh bìa cục bộ trong `RecommendationService` & `RecommendationsPanel.tsx`, cùng kiểm thử hồi quy `test_mangadex_sync_regressions.py` và `test_recommendations_covers.py`. | Huy1411 | ✅ Đã hoàn thành |
 | **v0.17.0** | 03/12/2026 | Semantic Feature Extraction System (Phases 0–7) | 🚀 Release | Triển khai toàn diện phân hệ **Semantic Feature Extraction** (`SF-000`–`SF-702`, mặc định tắt `SEMANTIC_ENABLED=false`, không làm biến đổi thư viện `pages/*`): nền tảng 41 stages + `services/semantic-runtime` ONNX/PyTorch tách biệt, LanceDB + MongoDB `sf_*` + MinIO `semantic/*` 6-step WAP idempotent, tinh tuyển đa tầng (`cur.*`), chọn trang đa-manga & Page Sets, Page Bundle v1 + trích xuất CPU (`vis.tone_motion`, `cin.*`, `txt.*`), ONNX GPU (`ctx.tags` WD-SwinV2 v3, `chr.pose` DWPose 133-kpt), VLM privacy opt-in 2 lớp + `qa.vlm_consistency` + `qa.grounding` + QA Gate (CRC, PSI drift lock `>=0.25`, HITL, Golden Set, LURE), chuỗi tự sự (`seq.reid` `experimental`, `seq.scene`, `seq.mnkg`, `seq.coref`, `seq.flashback`, `seq.memory`), `cin.depth` (Apache-2.0 Small + NC gate), `cin.transition` McCloud 6 lớp, Hybrid RRF + MNKG search, OpenLineage JSONL + Parquet export, PCA/SQ8 compression, UI `/semantic-lab` 7 tab & lớp phủ đọc truyện mặc định tắt `ReaderSemanticOverlay`. | Huy1411 | ✅ Đã hoàn thành |
 | **v0.16.0** | 28/11/2026 | Medallion Analytics Lakehouse & Native OLAP Tab | 🆕 Added | Xây dựng pipeline phân tích ngoại tuyến `analytics/` (Bronze Parquet -> DuckDB/dbt 21 Silver & 9 Gold marts -> PyArrow IPC stream với privacy guard và immutable manifest), bổ sung `/api/analytics-lab/*` read-only serving (`analytics_lab.py`, `analytics_lab_service.py`) và tích hợp **Perspective WASM** bản địa thành tab riêng **Medallion OLAP Lab** (`/analytics?tab=olap-lab`) trong `AnalyticsPage.tsx` (1 sidebar `Analytics` duy nhất, không ảnh hưởng các tab cũ). | Huy1411 | ✅ Đã hoàn thành |
@@ -91,6 +94,33 @@
 ---
 
 ## Chi tiết từng phiên bản (Detailed Version History)
+
+### v0.18.1 — UX/UI Overhaul, Cursor Affordances & Automated Geometry Audit *(07/12/2026)*
+
+**Tổng quan**: Giải quyết triệt để lỗi UX/UI bố cục chật hẹp, tràn `ScrollArea`, thiếu phản hồi con trỏ và bổ sung bộ kiểm thử hình học tự động toàn trang.
+
+| Thay đổi | Chi tiết |
+|---|---|
+| 🎨 Cursor Affordances | Áp dụng `cursor-pointer` cho nút/control bật, `cursor-not-allowed` cho trạng thái disabled, `cursor-default` cho text/thành phần tĩnh trên toàn hệ thống |
+| 🎨 Primitive & Shell Fixes | Sửa viewport containment cho `ScrollArea` (`MangaSearchPicker` cuộn 60/2.874 bộ không tràn đè footer), `Popover`, `Dialog`, `Select`; thêm nút thu gọn sidebar desktop (`Layout.tsx`) |
+| 🔧 Semantic Lab Workspace | `PageGrid` tính số cột động theo mật độ (`To`/`Vừa`/`Gọn`), filter chip trạng thái, banner quét `PENDING`, zoom Trước/Sau; ẩn/hiện panel hai bên Tab 2; search/filter cho `ExtractTab`, `RunsTab`, `LibraryTab`, `AutoPipelineDialog`, `PipelineRunsPanel` (120 logs) |
+| 🐛 Audit Logs & Tables | Sửa tràn ngang mobile `375px` & guard `entity_id` trong `AuditLogsPage.tsx`; bật scroll ngang bảng rộng ở `ChapterStorageManager` & `MetadataComparisonDrawer` |
+| 🆕 UX Geometry Audit Suite | `frontend/tests/helpers/uxInvariants.ts`, `ux-audit-semantic.spec.ts`, `ux-audit-pages.spec.ts` (`pnpm --dir frontend run test:ux-audit`), nâng cấp `scripts/visual_responsive_check.py` (`--all-routes`, `1024x768`, `1440x900`, `--html-report`) |
+
+---
+
+### v0.18.0 — Semantic Auto-Pipeline Orchestrator, Guided Tour & GUI Control Plane *(07/12/2026)*
+
+**Tổng quan**: Cho phép vận hành **Phòng đặc trưng** (`Semantic Lab`) hoàn toàn qua GUI từ thiết lập tới chạy tự động 4 pha, kèm hướng dẫn trực quan có mũi tên.
+
+| Thay đổi | Chi tiết |
+|---|---|
+| 🚀 ARQ Auto-Pipeline | `pipeline_service.py` + `sf_pipeline_runs` (`21` collections) + `AutoPipelineDialog` + `PipelineRunsPanel`: chạy liền mạch 4 pha (`Curation -> Select -> Extract -> Export`), log từng pha và cổng tạm dừng/tiếp tục `REVIEW` |
+| 🆕 Manga Picker & Shortcut | `MangaSearchPicker` tìm kiếm toàn bộ thư viện hoặc dán ID; nút mở thẳng `/semantic-lab` từ `MangaDetailPage` |
+| 🆕 Toggleable Guided Tour | Nút `Gợi ý` (`HelpPin` + banner 8 bước) & `Tour hướng dẫn` 14 bước có mũi tên, Back/Next/Jump/Esc tự do, tắt mặc định |
+| 🆕 GUI Control Plane (Tab 8) | Quản trị env, worker ARQ, 14 model AI, chính sách QA, bảo trì (GC/reconcile/backfill/BSON backup), bật 1-click từ Global Settings và `pnpm run app:start`/`app:stop` |
+
+---
 
 ### v0.13.0 — Observability Stack, Real MangaTranslator, & Reader Performance *(18/10/2026)*
 

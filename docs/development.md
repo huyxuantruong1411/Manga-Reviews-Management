@@ -1,7 +1,7 @@
 # Development Setup & Verification Guide
 
 > **Source Reference**: [`docs/ai-context.md`](./ai-context.md)  
-> **Source Commit Verified**: `72c8f0c` (`main`)
+> **Source Commit Verified**: `2026-12-07` (`main`)
 
 ---
 
@@ -156,20 +156,27 @@ To refresh offline Medallion Parquet/DuckDB/Arrow snapshots locally, see [`analy
 
 ### B. Frontend TypeScript, Linting & Production Build
 ```bash
+# Biome lint & format check
+pnpm --dir frontend run check
+
 # Typecheck
 pnpm --dir frontend run typecheck
 
 # Production bundle build
 pnpm --dir frontend run build
 
-# Playwright E2E & Observability tests
+# Playwright E2E suite (full 10-spec regression + geometry audit)
 pnpm --dir frontend run test:e2e
+
+# Targeted UX/UI geometry invariants & Semantic Lab stress audit
+pnpm --dir frontend run test:ux-audit
 ```
 
 ### C. Visual Responsive Inspection (Playwright)
-Capture multi-device screenshots (375px mobile, 768px tablet, 1280px desktop, 1920px FHD):
+Capture multi-viewport screenshots (`375px` mobile, `768px` tablet, `1024px` compact desktop, `1280px` desktop, `1440px` / `1920px` wide) and generate HTML/JSON overflow + broken-image reports:
 ```bash
 python scripts/visual_responsive_check.py --routes / manga/1 panel-words-detector
+python scripts/visual_responsive_check.py --all-routes --html-report
 ```
 
 ### D. Accessibility Audit (axe-core)

@@ -1,7 +1,7 @@
 # System Architecture & Technical Flow
 
 > **Source Reference**: [`docs/ai-context.md`](./ai-context.md)  
-> **Source Updated**: `2026-12-03` (`main` release candidate)
+> **Source Updated**: `2026-12-07` (`main` release candidate)
 
 ---
 
@@ -284,9 +284,9 @@ The deep analytics pipeline ([`analytics/`](../analytics/)) runs out-of-band fro
 
 ---
 
-## 8. Semantic Feature Extraction Lab (`/semantic-lab`)
+## 8. Semantic Feature Extraction Lab (`/semantic-lab`) & Workspace Shell
 
-- **Feature Gate (`SEMANTIC_ENABLED=false` default)**: Backend router [`backend/routers/semantic.py`](../backend/routers/semantic.py) returns HTTP `503` on `/api/semantic/capabilities` unless `SEMANTIC_ENABLED=true` is configured in `backend/.env` and loaded by the backend process; the sidebar link **Phòng đặc trưng** (`/semantic-lab`) is dynamically hidden when disabled.
-- **Orchestration & Isolated Runtimes**: Dedicated ARQ queue (`arq:semantic` via [`backend/tasks/semantic_worker.py`](../backend/tasks/semantic_worker.py)) executes chunked 41-stage DAG pipelines, offloading heavy ONNX/PyTorch inference to [`services/semantic-runtime/`](../services/semantic-runtime/) via JSONL envelopes (`SEMANTIC_RESPECT_TRANSLATION_GPU=true` enforces GPU mutual exclusion with `translation_jobs`).
-- **Storage & QA Gate**: Writes strictly to `sf_*` collections in MongoDB, embedded LanceDB (`sf_vec__*`), and `semantic/*` keys in MinIO without mutating raw `pages/*` scans, enforced by 6-step WAP idempotency, CRC/PSI drift locks (`>= 0.25`), cross-modal `qa.vlm_consistency` + `qa.grounding`, and HITL review queues (full design in [`docs/semantic/adr-002-semantic-feature-extraction.md`](./semantic/adr-002-semantic-feature-extraction.md)).
+- **Feature Gate (`SEMANTIC_ENABLED=false` default)**: Backend router [`backend/routers/semantic.py`](../backend/routers/semantic.py) returns HTTP `503` on `/api/semantic/capabilities` unless enabled in `backend/.env` or persisted at runtime via Global Settings / Tab 8 (`settings._id = "semantic_config"`); the sidebar link **Phòng đặc trưng** (`/semantic-lab`) is dynamically hidden when disabled.
+- **Orchestration, Auto-Pipeline & Isolated Runtimes**: Dedicated ARQ queue (`arq:semantic` via [`backend/tasks/semantic_worker.py`](../backend/tasks/semantic_worker.py)) executes chunked 41-stage DAG pipelines and 4-phase **Auto-Pipeline** runs ([`backend/services/semantic/orchestrator/pipeline_service.py`](../backend/services/semantic/orchestrator/pipeline_service.py), tracked in `sf_pipeline_runs` across `21` `sf_*` collections with pause/resume `REVIEW` gate and per-phase logs), offloading heavy ONNX/PyTorch inference to persistent `sf-runtime/2` warm sessions in [`services/semantic-runtime/`](../services/semantic-runtime/) via JSONL envelopes (`SEMANTIC_RESPECT_TRANSLATION_GPU=true` enforces GPU mutual exclusion with `translation_jobs`).
+- **Storage, QA Gate & 8-Tab Workspace UX**: Writes strictly to `sf_*` collections in MongoDB, embedded LanceDB (`sf_vec__*`), and `semantic/*` keys in MinIO without mutating raw `pages/*` scans, enforced by 6-step WAP idempotency, CRC/PSI drift locks (`>= 0.25`), cross-modal `qa.vlm_consistency` + `qa.grounding`, and HITL review queues (full design in [`docs/semantic/adr-002-semantic-feature-extraction.md`](./semantic/adr-002-semantic-feature-extraction.md)). The 8-tab GUI (`Curation`, `Select`, `Extract`, `Runs`, `Library`, `Review`, `Exports`, `Settings & Ops`) includes `MangaSearchPicker`, toggleable 14-step `SemanticGuideTour` (`Gợi ý` / `Tour hướng dẫn`), dynamic responsive grids, and a collapsible desktop navigation sidebar ([`frontend/src/components/layout/Layout.tsx`](../frontend/src/components/layout/Layout.tsx)).
 

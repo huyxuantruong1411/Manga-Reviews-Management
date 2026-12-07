@@ -135,8 +135,9 @@ Before declaring any frontend or UI/UX task completed, the agent must execute:
    ```bash
    pnpm --dir frontend test:a11y
    ```
-4. **Playwright Visual & Layout Regression Verification**:
+4. **Playwright Visual, Layout & Geometry Audit Verification**:
    ```bash
-   pnpm --dir frontend test:e2e
+   pnpm --dir frontend run test:ux-audit
+   pnpm --dir frontend run test:e2e
    ```
-   Confirm that all viewport tests (Mobile 375px & Desktop 1440px) pass with zero horizontal layout breaks.
+   Confirm that geometry invariants (`tests/helpers/uxInvariants.ts`: overflow, `ScrollArea`/overlay containment, cursor affordances, column balance) and viewport tests (Mobile 375px & Desktop 1024px–1920px) pass cleanly.

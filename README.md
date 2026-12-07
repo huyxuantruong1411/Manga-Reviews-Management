@@ -81,8 +81,8 @@ See the [operational runbook](docs/translation/operational-runbook.md) for readi
 - **Audit Logs & ELK**: Redacted ECS NDJSON logs (`logs/manga-*.ndjson`), Elasticsearch search, and embedded Kibana in `/audit-logs` (see [`docs/logging.md`](docs/logging.md)).
 
 ### 8. 🔬 Semantic Feature Extraction Lab (`/semantic-lab`, Optional)
-- **Feature-Flagged Sidebar Tab**: Disabled by default (`SEMANTIC_ENABLED=false`). Set `SEMANTIC_ENABLED=true` in `backend/.env` and restart backend to unlock **Phòng đặc trưng** (`/semantic-lab`) and the opt-in reader overlay (`ReaderSemanticOverlay`, default OFF).
-- **Non-Destructive 41-Stage Pipeline**: Multi-tier page curation (`cur.*`), Page Sets, CPU/ONNX visual/text/cinematic/sequence extractors (`services/semantic-runtime`), LanceDB hybrid RRF search, MNKG character graph, CRC/PSI drift QA Gate & HITL review ([`docs/semantic/adr-002-semantic-feature-extraction.md`](docs/semantic/adr-002-semantic-feature-extraction.md)).
+- **Feature-Flagged 8-Tab GUI Control Plane**: Disabled by default (`SEMANTIC_ENABLED=false`), toggleable via Global Settings / Tab 8 (`Cài đặt & Vận hành`: config, ARQ worker, 14-model catalog, QA policy, ops) or `backend/.env`, exposing **Phòng đặc trưng** (`/semantic-lab`) and opt-in `ReaderSemanticOverlay` (default OFF).
+- **Non-Destructive 41-Stage Pipeline & Auto-Pipeline**: Multi-tier curation (`cur.*`), searchable `MangaSearchPicker`, Page Sets, CPU/ONNX visual/text/cinematic/sequence extractors (`services/semantic-runtime`), LanceDB hybrid RRF search, MNKG graph, CRC/PSI QA Gate + HITL review, 4-phase **ARQ Auto-Pipeline** (`Curation → Select → Extract → Export`, tracked in `sf_pipeline_runs` with `REVIEW` gate), and toggleable 14-step guided tour ([`docs/semantic/adr-002-semantic-feature-extraction.md`](docs/semantic/adr-002-semantic-feature-extraction.md)).
 
 ---
 
@@ -117,7 +117,7 @@ flowchart TD
 | **Caching & Queues** | Redis Alpine, ARQ (Async Redis Queue workers) |
 | **Frontend** | React 19, TypeScript 6, Tailwind CSS v4, shadcn/ui (`radix-nova`), Vite 8, TipTap |
 | **Datastores & Logs** | MongoDB 6.0+, MinIO S3 (`manga-library`), Elasticsearch, Kibana, ECS Logging |
-| **Testing & QA** | Pytest, Ruff, Biome, `@axe-core/cli`, Playwright |
+| **Testing & QA** | Pytest, Ruff, Biome, `@axe-core/cli`, Playwright (E2E + UX geometry audit) |
 
 ---
 

@@ -1,7 +1,7 @@
 # AI Context & Project Orientation
 
 > **Target Audience**: AI Coding Assistants (Claude, GPT, Gemini, Cursor, Copilot) & External Contributors.  
-> **Source Updated**: `2026-12-03` (`main`)  
+> **Source Updated**: `2026-12-07` (`main`)  
 > **Primary Rule**: Code, manifests, and test fixtures are the authoritative ground truth. This document is an orientation guide.
 
 ---
@@ -18,7 +18,7 @@
 - A **Translation Studio & Reader Translation Subsystem** (UI/orchestration present; real inference unavailable): In-reader automated translation with compare split slider, dedicated studio workspace (`/translation`), pure-canvas re-rendering (Pillow No-LLM), font glyph coverage validator, and isolated execution plane via subprocess envelope.
 - A **Manga Data Lake Pool & External Source Connector**: Curated packages (`manga-reader-package:2.0`) served via isolated ASGI gateway ([`backend/connector_app.py`](../backend/connector_app.py), port `8001`, `/api/connector/v1/*`) with HMAC-SHA256 CDC webhooks for external reader apps (embedded `manga-reader/` removed).
 - A **Medallion OLAP Analytics Pipeline** ([`analytics/`](../analytics/)): Offline Bronze Parquet, DuckDB/dbt Silver & 9 Gold Arrow IPC marts served via `/api/analytics-lab/*` to a lazy-loaded Perspective WASM tab at `/analytics?tab=olap-lab`.
-- A **Semantic Feature Extraction Lab** (`/semantic-lab`, default `SEMANTIC_ENABLED=false`): 41-stage non-destructive curation, Page Bundle v1, ONNX/VLM extraction, LanceDB hybrid RRF search, MNKG graph, CRC/PSI QA Gate & HITL review ([`docs/semantic/adr-002-semantic-feature-extraction.md`](./semantic/adr-002-semantic-feature-extraction.md)).
+- A **Semantic Feature Extraction Lab** (`/semantic-lab`, default `SEMANTIC_ENABLED=false`): 8-tab GUI control plane, 41-stage non-destructive curation, Page Bundle v1, ONNX/VLM extraction, ARQ Auto-Pipeline (`sf_pipeline_runs`), LanceDB RRF, MNKG, QA Gate, HITL & guided tour ([`docs/semantic/adr-002-semantic-feature-extraction.md`](./semantic/adr-002-semantic-feature-extraction.md)).
 
 ---
 
