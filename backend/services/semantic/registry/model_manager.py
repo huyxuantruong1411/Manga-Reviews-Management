@@ -128,8 +128,8 @@ def plan_vram_execution(
 ) -> dict[str, Any]:
     """Plan device, precision, and batch size given live VRAM headroom (`08 §4`, `08 §6`)."""
     info = probe if probe is not None else probe_vram_budget()
-    req = max(0, int(required_vram_mb))
-    bsz = max(1, int(batch_size))
+    req = max(0, required_vram_mb)
+    bsz = max(1, batch_size)
     warnings: list[str] = []
 
     if req == 0:
@@ -439,6 +439,11 @@ def default_smoke_verifier(
                 tag_rows = list(csv.DictReader(fh))
             dummy = np.full((1, 448, 448, 3), 255.0, dtype=np.float32)
             probs = sess.run([out.name], {inp.name: dummy})[0]
+            if not isinstance(probs, np.ndarray):
+                return {
+                    "ok": False,
+                    "error": f"Unexpected output type from wd_swinv2_v3 smoke forward pass: {type(probs).__name__}",
+                }
             if not np.all(np.isfinite(probs)):
                 return {"ok": False, "error": "Non-finite output from wd_swinv2_v3 smoke forward pass"}
             if probs.shape[-1] != len(tag_rows):

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import os
 import unittest
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from typing import Any, AsyncIterator
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -33,7 +34,7 @@ def _collect_plan_stages(node: Any) -> set[str]:
 
 
 @asynccontextmanager
-async def _temp_real_mongo_db() -> AsyncIterator[Any]:
+async def _temp_real_mongo_db() -> AsyncGenerator[Any, None]:
     mongo_uri = os.environ.get("MONGODB_URI") or settings.mongodb_uri
     client = AsyncIOMotorClient(mongo_uri, serverSelectionTimeoutMS=2000)
     try:

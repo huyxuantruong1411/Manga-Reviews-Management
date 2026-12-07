@@ -129,7 +129,7 @@ class SemanticWorkerManager:
             from backend.services.minio_service import minio_service
 
             client = getattr(minio_service, "client", None)
-            minio_ok = bool(client is not None)
+            minio_ok = client is not None
         except Exception:
             minio_ok = False
 
