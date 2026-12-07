@@ -77,11 +77,16 @@ def run_consistency_checks(
             SEMANTIC_CORE_INDEXES,
             SEMANTIC_GRAPH_INDEXES,
             SEMANTIC_LABEL_SPLIT_INDEXES,
+            SEMANTIC_PIPELINE_INDEXES,
             SEMANTIC_QA_INDEXES,
         )
 
         index_tuples = (
-            SEMANTIC_CORE_INDEXES + SEMANTIC_QA_INDEXES + SEMANTIC_GRAPH_INDEXES + SEMANTIC_LABEL_SPLIT_INDEXES
+            SEMANTIC_CORE_INDEXES
+            + SEMANTIC_QA_INDEXES
+            + SEMANTIC_GRAPH_INDEXES
+            + SEMANTIC_LABEL_SPLIT_INDEXES
+            + SEMANTIC_PIPELINE_INDEXES
         )
 
     if vlm_classes is None:
@@ -197,6 +202,7 @@ def run_consistency_checks(
         "sf_page_curation",
         "sf_page_set_items",
         "sf_page_sets",
+        "sf_pipeline_runs",
         "sf_stage_runs",
     }
     missing_cols = sorted(required_collections - indexed_collections)

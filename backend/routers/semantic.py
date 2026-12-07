@@ -48,6 +48,8 @@ from backend.models.semantic import (
     PageSetDTO,
     PageSetDuplicateRequest,
     PageSetUpdateRequest,
+    PipelineCreateRequest,
+    PipelineResumeRequest,
     PublishHoldRequest,
     QaPolicyUpdateRequest,
     SelectionPreviewRequest,
@@ -84,6 +86,11 @@ from backend.services.semantic.orchestrator.executor import (
     JobNotFoundError,
     JobStateError,
     SemanticJobExecutor,
+)
+from backend.services.semantic.orchestrator.pipeline_service import (
+    PipelineError,
+    PipelineNotFoundError,
+    SemanticPipelineService,
 )
 from backend.services.semantic.orchestrator.planner import PlanningError, SemanticJobPlanner
 from backend.services.semantic.qa.admin_service import AdminService
@@ -288,7 +295,7 @@ async def start_curation_scan(body: CurationScanRequest) -> Any:
         body.force,
         _queue_name="arq:semantic",
     )
-    job_id = str(getattr(job, "job_id", run_id)) if job is not None else run_id
+    job_id = getattr(job, "job_id", run_id) if job is not None else run_id
     return {"run_id": run_id, "job_id": job_id, "state": "queued"}
 
 
@@ -432,7 +439,7 @@ async def start_curation_calibration(body: CurationCalibrateRequest) -> dict[str
         {"manga_ids": body.manga_ids, "sample_n": body.sample_n},
         _queue_name="arq:semantic",
     )
-    job_id = str(getattr(job, "job_id", run_id)) if job is not None else run_id
+    job_id = getattr(job, "job_id", run_id) if job is not None else run_id
     return {"run_id": run_id, "job_id": job_id, "state": "queued"}
 
 
@@ -758,6 +765,93 @@ async def retry_semantic_job(job_id: str) -> dict[str, Any]:
 async def get_semantic_stage_metrics() -> dict[str, Any]:
     """Return aggregated p50/p95 durations and failure rates per stage (`08 §11`)."""
     return await _job_executor().get_stage_metrics()
+
+
+# ---------------------------------------------------------------------------
+# Auto-Pipeline Orchestration (`Curation -> Static PageSet -> Extract -> Export`)
+# ---------------------------------------------------------------------------
+
+
+def _pipeline_svc() -> SemanticPipelineService:
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở dữ liệu.")
+    return SemanticPipelineService(
+        db=db,
+        minio_svc=minio_service,
+        sem_settings=SemanticSettings.from_app_settings(settings),
+        worker_manager=semantic_worker_manager,
+    )
+
+
+@router.post("/pipelines", status_code=202)
+async def create_semantic_pipeline(body: PipelineCreateRequest) -> dict[str, Any]:
+    """Create and enqueue an end-to-end Auto-Pipeline run onto `arq:semantic`."""
+    try:
+        return await _pipeline_svc().create_pipeline(body.model_dump())
+    except PipelineError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message, hint=exc.hint or "") from exc
+
+
+@router.get("/pipelines")
+async def list_semantic_pipelines(
+    state: str | None = Query(default=None),
+    manga_id: str | None = Query(default=None),
+    limit: int = Query(default=30, ge=1, le=200),
+) -> dict[str, Any]:
+    """List Auto-Pipeline runs ordered by `created_at` descending."""
+    return await _pipeline_svc().list_pipelines(state=state, manga_id=manga_id, limit=limit)
+
+
+@router.get("/pipelines/{pipeline_id}")
+async def get_semantic_pipeline(pipeline_id: str) -> dict[str, Any]:
+    """Fetch full Auto-Pipeline run status, phase breakdown, and unified timeline logs."""
+    try:
+        return await _pipeline_svc().get_pipeline(pipeline_id)
+    except PipelineNotFoundError as exc:
+        raise semantic_error(404, exc.code, exc.message) from exc
+
+
+@router.post("/pipelines/{pipeline_id}/pause")
+async def pause_semantic_pipeline(pipeline_id: str) -> dict[str, Any]:
+    """Request graceful pause of a running or queued Auto-Pipeline run."""
+    try:
+        return await _pipeline_svc().pause_pipeline(pipeline_id)
+    except PipelineError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message, hint=exc.hint or "") from exc
+
+
+@router.post("/pipelines/{pipeline_id}/resume")
+async def resume_semantic_pipeline(
+    pipeline_id: str,
+    body: PipelineResumeRequest | None = Body(default=None),
+) -> dict[str, Any]:
+    """Resume a `waiting_review` or `paused` Auto-Pipeline run."""
+    try:
+        return await _pipeline_svc().resume_pipeline(
+            pipeline_id,
+            include_review=body.include_review if body is not None else None,
+        )
+    except PipelineError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message, hint=exc.hint or "") from exc
+
+
+@router.post("/pipelines/{pipeline_id}/cancel")
+async def cancel_semantic_pipeline(pipeline_id: str) -> dict[str, Any]:
+    """Cancel an active or waiting Auto-Pipeline run."""
+    try:
+        return await _pipeline_svc().cancel_pipeline(pipeline_id)
+    except PipelineError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message, hint=exc.hint or "") from exc
+
+
+@router.post("/pipelines/{pipeline_id}/retry")
+async def retry_semantic_pipeline(pipeline_id: str) -> dict[str, Any]:
+    """Retry a failed, partial, or cancelled Auto-Pipeline run from incomplete phases."""
+    try:
+        return await _pipeline_svc().retry_pipeline(pipeline_id)
+    except PipelineError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message, hint=exc.hint or "") from exc
 
 
 # ---------------------------------------------------------------------------

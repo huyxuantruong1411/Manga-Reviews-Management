@@ -20,6 +20,7 @@ from backend.tasks.semantic import (
     run_curation_scan,
     run_semantic_gc,
     run_semantic_job,
+    run_semantic_pipeline,
 )
 
 logger = logging.getLogger("semantic_worker")
@@ -50,7 +51,7 @@ async def recover_stuck_chunks(
         )
         recovered = int(getattr(res, "modified_count", 0))
 
-    ttl = int(staged_ttl_min if staged_ttl_min is not None else executor.sem.staged_ttl_min)
+    ttl = staged_ttl_min if staged_ttl_min is not None else executor.sem.staged_ttl_min
     gc_report = await executor.feature_store.gc_staged_and_versions(staged_ttl_min=ttl, dry_run=False)
     expired_staged = int(gc_report.get("staged_rejected", 0))
     logger.info(
@@ -68,7 +69,7 @@ async def release_resources(ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     """ARQ WorkerSettings bound to the isolated `arq:semantic` queue (`08 §10`)."""
 
-    functions = [run_semantic_job, run_curation_scan, run_semantic_gc, run_calibration_job]
+    functions = [run_semantic_job, run_curation_scan, run_semantic_gc, run_calibration_job, run_semantic_pipeline]
     queue_name = "arq:semantic"
     redis_settings = get_redis_settings()
     max_jobs = 2

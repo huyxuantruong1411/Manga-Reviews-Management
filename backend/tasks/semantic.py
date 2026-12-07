@@ -16,7 +16,7 @@ async def enqueue_semantic_task(fn_name: str, *args: Any, **kwargs: Any) -> str 
     if pool is None:
         return None
     job = await pool.enqueue_job(fn_name, *args, _queue_name="arq:semantic", **kwargs)
-    return str(getattr(job, "job_id", "")) if job is not None else None
+    return getattr(job, "job_id", "") if job is not None else None
 
 
 async def run_semantic_job(ctx: dict[str, Any], job_id: str) -> dict[str, Any]:
@@ -91,3 +91,16 @@ async def run_calibration_job(ctx: dict[str, Any], run_id: str, params: dict[str
         contact_sheet_dir=sheet_dir,
         run_id=run_id,
     )
+
+
+async def run_semantic_pipeline(ctx: dict[str, Any], pipeline_id: str) -> dict[str, Any]:
+    """Execute an end-to-end Auto-Pipeline run (`Curation -> PageSet -> Extract -> Export`)."""
+    from backend.database.connection import get_db
+    from backend.services.minio_service import minio_service
+    from backend.services.semantic.config_service import sync_semantic_settings_from_db
+    from backend.services.semantic.orchestrator.pipeline_service import SemanticPipelineService
+
+    db = get_db()
+    await sync_semantic_settings_from_db(db)
+    svc = SemanticPipelineService(db=db, minio_svc=minio_service)
+    return await svc.run_pipeline(pipeline_id)

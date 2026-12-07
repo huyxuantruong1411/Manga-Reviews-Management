@@ -168,9 +168,23 @@ SEMANTIC_GRAPH_INDEXES = (
     ("sf_graph_edges", [("chapter_id", 1), ("order_index", 1)], "sf_graph_edges_chapter_order", {}),
 )
 
+# Semantic Auto-Pipeline orchestration runs (`sf_pipeline_runs`).
+SEMANTIC_PIPELINE_INDEXES = (
+    ("sf_pipeline_runs", [("pipeline_id", 1)], "sf_pipeline_runs_id_uniq", {"unique": True}),
+    ("sf_pipeline_runs", [("state", 1), ("created_at", -1)], "sf_pipeline_runs_state_created", {}),
+    ("sf_pipeline_runs", [("manga_id", 1), ("created_at", -1)], "sf_pipeline_runs_manga_created", {}),
+    ("sf_pipeline_runs", [("created_at", -1)], "sf_pipeline_runs_created", {}),
+)
+
 
 async def ensure_semantic_indexes(db):
-    all_semantic = SEMANTIC_CORE_INDEXES + SEMANTIC_QA_INDEXES + SEMANTIC_GRAPH_INDEXES + SEMANTIC_LABEL_SPLIT_INDEXES
+    all_semantic = (
+        SEMANTIC_CORE_INDEXES
+        + SEMANTIC_QA_INDEXES
+        + SEMANTIC_GRAPH_INDEXES
+        + SEMANTIC_LABEL_SPLIT_INDEXES
+        + SEMANTIC_PIPELINE_INDEXES
+    )
     for collection, keys, name, kwargs in all_semantic:
         await db[collection].create_index(keys, name=name, **kwargs)
 

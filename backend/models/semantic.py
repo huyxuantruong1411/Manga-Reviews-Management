@@ -506,3 +506,37 @@ class OpsTaskCreateRequest(StrictRequestModel):
 class BackupMetadataRequest(StrictRequestModel):
     directory: str = Field(min_length=1, max_length=512)
     writers_paused: bool = False
+
+
+PipelinePreset = Literal["fast_cpu", "full_local_gpu", "full_with_vlm", "bundle_only", "custom"]
+PipelineReviewPolicy = Literal["eligible_only", "include_review", "pause_if_review"]
+
+
+class PipelineCreateRequest(StrictRequestModel):
+    name: str | None = Field(default=None, max_length=200)
+    manga_id: str | None = Field(default=None, min_length=1, max_length=128)
+    manga_title: str | None = Field(default=None, max_length=300)
+    chapter_ids: list[str] = Field(default_factory=list, max_length=2000)
+    preset: PipelinePreset = "fast_cpu"
+    stages: list[str] = Field(default_factory=list, max_length=64)
+    run_curation: bool = True
+    force_curation: bool = False
+    review_policy: PipelineReviewPolicy = "eligible_only"
+    review_pause_threshold: int = Field(default=1, ge=1, le=50000)
+    save_page_set: bool = True
+    page_set_name: str | None = Field(default=None, max_length=200)
+    freeze_page_set: bool = False
+    context_policy: Literal["none", "window", "full_chapter"] = "none"
+    force_extract: bool = False
+    vlm_backend: Literal["off", "ollama", "openai_compat", "gemini"] = "off"
+    external_upload_confirmed: bool = False
+    auto_batch_vlm: bool = True
+    auto_export: bool = False
+    export_format: Literal["jsonl", "jsonl+npy", "parquet"] = "jsonl"
+    export_coords: CoordMode = "normalized"
+    include_vectors: bool = False
+    auto_start_worker: bool = True
+
+
+class PipelineResumeRequest(StrictRequestModel):
+    include_review: bool | None = None
