@@ -563,7 +563,7 @@ export const RecommendationsPanel: React.FC<RecommendationsPanelProps> = ({
 					</div>
 
 					{/* Progress bar */}
-					<div className="w-full bg-zinc-200 dark:bg-zinc-850 h-2 rounded-full overflow-hidden border border-zinc-200/20 dark:border-zinc-850">
+					<div className="w-full bg-zinc-200 dark:bg-zinc-800 h-2 rounded-full overflow-hidden border border-zinc-200/20 dark:border-zinc-700">
 						<div
 							className="bg-gradient-to-r from-orange-500 to-amber-500 h-full transition-all duration-300 rounded-full"
 							style={{ width: `${syncProgress}%` }}
@@ -571,7 +571,7 @@ export const RecommendationsPanel: React.FC<RecommendationsPanelProps> = ({
 					</div>
 
 					{/* Console logs */}
-					<div className="h-28 bg-zinc-950 text-green-400 font-mono text-[10px] p-3 rounded-xl overflow-y-auto border border-zinc-900 space-y-0.5 scrollbar-thin scrollbar-thumb-zinc-855">
+					<div className="h-28 bg-zinc-950 text-green-400 font-mono text-[10px] p-3 rounded-xl overflow-y-auto border border-zinc-900 space-y-0.5 scrollbar-thin scrollbar-thumb-zinc-700">
 						{syncLogs.map((log, idx) => (
 							<div key={idx} className="leading-normal whitespace-pre-wrap">
 								{log}
@@ -800,7 +800,7 @@ export const RecommendationsPanel: React.FC<RecommendationsPanelProps> = ({
 															handleImport(rec.mangadex_id, rec.title)
 														}
 														disabled={isImporting}
-														className="w-full py-2 bg-orange-50 dark:bg-zinc-850 hover:bg-[var(--brand-orange)] border border-orange-200 dark:border-zinc-800 hover:border-[var(--brand-orange)] text-[var(--brand-orange)] hover:text-white font-semibold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+														className="w-full py-2 bg-orange-50 dark:bg-zinc-800 hover:bg-[var(--brand-orange)] border border-orange-200 dark:border-zinc-700 hover:border-[var(--brand-orange)] text-[var(--brand-orange)] hover:text-white font-semibold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
 													>
 														{isImporting ? (
 															<>

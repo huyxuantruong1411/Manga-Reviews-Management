@@ -434,7 +434,7 @@ export const MangaListPage: React.FC = () => {
 		if (!status) return null;
 		const s = status.toLowerCase();
 		let colorClass =
-			"bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300 border-zinc-200 dark:border-zinc-750";
+			"bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700";
 		if (s === "completed") {
 			colorClass =
 				"bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30";

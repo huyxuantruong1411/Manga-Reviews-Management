@@ -230,12 +230,13 @@ export const CurationList: React.FC<CurationListProps> = ({
 										<CurationStatusBadge
 											status={page.effective_status}
 											compact
+											onImage
 										/>
 									</div>
 									{page.is_stale && (
 										<Badge
-											variant="secondary"
-											className="absolute right-2 top-2 text-[10px]"
+											variant="outline"
+											className="absolute right-2 top-2 border border-amber-400/50 bg-zinc-900/90 text-amber-200 text-[10px] shadow-md backdrop-blur-md"
 										>
 											Cũ
 										</Badge>

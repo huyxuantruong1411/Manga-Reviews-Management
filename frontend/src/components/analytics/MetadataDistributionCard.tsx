@@ -1,7 +1,12 @@
 import { BarChart3, PieChart as PieIcon } from "lucide-react";
 import type React from "react";
-import { memo, useMemo, useState } from "react";
+import { memo, startTransition, useMemo, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import {
+	AnimatedTabPanel,
+	AnimatedTabPill,
+} from "@/components/motion/MotionPrimitives";
+import { CHART_TOOLTIP_PROPS } from "./chartTheme";
 
 export interface MetadataItem {
 	name: string;
@@ -66,30 +71,42 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 							)}
 						</div>
 
-						<div className="flex items-center p-0.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs">
+						<div className="flex items-center p-0.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs gap-0.5">
 							<button
 								type="button"
-								onClick={() => setViewMode("donut")}
-								className={`p-1.5 rounded-lg transition cursor-pointer ${
+								onClick={() => startTransition(() => setViewMode("donut"))}
+								className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
 									viewMode === "donut"
-										? "bg-[var(--bg-card)] text-[var(--brand-orange)] shadow-sm font-bold"
+										? "text-[var(--brand-orange)] font-bold"
 										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 								}`}
 								title="Biểu đồ tròn"
 							>
-								<PieIcon size={13} />
+								{viewMode === "donut" && (
+									<AnimatedTabPill
+										layoutId={`meta-view-mode-${title}`}
+										className="rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)]"
+									/>
+								)}
+								<PieIcon size={13} className="relative z-10" />
 							</button>
 							<button
 								type="button"
-								onClick={() => setViewMode("bars")}
-								className={`p-1.5 rounded-lg transition cursor-pointer ${
+								onClick={() => startTransition(() => setViewMode("bars"))}
+								className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
 									viewMode === "bars"
-										? "bg-[var(--bg-card)] text-[var(--brand-orange)] shadow-sm font-bold"
+										? "text-[var(--brand-orange)] font-bold"
 										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 								}`}
 								title="Biểu đồ cột ngang"
 							>
-								<BarChart3 size={13} />
+								{viewMode === "bars" && (
+									<AnimatedTabPill
+										layoutId={`meta-view-mode-${title}`}
+										className="rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)]"
+									/>
+								)}
+								<BarChart3 size={13} className="relative z-10" />
 							</button>
 						</div>
 					</div>
@@ -100,108 +117,108 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 							<div className="flex h-full items-center justify-center text-[var(--text-secondary)] text-xs italic">
 								Không có dữ liệu phù hợp.
 							</div>
-						) : viewMode === "donut" ? (
-							<div className="h-44 w-full relative">
-								<ResponsiveContainer width="100%" height="100%">
-									<PieChart>
-										<Pie
-											data={activeItems}
-											cx="50%"
-											cy="50%"
-											innerRadius={54}
-											outerRadius={78}
-											paddingAngle={3}
-											dataKey="value"
-											animationBegin={0}
-											animationDuration={250}
-											onMouseEnter={(_, idx) => setHoveredIdx(idx)}
-											onMouseLeave={() => setHoveredIdx(null)}
-											onClick={(entry) =>
-												entry?.name && onItemClick?.(entry.name)
-											}
-										>
-											{activeItems.map((entry, idx) => (
-												<Cell
-													key={`meta-cell-${entry.name}`}
-													fill={getColor(entry.name)}
-													opacity={
-														hoveredIdx === null || hoveredIdx === idx ? 1 : 0.35
-													}
-													style={{
-														cursor: "pointer",
-														transition: "opacity 0.2s",
-													}}
-												/>
-											))}
-										</Pie>
-										<Tooltip
-											contentStyle={{
-												backgroundColor: "var(--bg-card)",
-												borderColor: "var(--border-primary)",
-												color: "var(--text-primary)",
-												borderRadius: "12px",
-												fontSize: "12px",
-												padding: "8px 12px",
-											}}
-											formatter={(val: any) => {
-												const num =
-													typeof val === "number" ? val : Number(val) || 0;
-												const pct =
-													totalVal > 0
-														? ((num / totalVal) * 100).toFixed(1)
-														: "0";
-												return [
-													`${num.toLocaleString()} (${pct}%)`,
-													"Số lượng",
-												];
-											}}
-										/>
-									</PieChart>
-								</ResponsiveContainer>
-
-								{/* Center count in Donut */}
-								<div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-									<span className="text-xs font-bold text-[var(--text-primary)] font-mono">
-										{hoveredIdx !== null && activeItems[hoveredIdx]
-											? `${(
-													(activeItems[hoveredIdx].value / totalVal) * 100
-												).toFixed(0)}%`
-											: `${totalVal}`}
-									</span>
-								</div>
-							</div>
 						) : (
-							/* Bar view */
-							<div className="h-48 w-full flex flex-col justify-center space-y-2 overflow-y-auto pr-1">
-								{sortedItems.slice(0, 5).map((item) => {
-									const pct = totalVal > 0 ? (item.value / totalVal) * 100 : 0;
-									return (
-										<div
-											key={item.name}
-											onClick={() => onItemClick?.(item.name)}
-											className="p-1.5 rounded-lg hover:bg-[var(--bg-primary)] transition cursor-pointer text-xs space-y-1"
-										>
-											<div className="flex justify-between items-center text-[11px]">
-												<span className="font-semibold text-[var(--text-primary)] truncate max-w-[130px]">
-													{item.name}
-												</span>
-												<span className="font-mono text-[var(--text-secondary)]">
-													{item.value.toLocaleString()} ({pct.toFixed(1)}%)
-												</span>
-											</div>
-											<div className="h-1.5 w-full bg-[var(--border-primary)] rounded-full overflow-hidden">
-												<div
-													className="h-full rounded-full transition-all duration-300"
-													style={{
-														width: `${pct}%`,
-														backgroundColor: getColor(item.name),
+							<AnimatedTabPanel tabKey={viewMode} className="w-full">
+								{viewMode === "donut" ? (
+									<div className="h-44 w-full relative">
+										<ResponsiveContainer width="100%" height="100%">
+											<PieChart>
+												<Pie
+													data={activeItems}
+													cx="50%"
+													cy="50%"
+													innerRadius={54}
+													outerRadius={78}
+													paddingAngle={3}
+													dataKey="value"
+													animationBegin={0}
+													animationDuration={250}
+													onMouseEnter={(_, idx) => setHoveredIdx(idx)}
+													onMouseLeave={() => setHoveredIdx(null)}
+													onClick={(entry) =>
+														entry?.name && onItemClick?.(entry.name)
+													}
+												>
+													{activeItems.map((entry, idx) => (
+														<Cell
+															key={`meta-cell-${entry.name}`}
+															fill={getColor(entry.name)}
+															opacity={
+																hoveredIdx === null || hoveredIdx === idx
+																	? 1
+																	: 0.35
+															}
+															style={{
+																cursor: "pointer",
+																transition: "opacity 0.2s",
+															}}
+														/>
+													))}
+												</Pie>
+												<Tooltip
+													{...CHART_TOOLTIP_PROPS}
+													formatter={(val: any) => {
+														const num =
+															typeof val === "number" ? val : Number(val) || 0;
+														const pct =
+															totalVal > 0
+																? ((num / totalVal) * 100).toFixed(1)
+																: "0";
+														return [
+															`${num.toLocaleString()} (${pct}%)`,
+															"Số lượng",
+														];
 													}}
 												/>
-											</div>
+											</PieChart>
+										</ResponsiveContainer>
+
+										{/* Center count in Donut */}
+										<div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+											<span className="text-xs font-bold text-[var(--text-primary)] font-mono">
+												{hoveredIdx !== null && activeItems[hoveredIdx]
+													? `${(
+															(activeItems[hoveredIdx].value / totalVal) * 100
+														).toFixed(0)}%`
+													: `${totalVal}`}
+											</span>
 										</div>
-									);
-								})}
-							</div>
+									</div>
+								) : (
+									/* Bar view */
+									<div className="h-48 w-full flex flex-col justify-center space-y-2 overflow-y-auto pr-1">
+										{sortedItems.slice(0, 5).map((item) => {
+											const pct =
+												totalVal > 0 ? (item.value / totalVal) * 100 : 0;
+											return (
+												<div
+													key={item.name}
+													onClick={() => onItemClick?.(item.name)}
+													className="p-1.5 rounded-lg hover:bg-[var(--bg-primary)] transition cursor-pointer text-xs space-y-1"
+												>
+													<div className="flex justify-between items-center text-[11px]">
+														<span className="font-semibold text-[var(--text-primary)] truncate max-w-[130px]">
+															{item.name}
+														</span>
+														<span className="font-mono text-[var(--text-secondary)]">
+															{item.value.toLocaleString()} ({pct.toFixed(1)}%)
+														</span>
+													</div>
+													<div className="h-1.5 w-full bg-[var(--border-primary)] rounded-full overflow-hidden">
+														<div
+															className="h-full rounded-full transition-all duration-300"
+															style={{
+																width: `${pct}%`,
+																backgroundColor: getColor(item.name),
+															}}
+														/>
+													</div>
+												</div>
+											);
+										})}
+									</div>
+								)}
+							</AnimatedTabPanel>
 						)}
 
 						{/* Legend at bottom with clean badges */}

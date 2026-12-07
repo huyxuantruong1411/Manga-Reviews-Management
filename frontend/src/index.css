@@ -47,6 +47,9 @@
 
 		--brand-orange: #da7500;
 		--brand-coral: #ff6740;
+		--chart-cursor: rgba(15, 23, 42, 0.06);
+		--surface-subtle: #f4f4f5;
+		--surface-elevated: #ffffff;
 	}
 
 	.dark {
@@ -57,6 +60,9 @@
 		--text-primary: #e4e4e7;
 		--text-secondary: #a1a1aa;
 		--border-primary: #2a2a32;
+		--chart-cursor: rgba(255, 255, 255, 0.07);
+		--surface-subtle: #202026;
+		--surface-elevated: #1f1f25;
 	}
 
 	body {

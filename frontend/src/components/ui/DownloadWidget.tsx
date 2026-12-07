@@ -75,7 +75,7 @@ export const DownloadWidget: React.FC = () => {
 
 		return (
 			<div className="flex gap-3 p-2 bg-zinc-50/50 dark:bg-zinc-900/30 rounded-2xl border border-[var(--border-primary)]/50 mt-2 animate-in fade-in duration-200">
-				<div className="relative w-10 h-14 rounded-lg overflow-hidden bg-zinc-150 dark:bg-zinc-800 border border-[var(--border-primary)] shadow-sm flex-shrink-0 flex items-center justify-center">
+				<div className="relative w-10 h-14 rounded-lg overflow-hidden bg-zinc-100 dark:bg-zinc-800 border border-[var(--border-primary)] shadow-sm flex-shrink-0 flex items-center justify-center">
 					{task.current_page_preview ? (
 						<img
 							src={task.current_page_preview}
@@ -107,7 +107,7 @@ export const DownloadWidget: React.FC = () => {
 									</span>
 								)}
 							</div>
-							<div className="w-full bg-zinc-200 dark:bg-zinc-850 h-1 rounded-full overflow-hidden shadow-inner">
+							<div className="w-full bg-zinc-200 dark:bg-zinc-800 h-1 rounded-full overflow-hidden shadow-inner">
 								<div
 									className="bg-[var(--brand-orange)] h-full transition-all duration-200"
 									style={{
@@ -218,7 +218,7 @@ export const DownloadWidget: React.FC = () => {
 					<div className="flex-1 overflow-y-auto p-4 space-y-4 max-h-[380px]">
 						{activeTasks.length === 0 ? (
 							<div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
-								<div className="p-4 bg-zinc-100 dark:bg-zinc-850 rounded-full text-zinc-400">
+								<div className="p-4 bg-zinc-100 dark:bg-zinc-800 rounded-full text-zinc-400">
 									<Download size={32} />
 								</div>
 								<div>
@@ -272,16 +272,18 @@ export const DownloadWidget: React.FC = () => {
 												{isActive ? (
 													<>
 														<button
+															type="button"
 															onClick={() => resumeTask(task._id)}
 															title="Force Resume / Restart Task"
-															className="p-1 rounded-lg border border-zinc-200 dark:border-zinc-850 hover:border-emerald-500/20 text-zinc-400 hover:text-emerald-500 hover:bg-emerald-500/5 transition cursor-pointer"
+															className="p-1 rounded-lg border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/20 text-zinc-400 hover:text-emerald-500 hover:bg-emerald-500/5 transition cursor-pointer"
 														>
 															<Play size={13} />
 														</button>
 														<button
+															type="button"
 															onClick={() => cancelTask(task._id)}
 															title="Cancel Download"
-															className="p-1 rounded-lg border border-zinc-200 dark:border-zinc-850 hover:border-red-500/20 text-zinc-400 hover:text-red-500 hover:bg-red-500/5 transition cursor-pointer"
+															className="p-1 rounded-lg border border-zinc-200 dark:border-zinc-800 hover:border-red-500/20 text-zinc-400 hover:text-red-500 hover:bg-red-500/5 transition cursor-pointer"
 														>
 															<StopCircle size={13} />
 														</button>
@@ -289,16 +291,18 @@ export const DownloadWidget: React.FC = () => {
 												) : (
 													<>
 														<button
+															type="button"
 															onClick={() => resumeTask(task._id)}
 															title="Resume / Retry Download"
-															className="p-1 rounded-lg border border-zinc-200 dark:border-zinc-850 hover:border-emerald-500/20 text-zinc-400 hover:text-emerald-500 hover:bg-emerald-500/5 transition cursor-pointer"
+															className="p-1 rounded-lg border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/20 text-zinc-400 hover:text-emerald-500 hover:bg-emerald-500/5 transition cursor-pointer"
 														>
 															<RotateCcw size={13} />
 														</button>
 														<button
+															type="button"
 															onClick={() => deleteTask(task._id)}
 															title="Delete Task"
-															className="p-1 rounded-lg border border-zinc-200 dark:border-zinc-850 hover:border-rose-500/20 text-zinc-400 hover:text-rose-500 hover:bg-rose-500/5 transition cursor-pointer"
+															className="p-1 rounded-lg border border-zinc-200 dark:border-zinc-800 hover:border-rose-500/20 text-zinc-400 hover:text-rose-500 hover:bg-rose-500/5 transition cursor-pointer"
 														>
 															<Trash2 size={13} />
 														</button>

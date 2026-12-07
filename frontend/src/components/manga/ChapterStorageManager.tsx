@@ -35,7 +35,7 @@ import {
 	X,
 	Zap,
 } from "lucide-react";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
 	AnimatedTabPill,
 	AnimatedViewSwitcher,
@@ -43,6 +43,7 @@ import {
 import client from "../../api/client";
 import { useAlert } from "../../hooks/useAlert";
 import { useConfirm } from "../../hooks/useConfirm";
+import { resolveAdjacentChapters } from "../../lib/chapterNavigation";
 import type {
 	Chapter,
 	DetectedChapter,
@@ -167,6 +168,10 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 	const [activeChapter, setActiveChapter] = useState<Chapter | null>(null);
 	const [activeChapterPages, setActiveChapterPages] = useState<PageItem[]>([]);
 	const [loadingPages, setLoadingPages] = useState(false);
+	const [chapterPagesError, setChapterPagesError] = useState<string | null>(
+		null,
+	);
+	const chapterRequestIdRef = useRef(0);
 
 	// View & Filter states
 	const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
@@ -223,9 +228,20 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 	}, [searchQuery, selectedLanguage, selectedGroup, chapterPageSize]);
 
 	// Keyboard navigation for Lightbox Preview
+	// Keyboard navigation for Lightbox Preview
 	useEffect(() => {
 		if (previewPageIndex === null) return;
 		const handleLightboxKey = (e: KeyboardEvent) => {
+			const target = e.target as HTMLElement | null;
+			if (
+				target &&
+				(target instanceof HTMLInputElement ||
+					target instanceof HTMLTextAreaElement ||
+					target instanceof HTMLSelectElement ||
+					target.isContentEditable)
+			) {
+				return;
+			}
 			if (e.key === "ArrowLeft") {
 				setPreviewPageIndex((prev) =>
 					prev !== null && prev > 0 ? prev - 1 : prev,
@@ -237,6 +253,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 						: prev,
 				);
 			} else if (e.key === "Escape") {
+				e.preventDefault();
 				setPreviewPageIndex(null);
 			} else if (e.key === "+" || e.key === "=") {
 				setPreviewZoom((prev) => Math.min(300, prev + 15));
@@ -473,26 +490,68 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 	}, [mangaId]);
 
 	// Open Chapter to view pages
-	const handleOpenChapter = async (chap: Chapter) => {
+	const handleOpenChapter = async (
+		chap: Chapter,
+		options?: { openLightboxAt?: number },
+	) => {
+		const reqId = ++chapterRequestIdRef.current;
+		const keepLightboxOpen = typeof options?.openLightboxAt === "number";
 		setActiveChapter(chap);
+		setActiveChapterPages([]);
 		setSelectedPageNumbers([]);
+		setChapterPagesError(null);
 		setLoadingPages(true);
+		setPreviewZoom(100);
+		if (keepLightboxOpen) {
+			setPreviewPageIndex(options.openLightboxAt ?? 0);
+		} else {
+			setPreviewPageIndex(null);
+		}
 		try {
 			const res = await client.get(`/api/chapters/${chap.id}`);
-			setActiveChapterPages(res.data.pages || []);
+			if (reqId !== chapterRequestIdRef.current) return;
+			const loadedPages: PageItem[] = res.data.pages || [];
+			setActiveChapterPages(loadedPages);
+			if (keepLightboxOpen) {
+				if (loadedPages.length > 0) {
+					const targetIdx = Math.min(
+						Math.max(0, options?.openLightboxAt ?? 0),
+						loadedPages.length - 1,
+					);
+					setPreviewPageIndex(targetIdx);
+				} else {
+					setPreviewPageIndex(0);
+				}
+			}
 		} catch (err) {
+			if (reqId !== chapterRequestIdRef.current) return;
 			console.error("Error loading chapter pages:", err);
+			setChapterPagesError("Không thể tải danh sách trang của chapter này.");
 		} finally {
-			setLoadingPages(false);
+			if (reqId === chapterRequestIdRef.current) {
+				setLoadingPages(false);
+			}
 		}
 	};
 
 	// Back to Chapters overview
 	const handleBackToChapters = () => {
+		chapterRequestIdRef.current += 1;
 		setActiveChapter(null);
 		setActiveChapterPages([]);
 		setSelectedPageNumbers([]);
+		setChapterPagesError(null);
+		setPreviewPageIndex(null);
+		setLoadingPages(false);
 	};
+
+	const chapterNav = useMemo(
+		() =>
+			resolveAdjacentChapters(chapters, activeChapter, {
+				scopeByLanguage: true,
+			}),
+		[chapters, activeChapter],
+	);
 
 	// Unique languages & groups
 	const availableLanguages = useMemo(() => {
@@ -2502,16 +2561,68 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 				/* Inside Chapter: Pages Explorer */
 				<div className="space-y-4 animate-in fade-in duration-200">
 					{/* Sub Header for Chapter Pages */}
-					<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[var(--bg-primary)] p-4 rounded-2xl border border-[var(--border-primary)]">
-						<div className="flex items-center space-x-3 flex-wrap">
+					<div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[var(--bg-primary)] p-4 rounded-2xl border border-[var(--border-primary)]">
+						<div className="flex items-center gap-2.5 flex-wrap">
 							<button
+								type="button"
 								onClick={handleBackToChapters}
 								className="px-3 py-1.5 rounded-xl border border-[var(--border-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-bold text-[var(--text-secondary)] transition cursor-pointer"
 							>
 								← Quay lại danh sách chương
 							</button>
+
+							{/* Prev / Next Chapter Folder Navigation */}
+							<div className="flex items-center gap-1 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] p-1">
+								<button
+									type="button"
+									disabled={!chapterNav.prevChapter || loadingPages}
+									onClick={() =>
+										chapterNav.prevChapter &&
+										handleOpenChapter(chapterNav.prevChapter)
+									}
+									title={
+										chapterNav.prevChapter
+											? `Chuyển tới Ch. ${chapterNav.prevChapter.chapter_number}`
+											: "Đã ở chapter đầu tiên trong ngôn ngữ này"
+									}
+									aria-label="Chapter trước"
+									className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition cursor-pointer"
+								>
+									<ChevronLeft size={14} />
+									<span>Chương trước</span>
+								</button>
+								<span
+									className="px-2 text-[11px] font-mono font-semibold text-[var(--text-secondary)] border-x border-[var(--border-primary)] whitespace-nowrap"
+									title={`Ngôn ngữ đang lọc điều hướng: ${chapterNav.activeLanguage.toUpperCase()}`}
+								>
+									{chapterNav.activeLanguage.toUpperCase()} •{" "}
+									{chapterNav.currentIndex >= 0
+										? `${chapterNav.currentIndex + 1}/${chapterNav.totalInStream}`
+										: "—"}
+								</span>
+								<button
+									type="button"
+									disabled={!chapterNav.nextChapter || loadingPages}
+									onClick={() =>
+										chapterNav.nextChapter &&
+										handleOpenChapter(chapterNav.nextChapter)
+									}
+									title={
+										chapterNav.nextChapter
+											? `Chuyển tới Ch. ${chapterNav.nextChapter.chapter_number}`
+											: "Đã ở chapter cuối cùng trong ngôn ngữ này"
+									}
+									aria-label="Chapter sau"
+									className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition cursor-pointer"
+								>
+									<span>Chương sau</span>
+									<ChevronRight size={14} />
+								</button>
+							</div>
+
 							<div className="h-4 w-px bg-zinc-300 dark:bg-zinc-700 hidden sm:block" />
 							<button
+								type="button"
 								onClick={handleSelectAllPages}
 								className="text-xs font-semibold text-[var(--brand-orange)] hover:underline flex items-center space-x-1 cursor-pointer"
 							>
@@ -2529,6 +2640,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 
 							{selectedPageNumbers.length > 0 && (
 								<button
+									type="button"
 									onClick={handleDeselectAllPages}
 									className="px-2.5 py-1 rounded-lg border border-[var(--border-primary)] hover:border-zinc-400 text-xs font-semibold text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 flex items-center space-x-1 transition cursor-pointer"
 									title="Bỏ chọn toàn bộ trang đang chọn"
@@ -2542,6 +2654,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 						<div className="flex items-center space-x-2.5">
 							{selectedPageNumbers.length > 0 && (
 								<button
+									type="button"
 									onClick={() => setIsDeleteModalOpen(true)}
 									className="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center space-x-1.5 transition"
 								>
@@ -2551,6 +2664,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 							)}
 
 							<button
+								type="button"
 								onClick={() => onOpenReader(activeChapter.id, 1)}
 								className="px-4 py-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold flex items-center space-x-1.5 transition shadow"
 							>
@@ -2570,6 +2684,27 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 							<p className="text-xs text-[var(--text-secondary)]">
 								Đang tải các trang truyện...
 							</p>
+						</div>
+					) : chapterPagesError ? (
+						<div className="py-12 px-4 rounded-2xl border border-rose-500/30 bg-rose-500/5 flex flex-col items-center justify-center text-center space-y-3">
+							<AlertTriangle size={28} className="text-rose-500" />
+							<div className="space-y-1">
+								<p className="text-sm font-bold text-[var(--text-primary)]">
+									{chapterPagesError}
+								</p>
+								<p className="text-xs text-[var(--text-secondary)]">
+									Ch. {activeChapter.chapter_number} (
+									{chapterNav.activeLanguage.toUpperCase()})
+								</p>
+							</div>
+							<button
+								type="button"
+								onClick={() => handleOpenChapter(activeChapter)}
+								className="px-4 py-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+							>
+								<RefreshCw size={14} />
+								<span>Thử lại</span>
+							</button>
 						</div>
 					) : activeChapterPages.length === 0 ? (
 						<div className="py-12 text-center text-xs text-[var(--text-secondary)]">
@@ -3159,7 +3294,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 								{/* 4-Metric Grid */}
 								<div className="grid grid-cols-2 md:grid-cols-4 gap-3">
 									{/* Card 1: Speed */}
-									<div className="p-3.5 rounded-2xl bg-zinc-100/70 dark:bg-zinc-850/60 border border-[var(--border-primary)] space-y-1">
+									<div className="p-3.5 rounded-2xl bg-zinc-100/70 dark:bg-zinc-800/60 border border-[var(--border-primary)] space-y-1">
 										<div className="flex items-center justify-between text-[10px] font-bold uppercase text-[var(--text-secondary)]">
 											<span>Tốc độ xử lý</span>
 											<Zap size={14} className="text-amber-500" />
@@ -3176,7 +3311,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 									</div>
 
 									{/* Card 2: Chapters Progress */}
-									<div className="p-3.5 rounded-2xl bg-zinc-100/70 dark:bg-zinc-850/60 border border-[var(--border-primary)] space-y-1">
+									<div className="p-3.5 rounded-2xl bg-zinc-100/70 dark:bg-zinc-800/60 border border-[var(--border-primary)] space-y-1">
 										<div className="flex items-center justify-between text-[10px] font-bold uppercase text-[var(--text-secondary)]">
 											<span>Chapters</span>
 											<Layers size={14} className="text-indigo-500" />
@@ -3193,7 +3328,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 									</div>
 
 									{/* Card 3: Pages Progress */}
-									<div className="p-3.5 rounded-2xl bg-zinc-100/70 dark:bg-zinc-850/60 border border-[var(--border-primary)] space-y-1">
+									<div className="p-3.5 rounded-2xl bg-zinc-100/70 dark:bg-zinc-800/60 border border-[var(--border-primary)] space-y-1">
 										<div className="flex items-center justify-between text-[10px] font-bold uppercase text-[var(--text-secondary)]">
 											<span>Trang ảnh</span>
 											<ImageIcon size={14} className="text-purple-500" />
@@ -3210,7 +3345,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 									</div>
 
 									{/* Card 4: Time & ETA */}
-									<div className="p-3.5 rounded-2xl bg-zinc-100/70 dark:bg-zinc-850/60 border border-[var(--border-primary)] space-y-1">
+									<div className="p-3.5 rounded-2xl bg-zinc-100/70 dark:bg-zinc-800/60 border border-[var(--border-primary)] space-y-1">
 										<div className="flex items-center justify-between text-[10px] font-bold uppercase text-[var(--text-secondary)]">
 											<span>Thời gian & ETA</span>
 											<Clock size={14} className="text-emerald-500" />
@@ -4035,28 +4170,94 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 			)}
 
 			{/* Lightbox Preview Modal for Chapter Pages (Issue 4) */}
-			{previewPageIndex !== null && activeChapterPages[previewPageIndex] && (
-				<div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex flex-col animate-in fade-in duration-150 select-none">
+			{previewPageIndex !== null && activeChapter && (
+				<div
+					role="dialog"
+					aria-modal="true"
+					aria-label={`Xem trước trang Ch. ${activeChapter.chapter_number}`}
+					data-testid="chapter-lightbox-backdrop"
+					onClick={() => setPreviewPageIndex(null)}
+					className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex flex-col animate-in fade-in duration-150 select-none"
+				>
 					{/* Top Bar */}
-					<div className="px-4 py-3 bg-black/70 border-b border-zinc-800 flex items-center justify-between text-white shrink-0">
-						<div className="flex items-center space-x-3 min-w-0">
+					<div
+						onClick={(e) => e.stopPropagation()}
+						className="px-4 py-3 bg-black/75 border-b border-zinc-800 flex items-center justify-between gap-3 flex-wrap text-white shrink-0"
+					>
+						<div className="flex items-center space-x-2.5 min-w-0">
 							<span className="px-2.5 py-1 rounded-lg bg-[var(--brand-orange)] text-white text-xs font-bold shrink-0">
-								Trang {activeChapterPages[previewPageIndex].page_number} /{" "}
-								{activeChapterPages.length}
+								{activeChapterPages[previewPageIndex]
+									? `Trang ${activeChapterPages[previewPageIndex].page_number} / ${activeChapterPages.length}`
+									: `Ch. ${activeChapter.chapter_number}`}
 							</span>
-							<span className="text-xs text-zinc-300 font-mono truncate max-w-xs sm:max-w-md">
-								{activeChapterPages[previewPageIndex].filename}
-							</span>
-							<span className="text-[11px] text-zinc-500 hidden sm:inline shrink-0">
-								(
-								{(
-									activeChapterPages[previewPageIndex].file_size / 1024
-								).toFixed(0)}{" "}
-								KB)
-							</span>
+							{activeChapterPages[previewPageIndex] && (
+								<>
+									<span className="text-xs text-zinc-300 font-mono truncate max-w-[160px] sm:max-w-xs">
+										{activeChapterPages[previewPageIndex].filename}
+									</span>
+									<span className="text-[11px] text-zinc-400 hidden sm:inline shrink-0">
+										(
+										{(
+											activeChapterPages[previewPageIndex].file_size / 1024
+										).toFixed(0)}{" "}
+										KB)
+									</span>
+								</>
+							)}
 						</div>
 
-						{/* Controls: Zoom, Read from this page, Close */}
+						{/* Center: Prev / Next Chapter Folder Navigation */}
+						<div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-xl p-1 text-xs font-bold">
+							<button
+								type="button"
+								disabled={!chapterNav.prevChapter || loadingPages}
+								onClick={() =>
+									chapterNav.prevChapter &&
+									handleOpenChapter(chapterNav.prevChapter, {
+										openLightboxAt: 0,
+									})
+								}
+								title={
+									chapterNav.prevChapter
+										? `Chuyển tới Ch. ${chapterNav.prevChapter.chapter_number}`
+										: "Đã ở chapter đầu tiên trong ngôn ngữ này"
+								}
+								aria-label="Chương trước"
+								className="px-2.5 py-1 rounded-lg text-zinc-200 hover:text-white hover:bg-zinc-800 disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition cursor-pointer"
+							>
+								<ChevronLeft size={14} />
+								<span className="hidden md:inline">Chương trước</span>
+							</button>
+							<span className="px-2 text-[11px] font-mono text-zinc-400 border-x border-zinc-800 whitespace-nowrap">
+								Ch. {activeChapter.chapter_number} (
+								{chapterNav.activeLanguage.toUpperCase()})
+								{chapterNav.currentIndex >= 0
+									? ` • ${chapterNav.currentIndex + 1}/${chapterNav.totalInStream}`
+									: ""}
+							</span>
+							<button
+								type="button"
+								disabled={!chapterNav.nextChapter || loadingPages}
+								onClick={() =>
+									chapterNav.nextChapter &&
+									handleOpenChapter(chapterNav.nextChapter, {
+										openLightboxAt: 0,
+									})
+								}
+								title={
+									chapterNav.nextChapter
+										? `Chuyển tới Ch. ${chapterNav.nextChapter.chapter_number}`
+										: "Đã ở chapter cuối cùng trong ngôn ngữ này"
+								}
+								aria-label="Chương sau"
+								className="px-2.5 py-1 rounded-lg text-zinc-200 hover:text-white hover:bg-zinc-800 disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition cursor-pointer"
+							>
+								<span className="hidden md:inline">Chương sau</span>
+								<ChevronRight size={14} />
+							</button>
+						</div>
+
+						{/* Right Controls: Zoom, Read from this page, Close */}
 						<div className="flex items-center space-x-2">
 							<div className="flex items-center bg-zinc-900 border border-zinc-800 rounded-xl p-0.5 text-xs font-bold">
 								<button
@@ -4089,7 +4290,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 								</button>
 							</div>
 
-							{activeChapter && (
+							{activeChapterPages[previewPageIndex] && (
 								<button
 									type="button"
 									onClick={() => {
@@ -4109,66 +4310,123 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 								type="button"
 								onClick={() => setPreviewPageIndex(null)}
 								className="p-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white transition cursor-pointer"
-								title="Đóng xem trước (Phím Esc)"
+								title="Đóng xem trước (Phím Esc hoặc click ra ngoài)"
+								aria-label="Đóng xem trước"
 							>
 								<X size={18} />
 							</button>
 						</div>
 					</div>
 
-					{/* Canvas with Navigation Buttons */}
+					{/* Canvas with Navigation Buttons — clicking any empty backdrop area closes the lightbox */}
 					<div className="flex-1 relative flex items-center justify-center overflow-auto p-4">
-						{/* Prev Page Button */}
-						<button
-							type="button"
-							disabled={previewPageIndex <= 0}
-							onClick={() => {
-								setPreviewPageIndex((prev) =>
-									prev !== null && prev > 0 ? prev - 1 : prev,
-								);
-							}}
-							className="absolute left-4 top-1/2 -translate-y-1/2 p-3 rounded-full bg-black/60 hover:bg-black/90 border border-zinc-800 text-white transition z-20 disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer shadow-lg"
-							title="Trang trước (←)"
-						>
-							<ChevronLeft size={24} />
-						</button>
+						{loadingPages ? (
+							<div
+								onClick={(e) => e.stopPropagation()}
+								className="px-6 py-5 rounded-2xl bg-zinc-900/90 border border-zinc-800 flex flex-col items-center gap-3 text-white max-w-sm text-center"
+							>
+								<Loader2
+									size={28}
+									className="animate-spin text-[var(--brand-orange)]"
+								/>
+								<p className="text-xs text-zinc-300">
+									Đang tải trang cho Ch. {activeChapter.chapter_number}...
+								</p>
+							</div>
+						) : chapterPagesError ? (
+							<div
+								onClick={(e) => e.stopPropagation()}
+								className="px-6 py-5 rounded-2xl bg-zinc-900/95 border border-rose-500/40 flex flex-col items-center gap-3 text-white max-w-sm text-center"
+							>
+								<AlertTriangle size={28} className="text-rose-400" />
+								<p className="text-sm font-semibold">{chapterPagesError}</p>
+								<button
+									type="button"
+									onClick={() =>
+										handleOpenChapter(activeChapter, { openLightboxAt: 0 })
+									}
+									className="px-4 py-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+								>
+									<RefreshCw size={13} />
+									<span>Thử lại</span>
+								</button>
+							</div>
+						) : activeChapterPages.length === 0 ? (
+							<div
+								onClick={(e) => e.stopPropagation()}
+								className="px-6 py-5 rounded-2xl bg-zinc-900/95 border border-zinc-800 flex flex-col items-center gap-2 text-white max-w-sm text-center"
+							>
+								<ImageIcon size={28} className="text-zinc-500" />
+								<p className="text-sm font-semibold">
+									Chapter {activeChapter.chapter_number} hiện chưa có trang ảnh
+									nào
+								</p>
+								<p className="text-xs text-zinc-400">
+									Dùng nút Chương trước / Chương sau ở thanh trên hoặc click ra
+									ngoài để đóng.
+								</p>
+							</div>
+						) : (
+							<>
+								{/* Prev Page Button */}
+								<button
+									type="button"
+									disabled={previewPageIndex <= 0}
+									onClick={(e) => {
+										e.stopPropagation();
+										setPreviewPageIndex((prev) =>
+											prev !== null && prev > 0 ? prev - 1 : prev,
+										);
+									}}
+									className="absolute left-4 top-1/2 -translate-y-1/2 p-3 rounded-full bg-black/60 hover:bg-black/90 border border-zinc-800 text-white transition z-20 disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer shadow-lg"
+									title="Trang trước (←)"
+								>
+									<ChevronLeft size={24} />
+								</button>
 
-						{/* Preview Image */}
-						<div className="max-w-full max-h-full flex items-center justify-center transition-transform duration-150">
-							<img
-								src={activeChapterPages[previewPageIndex].url || ""}
-								alt={`Trang ${activeChapterPages[previewPageIndex].page_number}`}
-								className="max-h-[82vh] max-w-[85vw] object-contain shadow-2xl rounded-sm transition-transform duration-100"
-								style={{
-									transform:
-										previewZoom === 100
-											? undefined
-											: `scale(${previewZoom / 100})`,
-									transformOrigin: "center center",
-								}}
-							/>
-						</div>
+								{/* Preview Image (stopPropagation strictly on img so empty canvas margins close lightbox) */}
+								{activeChapterPages[previewPageIndex] && (
+									<img
+										src={activeChapterPages[previewPageIndex].url || ""}
+										alt={`Trang ${activeChapterPages[previewPageIndex].page_number}`}
+										onClick={(e) => e.stopPropagation()}
+										className="max-h-[82vh] max-w-[85vw] object-contain shadow-2xl rounded-sm transition-transform duration-100 cursor-default"
+										style={{
+											transform:
+												previewZoom === 100
+													? undefined
+													: `scale(${previewZoom / 100})`,
+											transformOrigin: "center center",
+										}}
+									/>
+								)}
 
-						{/* Next Page Button */}
-						<button
-							type="button"
-							disabled={previewPageIndex >= activeChapterPages.length - 1}
-							onClick={() => {
-								setPreviewPageIndex((prev) =>
-									prev !== null && prev < activeChapterPages.length - 1
-										? prev + 1
-										: prev,
-								);
-							}}
-							className="absolute right-4 top-1/2 -translate-y-1/2 p-3 rounded-full bg-black/60 hover:bg-black/90 border border-zinc-800 text-white transition z-20 disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer shadow-lg"
-							title="Trang sau (→)"
-						>
-							<ChevronRight size={24} />
-						</button>
+								{/* Next Page Button */}
+								<button
+									type="button"
+									disabled={previewPageIndex >= activeChapterPages.length - 1}
+									onClick={(e) => {
+										e.stopPropagation();
+										setPreviewPageIndex((prev) =>
+											prev !== null && prev < activeChapterPages.length - 1
+												? prev + 1
+												: prev,
+										);
+									}}
+									className="absolute right-4 top-1/2 -translate-y-1/2 p-3 rounded-full bg-black/60 hover:bg-black/90 border border-zinc-800 text-white transition z-20 disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer shadow-lg"
+									title="Trang sau (→)"
+								>
+									<ChevronRight size={24} />
+								</button>
+							</>
+						)}
 					</div>
 
 					{/* Footer Shortcuts hint */}
-					<div className="px-4 py-2 bg-black/70 border-t border-zinc-800 text-center text-[11px] text-zinc-400">
+					<div
+						onClick={(e) => e.stopPropagation()}
+						className="px-4 py-2 bg-black/75 border-t border-zinc-800 text-center text-[11px] text-zinc-400"
+					>
 						Dùng phím mũi tên{" "}
 						<kbd className="px-1 py-0.5 rounded bg-zinc-800 text-zinc-300">
 							←
@@ -4193,7 +4451,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 						<kbd className="px-1 py-0.5 rounded bg-zinc-800 text-zinc-300">
 							Esc
 						</kbd>{" "}
-						để đóng.
+						hoặc click vùng trống để đóng.
 					</div>
 				</div>
 			)}

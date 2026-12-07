@@ -158,7 +158,8 @@ interface AnimatedTabPanelProps {
 }
 
 /**
- * Animated tab body swapper using mode="wait" to ensure crisp enter/exit.
+ * Animated tab body swapper using immediate GPU-composited enter transition
+ * so heavy tab panels never stall on unmount/wait before rendering.
  */
 export const AnimatedTabPanel: React.FC<AnimatedTabPanelProps> = ({
 	tabKey,
@@ -166,18 +167,15 @@ export const AnimatedTabPanel: React.FC<AnimatedTabPanelProps> = ({
 	className,
 }) => {
 	return (
-		<AnimatePresence mode="wait" initial={false}>
-			<motion.div
-				key={tabKey}
-				initial={{ opacity: 0, y: 6 }}
-				animate={{ opacity: 1, y: 0 }}
-				exit={{ opacity: 0, y: -4 }}
-				transition={{ duration: 0.16, ease: MOTION_EASE }}
-				className={className}
-			>
-				{children}
-			</motion.div>
-		</AnimatePresence>
+		<motion.div
+			key={tabKey}
+			initial={{ opacity: 0, y: 5 }}
+			animate={{ opacity: 1, y: 0 }}
+			transition={{ duration: 0.16, ease: MOTION_EASE }}
+			className={className}
+		>
+			{children}
+		</motion.div>
 	);
 };
 

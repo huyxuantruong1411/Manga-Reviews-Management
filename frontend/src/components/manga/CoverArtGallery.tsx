@@ -318,7 +318,7 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 					</div>
 
 					{/* Progress bar */}
-					<div className="w-full bg-zinc-200 dark:bg-zinc-850 h-2 rounded-full overflow-hidden border border-zinc-200/20 dark:border-zinc-850">
+					<div className="w-full bg-zinc-200 dark:bg-zinc-800 h-2 rounded-full overflow-hidden border border-zinc-200/20 dark:border-zinc-700">
 						<div
 							className="bg-gradient-to-r from-orange-500 to-amber-500 h-full transition-all duration-300 rounded-full"
 							style={{ width: `${syncProgress}%` }}
@@ -326,7 +326,7 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 					</div>
 
 					{/* Console logs */}
-					<div className="h-28 bg-zinc-950 text-green-400 font-mono text-[10px] p-3 rounded-xl overflow-y-auto border border-zinc-900 space-y-0.5 scrollbar-thin scrollbar-thumb-zinc-855">
+					<div className="h-28 bg-zinc-950 text-green-400 font-mono text-[10px] p-3 rounded-xl overflow-y-auto border border-zinc-900 space-y-0.5 scrollbar-thin scrollbar-thumb-zinc-700">
 						{syncLogs.map((log, idx) => (
 							<div key={idx} className="leading-normal whitespace-pre-wrap">
 								{log}
@@ -337,11 +337,12 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 					{!syncing && (
 						<div className="flex justify-end pt-1">
 							<button
+								type="button"
 								onClick={() => {
 									setSyncProgress(0);
 									setSyncLogs([]);
 								}}
-								className="px-4 py-1.5 border border-[var(--border-primary)] hover:bg-gray-50 dark:hover:bg-zinc-850 text-[var(--text-primary)] text-xs font-bold rounded-lg transition cursor-pointer"
+								className="px-4 py-1.5 border border-[var(--border-primary)] hover:bg-gray-50 dark:hover:bg-zinc-800 text-[var(--text-primary)] text-xs font-bold rounded-lg transition cursor-pointer"
 							>
 								Close Progress Console
 							</button>
@@ -353,7 +354,7 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 			{/* Empty State */}
 			{covers.length === 0 ? (
 				<div className="flex flex-col items-center justify-center py-16 px-4 bg-[var(--bg-card)] border border-dashed border-[var(--border-primary)] rounded-2xl text-center">
-					<div className="w-16 h-16 rounded-2xl bg-orange-50 dark:bg-zinc-850 flex items-center justify-center text-[var(--brand-orange)] mb-4">
+					<div className="w-16 h-16 rounded-2xl bg-orange-50 dark:bg-zinc-800 flex items-center justify-center text-[var(--brand-orange)] mb-4">
 						<ImageIcon size={32} />
 					</div>
 					<h4 className="text-lg font-bold text-[var(--text-primary)] mb-1">

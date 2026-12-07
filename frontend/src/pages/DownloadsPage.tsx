@@ -16,8 +16,9 @@ import {
 	XCircle,
 } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { PaginationBar } from "../components/ui/PaginationBar";
 import { Skeleton } from "../components/ui/skeleton";
 import { useDownload } from "../hooks/useDownload";
 
@@ -36,6 +37,8 @@ export const DownloadsPage: React.FC = () => {
 	const [statusFilter, setStatusFilter] = useState<string>("all");
 	const [copiedId, setCopiedId] = useState<string | null>(null);
 	const [refreshing, setRefreshing] = useState(false);
+	const [downloadPage, setDownloadPage] = useState(1);
+	const [downloadPageSize, setDownloadPageSize] = useState(15);
 
 	const handleRefresh = async () => {
 		setRefreshing(true);
@@ -107,14 +110,36 @@ export const DownloadsPage: React.FC = () => {
 	};
 
 	// Filter tasks based on search term and status filter
-	const filteredTasks = tasks.filter((task) => {
-		const matchesSearch = task.manga_title
-			.toLowerCase()
-			.includes(searchTerm.toLowerCase());
-		const matchesStatus =
-			statusFilter === "all" || task.status === statusFilter;
-		return matchesSearch && matchesStatus;
-	});
+	const filteredTasks = useMemo(
+		() =>
+			tasks.filter((task) => {
+				const matchesSearch = task.manga_title
+					.toLowerCase()
+					.includes(searchTerm.toLowerCase());
+				const matchesStatus =
+					statusFilter === "all" || task.status === statusFilter;
+				return matchesSearch && matchesStatus;
+			}),
+		[tasks, searchTerm, statusFilter],
+	);
+
+	useEffect(() => {
+		setDownloadPage(1);
+	}, [searchTerm, statusFilter, downloadPageSize]);
+
+	const downloadTotalPages = Math.max(
+		1,
+		Math.ceil(filteredTasks.length / downloadPageSize),
+	);
+	const safeDownloadPage = Math.min(downloadPage, downloadTotalPages);
+	const paginatedTasks = useMemo(
+		() =>
+			filteredTasks.slice(
+				(safeDownloadPage - 1) * downloadPageSize,
+				safeDownloadPage * downloadPageSize,
+			),
+		[filteredTasks, safeDownloadPage, downloadPageSize],
+	);
 
 	return (
 		<div className="w-full space-y-6 pb-24 font-poppins">
@@ -220,7 +245,7 @@ export const DownloadsPage: React.FC = () => {
 					</div>
 				) : filteredTasks.length === 0 ? (
 					<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl py-16 flex flex-col items-center justify-center text-center space-y-3">
-						<div className="p-4 bg-zinc-100 dark:bg-zinc-850 rounded-full text-zinc-400">
+						<div className="p-4 bg-zinc-100 dark:bg-zinc-800 rounded-full text-zinc-400">
 							<Download size={36} />
 						</div>
 						<div>
@@ -235,7 +260,7 @@ export const DownloadsPage: React.FC = () => {
 						</div>
 					</div>
 				) : (
-					filteredTasks.map((task) => {
+					paginatedTasks.map((task) => {
 						const isActive = ["pending", "downloading"].includes(task.status);
 						return (
 							<div
@@ -292,7 +317,7 @@ export const DownloadsPage: React.FC = () => {
 											<div className="flex items-center space-x-1.5 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-900 border border-[var(--border-primary)] rounded-xl text-xs font-mono text-[var(--text-secondary)] overflow-x-auto select-all scrollbar-none shrink-0 md:shrink flex-1 max-w-2xl">
 												<Folder
 													size={14}
-													className="text-zinc-400 dark:text-zinc-650 shrink-0"
+													className="text-zinc-400 dark:text-zinc-500 shrink-0"
 												/>
 												<span className="truncate whitespace-nowrap">
 													{task.download_path}
@@ -382,6 +407,21 @@ export const DownloadsPage: React.FC = () => {
 							</div>
 						);
 					})
+				)}
+
+				{!initialLoading && filteredTasks.length > 0 && (
+					<PaginationBar
+						currentPage={safeDownloadPage}
+						totalItems={filteredTasks.length}
+						pageSize={downloadPageSize}
+						onPageChange={setDownloadPage}
+						onPageSizeChange={(size) => {
+							setDownloadPageSize(size);
+							setDownloadPage(1);
+						}}
+						pageSizeOptions={[10, 15, 30, 50]}
+						itemLabel="tác vụ"
+					/>
 				)}
 			</div>
 		</div>

@@ -20,6 +20,7 @@ import type React from "react";
 import {
 	lazy,
 	Suspense,
+	startTransition,
 	useCallback,
 	useEffect,
 	useMemo,
@@ -46,6 +47,10 @@ import {
 	MOTION_PILL_SPRING,
 } from "@/components/motion/MotionPrimitives";
 import client from "../api/client";
+import {
+	CHART_BAR_CURSOR,
+	CHART_TOOLTIP_PROPS,
+} from "../components/analytics/chartTheme";
 import { MetadataDistributionCard } from "../components/analytics/MetadataDistributionCard";
 import { RatingDistributionCard } from "../components/analytics/RatingDistributionCard";
 import { ReadingProgressStoryBanner } from "../components/analytics/ReadingProgressStoryBanner";
@@ -1903,7 +1908,9 @@ export const AnalyticsPage: React.FC = () => {
 			<div className="flex flex-wrap border-b border-[var(--border-primary)] gap-2 pb-px">
 				<button
 					type="button"
-					onClick={() => setSearchParams({ tab: "manga" })}
+					onClick={() =>
+						startTransition(() => setSearchParams({ tab: "manga" }))
+					}
 					className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
 						currentTab === "manga"
 							? "text-[var(--brand-orange)]"
@@ -1923,7 +1930,9 @@ export const AnalyticsPage: React.FC = () => {
 
 				<button
 					type="button"
-					onClick={() => setSearchParams({ tab: "reviews" })}
+					onClick={() =>
+						startTransition(() => setSearchParams({ tab: "reviews" }))
+					}
 					className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
 						currentTab === "reviews"
 							? "text-[var(--brand-orange)]"
@@ -1943,7 +1952,9 @@ export const AnalyticsPage: React.FC = () => {
 
 				<button
 					type="button"
-					onClick={() => setSearchParams({ tab: "creators" })}
+					onClick={() =>
+						startTransition(() => setSearchParams({ tab: "creators" }))
+					}
 					className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
 						currentTab === "creators"
 							? "text-[var(--brand-orange)]"
@@ -1963,7 +1974,9 @@ export const AnalyticsPage: React.FC = () => {
 
 				<button
 					type="button"
-					onClick={() => setSearchParams({ tab: "tags" })}
+					onClick={() =>
+						startTransition(() => setSearchParams({ tab: "tags" }))
+					}
 					className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
 						currentTab === "tags"
 							? "text-[var(--brand-orange)]"
@@ -1983,7 +1996,9 @@ export const AnalyticsPage: React.FC = () => {
 
 				<button
 					type="button"
-					onClick={() => setSearchParams({ tab: "ai-export" })}
+					onClick={() =>
+						startTransition(() => setSearchParams({ tab: "ai-export" }))
+					}
 					className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
 						currentTab === "ai-export"
 							? "text-[var(--brand-orange)]"
@@ -2006,7 +2021,9 @@ export const AnalyticsPage: React.FC = () => {
 
 				<button
 					type="button"
-					onClick={() => setSearchParams({ tab: "olap-lab" })}
+					onClick={() =>
+						startTransition(() => setSearchParams({ tab: "olap-lab" }))
+					}
 					className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
 						currentTab === "olap-lab"
 							? "text-[var(--brand-orange)]"
@@ -2527,19 +2544,8 @@ export const AnalyticsPage: React.FC = () => {
 													axisLine={{ stroke: "var(--border-primary)" }}
 												/>
 												<Tooltip
-													contentStyle={{
-														backgroundColor: "var(--bg-card)",
-														borderColor: "var(--border-primary)",
-														color: "var(--text-primary)",
-														borderRadius: "12px",
-														fontSize: "12px",
-														boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)",
-													}}
-													itemStyle={{ color: "var(--text-primary)" }}
-													labelStyle={{
-														color: "var(--text-secondary)",
-														fontWeight: "bold",
-													}}
+													{...CHART_TOOLTIP_PROPS}
+													cursor={CHART_BAR_CURSOR}
 												/>
 
 												{yearChartMode === "total" && (
@@ -3156,21 +3162,7 @@ export const AnalyticsPage: React.FC = () => {
 											<CartesianGrid strokeDasharray="3 3" vertical={false} />
 											<XAxis dataKey="period" />
 											<YAxis allowDecimals={false} />
-											<Tooltip
-												contentStyle={{
-													backgroundColor: "var(--bg-card)",
-													borderColor: "var(--border-primary)",
-													color: "var(--text-primary)",
-													borderRadius: "12px",
-													fontSize: "12px",
-													boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)",
-												}}
-												itemStyle={{ color: "var(--text-primary)" }}
-												labelStyle={{
-													color: "var(--text-secondary)",
-													fontWeight: "bold",
-												}}
-											/>
+											<Tooltip {...CHART_TOOLTIP_PROPS} />
 											<Line
 												type="monotone"
 												dataKey="count"
@@ -3528,25 +3520,8 @@ export const AnalyticsPage: React.FC = () => {
 																											}}
 																										/>
 																										<Tooltip
-																											contentStyle={{
-																												backgroundColor:
-																													"var(--bg-card)",
-																												borderColor:
-																													"var(--border-primary)",
-																												color:
-																													"var(--text-primary)",
-																												borderRadius: "12px",
-																												fontSize: "12px",
-																											}}
-																											itemStyle={{
-																												color:
-																													"var(--text-primary)",
-																											}}
-																											labelStyle={{
-																												color:
-																													"var(--text-secondary)",
-																												fontWeight: "bold",
-																											}}
+																											{...CHART_TOOLTIP_PROPS}
+																											cursor={CHART_BAR_CURSOR}
 																										/>
 																										<Bar
 																											dataKey="value"
@@ -3641,25 +3616,8 @@ export const AnalyticsPage: React.FC = () => {
 																											}}
 																										/>
 																										<Tooltip
-																											contentStyle={{
-																												backgroundColor:
-																													"var(--bg-card)",
-																												borderColor:
-																													"var(--border-primary)",
-																												color:
-																													"var(--text-primary)",
-																												borderRadius: "12px",
-																												fontSize: "12px",
-																											}}
-																											itemStyle={{
-																												color:
-																													"var(--text-primary)",
-																											}}
-																											labelStyle={{
-																												color:
-																													"var(--text-secondary)",
-																												fontWeight: "bold",
-																											}}
+																											{...CHART_TOOLTIP_PROPS}
+																											cursor={CHART_BAR_CURSOR}
 																										/>
 																										<Bar
 																											dataKey="value"
@@ -3752,25 +3710,8 @@ export const AnalyticsPage: React.FC = () => {
 																											}}
 																										/>
 																										<Tooltip
-																											contentStyle={{
-																												backgroundColor:
-																													"var(--bg-card)",
-																												borderColor:
-																													"var(--border-primary)",
-																												color:
-																													"var(--text-primary)",
-																												borderRadius: "12px",
-																												fontSize: "12px",
-																											}}
-																											itemStyle={{
-																												color:
-																													"var(--text-primary)",
-																											}}
-																											labelStyle={{
-																												color:
-																													"var(--text-secondary)",
-																												fontWeight: "bold",
-																											}}
+																											{...CHART_TOOLTIP_PROPS}
+																											cursor={CHART_BAR_CURSOR}
 																										/>
 																										<Bar
 																											dataKey="value"
@@ -3852,25 +3793,8 @@ export const AnalyticsPage: React.FC = () => {
 																											}}
 																										/>
 																										<Tooltip
-																											contentStyle={{
-																												backgroundColor:
-																													"var(--bg-card)",
-																												borderColor:
-																													"var(--border-primary)",
-																												color:
-																													"var(--text-primary)",
-																												borderRadius: "12px",
-																												fontSize: "12px",
-																											}}
-																											itemStyle={{
-																												color:
-																													"var(--text-primary)",
-																											}}
-																											labelStyle={{
-																												color:
-																													"var(--text-secondary)",
-																												fontWeight: "bold",
-																											}}
+																											{...CHART_TOOLTIP_PROPS}
+																											cursor={CHART_BAR_CURSOR}
 																										/>
 																										<Bar
 																											dataKey="count"
@@ -3938,25 +3862,8 @@ export const AnalyticsPage: React.FC = () => {
 																											allowDecimals={false}
 																										/>
 																										<Tooltip
-																											contentStyle={{
-																												backgroundColor:
-																													"var(--bg-card)",
-																												borderColor:
-																													"var(--border-primary)",
-																												color:
-																													"var(--text-primary)",
-																												borderRadius: "12px",
-																												fontSize: "12px",
-																											}}
-																											itemStyle={{
-																												color:
-																													"var(--text-primary)",
-																											}}
-																											labelStyle={{
-																												color:
-																													"var(--text-secondary)",
-																												fontWeight: "bold",
-																											}}
+																											{...CHART_TOOLTIP_PROPS}
+																											cursor={CHART_BAR_CURSOR}
 																										/>
 																										<Bar
 																											dataKey="count"
@@ -4221,23 +4128,8 @@ export const AnalyticsPage: React.FC = () => {
 																								}}
 																							/>
 																							<Tooltip
-																								contentStyle={{
-																									backgroundColor:
-																										"var(--bg-card)",
-																									borderColor:
-																										"var(--border-primary)",
-																									color: "var(--text-primary)",
-																									borderRadius: "12px",
-																									fontSize: "12px",
-																								}}
-																								itemStyle={{
-																									color: "var(--text-primary)",
-																								}}
-																								labelStyle={{
-																									color:
-																										"var(--text-secondary)",
-																									fontWeight: "bold",
-																								}}
+																								{...CHART_TOOLTIP_PROPS}
+																								cursor={CHART_BAR_CURSOR}
 																							/>
 																							<Bar
 																								dataKey="value"
@@ -4338,23 +4230,8 @@ export const AnalyticsPage: React.FC = () => {
 																								}}
 																							/>
 																							<Tooltip
-																								contentStyle={{
-																									backgroundColor:
-																										"var(--bg-card)",
-																									borderColor:
-																										"var(--border-primary)",
-																									color: "var(--text-primary)",
-																									borderRadius: "12px",
-																									fontSize: "12px",
-																								}}
-																								itemStyle={{
-																									color: "var(--text-primary)",
-																								}}
-																								labelStyle={{
-																									color:
-																										"var(--text-secondary)",
-																									fontWeight: "bold",
-																								}}
+																								{...CHART_TOOLTIP_PROPS}
+																								cursor={CHART_BAR_CURSOR}
 																							/>
 																							<Bar
 																								dataKey="value"
@@ -4455,23 +4332,8 @@ export const AnalyticsPage: React.FC = () => {
 																								}}
 																							/>
 																							<Tooltip
-																								contentStyle={{
-																									backgroundColor:
-																										"var(--bg-card)",
-																									borderColor:
-																										"var(--border-primary)",
-																									color: "var(--text-primary)",
-																									borderRadius: "12px",
-																									fontSize: "12px",
-																								}}
-																								itemStyle={{
-																									color: "var(--text-primary)",
-																								}}
-																								labelStyle={{
-																									color:
-																										"var(--text-secondary)",
-																									fontWeight: "bold",
-																								}}
+																								{...CHART_TOOLTIP_PROPS}
+																								cursor={CHART_BAR_CURSOR}
 																							/>
 																							<Bar
 																								dataKey="value"
@@ -4572,23 +4434,8 @@ export const AnalyticsPage: React.FC = () => {
 																								}}
 																							/>
 																							<Tooltip
-																								contentStyle={{
-																									backgroundColor:
-																										"var(--bg-card)",
-																									borderColor:
-																										"var(--border-primary)",
-																									color: "var(--text-primary)",
-																									borderRadius: "12px",
-																									fontSize: "12px",
-																								}}
-																								itemStyle={{
-																									color: "var(--text-primary)",
-																								}}
-																								labelStyle={{
-																									color:
-																										"var(--text-secondary)",
-																									fontWeight: "bold",
-																								}}
+																								{...CHART_TOOLTIP_PROPS}
+																								cursor={CHART_BAR_CURSOR}
 																							/>
 																							<Bar
 																								dataKey="value"
@@ -4655,23 +4502,8 @@ export const AnalyticsPage: React.FC = () => {
 																							/>
 																							<YAxis allowDecimals={false} />
 																							<Tooltip
-																								contentStyle={{
-																									backgroundColor:
-																										"var(--bg-card)",
-																									borderColor:
-																										"var(--border-primary)",
-																									color: "var(--text-primary)",
-																									borderRadius: "12px",
-																									fontSize: "12px",
-																								}}
-																								itemStyle={{
-																									color: "var(--text-primary)",
-																								}}
-																								labelStyle={{
-																									color:
-																										"var(--text-secondary)",
-																									fontWeight: "bold",
-																								}}
+																								{...CHART_TOOLTIP_PROPS}
+																								cursor={CHART_BAR_CURSOR}
 																							/>
 																							<Bar
 																								dataKey="count"

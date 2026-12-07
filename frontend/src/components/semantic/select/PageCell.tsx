@@ -93,10 +93,14 @@ export const PageCell: React.FC<PageCellProps> = memo(
 					/>
 
 					<div className="absolute left-2 top-2 flex flex-wrap gap-1">
-						<CurationStatusBadge status={item.effective_status} compact />
+						<CurationStatusBadge
+							status={item.effective_status}
+							compact
+							onImage
+						/>
 					</div>
 
-					<div className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md border border-border bg-background/90 shadow-xs">
+					<div className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md border border-white/15 bg-zinc-900/85 text-white shadow-md backdrop-blur-sm">
 						{!selectable ? (
 							<Lock
 								className="h-3.5 w-3.5 text-destructive"

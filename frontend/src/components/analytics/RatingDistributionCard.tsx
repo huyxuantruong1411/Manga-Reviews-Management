@@ -1,6 +1,6 @@
 import { AreaChart as AreaIcon, BarChart3, Layers, Star } from "lucide-react";
 import type React from "react";
-import { memo, useMemo, useState } from "react";
+import { memo, startTransition, useMemo, useState } from "react";
 import {
 	Area,
 	AreaChart,
@@ -13,6 +13,11 @@ import {
 	XAxis,
 	YAxis,
 } from "recharts";
+import {
+	AnimatedTabPanel,
+	AnimatedTabPill,
+} from "@/components/motion/MotionPrimitives";
+import { CHART_BAR_CURSOR, CHART_TOOLTIP_PROPS } from "./chartTheme";
 
 export interface ScoreDistItem {
 	score: number;
@@ -137,47 +142,65 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 						</div>
 
 						{/* Mode Tabs */}
-						<div className="flex items-center p-1 rounded-2xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs font-semibold self-start sm:self-auto shrink-0">
+						<div className="flex items-center p-1 rounded-2xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs font-semibold self-start sm:self-auto shrink-0 gap-0.5">
 							<button
 								type="button"
-								onClick={() => setViewMode("histogram")}
-								className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition cursor-pointer ${
+								onClick={() => startTransition(() => setViewMode("histogram"))}
+								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
 									viewMode === "histogram"
-										? "bg-[var(--bg-card)] text-[var(--brand-orange)] font-bold shadow-sm border border-[var(--border-primary)]"
+										? "text-[var(--brand-orange)] font-bold"
 										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 								}`}
 								title="Biểu đồ cột từng mức điểm"
 							>
-								<BarChart3 size={14} />
-								<span>Cột Phân Bố</span>
+								{viewMode === "histogram" && (
+									<AnimatedTabPill
+										layoutId="rating-dist-view-mode"
+										className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
+									/>
+								)}
+								<BarChart3 size={14} className="relative z-10" />
+								<span className="relative z-10">Cột Phân Bố</span>
 							</button>
 
 							<button
 								type="button"
-								onClick={() => setViewMode("cumulative")}
-								className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition cursor-pointer ${
+								onClick={() => startTransition(() => setViewMode("cumulative"))}
+								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
 									viewMode === "cumulative"
-										? "bg-[var(--bg-card)] text-[var(--brand-orange)] font-bold shadow-sm border border-[var(--border-primary)]"
+										? "text-[var(--brand-orange)] font-bold"
 										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 								}`}
 								title="Đường tích lũy phần trăm"
 							>
-								<AreaIcon size={14} />
-								<span>Tích Lũy</span>
+								{viewMode === "cumulative" && (
+									<AnimatedTabPill
+										layoutId="rating-dist-view-mode"
+										className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
+									/>
+								)}
+								<AreaIcon size={14} className="relative z-10" />
+								<span className="relative z-10">Tích Lũy</span>
 							</button>
 
 							<button
 								type="button"
-								onClick={() => setViewMode("tiers")}
-								className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition cursor-pointer ${
+								onClick={() => startTransition(() => setViewMode("tiers"))}
+								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
 									viewMode === "tiers"
-										? "bg-[var(--bg-card)] text-[var(--brand-orange)] font-bold shadow-sm border border-[var(--border-primary)]"
+										? "text-[var(--brand-orange)] font-bold"
 										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 								}`}
 								title="Phân hạng theo phân khúc chất lượng"
 							>
-								<Layers size={14} />
-								<span>Phân Hạng</span>
+								{viewMode === "tiers" && (
+									<AnimatedTabPill
+										layoutId="rating-dist-view-mode"
+										className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
+									/>
+								)}
+								<Layers size={14} className="relative z-10" />
+								<span className="relative z-10">Phân Hạng</span>
 							</button>
 						</div>
 					</div>
@@ -188,194 +211,194 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 							<div className="flex h-full items-center justify-center text-[var(--text-secondary)] text-sm">
 								Chưa có dữ liệu đánh giá điểm số nào.
 							</div>
-						) : viewMode === "histogram" ? (
-							/* 1. Histogram */
-							<ResponsiveContainer width="100%" height="100%">
-								<BarChart data={data}>
-									<CartesianGrid
-										strokeDasharray="3 3"
-										vertical={false}
-										opacity={0.3}
-									/>
-									<XAxis
-										dataKey="score"
-										tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
-										axisLine={{ stroke: "var(--border-primary)" }}
-									/>
-									<YAxis
-										allowDecimals={false}
-										tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
-										axisLine={{ stroke: "var(--border-primary)" }}
-									/>
-									<Tooltip
-										contentStyle={{
-											backgroundColor: "var(--bg-card)",
-											borderColor: "var(--border-primary)",
-											color: "var(--text-primary)",
-											borderRadius: "14px",
-											fontSize: "12px",
-											boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.3)",
-										}}
-										formatter={(val: any, _name: any, item: any) => {
-											const num =
-												typeof val === "number" ? val : Number(val) || 0;
-											const pct =
-												ratedCount > 0
-													? ((num / ratedCount) * 100).toFixed(1)
-													: "0";
-											return [
-												`${num.toLocaleString()} manga (${pct}%)`,
-												`Điểm ${item?.payload?.score}★`,
-											];
-										}}
-									/>
-									<Bar
-										dataKey="count"
-										radius={[6, 6, 0, 0]}
-										animationDuration={250}
-										onMouseEnter={(item: any) =>
-											setHoveredScore(item?.score ?? null)
-										}
-										onMouseLeave={() => setHoveredScore(null)}
-										onClick={(entry: any) =>
-											entry?.score !== undefined && onSelectScore?.(entry.score)
-										}
-									>
-										{data.map((entry) => (
-											<Cell
-												key={`score-bar-${entry.score}`}
-												fill={
-													entry.score >= 8
-														? "var(--brand-orange)"
-														: entry.score >= 6
-															? "#F59E0B"
-															: "#9CA3AF"
-												}
-												opacity={
-													hoveredScore === null || hoveredScore === entry.score
-														? 1
-														: 0.4
-												}
-												style={{
-													cursor: "pointer",
-													transition: "opacity 0.2s",
-												}}
-											/>
-										))}
-									</Bar>
-								</BarChart>
-							</ResponsiveContainer>
-						) : viewMode === "cumulative" ? (
-							/* 2. Cumulative Area Chart */
-							<ResponsiveContainer width="100%" height="100%">
-								<AreaChart data={cumulativeData}>
-									<defs>
-										<linearGradient id="colorCum" x1="0" y1="0" x2="0" y2="1">
-											<stop
-												offset="5%"
-												stopColor="var(--brand-orange)"
-												stopOpacity={0.4}
-											/>
-											<stop
-												offset="95%"
-												stopColor="var(--brand-orange)"
-												stopOpacity={0.0}
-											/>
-										</linearGradient>
-									</defs>
-									<CartesianGrid
-										strokeDasharray="3 3"
-										vertical={false}
-										opacity={0.3}
-									/>
-									<XAxis
-										dataKey="score"
-										tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
-										axisLine={{ stroke: "var(--border-primary)" }}
-									/>
-									<YAxis
-										domain={[0, 100]}
-										unit="%"
-										tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
-										axisLine={{ stroke: "var(--border-primary)" }}
-									/>
-									<Tooltip
-										contentStyle={{
-											backgroundColor: "var(--bg-card)",
-											borderColor: "var(--border-primary)",
-											color: "var(--text-primary)",
-											borderRadius: "14px",
-											fontSize: "12px",
-										}}
-										formatter={(val: any, _name: any, item: any) => {
-											const p =
-												typeof val === "number" ? val : Number(val) || 0;
-											return [
-												`${p}% tổng số (${item?.payload?.cumulativeCount || 0} manga ≤ ${item?.payload?.score}★)`,
-												"Tỷ lệ tích lũy",
-											];
-										}}
-									/>
-									<Area
-										type="monotone"
-										dataKey="cumulativePercent"
-										stroke="var(--brand-orange)"
-										strokeWidth={3}
-										fillOpacity={1}
-										fill="url(#colorCum)"
-										animationDuration={250}
-									/>
-								</AreaChart>
-							</ResponsiveContainer>
 						) : (
-							/* 3. Tiers View */
-							<div className="h-full flex flex-col justify-between py-1 px-0.5">
-								{tiersData.map((tier) => (
-									<div
-										key={tier.name}
-										role="button"
-										tabIndex={0}
-										onClick={() => onSelectScore?.(tier.range[0])}
-										onKeyDown={(e) => {
-											if (e.key === "Enter" || e.key === " ") {
-												e.preventDefault();
-												onSelectScore?.(tier.range[0]);
-											}
-										}}
-										className="px-3.5 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] space-y-1.5 hover:border-[var(--brand-orange)]/50 hover:bg-[var(--bg-card)]/80 transition cursor-pointer group shadow-2xs focus:outline-none focus:ring-1 focus:ring-[var(--brand-orange)]/50"
-									>
-										<div className="flex justify-between items-center text-xs">
-											<div className="flex items-center space-x-2">
-												<span
-													className="w-2.5 h-2.5 rounded-full shrink-0 group-hover:scale-125 transition-transform"
-													style={{ backgroundColor: tier.color }}
-												/>
-												<span className="font-bold text-[var(--text-primary)] group-hover:text-[var(--brand-orange)] transition-colors">
-													{tier.name}
-												</span>
-											</div>
-											<div className="flex items-center space-x-2 font-mono">
-												<span className="font-bold text-[var(--text-primary)]">
-													{tier.count.toLocaleString()} bộ
-												</span>
-												<span className="text-[var(--text-secondary)] font-semibold w-12 text-right">
-													{tier.pct}%
-												</span>
-											</div>
-										</div>
-
-										<div className="h-2 w-full rounded-full bg-[var(--border-primary)]/60 overflow-hidden">
-											<div
-												className="h-full rounded-full transition-all duration-500"
-												style={{
-													width: `${tier.pct}%`,
-													backgroundColor: tier.color,
+							<AnimatedTabPanel tabKey={viewMode} className="h-full w-full">
+								{viewMode === "histogram" ? (
+									/* 1. Histogram */
+									<ResponsiveContainer width="100%" height="100%">
+										<BarChart data={data}>
+											<CartesianGrid
+												strokeDasharray="3 3"
+												vertical={false}
+												opacity={0.3}
+											/>
+											<XAxis
+												dataKey="score"
+												tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
+												axisLine={{ stroke: "var(--border-primary)" }}
+											/>
+											<YAxis
+												allowDecimals={false}
+												tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
+												axisLine={{ stroke: "var(--border-primary)" }}
+											/>
+											<Tooltip
+												{...CHART_TOOLTIP_PROPS}
+												cursor={CHART_BAR_CURSOR}
+												formatter={(val: any, _name: any, item: any) => {
+													const num =
+														typeof val === "number" ? val : Number(val) || 0;
+													const pct =
+														ratedCount > 0
+															? ((num / ratedCount) * 100).toFixed(1)
+															: "0";
+													return [
+														`${num.toLocaleString()} manga (${pct}%)`,
+														`Điểm ${item?.payload?.score}★`,
+													];
 												}}
 											/>
-										</div>
+											<Bar
+												dataKey="count"
+												radius={[6, 6, 0, 0]}
+												animationDuration={250}
+												onMouseEnter={(item: any) =>
+													setHoveredScore(item?.score ?? null)
+												}
+												onMouseLeave={() => setHoveredScore(null)}
+												onClick={(entry: any) =>
+													entry?.score !== undefined &&
+													onSelectScore?.(entry.score)
+												}
+											>
+												{data.map((entry) => (
+													<Cell
+														key={`score-bar-${entry.score}`}
+														fill={
+															entry.score >= 8
+																? "var(--brand-orange)"
+																: entry.score >= 6
+																	? "#F59E0B"
+																	: "#9CA3AF"
+														}
+														opacity={
+															hoveredScore === null ||
+															hoveredScore === entry.score
+																? 1
+																: 0.4
+														}
+														style={{
+															cursor: "pointer",
+															transition: "opacity 0.2s",
+														}}
+													/>
+												))}
+											</Bar>
+										</BarChart>
+									</ResponsiveContainer>
+								) : viewMode === "cumulative" ? (
+									/* 2. Cumulative Area Chart */
+									<ResponsiveContainer width="100%" height="100%">
+										<AreaChart data={cumulativeData}>
+											<defs>
+												<linearGradient
+													id="colorCum"
+													x1="0"
+													y1="0"
+													x2="0"
+													y2="1"
+												>
+													<stop
+														offset="5%"
+														stopColor="var(--brand-orange)"
+														stopOpacity={0.4}
+													/>
+													<stop
+														offset="95%"
+														stopColor="var(--brand-orange)"
+														stopOpacity={0.0}
+													/>
+												</linearGradient>
+											</defs>
+											<CartesianGrid
+												strokeDasharray="3 3"
+												vertical={false}
+												opacity={0.3}
+											/>
+											<XAxis
+												dataKey="score"
+												tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
+												axisLine={{ stroke: "var(--border-primary)" }}
+											/>
+											<YAxis
+												domain={[0, 100]}
+												unit="%"
+												tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
+												axisLine={{ stroke: "var(--border-primary)" }}
+											/>
+											<Tooltip
+												{...CHART_TOOLTIP_PROPS}
+												formatter={(val: any, _name: any, item: any) => {
+													const p =
+														typeof val === "number" ? val : Number(val) || 0;
+													return [
+														`${p}% tổng số (${item?.payload?.cumulativeCount || 0} manga ≤ ${item?.payload?.score}★)`,
+														"Tỷ lệ tích lũy",
+													];
+												}}
+											/>
+											<Area
+												type="monotone"
+												dataKey="cumulativePercent"
+												stroke="var(--brand-orange)"
+												strokeWidth={3}
+												fillOpacity={1}
+												fill="url(#colorCum)"
+												animationDuration={250}
+											/>
+										</AreaChart>
+									</ResponsiveContainer>
+								) : (
+									/* 3. Tiers View */
+									<div className="h-full flex flex-col justify-between py-1 px-0.5">
+										{tiersData.map((tier) => (
+											<div
+												key={tier.name}
+												role="button"
+												tabIndex={0}
+												onClick={() => onSelectScore?.(tier.range[0])}
+												onKeyDown={(e) => {
+													if (e.key === "Enter" || e.key === " ") {
+														e.preventDefault();
+														onSelectScore?.(tier.range[0]);
+													}
+												}}
+												className="px-3.5 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] space-y-1.5 hover:border-[var(--brand-orange)]/50 hover:bg-[var(--bg-card)]/80 transition cursor-pointer group shadow-2xs focus:outline-none focus:ring-1 focus:ring-[var(--brand-orange)]/50"
+											>
+												<div className="flex justify-between items-center text-xs">
+													<div className="flex items-center space-x-2">
+														<span
+															className="w-2.5 h-2.5 rounded-full shrink-0 group-hover:scale-125 transition-transform"
+															style={{ backgroundColor: tier.color }}
+														/>
+														<span className="font-bold text-[var(--text-primary)] group-hover:text-[var(--brand-orange)] transition-colors">
+															{tier.name}
+														</span>
+													</div>
+													<div className="flex items-center space-x-2 font-mono">
+														<span className="font-bold text-[var(--text-primary)]">
+															{tier.count.toLocaleString()} bộ
+														</span>
+														<span className="text-[var(--text-secondary)] font-semibold w-12 text-right">
+															{tier.pct}%
+														</span>
+													</div>
+												</div>
+
+												<div className="h-2 w-full rounded-full bg-[var(--border-primary)]/60 overflow-hidden">
+													<div
+														className="h-full rounded-full transition-all duration-500"
+														style={{
+															width: `${tier.pct}%`,
+															backgroundColor: tier.color,
+														}}
+													/>
+												</div>
+											</div>
+										))}
 									</div>
-								))}
-							</div>
+								)}
+							</AnimatedTabPanel>
 						)}
 					</div>
 
@@ -403,7 +426,7 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 							<div className="text-[10px] uppercase font-bold text-[var(--text-secondary)]">
 								Tỷ Lệ Xuất Sắc (≥ 8★)
 							</div>
-							<div className="text-base font-black text-emerald-400 font-mono">
+							<div className="text-base font-black text-emerald-600 dark:text-emerald-400 font-mono">
 								{highRatedPercent}% ({highRatedCount})
 							</div>
 						</div>
@@ -412,7 +435,7 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 							<div className="text-[10px] uppercase font-bold text-[var(--text-secondary)]">
 								Độ Phủ Chấm Điểm
 							</div>
-							<div className="text-base font-black text-purple-300 font-mono">
+							<div className="text-base font-black text-purple-600 dark:text-purple-300 font-mono">
 								{totalManga > 0
 									? `${((ratedCount / totalManga) * 100).toFixed(0)}%`
 									: "0%"}
