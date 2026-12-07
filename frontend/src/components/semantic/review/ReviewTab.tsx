@@ -205,16 +205,31 @@ export function ReviewTab({ subTab, onSubTabChange }: ReviewTabProps) {
 			onValueChange={handleSubTabChange}
 			className="flex-col gap-4"
 		>
-			<TabsList className="flex h-auto min-h-10 w-full flex-wrap items-center justify-start gap-1.5 p-1">
-				<TabsTrigger value="hitl" className="min-h-8 gap-1.5 px-3 py-1">
+			<TabsList
+				data-guide-id="semantic-review-subtabs"
+				className="flex h-auto min-h-10 w-full flex-wrap items-center justify-start gap-1.5 p-1"
+			>
+				<TabsTrigger
+					value="hitl"
+					data-guide-id="semantic-review-hitl"
+					className="min-h-8 gap-1.5 px-3 py-1"
+				>
 					<ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
 					<span>Duyệt HITL</span>
 				</TabsTrigger>
-				<TabsTrigger value="curation" className="min-h-8 gap-1.5 px-3 py-1">
+				<TabsTrigger
+					value="curation"
+					data-guide-id="semantic-review-curation"
+					className="min-h-8 gap-1.5 px-3 py-1"
+				>
 					<Filter className="h-3.5 w-3.5" aria-hidden="true" />
 					<span>Gán nhãn Tinh tuyển</span>
 				</TabsTrigger>
-				<TabsTrigger value="golden" className="min-h-8 gap-1.5 px-3 py-1">
+				<TabsTrigger
+					value="golden"
+					data-guide-id="semantic-review-golden"
+					className="min-h-8 gap-1.5 px-3 py-1"
+				>
 					<Award className="h-3.5 w-3.5" aria-hidden="true" />
 					<span>Bộ vàng (Golden Set)</span>
 				</TabsTrigger>

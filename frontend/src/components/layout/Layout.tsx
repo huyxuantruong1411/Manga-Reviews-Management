@@ -33,6 +33,10 @@ import { useAlert } from "../../hooks/useAlert";
 import { type BlurSettings, useMangaBlur } from "../../hooks/useMangaBlur";
 import { requestDesktopNotificationPermission } from "../../services/notificationService";
 import { DefaultPageSkeleton } from "../loading/PageSkeletons";
+import {
+	readStoredHintsEnabled,
+	writeStoredHintsEnabled,
+} from "../semantic/guide/useSemanticGuide";
 import DownloadWidget from "../ui/DownloadWidget";
 import { GroupedTagSelector } from "../ui/GroupedTagSelector";
 import { ScrollToTopButton } from "../ui/ScrollToTopButton";
@@ -47,6 +51,9 @@ export const Layout: React.FC = () => {
 	const [semanticDraftEnabled, setSemanticDraftEnabled] = useState<
 		boolean | null
 	>(null);
+	const [semanticGuideDraft, setSemanticGuideDraft] = useState<boolean>(() =>
+		readStoredHintsEnabled(),
+	);
 	const [basePath, setBasePath] = useState("");
 	const [savingSettings, setSavingSettings] = useState(false);
 	const { showAlert } = useAlert();
@@ -84,6 +91,7 @@ export const Layout: React.FC = () => {
 		if (isSettingsOpen) {
 			fetchBasePath();
 			setTempBlurSettings(blurSettings);
+			setSemanticGuideDraft(readStoredHintsEnabled());
 			semanticApi
 				.getGuiSettings()
 				.then((cfg) => setSemanticDraftEnabled(cfg.enabled))
@@ -130,6 +138,8 @@ export const Layout: React.FC = () => {
 				});
 				setSemanticEnabled(semanticDraftEnabled);
 			}
+
+			writeStoredHintsEnabled(semanticGuideDraft);
 
 			if (tempBlurSettings) {
 				updateSettings(tempBlurSettings);
@@ -672,13 +682,29 @@ export const Layout: React.FC = () => {
 									</label>
 								</div>
 								{(semanticDraftEnabled ?? semanticEnabled) && (
-									<NavLink
-										to="/semantic-lab?tab=settings"
-										onClick={() => setIsSettingsOpen(false)}
-										className="inline-block text-xs font-medium text-[var(--brand-orange)] hover:underline"
-									>
-										Mở Cài đặt chi tiết Phòng đặc trưng →
-									</NavLink>
+									<>
+										<label className="flex items-center justify-between gap-2 pt-1 cursor-pointer select-none">
+											<span className="text-[11px] font-medium text-[var(--text-secondary)]">
+												Hướng dẫn trực quan trên Phòng đặc trưng
+											</span>
+											<input
+												id="global-semantic-guide-toggle"
+												type="checkbox"
+												checked={semanticGuideDraft}
+												onChange={(e) =>
+													setSemanticGuideDraft(e.target.checked)
+												}
+												className="rounded border-[var(--border-primary)] bg-[var(--bg-primary)] text-[var(--brand-orange)] focus:ring-[var(--brand-orange)]"
+											/>
+										</label>
+										<NavLink
+											to="/semantic-lab?tab=settings"
+											onClick={() => setIsSettingsOpen(false)}
+											className="inline-block text-xs font-medium text-[var(--brand-orange)] hover:underline"
+										>
+											Mở Cài đặt chi tiết Phòng đặc trưng →
+										</NavLink>
+									</>
 								)}
 							</div>
 						</div>

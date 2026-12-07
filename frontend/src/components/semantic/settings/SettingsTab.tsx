@@ -37,20 +37,39 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 			onValueChange={(v) => onSubTabChange?.(v as SettingsSubTabKey)}
 			className="flex-col gap-4"
 		>
-			<TabsList className="flex h-auto min-h-10 w-full flex-wrap items-center justify-start gap-1.5 p-1">
-				<TabsTrigger value="config" className="min-h-8 gap-1.5 px-3 py-1">
+			<TabsList
+				data-guide-id="semantic-settings-subtabs"
+				className="flex h-auto min-h-10 w-full flex-wrap items-center justify-start gap-1.5 p-1"
+			>
+				<TabsTrigger
+					value="config"
+					data-guide-id="semantic-settings-config"
+					className="min-h-8 gap-1.5 px-3 py-1"
+				>
 					<Sliders className="h-3.5 w-3.5" aria-hidden="true" />
 					<span>Cài đặt hệ thống</span>
 				</TabsTrigger>
-				<TabsTrigger value="runtime" className="min-h-8 gap-1.5 px-3 py-1">
+				<TabsTrigger
+					value="runtime"
+					data-guide-id="semantic-settings-runtime"
+					className="min-h-8 gap-1.5 px-3 py-1"
+				>
 					<Cpu className="h-3.5 w-3.5" aria-hidden="true" />
 					<span>Worker &amp; Model AI</span>
 				</TabsTrigger>
-				<TabsTrigger value="qa" className="min-h-8 gap-1.5 px-3 py-1">
+				<TabsTrigger
+					value="qa"
+					data-guide-id="semantic-settings-qa"
+					className="min-h-8 gap-1.5 px-3 py-1"
+				>
 					<ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
 					<span>Chính sách QA</span>
 				</TabsTrigger>
-				<TabsTrigger value="ops" className="min-h-8 gap-1.5 px-3 py-1">
+				<TabsTrigger
+					value="ops"
+					data-guide-id="semantic-settings-ops"
+					className="min-h-8 gap-1.5 px-3 py-1"
+				>
 					<Wrench className="h-3.5 w-3.5" aria-hidden="true" />
 					<span>Bảo trì &amp; Chẩn đoán</span>
 				</TabsTrigger>

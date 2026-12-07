@@ -23,6 +23,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { notifySemanticConfigChanged, semanticApi } from "@/api/semantic";
 import { CapabilityBar } from "@/components/semantic/CapabilityBar";
 import { CurationTab } from "@/components/semantic/curation/CurationTab";
+import { GuideToolbarButton } from "@/components/semantic/guide/GuideToolbarButton";
+import { SemanticGuideTour } from "@/components/semantic/guide/SemanticGuideTour";
+import { TabGuideBanner } from "@/components/semantic/guide/TabGuideBanner";
+import { useSemanticGuide } from "@/components/semantic/guide/useSemanticGuide";
 import { StageBadge } from "@/components/semantic/StageBadge";
 import { SelectTab } from "@/components/semantic/select/SelectTab";
 import { Button } from "@/components/ui/button";
@@ -171,6 +175,12 @@ const SemanticLabShell: React.FC = () => {
 		});
 	};
 
+	const guide = useSemanticGuide({
+		activeTab,
+		activeSub: searchParams.get("sub"),
+		onNavigate: (tab, sub) => handleTabChange(tab, { sub: sub ?? null }),
+	});
+
 	if (isLoading) {
 		return (
 			<div
@@ -272,9 +282,32 @@ const SemanticLabShell: React.FC = () => {
 						</p>
 					</div>
 				</div>
+				<GuideToolbarButton
+					hintsEnabled={guide.hintsEnabled}
+					lastSavedStep={guide.lastSavedStep}
+					onToggleHints={guide.toggleHints}
+					onSetHintsEnabled={guide.setHintsEnabled}
+					onStartFullTour={() => guide.startTour(0)}
+					onStartTabTour={guide.startTabTour}
+					onResumeTour={guide.resumeTour}
+				/>
 			</div>
 
-			<CapabilityBar capabilities={data} />
+			<div data-guide-id="semantic-capability-bar">
+				<CapabilityBar capabilities={data} />
+			</div>
+
+			<TabGuideBanner
+				activeTab={activeTab}
+				hintsEnabled={guide.hintsEnabled}
+				collapsed={guide.bannerCollapsed}
+				onToggleCollapse={() =>
+					guide.setBannerCollapsed(!guide.bannerCollapsed)
+				}
+				onDisableHints={() => guide.setHintsEnabled(false)}
+				onNavigateTab={(tab, sub) => handleTabChange(tab, { sub: sub ?? null })}
+				onStartTabTour={guide.startTabTour}
+			/>
 
 			{workerQuery.data && !workerQuery.data.effective_running && (
 				<Card className="border-amber-500/40 bg-amber-500/10">
@@ -302,9 +335,13 @@ const SemanticLabShell: React.FC = () => {
 				onValueChange={handleTabChange}
 				className="flex-col gap-4"
 			>
-				<TabsList className="flex h-auto min-h-11 w-full flex-wrap items-center justify-start gap-1.5 p-1.5 group-data-horizontal/tabs:h-auto">
+				<TabsList
+					data-guide-id="semantic-tablist"
+					className="flex h-auto min-h-11 w-full flex-wrap items-center justify-start gap-1.5 p-1.5 group-data-horizontal/tabs:h-auto"
+				>
 					<TabsTrigger
 						value="curation"
+						data-guide-id="semantic-tab-curation"
 						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
 					>
 						<Filter className="h-4 w-4" aria-hidden="true" />
@@ -312,6 +349,7 @@ const SemanticLabShell: React.FC = () => {
 					</TabsTrigger>
 					<TabsTrigger
 						value="select"
+						data-guide-id="semantic-tab-select"
 						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
 					>
 						<CheckSquare className="h-4 w-4" aria-hidden="true" />
@@ -319,6 +357,7 @@ const SemanticLabShell: React.FC = () => {
 					</TabsTrigger>
 					<TabsTrigger
 						value="extract"
+						data-guide-id="semantic-tab-extract"
 						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
 					>
 						<Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -326,6 +365,7 @@ const SemanticLabShell: React.FC = () => {
 					</TabsTrigger>
 					<TabsTrigger
 						value="runs"
+						data-guide-id="semantic-tab-runs"
 						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
 					>
 						<Activity className="h-4 w-4" aria-hidden="true" />
@@ -333,6 +373,7 @@ const SemanticLabShell: React.FC = () => {
 					</TabsTrigger>
 					<TabsTrigger
 						value="library"
+						data-guide-id="semantic-tab-library"
 						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
 					>
 						<BookOpen className="h-4 w-4" aria-hidden="true" />
@@ -340,6 +381,7 @@ const SemanticLabShell: React.FC = () => {
 					</TabsTrigger>
 					<TabsTrigger
 						value="review"
+						data-guide-id="semantic-tab-review"
 						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
 					>
 						<ShieldCheck className="h-4 w-4" aria-hidden="true" />
@@ -347,6 +389,7 @@ const SemanticLabShell: React.FC = () => {
 					</TabsTrigger>
 					<TabsTrigger
 						value="exports"
+						data-guide-id="semantic-tab-exports"
 						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
 					>
 						<Download className="h-4 w-4" aria-hidden="true" />
@@ -354,6 +397,7 @@ const SemanticLabShell: React.FC = () => {
 					</TabsTrigger>
 					<TabsTrigger
 						value="settings"
+						data-guide-id="semantic-tab-settings"
 						className="min-h-9 flex-none md:flex-1 px-3 py-1.5 gap-1.5"
 					>
 						<Settings2 className="h-4 w-4" aria-hidden="true" />
@@ -364,7 +408,7 @@ const SemanticLabShell: React.FC = () => {
 				<TabsContent value="curation" className="space-y-6">
 					<CurationTab />
 
-					<Card>
+					<Card data-guide-id="semantic-stage-grid">
 						<CardHeader className="pb-3">
 							<CardTitle className="text-sm">
 								Trạng thái các stage đã đăng ký ({data.stages.length})
@@ -471,6 +515,18 @@ const SemanticLabShell: React.FC = () => {
 					</Suspense>
 				</TabsContent>
 			</Tabs>
+
+			<SemanticGuideTour
+				open={guide.tourOpen}
+				stepIndex={guide.tourStepIndex}
+				dimBackdrop={guide.dimBackdrop}
+				onToggleDimBackdrop={() => guide.setDimBackdrop(!guide.dimBackdrop)}
+				onNext={guide.nextStep}
+				onPrev={guide.prevStep}
+				onGoToStep={guide.goToStep}
+				onNavigateTab={(tab, sub) => handleTabChange(tab, { sub: sub ?? null })}
+				onClose={guide.closeTour}
+			/>
 		</div>
 	);
 };

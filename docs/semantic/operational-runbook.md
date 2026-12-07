@@ -22,6 +22,8 @@ End users can launch, enable, configure, operate, and maintain **Phòng đặc t
    - **`Bảo trì & Chẩn đoán` (`?sub=ops`)**: GC dry-run/live, MongoDB <-> LanceDB vector reconcile, single-stage Backfill -> 1-click fill into Tab 3, BSON backup & restore drill (enforced outside repo root), plus allowlisted async diagnostics (`probe_env`, `check_consistency`, `report_readiness`, `bench_warm_session`, `pilot_vlm`) and ops task history.
 4. **Tab 6 — `6. Duyệt chất lượng` (`/semantic-lab?tab=review`)**:
    - Three isolated sub-tabs (`Duyệt HITL`, `Gán nhãn Tinh tuyển`, `Bộ vàng (Golden Set)`) eliminating `K` key shortcut conflicts; **`QaOverview`** exposes 1-click **`Khớp hiệu chuẩn`** and **`Kiểm Drift`**. **`Bộ vàng`** provides stratified dry-run/build split preview, page-by-page L1/L2/L3 visual annotation, `eval_canary`/`eval_release` checks, and `train_linear_heads` (`n / 300` progress bar & gate).
+5. **In-App Toggleable Contextual Help & Guided Tour** (`/semantic-lab`):
+   - Header controls **`Gợi ý`** (`HelpPin` arrow popovers + 1–8 mini workflow banner) and **`Tour hướng dẫn`** (14-step interactive arrow tour with free Back/Next/Jump/Esc, non-blocking spotlight, `localStorage` persistence, and Global Settings toggle) — disabled by default so regular users are never interrupted.
 
 *(The CLI commands in Sections 1–6 remain available as optional fallbacks for headless automation and CI.)*
 
