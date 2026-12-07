@@ -269,9 +269,9 @@ export const MangaSearchPicker: React.FC<MangaSearchPickerProps> = ({
 					e.preventDefault();
 					inputRef.current?.focus();
 				}}
-				className="w-[min(22rem,calc(100vw-2rem))] p-2 space-y-2"
+				className="w-[min(26rem,calc(100vw-2rem))] p-2.5 flex flex-col gap-2 overflow-hidden"
 			>
-				<div className="relative">
+				<div className="relative shrink-0">
 					<Search
 						className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-foreground/60"
 						aria-hidden="true"
@@ -305,7 +305,7 @@ export const MangaSearchPicker: React.FC<MangaSearchPickerProps> = ({
 				</div>
 
 				{value !== "all" && (
-					<div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px]">
+					<div className="shrink-0 flex items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px]">
 						<span className="truncate text-foreground/90">
 							Đang lọc:{" "}
 							<strong className="font-semibold text-foreground">
@@ -356,12 +356,12 @@ export const MangaSearchPicker: React.FC<MangaSearchPickerProps> = ({
 						<p>Thử từ khóa khác hoặc dán mã ID 24 ký tự.</p>
 					</div>
 				) : (
-					<ScrollArea className="max-h-60">
+					<ScrollArea className="max-h-64 min-h-0">
 						<div
 							id={listboxId}
 							role="listbox"
 							aria-label={ariaLabel}
-							className="space-y-0.5 pr-1"
+							className="space-y-0.5 py-0.5 pr-2.5"
 						>
 							{options.map((opt, idx) => {
 								const isSelected =
@@ -407,7 +407,7 @@ export const MangaSearchPicker: React.FC<MangaSearchPickerProps> = ({
 				)}
 
 				{!loading && !error && totalMatches > items.length && (
-					<p className="border-t border-border pt-1.5 text-[11px] text-foreground/85">
+					<p className="shrink-0 border-t border-border pt-1.5 text-[11px] text-foreground/85">
 						Đang hiển thị {items.length.toLocaleString()} /{" "}
 						{totalMatches.toLocaleString()} bộ — nhập từ khóa để thu hẹp.
 					</p>

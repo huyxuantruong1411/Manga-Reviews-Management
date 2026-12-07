@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { GUIDE_TOUR_STEPS, type GuideTabKey } from "./guideContent";
 
 interface SpotlightRect {
@@ -284,78 +285,83 @@ export const SemanticGuideTour: React.FC<SemanticGuideTourProps> = ({
 			</div>
 
 			{/* Scroll-safe body on ultra-short viewports while naturally fitting desktop/mobile */}
-			<div className="min-h-0 flex-1 overflow-y-auto space-y-1.5 pr-0.5 leading-snug">
-				<h3 className="text-sm font-bold text-popover-foreground">
-					{step.title}
-				</h3>
-				<p>
-					<strong className="text-popover-foreground">Chức năng: </strong>
-					<span className="text-foreground/85">{step.what}</span>
-				</p>
-				<p>
-					<strong className="text-popover-foreground">Dùng khi nào: </strong>
-					<span className="text-foreground/85">{step.when}</span>
-				</p>
+			<ScrollArea className="min-h-0 flex-1">
+				<section
+					aria-label="Nội dung bước hướng dẫn"
+					className="space-y-1.5 pr-2 leading-snug"
+				>
+					<h3 className="text-sm font-bold text-popover-foreground">
+						{step.title}
+					</h3>
+					<p>
+						<strong className="text-popover-foreground">Chức năng: </strong>
+						<span className="text-foreground/85">{step.what}</span>
+					</p>
+					<p>
+						<strong className="text-popover-foreground">Dùng khi nào: </strong>
+						<span className="text-foreground/85">{step.when}</span>
+					</p>
 
-				<div className="rounded-lg border border-border bg-muted/40 p-2 space-y-0.5">
-					<div className="font-semibold text-popover-foreground">
-						Luồng thao tác
-					</div>
-					<ol className="list-decimal pl-4 space-y-0.5 text-foreground/85">
-						{step.steps.map((line) => (
-							<li key={line}>{line}</li>
-						))}
-					</ol>
-				</div>
-
-				{step.tips.length > 0 && (
-					<div className="space-y-0.5">
+					<div className="rounded-lg border border-border bg-muted/40 p-2 space-y-0.5">
 						<div className="font-semibold text-popover-foreground">
-							Lưu ý &amp; Mẹo
+							Luồng thao tác
 						</div>
-						<ul className="list-disc pl-4 space-y-0.5 text-foreground/80">
-							{step.tips.map((tip) => (
-								<li key={tip}>{tip}</li>
+						<ol className="list-decimal pl-4 space-y-0.5 text-foreground/85">
+							{step.steps.map((line) => (
+								<li key={line}>{line}</li>
 							))}
-						</ul>
+						</ol>
 					</div>
-				)}
 
-				{step.shortcuts && step.shortcuts.length > 0 && (
-					<div className="flex flex-wrap gap-1.5">
-						{step.shortcuts.map((sc) => (
-							<Badge
-								key={sc.key}
-								variant="secondary"
-								className="gap-1 font-normal text-[11px]"
+					{step.tips.length > 0 && (
+						<div className="space-y-0.5">
+							<div className="font-semibold text-popover-foreground">
+								Lưu ý &amp; Mẹo
+							</div>
+							<ul className="list-disc pl-4 space-y-0.5 text-foreground/80">
+								{step.tips.map((tip) => (
+									<li key={tip}>{tip}</li>
+								))}
+							</ul>
+						</div>
+					)}
+
+					{step.shortcuts && step.shortcuts.length > 0 && (
+						<div className="flex flex-wrap gap-1.5">
+							{step.shortcuts.map((sc) => (
+								<Badge
+									key={sc.key}
+									variant="secondary"
+									className="gap-1 font-normal text-[11px]"
+								>
+									<kbd className="rounded border border-border bg-background px-1 font-mono text-[10px]">
+										{sc.key}
+									</kbd>
+									<span>{sc.label}</span>
+								</Badge>
+							))}
+						</div>
+					)}
+
+					{step.relatedTab && (
+						<div>
+							<button
+								type="button"
+								onClick={() =>
+									onNavigateTab(
+										step.relatedTab?.tab ?? step.tab,
+										step.relatedTab?.sub ?? null,
+									)
+								}
+								className="inline-flex items-center gap-1 font-medium text-foreground underline decoration-brand-orange underline-offset-4 hover:text-foreground/80 cursor-pointer"
 							>
-								<kbd className="rounded border border-border bg-background px-1 font-mono text-[10px]">
-									{sc.key}
-								</kbd>
-								<span>{sc.label}</span>
-							</Badge>
-						))}
-					</div>
-				)}
-
-				{step.relatedTab && (
-					<div>
-						<button
-							type="button"
-							onClick={() =>
-								onNavigateTab(
-									step.relatedTab?.tab ?? step.tab,
-									step.relatedTab?.sub ?? null,
-								)
-							}
-							className="inline-flex items-center gap-1 font-medium text-foreground underline decoration-brand-orange underline-offset-4 hover:text-foreground/80 cursor-pointer"
-						>
-							<span>{step.relatedTab.label}</span>
-							<ArrowRight className="h-3 w-3" aria-hidden="true" />
-						</button>
-					</div>
-				)}
-			</div>
+								<span>{step.relatedTab.label}</span>
+								<ArrowRight className="h-3 w-3" aria-hidden="true" />
+							</button>
+						</div>
+					)}
+				</section>
+			</ScrollArea>
 
 			{/* Footer navigation pinned inside viewport */}
 			<div className="flex shrink-0 items-center justify-between gap-2 border-t border-border pt-2">

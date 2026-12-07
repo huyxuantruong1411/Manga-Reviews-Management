@@ -34,7 +34,10 @@ export class ErrorBoundary extends Component<Props, State> {
 	public override render() {
 		if (this.state.hasError) {
 			return (
-				<div className="min-h-[50vh] flex items-center justify-center p-6">
+				<div
+					data-slot="error-boundary"
+					className="min-h-[50vh] w-full max-w-full overflow-hidden flex items-center justify-center p-4 sm:p-6"
+				>
 					<div className="max-w-md w-full p-6 bg-white dark:bg-zinc-900 border border-red-500/20 rounded-2xl shadow-xl text-center space-y-4">
 						<div className="w-12 h-12 rounded-2xl bg-red-500/10 text-red-500 flex items-center justify-center mx-auto">
 							<AlertTriangle size={24} />
@@ -43,7 +46,7 @@ export class ErrorBoundary extends Component<Props, State> {
 							<h3 className="text-base font-bold text-gray-900 dark:text-white">
 								{this.props.fallbackTitle || "Đã xảy ra lỗi không mong muốn"}
 							</h3>
-							<p className="text-xs text-zinc-500 dark:text-zinc-400">
+							<p className="text-xs text-zinc-500 dark:text-zinc-400 break-words">
 								{this.state.error?.message || "Không thể tải giao diện trang."}
 							</p>
 						</div>

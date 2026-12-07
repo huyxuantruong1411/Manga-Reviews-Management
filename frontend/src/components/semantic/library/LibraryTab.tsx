@@ -12,11 +12,12 @@ import {
 	Search,
 } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { semanticApi } from "@/api/semantic";
 import { ComparePages } from "@/components/semantic/library/ComparePages";
 import { GraphExplorer } from "@/components/semantic/library/GraphExplorer";
 import { SimilarGrid } from "@/components/semantic/library/SimilarGrid";
+import { MangaSearchPicker } from "@/components/semantic/MangaSearchPicker";
 import { ModeBadge } from "@/components/semantic/ModeBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -53,6 +54,11 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 	onGoExtract,
 }) => {
 	const queryClient = useQueryClient();
+	const [selectedMangaId, setSelectedMangaId] = useState("all");
+	const [selectedMangaTitle, setSelectedMangaTitle] = useState<string | null>(
+		null,
+	);
+	const [pageFilterText, setPageFilterText] = useState("");
 	const [onlyStale, setOnlyStale] = useState(false);
 	const [coordsMode, setCoordsMode] = useState<CoordMode>("normalized");
 	const [layerMode, setLayerMode] = useState<LayerViewMode>("original");
@@ -68,12 +74,23 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 	const [compareUid, setCompareUid] = useState<string | null>(null);
 
 	const pagesQuery = useExtractedPages({
+		manga_id: selectedMangaId !== "all" ? selectedMangaId : undefined,
 		is_stale: onlyStale ? true : undefined,
 		limit: 60,
 	});
 
 	const items = pagesQuery.data?.items ?? [];
-	const effectiveUid = selectedPageUid ?? items[0]?.page_uid ?? null;
+	const filteredItems = useMemo(() => {
+		const q = pageFilterText.trim().toLowerCase();
+		if (!q) return items;
+		return items.filter(
+			(item) =>
+				item.page_uid.toLowerCase().includes(q) ||
+				(item.manga_title ?? "").toLowerCase().includes(q) ||
+				`ch.${item.chapter_number}`.toLowerCase().includes(q),
+		);
+	}, [items, pageFilterText]);
+	const effectiveUid = selectedPageUid ?? filteredItems[0]?.page_uid ?? null;
 	// Always request normalized coordinates for the SVG overlay (`viewBox` scales cleanly), while also supporting inspector coords
 	const recordQuery = usePageRecord(effectiveUid, "normalized");
 	const inspectorRecordQuery = usePageRecord(
@@ -177,6 +194,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 	}
 
 	if (items.length === 0) {
+		const hasFilter = onlyStale || selectedMangaId !== "all";
 		return (
 			<Card>
 				<CardContent className="py-12 text-center space-y-3">
@@ -185,21 +203,27 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 						aria-hidden="true"
 					/>
 					<p className="text-base font-medium">
-						{onlyStale
-							? "Không có trang nào đang ở trạng thái cũ (stale)"
-							: "Chưa có trang nào được trích xuất đặc trưng"}
+						{selectedMangaId !== "all"
+							? `Chưa có trang đã trích xuất cho "${selectedMangaTitle || selectedMangaId}"`
+							: onlyStale
+								? "Không có trang nào đang ở trạng thái cũ (stale)"
+								: "Chưa có trang nào được trích xuất đặc trưng"}
 					</p>
 					<p className="text-sm text-muted-foreground">
-						{onlyStale
-							? "Tất cả đặc trưng hiện hành đều khớp phiên bản mới nhất."
+						{hasFilter
+							? "Thử bỏ bộ lọc hiện tại hoặc chạy job trích xuất cho bộ này."
 							: "Chạy một job ở tab Trích xuất để xem lớp phủ SVG, các lớp ảnh tách biệt và Page Record."}
 					</p>
 					<div className="flex flex-wrap justify-center gap-2">
-						{onlyStale && (
+						{hasFilter && (
 							<Button
 								type="button"
 								variant="outline"
-								onClick={() => setOnlyStale(false)}
+								onClick={() => {
+									setOnlyStale(false);
+									setSelectedMangaId("all");
+									setSelectedMangaTitle(null);
+								}}
 							>
 								Hiện tất cả trang
 							</Button>
@@ -247,10 +271,20 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 			{/* Filter bar */}
 			<Card>
 				<CardContent className="py-3 flex flex-wrap items-center justify-between gap-3">
-					<div className="flex flex-wrap items-center gap-4">
+					<div className="flex flex-wrap items-center gap-3">
 						<span className="text-sm font-medium">
 							Trang đã trích xuất ({pagesQuery.data?.total ?? items.length})
 						</span>
+						<MangaSearchPicker
+							value={selectedMangaId}
+							selectedTitleHint={selectedMangaTitle}
+							onChange={(val, item) => {
+								setSelectedMangaId(val);
+								setSelectedMangaTitle(item?.title ?? null);
+							}}
+							ariaLabel="Lọc thư viện đặc trưng theo bộ manga"
+							testId="library-manga-picker"
+						/>
 						<div className="flex items-center gap-2 text-xs">
 							<Checkbox
 								id="lib-only-stale"
@@ -335,11 +369,20 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 			<div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
 				{/* Left column: Extracted pages list */}
 				<Card className="lg:col-span-3">
-					<CardHeader className="pb-2">
-						<CardTitle className="text-sm">Danh sách trang</CardTitle>
+					<CardHeader className="pb-2 space-y-2">
+						<CardTitle className="text-sm">
+							Danh sách trang ({filteredItems.length})
+						</CardTitle>
+						<Input
+							value={pageFilterText}
+							onChange={(e) => setPageFilterText(e.target.value)}
+							placeholder="Lọc page_uid / tên / ch.…"
+							aria-label="Lọc nhanh trang đã trích xuất"
+							className="h-8 text-xs"
+						/>
 					</CardHeader>
 					<CardContent className="space-y-2 max-h-[640px] overflow-y-auto">
-						{items.map((item) => {
+						{filteredItems.map((item) => {
 							const isSelected = item.page_uid === effectiveUid;
 							return (
 								<button

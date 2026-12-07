@@ -59,14 +59,19 @@ export const OverrideMenu: React.FC<OverrideMenuProps> = ({
 					type="button"
 					variant="outline"
 					size={compact ? "sm" : "default"}
-					className="min-h-9 gap-1.5"
+					className={
+						compact ? "min-h-8 gap-1 px-2 text-[11px]" : "min-h-9 gap-1.5"
+					}
 					aria-label={`Ghi đè trạng thái trang ${page.page_number}`}
 				>
 					<SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-					<span>Ghi đè…</span>
+					<span>{compact ? "Ghi đè" : "Ghi đè…"}</span>
 				</Button>
 			</PopoverTrigger>
-			<PopoverContent className="w-80 space-y-3" align="end">
+			<PopoverContent
+				className="w-80 max-h-[70dvh] overflow-y-auto space-y-3"
+				align="end"
+			>
 				<div className="space-y-1">
 					<h4 className="text-sm font-semibold">
 						Ghi đè trạng thái — Trang {page.page_number}

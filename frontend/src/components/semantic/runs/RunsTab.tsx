@@ -11,16 +11,18 @@ import {
 	Radio,
 	RefreshCw,
 	RotateCcw,
+	Search,
 	XCircle,
 } from "lucide-react";
 import type React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { semanticApi } from "@/api/semantic";
 import { ModeBadge } from "@/components/semantic/ModeBadge";
 import { PipelineRunsPanel } from "@/components/semantic/pipeline/PipelineRunsPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSemanticJob } from "@/hooks/useSemanticJob";
@@ -92,6 +94,10 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 	const [subView, setSubView] = useState<"jobs" | "pipelines">(() =>
 		selectedPipelineId || initialView === "pipelines" ? "pipelines" : "jobs",
 	);
+	const [jobQuery, setJobQuery] = useState("");
+	const [jobStateFilter, setJobStateFilter] = useState<
+		"all" | "active" | "completed" | "failed"
+	>("all");
 
 	useEffect(() => {
 		if (selectedPipelineId || initialView === "pipelines") {
@@ -114,6 +120,30 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 	});
 
 	const jobs = jobsQuery.data?.items ?? [];
+	const filteredJobs = useMemo(() => {
+		const q = jobQuery.trim().toLowerCase();
+		return jobs.filter((j) => {
+			if (jobStateFilter === "active") {
+				if (
+					j.state !== "running" &&
+					j.state !== "queued" &&
+					j.state !== "planning" &&
+					j.state !== "paused"
+				) {
+					return false;
+				}
+			} else if (jobStateFilter === "completed") {
+				if (j.state !== "completed") return false;
+			} else if (jobStateFilter === "failed") {
+				if (j.state !== "failed" && j.state !== "cancelled") return false;
+			}
+			if (!q) return true;
+			return (
+				j.job_id.toLowerCase().includes(q) ||
+				(j.name ?? "").toLowerCase().includes(q)
+			);
+		});
+	}, [jobs, jobQuery, jobStateFilter]);
 	const pipelinesCount = pipelinesCountQuery.data?.items?.length ?? 0;
 	const effectiveJobId = selectedJobId ?? jobs[0]?.job_id ?? null;
 	const detail = useSemanticJob(effectiveJobId);
@@ -412,10 +442,10 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 			<div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
 				{/* Left column: Job list */}
 				<Card className="lg:col-span-4">
-					<CardHeader className="pb-3">
+					<CardHeader className="pb-3 space-y-2.5">
 						<div className="flex items-center justify-between gap-2">
 							<CardTitle className="text-sm">
-								Danh sách Job ({jobs.length})
+								Danh sách Job ({filteredJobs.length} / {jobs.length})
 							</CardTitle>
 							<Button
 								type="button"
@@ -428,34 +458,77 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 								<RefreshCw className="h-4 w-4" aria-hidden="true" />
 							</Button>
 						</div>
-					</CardHeader>
-					<CardContent className="space-y-2">
-						{jobs.map((j) => {
-							const isSelected = j.job_id === activeJob.job_id;
-							return (
+						<div className="relative">
+							<Search
+								className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground"
+								aria-hidden="true"
+							/>
+							<Input
+								value={jobQuery}
+								onChange={(e) => setJobQuery(e.target.value)}
+								placeholder="Tìm tên hoặc ID job…"
+								aria-label="Tìm job trích xuất"
+								className="h-8 pl-8 text-xs"
+							/>
+						</div>
+						<div className="flex flex-wrap gap-1">
+							{(
+								[
+									{ key: "all", label: "Tất cả" },
+									{ key: "active", label: "Đang chạy" },
+									{ key: "completed", label: "Hoàn tất" },
+									{ key: "failed", label: "Lỗi/Hủy" },
+								] as const
+							).map((f) => (
 								<button
-									key={j.job_id}
+									key={f.key}
 									type="button"
-									onClick={() => onSelectJob(j.job_id)}
-									className={`w-full text-left rounded-lg border p-3 transition-colors space-y-1.5 ${
-										isSelected
-											? "border-brand-orange bg-brand-orange/5"
-											: "border-border hover:bg-muted/40"
+									aria-pressed={jobStateFilter === f.key}
+									onClick={() => setJobStateFilter(f.key)}
+									className={`rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+										jobStateFilter === f.key
+											? "border-brand-orange bg-brand-orange/15 text-foreground font-semibold"
+											: "border-border text-muted-foreground hover:text-foreground"
 									}`}
 								>
-									<div className="flex items-center justify-between gap-2">
-										<span className="font-medium text-sm truncate">
-											{j.name || j.job_id}
-										</span>
-										{renderJobStateBadge(j.state)}
-									</div>
-									<div className="flex flex-wrap gap-2 text-xs text-muted-foreground font-mono">
-										<span>{j.job_id}</span>
-										<span>• {j.totals.pages_selected} trang</span>
-									</div>
+									{f.label}
 								</button>
-							);
-						})}
+							))}
+						</div>
+					</CardHeader>
+					<CardContent className="space-y-2 max-h-[65dvh] overflow-y-auto pr-2">
+						{filteredJobs.length === 0 ? (
+							<p className="py-6 text-center text-xs text-muted-foreground">
+								Không có job nào khớp bộ lọc.
+							</p>
+						) : (
+							filteredJobs.map((j) => {
+								const isSelected = j.job_id === activeJob.job_id;
+								return (
+									<button
+										key={j.job_id}
+										type="button"
+										onClick={() => onSelectJob(j.job_id)}
+										className={`w-full text-left rounded-lg border p-3 transition-colors space-y-1.5 ${
+											isSelected
+												? "border-brand-orange bg-brand-orange/5"
+												: "border-border hover:bg-muted/40"
+										}`}
+									>
+										<div className="flex items-center justify-between gap-2">
+											<span className="font-medium text-sm truncate">
+												{j.name || j.job_id}
+											</span>
+											{renderJobStateBadge(j.state)}
+										</div>
+										<div className="flex flex-wrap gap-2 text-xs text-muted-foreground font-mono">
+											<span>{j.job_id}</span>
+											<span>• {j.totals.pages_selected} trang</span>
+										</div>
+									</button>
+								);
+							})
+						)}
 					</CardContent>
 				</Card>
 

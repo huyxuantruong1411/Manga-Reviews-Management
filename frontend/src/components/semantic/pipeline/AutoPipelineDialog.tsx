@@ -102,6 +102,7 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 
 	const [preset, setPreset] = useState<PipelinePreset>("full_local_gpu");
 	const [customStages, setCustomStages] = useState<string[]>(["bun.assemble"]);
+	const [customStageQuery, setCustomStageQuery] = useState("");
 	const [contextPolicy, setContextPolicy] = useState<
 		"none" | "window" | "full_chapter"
 	>("full_chapter");
@@ -381,8 +382,8 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 											Chưa có chương nào trong cơ sở dữ liệu.
 										</p>
 									) : (
-										<ScrollArea className="h-32 pr-2">
-											<div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+										<ScrollArea className="h-48">
+											<div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pr-3">
 												{chapters.map((ch) => {
 													const checked = selectedChapterIds.includes(ch.id);
 													const cid = `pipe-ch-${ch.id}`;
@@ -453,7 +454,7 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 									/>
 									<label
 										htmlFor="pipe-force-cur"
-										className="cursor-pointer text-foreground/85"
+										className="cursor-pointer text-foreground/85 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
 									>
 										Quét lại toàn bộ (bỏ qua SHA cũ)
 									</label>
@@ -470,7 +471,10 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 										setReviewPolicy(v as PipelineReviewPolicy)
 									}
 								>
-									<SelectTrigger aria-label="Chính sách trang REVIEW">
+									<SelectTrigger
+										aria-label="Chính sách trang REVIEW"
+										className="w-full min-w-0"
+									>
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>
@@ -523,7 +527,7 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 									/>
 									<label
 										htmlFor="pipe-save-set"
-										className="cursor-pointer font-medium flex items-center gap-1.5"
+										className="cursor-pointer font-medium flex items-center gap-1.5 peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
 									>
 										<FolderHeart className="h-3.5 w-3.5" aria-hidden="true" />
 										<span>Lưu thành tập trang tĩnh (PageSet)</span>
@@ -538,7 +542,7 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 									/>
 									<label
 										htmlFor="pipe-freeze-set"
-										className="cursor-pointer text-foreground/85"
+										className="cursor-pointer text-foreground/85 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
 									>
 										Đóng băng (freeze) để tái lập kết quả
 									</label>
@@ -548,7 +552,11 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 							<div className="space-y-1">
 								<label
 									htmlFor="pipe-set-name"
-									className="font-medium text-foreground/85"
+									className={`font-medium text-foreground/85 ${
+										!(autoExport || savePageSet)
+											? "cursor-not-allowed opacity-50"
+											: ""
+									}`}
 								>
 									Tên PageSet (tùy chọn)
 								</label>
@@ -625,46 +633,64 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 						</div>
 
 						{preset === "custom" && (
-							<ScrollArea className="h-36 rounded-lg border border-border p-2.5">
-								<div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-									{capabilities.stages
-										.filter(
-											(s) =>
-												(s.status === "ready" || s.status === "degraded") &&
-												!s.key.startsWith("cur."),
-										)
-										.map((s) => {
-											const checked = customStages.includes(s.key);
-											const sid = `pipe-stage-${s.key}`;
-											return (
-												<div
-													key={s.key}
-													className="flex items-center gap-2 rounded border border-border px-2 py-1"
-												>
-													<Checkbox
-														id={sid}
-														checked={checked}
-														onCheckedChange={(c) => {
-															setCustomStages((prev) =>
-																c === true
-																	? prev.includes(s.key)
-																		? prev
-																		: [...prev, s.key]
-																	: prev.filter((x) => x !== s.key),
-															);
-														}}
-													/>
-													<label
-														htmlFor={sid}
-														className="font-mono text-[11px] truncate cursor-pointer"
+							<div className="space-y-2 rounded-lg border border-border p-2.5">
+								<Input
+									value={customStageQuery}
+									onChange={(e) => setCustomStageQuery(e.target.value)}
+									placeholder="Tìm nhanh stage (VD: vis., txt.ocr)…"
+									aria-label="Tìm nhanh stage tùy chỉnh"
+									className="h-8 text-xs"
+								/>
+								<ScrollArea className="h-56">
+									<div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-3">
+										{capabilities.stages
+											.filter((s) => {
+												if (
+													!(s.status === "ready" || s.status === "degraded") ||
+													s.key.startsWith("cur.")
+												) {
+													return false;
+												}
+												const q = customStageQuery.trim().toLowerCase();
+												if (!q) return true;
+												return (
+													s.key.toLowerCase().includes(q) ||
+													s.title.toLowerCase().includes(q)
+												);
+											})
+											.map((s) => {
+												const checked = customStages.includes(s.key);
+												const sid = `pipe-stage-${s.key}`;
+												return (
+													<div
+														key={s.key}
+														className="flex items-center gap-2 rounded border border-border px-2 py-1"
 													>
-														{s.key}
-													</label>
-												</div>
-											);
-										})}
-								</div>
-							</ScrollArea>
+														<Checkbox
+															id={sid}
+															checked={checked}
+															onCheckedChange={(c) => {
+																setCustomStages((prev) =>
+																	c === true
+																		? prev.includes(s.key)
+																			? prev
+																			: [...prev, s.key]
+																		: prev.filter((x) => x !== s.key),
+																);
+															}}
+														/>
+														<label
+															htmlFor={sid}
+															className="font-mono text-[11px] truncate cursor-pointer"
+														>
+															{s.key}
+														</label>
+													</div>
+												);
+											})}
+									</div>
+								</ScrollArea>
+							</div>
 						)}
 
 						<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -678,7 +704,10 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 										setContextPolicy(v as "none" | "window" | "full_chapter")
 									}
 								>
-									<SelectTrigger aria-label="Chính sách ngữ cảnh Auto-Pipeline">
+									<SelectTrigger
+										aria-label="Chính sách ngữ cảnh Auto-Pipeline"
+										className="w-full min-w-0"
+									>
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>
@@ -706,7 +735,10 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 										setExternalConfirmed(false);
 									}}
 								>
-									<SelectTrigger aria-label="Backend VLM Auto-Pipeline">
+									<SelectTrigger
+										aria-label="Backend VLM Auto-Pipeline"
+										className="w-full min-w-0"
+									>
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>
@@ -834,7 +866,10 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 										value={exportFormat}
 										onValueChange={(v) => setExportFormat(v as ExportFormat)}
 									>
-										<SelectTrigger aria-label="Định dạng xuất tự động">
+										<SelectTrigger
+											aria-label="Định dạng xuất tự động"
+											className="w-full min-w-0"
+										>
 											<SelectValue />
 										</SelectTrigger>
 										<SelectContent>

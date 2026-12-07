@@ -1,18 +1,27 @@
 import {
 	AlertCircle,
 	FilterX,
+	Maximize2,
 	Play,
 	RefreshCw,
 	Search,
 	ShieldAlert,
 } from "lucide-react";
 import type React from "react";
+import { useState } from "react";
 import { MangaThumb } from "@/components/semantic/MangaThumb";
 import { ReasonPopover } from "@/components/semantic/ReasonPopover";
 import { CurationStatusBadge } from "@/components/semantic/StageBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
 	Select,
@@ -88,6 +97,7 @@ export const CurationList: React.FC<CurationListProps> = ({
 	onEmptyScanCta,
 	onPageUpdated,
 }) => {
+	const [zoomPage, setZoomPage] = useState<CurationPageDTO | null>(null);
 	const hasActiveFilters =
 		statusFilter !== "all" || flagFilter !== "all" || searchText.trim() !== "";
 
@@ -221,18 +231,31 @@ export const CurationList: React.FC<CurationListProps> = ({
 								className="overflow-hidden flex flex-col justify-between"
 							>
 								<div className="relative aspect-[3/4] w-full bg-muted">
-									<MangaThumb
-										src={page.thumb_url}
-										alt={`Trang ${page.page_number} — ${page.page_uid}`}
-										className="h-full w-full"
-									/>
-									<div className="absolute left-2 top-2 flex flex-wrap gap-1">
+									<button
+										type="button"
+										onClick={() => setZoomPage(page)}
+										aria-label={`Phóng to trang ${page.page_number}`}
+										className="block h-full w-full text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+									>
+										<MangaThumb
+											src={page.thumb_url}
+											alt={`Trang ${page.page_number} — ${page.page_uid}`}
+											className="h-full w-full"
+										/>
+									</button>
+									<div className="pointer-events-none absolute left-2 top-2 flex flex-wrap gap-1">
 										<CurationStatusBadge
 											status={page.effective_status}
 											compact
 											onImage
 										/>
 									</div>
+									<span
+										aria-hidden="true"
+										className="pointer-events-none absolute bottom-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-zinc-900/80 text-white shadow-md backdrop-blur-sm"
+									>
+										<Maximize2 className="h-3.5 w-3.5" />
+									</span>
 									{page.is_stale && (
 										<Badge
 											variant="outline"
@@ -286,6 +309,49 @@ export const CurationList: React.FC<CurationListProps> = ({
 					)}
 				</>
 			)}
+
+			<Dialog
+				open={Boolean(zoomPage)}
+				onOpenChange={(open) => {
+					if (!open) setZoomPage(null);
+				}}
+			>
+				<DialogContent className="max-w-3xl">
+					{zoomPage && (
+						<>
+							<DialogHeader>
+								<DialogTitle>Trang {zoomPage.page_number}</DialogTitle>
+								<DialogDescription className="font-mono text-xs">
+									{zoomPage.page_uid}
+								</DialogDescription>
+							</DialogHeader>
+							<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-start">
+								<MangaThumb
+									src={zoomPage.thumb_url}
+									alt={`Phóng to trang ${zoomPage.page_number}`}
+									priority="high"
+								/>
+								<div className="space-y-3 text-xs">
+									<div className="flex flex-wrap items-center gap-2">
+										<CurationStatusBadge status={zoomPage.effective_status} />
+										<ReasonPopover
+											reasons={zoomPage.reasons}
+											flags={zoomPage.flags}
+										/>
+									</div>
+									<OverrideMenu
+										page={zoomPage}
+										onUpdated={(updated) => {
+											onPageUpdated(updated);
+											setZoomPage(null);
+										}}
+									/>
+								</div>
+							</div>
+						</>
+					)}
+				</DialogContent>
+			</Dialog>
 		</div>
 	);
 };

@@ -513,15 +513,16 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 			const loadedPages: PageItem[] = res.data.pages || [];
 			setActiveChapterPages(loadedPages);
 			if (keepLightboxOpen) {
-				if (loadedPages.length > 0) {
-					const targetIdx = Math.min(
-						Math.max(0, options?.openLightboxAt ?? 0),
-						loadedPages.length - 1,
-					);
-					setPreviewPageIndex(targetIdx);
-				} else {
-					setPreviewPageIndex(0);
-				}
+				setPreviewPageIndex((prev) => {
+					if (prev === null) return null;
+					if (loadedPages.length > 0) {
+						return Math.min(
+							Math.max(0, options?.openLightboxAt ?? 0),
+							loadedPages.length - 1,
+						);
+					}
+					return 0;
+				});
 			}
 		} catch (err) {
 			if (reqId !== chapterRequestIdRef.current) return;
@@ -3578,7 +3579,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 										</div>
 
 										{/* Detected Chapters Table */}
-										<div className="max-h-60 overflow-y-auto border border-[var(--border-primary)] rounded-xl">
+										<div className="max-h-60 overflow-auto border border-[var(--border-primary)] rounded-xl">
 											<table className="w-full text-left text-xs">
 												<thead className="bg-[var(--bg-primary)] font-bold text-[10px] uppercase text-[var(--text-secondary)] border-b border-[var(--border-primary)]">
 													<tr>

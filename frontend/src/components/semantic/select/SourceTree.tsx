@@ -4,6 +4,7 @@ import {
 	FolderOpen,
 	Search,
 	SlidersHorizontal,
+	X,
 } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -73,7 +74,9 @@ export const SourceTree: React.FC<SourceTreeProps> = ({
 }) => {
 	const autoExpandedRef = useRef<string | null>(null);
 	const [searchQuery, setSearchQuery] = useState("");
+	const [onlyChecked, setOnlyChecked] = useState(false);
 	const [mangas, setMangas] = useState<MangaListItem[]>([]);
+	const [totalMangas, setTotalMangas] = useState(0);
 	const [loadingMangas, setLoadingMangas] = useState(false);
 	const [expandedMangas, setExpandedMangas] = useState<Record<string, boolean>>(
 		{},
@@ -82,16 +85,20 @@ export const SourceTree: React.FC<SourceTreeProps> = ({
 		Record<string, ChapterListItem[]>
 	>({});
 
+	const checkedCount = Object.keys(mangaDrafts).length;
+
 	const displayedMangas = useMemo(() => {
-		if (
+		const base =
 			!searchQuery.trim() &&
 			pinnedManga &&
 			!mangas.some((m) => m.id === pinnedManga.id)
-		) {
-			return [pinnedManga, ...mangas];
+				? [pinnedManga, ...mangas]
+				: mangas;
+		if (onlyChecked) {
+			return base.filter((m) => Boolean(mangaDrafts[m.id]));
 		}
-		return mangas;
-	}, [searchQuery, pinnedManga, mangas]);
+		return base;
+	}, [searchQuery, pinnedManga, mangas, onlyChecked, mangaDrafts]);
 
 	useEffect(() => {
 		if (
@@ -132,10 +139,16 @@ export const SourceTree: React.FC<SourceTreeProps> = ({
 			semanticApi
 				.listMangas(searchQuery.trim(), 80)
 				.then((res) => {
-					if (!cancelled) setMangas(res.items);
+					if (!cancelled) {
+						setMangas(res.items);
+						setTotalMangas(res.total);
+					}
 				})
 				.catch(() => {
-					if (!cancelled) setMangas([]);
+					if (!cancelled) {
+						setMangas([]);
+						setTotalMangas(0);
+					}
 				})
 				.finally(() => {
 					if (!cancelled) setLoadingMangas(false);
@@ -182,22 +195,68 @@ export const SourceTree: React.FC<SourceTreeProps> = ({
 							value={searchQuery}
 							onChange={(e) => setSearchQuery(e.target.value)}
 							placeholder="Tìm tên bộ truyện…"
-							className="pl-8"
+							className="pl-8 pr-8"
 							aria-label="Tìm manga trong cây nguồn"
 						/>
+						{searchQuery.length > 0 && (
+							<button
+								type="button"
+								onClick={() => setSearchQuery("")}
+								aria-label="Xóa từ khóa cây nguồn"
+								className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+							>
+								<X className="h-3.5 w-3.5" aria-hidden="true" />
+							</button>
+						)}
 					</div>
 
-					<ScrollArea className="h-64 rounded-md border border-border p-2">
+					<div className="flex items-center justify-between gap-2 text-[11px]">
+						<div className="inline-flex items-center gap-1">
+							<button
+								type="button"
+								aria-pressed={!onlyChecked}
+								onClick={() => setOnlyChecked(false)}
+								className={`rounded-full border px-2 py-0.5 transition-colors cursor-pointer ${
+									!onlyChecked
+										? "border-brand-orange bg-brand-orange/15 font-semibold text-foreground"
+										: "border-border text-muted-foreground hover:text-foreground"
+								}`}
+							>
+								Tất cả
+							</button>
+							<button
+								type="button"
+								aria-pressed={onlyChecked}
+								onClick={() => setOnlyChecked(true)}
+								className={`rounded-full border px-2 py-0.5 transition-colors cursor-pointer ${
+									onlyChecked
+										? "border-brand-orange bg-brand-orange/15 font-semibold text-foreground"
+										: "border-border text-muted-foreground hover:text-foreground"
+								}`}
+							>
+								Đã chọn ({checkedCount})
+							</button>
+						</div>
+						{totalMangas > 0 && (
+							<span className="tabular-nums text-muted-foreground">
+								{displayedMangas.length}/{totalMangas.toLocaleString()}
+							</span>
+						)}
+					</div>
+
+					<ScrollArea className="h-[clamp(280px,48dvh,500px)] rounded-md border border-border">
 						{loadingMangas && displayedMangas.length === 0 ? (
-							<p className="p-2 text-xs text-muted-foreground">
+							<p className="p-3 text-xs text-muted-foreground">
 								Đang tải danh sách bộ truyện…
 							</p>
 						) : displayedMangas.length === 0 ? (
-							<p className="p-2 text-xs text-muted-foreground">
-								Không tìm thấy bộ manga phù hợp.
+							<p className="p-3 text-xs text-muted-foreground">
+								{onlyChecked
+									? "Chưa tick chọn bộ manga nào."
+									: "Không tìm thấy bộ manga phù hợp."}
 							</p>
 						) : (
-							<ul className="space-y-1">
+							<ul className="space-y-1 p-2 pr-3">
 								{displayedMangas.map((manga) => {
 									const isChecked = Boolean(mangaDrafts[manga.id]);
 									const isFocused = focusedMangaId === manga.id;
@@ -340,7 +399,10 @@ export const SourceTree: React.FC<SourceTreeProps> = ({
 										}))
 									}
 								>
-									<SelectTrigger id="sel-chapter-mode">
+									<SelectTrigger
+										id="sel-chapter-mode"
+										className="w-full min-w-0"
+									>
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>
@@ -415,7 +477,7 @@ export const SourceTree: React.FC<SourceTreeProps> = ({
 										}))
 									}
 								>
-									<SelectTrigger id="sel-page-mode">
+									<SelectTrigger id="sel-page-mode" className="w-full min-w-0">
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>
@@ -565,7 +627,10 @@ export const SourceTree: React.FC<SourceTreeProps> = ({
 										})
 									}
 								>
-									<SelectTrigger aria-label="Phạm vi mẫu">
+									<SelectTrigger
+										aria-label="Phạm vi mẫu"
+										className="w-full min-w-0"
+									>
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>

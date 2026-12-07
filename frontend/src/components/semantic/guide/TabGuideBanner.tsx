@@ -113,10 +113,10 @@ export const TabGuideBanner: React.FC<TabGuideBannerProps> = memo(
 											type="button"
 											onClick={() => onNavigateTab(step.tab, null)}
 											aria-current={isCurrent ? "step" : undefined}
-											className={`inline-flex min-h-7 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
+											className={`inline-flex min-h-7 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
 												isCurrent
-													? "border-brand-orange bg-background font-semibold text-foreground shadow-2xs"
-													: "border-transparent text-foreground/80 hover:border-border hover:bg-background/80 hover:text-foreground"
+													? "cursor-default border-brand-orange bg-background font-semibold text-foreground shadow-2xs"
+													: "cursor-pointer border-transparent text-foreground/80 hover:border-border hover:bg-background/80 hover:text-foreground"
 											}`}
 										>
 											<span>{step.stepNumber}.</span>

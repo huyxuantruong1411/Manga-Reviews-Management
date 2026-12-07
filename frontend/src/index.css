@@ -98,6 +98,77 @@
 	html {
 		@apply font-sans;
 	}
+
+	a[href],
+	button:not(:disabled):not([aria-disabled="true"]),
+	select:not(:disabled):not([aria-disabled="true"]),
+	summary,
+	input:is(
+		[type="button"],
+		[type="submit"],
+		[type="reset"],
+		[type="checkbox"],
+		[type="radio"],
+		[type="file"],
+		[type="color"],
+		[type="range"]
+	):not(:disabled):not([aria-disabled="true"]),
+	input[type="file"]:not(:disabled)::file-selector-button,
+	:is(
+		[role="button"],
+		[role="tab"],
+		[role="option"],
+		[role="combobox"],
+		[role="checkbox"],
+		[role="switch"],
+		[role="menuitem"],
+		[role="radio"],
+		[role="link"]
+	):not(:disabled):not([aria-disabled="true"]):not([data-disabled]),
+	label:has(
+		> :is(
+				input:is([type="checkbox"], [type="radio"]),
+				[role="checkbox"],
+				[role="switch"]
+			):not(:disabled):not([aria-disabled="true"]):not([data-disabled])
+	),
+	:is(
+			input:is([type="checkbox"], [type="radio"]),
+			[role="checkbox"],
+			[role="switch"]
+		):not(:disabled):not([aria-disabled="true"]):not([data-disabled])
+		+ label {
+		cursor: pointer;
+	}
+}
+
+/* Disabled / locked interactive controls always show non-clickable affordance,
+   even when legacy components include an unguarded cursor-pointer utility. */
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled,
+fieldset:disabled :is(button, input, select, textarea, label),
+input[type="file"]:disabled::file-selector-button,
+[aria-disabled="true"]:not([data-slot="page-cell"]),
+[data-disabled]:not([data-disabled="false"]),
+label:has(> :is(input, select, textarea, button):disabled),
+label:has(
+	> :is([role="checkbox"], [role="switch"])[data-disabled]:not(
+			[data-disabled="false"]
+		)
+),
+:is(input, [role="checkbox"], [role="switch"], .peer):disabled + label,
+:is([role="checkbox"], [role="switch"]):disabled
+	+ input[aria-hidden="true"]
+	+ label,
+:is(
+		[data-slot="checkbox"],
+		[role="checkbox"],
+		[role="switch"]
+	)[data-disabled]:not([data-disabled="false"])
+	+ label {
+	cursor: not-allowed;
 }
 
 /* Suppress unwanted white rectangle focus outline on Recharts SVGs & chart containers */

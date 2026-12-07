@@ -816,8 +816,8 @@ export const PipelineRunsPanel: React.FC<PipelineRunsPanelProps> = ({
 								Không có dòng nhật ký nào khớp bộ lọc.
 							</p>
 						) : (
-							<ScrollArea className="max-h-72 pr-2">
-								<ul className="space-y-1.5 text-xs">
+							<ScrollArea className="max-h-80">
+								<ul className="space-y-1.5 pr-3 text-xs">
 									{filteredLogs.map((entry) => (
 										<li
 											key={entry.seq}

@@ -55,13 +55,14 @@ export const PageCell: React.FC<PageCellProps> = memo(
 
 		return (
 			<div
+				data-slot="page-cell"
 				role="option"
 				tabIndex={-1}
 				aria-selected={selectable ? selected : false}
 				aria-disabled={!selectable}
 				data-page-uid={item.page_uid}
 				data-locked={!selectable ? "true" : "false"}
-				className={`group relative flex flex-col overflow-hidden rounded-xl border bg-card transition-colors ${
+				className={`group relative flex cursor-default flex-col overflow-hidden rounded-xl border bg-card transition-colors ${
 					!selectable
 						? "border-destructive/30 opacity-75"
 						: selected
@@ -122,7 +123,7 @@ export const PageCell: React.FC<PageCellProps> = memo(
 					)}
 				</button>
 
-				<div className="flex flex-col gap-2 p-2.5 text-xs">
+				<div className="flex flex-col gap-1.5 p-2 text-xs">
 					<div className="flex items-center justify-between gap-1">
 						<span className="font-semibold truncate">
 							Ch.{item.chapter_number} · Tr.{item.page_number}
@@ -156,7 +157,7 @@ export const PageCell: React.FC<PageCellProps> = memo(
 						</div>
 					)}
 
-					<div className="flex items-center justify-between gap-1">
+					<div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
 						<ReasonPopover reasons={item.reasons} flags={item.flags} />
 						<OverrideMenu
 							page={toCurationPageDto(item)}

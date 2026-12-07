@@ -17,19 +17,24 @@ export const ReasonPopover: React.FC<ReasonPopoverProps> = ({
 	reasons,
 	flags = [],
 }) => {
+	const hasSignals = reasons.length > 0 || flags.length > 0;
 	return (
 		<Popover>
 			<PopoverTrigger asChild>
 				<button
 					type="button"
-					className="inline-flex min-h-7 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					className={`inline-flex min-h-8 items-center gap-1 rounded px-1.5 py-0.5 text-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+						hasSignals
+							? "font-medium text-foreground/90"
+							: "text-muted-foreground"
+					}`}
 					aria-label="Xem lý do phân loại"
 				>
-					<Info className="h-3.5 w-3.5" aria-hidden="true" />
+					<Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 					<span>Lý do ({reasons.length})</span>
 				</button>
 			</PopoverTrigger>
-			<PopoverContent className="w-80 space-y-2 text-xs">
+			<PopoverContent className="w-80 max-h-[70dvh] overflow-y-auto space-y-2 text-xs">
 				<div className="font-semibold">Tín hiệu & luật quyết định</div>
 				{reasons.length === 0 ? (
 					<p className="text-muted-foreground">Không có lý do chi tiết.</p>

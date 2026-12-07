@@ -105,7 +105,10 @@ export const ExportsTab: React.FC = () => {
 								value={sourceType}
 								onValueChange={(v) => setSourceType(v as "set" | "job")}
 							>
-								<SelectTrigger aria-label="Loại nguồn xuất bản">
+								<SelectTrigger
+									aria-label="Loại nguồn xuất bản"
+									className="w-full min-w-0"
+								>
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
@@ -121,7 +124,10 @@ export const ExportsTab: React.FC = () => {
 							</span>
 							{sourceType === "set" ? (
 								<Select value={effSetId} onValueChange={setSelectedSetId}>
-									<SelectTrigger aria-label="Chọn tập trang để xuất">
+									<SelectTrigger
+										aria-label="Chọn tập trang để xuất"
+										className="w-full min-w-0"
+									>
 										<SelectValue placeholder="Chưa có tập trang" />
 									</SelectTrigger>
 									<SelectContent>
@@ -134,7 +140,10 @@ export const ExportsTab: React.FC = () => {
 								</Select>
 							) : (
 								<Select value={effJobId} onValueChange={setSelectedJobId}>
-									<SelectTrigger aria-label="Chọn job để xuất">
+									<SelectTrigger
+										aria-label="Chọn job để xuất"
+										className="w-full min-w-0"
+									>
 										<SelectValue placeholder="Chưa có job" />
 									</SelectTrigger>
 									<SelectContent>
@@ -156,7 +165,10 @@ export const ExportsTab: React.FC = () => {
 								value={format}
 								onValueChange={(v) => setFormat(v as ExportFormat)}
 							>
-								<SelectTrigger aria-label="Định dạng gói xuất bản">
+								<SelectTrigger
+									aria-label="Định dạng gói xuất bản"
+									className="w-full min-w-0"
+								>
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
@@ -179,7 +191,10 @@ export const ExportsTab: React.FC = () => {
 								value={coords}
 								onValueChange={(v) => setCoords(v as CoordMode)}
 							>
-								<SelectTrigger aria-label="Hệ tọa độ xuất bản">
+								<SelectTrigger
+									aria-label="Hệ tọa độ xuất bản"
+									className="w-full min-w-0"
+								>
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>

@@ -33,6 +33,7 @@ interface SelectionBasketProps {
 	isLoading: boolean;
 	error: string | null;
 	maxPages: number;
+	desktopVisible?: boolean;
 	onClearAll: () => void;
 	onSavePageSet: (payload: {
 		name: string;
@@ -51,6 +52,7 @@ export const SelectionBasket: React.FC<SelectionBasketProps> = ({
 	isLoading,
 	error,
 	maxPages,
+	desktopVisible = true,
 	onClearAll,
 	onSavePageSet,
 	onProceedExtract,
@@ -217,22 +219,28 @@ export const SelectionBasket: React.FC<SelectionBasketProps> = ({
 
 	return (
 		<>
-			<Card className="hidden lg:block sticky top-4">
-				<CardHeader className="pb-3">
-					<CardTitle className="flex items-center justify-between gap-2 text-sm">
-						<span className="flex items-center gap-2">
-							<ShoppingBasket className="h-4 w-4" aria-hidden="true" />
-							Giỏ trang đã chọn
-						</span>
-						<Badge variant="secondary">
-							{selectableCount.toLocaleString()} hợp lệ
-						</Badge>
-					</CardTitle>
-				</CardHeader>
-				<CardContent>{renderBody()}</CardContent>
-			</Card>
+			{desktopVisible && (
+				<Card className="hidden xl:block sticky top-4">
+					<CardHeader className="pb-3">
+						<CardTitle className="flex items-center justify-between gap-2 text-sm">
+							<span className="flex items-center gap-2">
+								<ShoppingBasket className="h-4 w-4" aria-hidden="true" />
+								Giỏ trang đã chọn
+							</span>
+							<Badge variant="secondary">
+								{selectableCount.toLocaleString()} hợp lệ
+							</Badge>
+						</CardTitle>
+					</CardHeader>
+					<CardContent>{renderBody()}</CardContent>
+				</Card>
+			)}
 
-			<div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 p-3 backdrop-blur-xs lg:hidden">
+			<div
+				className={`fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 p-3 backdrop-blur-xs ${
+					desktopVisible ? "xl:hidden" : ""
+				}`}
+			>
 				<div className="flex items-center justify-between gap-3 max-w-screen-md mx-auto">
 					<div className="text-xs">
 						<div className="font-semibold">

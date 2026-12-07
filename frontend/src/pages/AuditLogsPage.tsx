@@ -477,7 +477,7 @@ export const AuditLogsPage: React.FC = () => {
 
 				{/* Header Actions */}
 				{activeTab === "audit" && (
-					<div className="flex items-center space-x-2.5 z-10 shrink-0">
+					<div className="flex flex-wrap items-center gap-2.5 z-10 shrink-0">
 						<button
 							onClick={() => {
 								fetchLogs();
@@ -505,7 +505,7 @@ export const AuditLogsPage: React.FC = () => {
 			</div>
 
 			{/* Sub-tabs Navigation Switcher */}
-			<div className="flex items-center gap-2 border-b border-[var(--border-primary)] pb-3 overflow-x-auto">
+			<div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-primary)] pb-3">
 				<button
 					type="button"
 					onClick={() => handleTabChange("audit")}
@@ -733,7 +733,7 @@ export const AuditLogsPage: React.FC = () => {
 								</div>
 
 								{/* Entity Type Filter */}
-								<div className="flex items-center space-x-2 w-full md:w-auto shrink-0">
+								<div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
 									<select
 										value={selectedEntityType}
 										onChange={(e) => {
@@ -995,23 +995,31 @@ export const AuditLogsPage: React.FC = () => {
 																	)}
 																</div>
 																<div className="flex items-center space-x-1 text-[10px] text-zinc-400 font-mono">
-																	<span>ID: {log.entity_id.slice(-8)}</span>
-																	<button
-																		onClick={() =>
-																			handleCopyText(log.entity_id, log._id)
-																		}
-																		className="text-zinc-400 hover:text-[var(--text-primary)] transition"
-																		title="Copy ID"
-																	>
-																		{copiedId === log._id ? (
-																			<Check
-																				size={10}
-																				className="text-emerald-500"
-																			/>
-																		) : (
-																			<Copy size={10} />
-																		)}
-																	</button>
+																	<span>
+																		ID:{" "}
+																		{log.entity_id
+																			? log.entity_id.slice(-8)
+																			: "—"}
+																	</span>
+																	{log.entity_id && (
+																		<button
+																			type="button"
+																			onClick={() =>
+																				handleCopyText(log.entity_id, log._id)
+																			}
+																			className="text-zinc-400 hover:text-[var(--text-primary)] transition"
+																			title="Copy ID"
+																		>
+																			{copiedId === log._id ? (
+																				<Check
+																					size={10}
+																					className="text-emerald-500"
+																				/>
+																			) : (
+																				<Copy size={10} />
+																			)}
+																		</button>
+																	)}
 																</div>
 															</div>
 														</td>
@@ -1093,7 +1101,7 @@ export const AuditLogsPage: React.FC = () => {
 									<button
 										onClick={() => setPage(1)}
 										disabled={page <= 1}
-										className="p-1.5 rounded-lg border border-[var(--border-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+										className="p-1.5 rounded-lg border border-[var(--border-primary)] not-disabled:hover:bg-zinc-100 dark:not-disabled:hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
 										title="First Page"
 									>
 										<ChevronsLeft size={16} />
@@ -1101,7 +1109,7 @@ export const AuditLogsPage: React.FC = () => {
 									<button
 										onClick={() => setPage((p) => Math.max(1, p - 1))}
 										disabled={page <= 1}
-										className="p-1.5 rounded-lg border border-[var(--border-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+										className="p-1.5 rounded-lg border border-[var(--border-primary)] not-disabled:hover:bg-zinc-100 dark:not-disabled:hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
 										title="Previous Page"
 									>
 										<ChevronLeft size={16} />
@@ -1112,7 +1120,7 @@ export const AuditLogsPage: React.FC = () => {
 									<button
 										onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
 										disabled={page >= totalPages}
-										className="p-1.5 rounded-lg border border-[var(--border-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+										className="p-1.5 rounded-lg border border-[var(--border-primary)] not-disabled:hover:bg-zinc-100 dark:not-disabled:hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
 										title="Next Page"
 									>
 										<ChevronRight size={16} />
@@ -1120,7 +1128,7 @@ export const AuditLogsPage: React.FC = () => {
 									<button
 										onClick={() => setPage(totalPages)}
 										disabled={page >= totalPages}
-										className="p-1.5 rounded-lg border border-[var(--border-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+										className="p-1.5 rounded-lg border border-[var(--border-primary)] not-disabled:hover:bg-zinc-100 dark:not-disabled:hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
 										title="Last Page"
 									>
 										<ChevronsRight size={16} />

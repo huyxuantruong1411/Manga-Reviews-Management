@@ -1,5 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderHeart, LayoutGrid } from "lucide-react";
+import {
+	FolderHeart,
+	LayoutGrid,
+	PanelLeftClose,
+	PanelLeftOpen,
+	PanelRightClose,
+	PanelRightOpen,
+} from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { semanticApi } from "@/api/semantic";
@@ -34,6 +41,7 @@ interface SelectTabProps {
 	initialMangaId?: string | null;
 	initialMangaTitle?: string | null;
 	onProceedExtract: (spec: SelectionSpecV1) => void;
+	onGoCuration?: (mangaId: string, mangaTitle?: string) => void;
 }
 
 const DEFAULT_SAMPLE: SampleDraft = {
@@ -50,10 +58,13 @@ export const SelectTab: React.FC<SelectTabProps> = ({
 	initialMangaId = null,
 	initialMangaTitle = null,
 	onProceedExtract,
+	onGoCuration,
 }) => {
 	const queryClient = useQueryClient();
 	const appliedInitialMangaRef = useRef<string | null>(null);
 	const [subView, setSubView] = useState<"builder" | "sets">("builder");
+	const [showSourceTree, setShowSourceTree] = useState(true);
+	const [showBasket, setShowBasket] = useState(true);
 	const [focusedManga, setFocusedManga] = useState<MangaListItem | null>(null);
 	const [focusedChapterId, setFocusedChapterId] = useState<string | null>(null);
 
@@ -294,6 +305,23 @@ export const SelectTab: React.FC<SelectTabProps> = ({
 		previewState.refetch();
 	}, [queryClient, previewState]);
 
+	const handleQuickScanManga = useCallback(
+		async (mangaId: string) => {
+			await semanticApi.startCurationScan({ manga_ids: [mangaId] });
+			handleOverridden();
+		},
+		[handleOverridden],
+	);
+
+	const desktopBuilderGridClass =
+		showSourceTree && showBasket
+			? "lg:grid-cols-[244px_minmax(0,1fr)] xl:grid-cols-[232px_minmax(0,1fr)_248px] 2xl:grid-cols-[272px_minmax(0,1fr)_280px]"
+			: showSourceTree && !showBasket
+				? "lg:grid-cols-[244px_minmax(0,1fr)] xl:grid-cols-[264px_minmax(0,1fr)]"
+				: !showSourceTree && showBasket
+					? "xl:grid-cols-[minmax(0,1fr)_280px]"
+					: "grid-cols-1";
+
 	const handleClearAll = () => {
 		setMangaDrafts({});
 		setIncludedPageUids([]);
@@ -315,7 +343,7 @@ export const SelectTab: React.FC<SelectTabProps> = ({
 	return (
 		<div className="space-y-4 pb-20 lg:pb-0">
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2">
 					<Button
 						type="button"
 						size="sm"
@@ -335,11 +363,58 @@ export const SelectTab: React.FC<SelectTabProps> = ({
 						Tập đã lưu ({pageSetsHook.pageSets.length})
 					</Button>
 				</div>
-				{chapterPageHits.length > 0 && (
-					<span className="text-xs text-muted-foreground">
-						Đã nạp {chapterPageHits.length} trang từ tìm kiếm Panel Words
-					</span>
-				)}
+				<div className="flex flex-wrap items-center gap-2">
+					{chapterPageHits.length > 0 && (
+						<span className="text-xs text-muted-foreground">
+							Đã nạp {chapterPageHits.length} trang từ tìm kiếm Panel Words
+						</span>
+					)}
+					{subView === "builder" && (
+						<div className="hidden lg:flex items-center gap-1.5">
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								onClick={() => setShowSourceTree((v) => !v)}
+							>
+								{showSourceTree ? (
+									<PanelLeftClose
+										className="mr-1.5 h-3.5 w-3.5"
+										aria-hidden="true"
+									/>
+								) : (
+									<PanelLeftOpen
+										className="mr-1.5 h-3.5 w-3.5"
+										aria-hidden="true"
+									/>
+								)}
+								{showSourceTree ? "Ẩn cây nguồn" : "Hiện cây nguồn"}
+							</Button>
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								className="hidden xl:inline-flex"
+								onClick={() => setShowBasket((v) => !v)}
+							>
+								{showBasket ? (
+									<PanelRightClose
+										className="mr-1.5 h-3.5 w-3.5"
+										aria-hidden="true"
+									/>
+								) : (
+									<PanelRightOpen
+										className="mr-1.5 h-3.5 w-3.5"
+										aria-hidden="true"
+									/>
+								)}
+								{showBasket
+									? "Ẩn giỏ"
+									: `Hiện giỏ (${previewState.preview?.totals.selectable ?? 0})`}
+							</Button>
+						</div>
+					)}
+				</div>
 			</div>
 
 			{subView === "sets" ? (
@@ -368,58 +443,60 @@ export const SelectTab: React.FC<SelectTabProps> = ({
 					}}
 				/>
 			) : (
-				<div className="grid grid-cols-1 gap-4 lg:grid-cols-[290px_1fr_300px]">
-					<SourceTree
-						mangaDrafts={mangaDrafts}
-						focusedMangaId={focusedManga?.id ?? null}
-						focusedChapterId={focusedChapterId}
-						pinnedManga={focusedManga}
-						autoExpandMangaId={initialMangaId ?? null}
-						includeReview={includeReview}
-						sample={sample}
-						selectedPageSetIds={selectedPageSetIds}
-						pageSets={pageSetsHook.pageSets}
-						onToggleManga={(manga, checked) => {
-							setFocusedManga(manga);
-							setFocusedChapterId(null);
-							setMangaDrafts((prev) => {
-								const next = { ...prev };
-								if (checked) {
-									if (!next[manga.id]) {
-										next[manga.id] = createDefaultMangaDraft(
-											manga.id,
-											manga.title,
-										);
+				<div className={`grid grid-cols-1 gap-4 ${desktopBuilderGridClass}`}>
+					{showSourceTree && (
+						<SourceTree
+							mangaDrafts={mangaDrafts}
+							focusedMangaId={focusedManga?.id ?? null}
+							focusedChapterId={focusedChapterId}
+							pinnedManga={focusedManga}
+							autoExpandMangaId={initialMangaId ?? null}
+							includeReview={includeReview}
+							sample={sample}
+							selectedPageSetIds={selectedPageSetIds}
+							pageSets={pageSetsHook.pageSets}
+							onToggleManga={(manga, checked) => {
+								setFocusedManga(manga);
+								setFocusedChapterId(null);
+								setMangaDrafts((prev) => {
+									const next = { ...prev };
+									if (checked) {
+										if (!next[manga.id]) {
+											next[manga.id] = createDefaultMangaDraft(
+												manga.id,
+												manga.title,
+											);
+										}
+									} else {
+										delete next[manga.id];
 									}
-								} else {
-									delete next[manga.id];
-								}
-								return next;
-							});
-						}}
-						onUpdateMangaDraft={(mangaId, updater) => {
-							setMangaDrafts((prev) => {
-								const existing = prev[mangaId];
-								if (!existing) return prev;
-								return { ...prev, [mangaId]: updater(existing) };
-							});
-						}}
-						onFocusManga={(manga, chapterId = null) => {
-							setFocusedManga(manga);
-							setFocusedChapterId(chapterId);
-						}}
-						onIncludeReviewChange={setIncludeReview}
-						onSampleChange={setSample}
-						onTogglePageSet={(setId, checked) => {
-							setSelectedPageSetIds((prev) =>
-								checked
-									? prev.includes(setId)
-										? prev
-										: [...prev, setId]
-									: prev.filter((id) => id !== setId),
-							);
-						}}
-					/>
+									return next;
+								});
+							}}
+							onUpdateMangaDraft={(mangaId, updater) => {
+								setMangaDrafts((prev) => {
+									const existing = prev[mangaId];
+									if (!existing) return prev;
+									return { ...prev, [mangaId]: updater(existing) };
+								});
+							}}
+							onFocusManga={(manga, chapterId = null) => {
+								setFocusedManga(manga);
+								setFocusedChapterId(chapterId);
+							}}
+							onIncludeReviewChange={setIncludeReview}
+							onSampleChange={setSample}
+							onTogglePageSet={(setId, checked) => {
+								setSelectedPageSetIds((prev) =>
+									checked
+										? prev.includes(setId)
+											? prev
+											: [...prev, setId]
+										: prev.filter((id) => id !== setId),
+								);
+							}}
+						/>
+					)}
 
 					<PageGrid
 						focusedMangaId={focusedManga?.id ?? null}
@@ -436,6 +513,8 @@ export const SelectTab: React.FC<SelectTabProps> = ({
 						onLoadMore={() => void handleLoadMoreGrid()}
 						onRetry={() => void gridQuery.refetch()}
 						onOverridden={handleOverridden}
+						onQuickScanManga={handleQuickScanManga}
+						onGoCuration={onGoCuration}
 					/>
 
 					<SelectionBasket
@@ -444,6 +523,7 @@ export const SelectTab: React.FC<SelectTabProps> = ({
 						isLoading={previewState.isLoading}
 						error={previewState.error}
 						maxPages={maxPages}
+						desktopVisible={showBasket}
 						onClearAll={handleClearAll}
 						onSavePageSet={async (payload) => {
 							await pageSetsHook.createPageSet.mutateAsync(payload);

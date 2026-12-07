@@ -9,6 +9,8 @@ import {
 	Languages,
 	Menu,
 	Microscope,
+	PanelLeftClose,
+	PanelLeftOpen,
 	RefreshCw,
 	Save,
 	ScanSearch,
@@ -46,6 +48,24 @@ import ThemeToggle from "../ui/ThemeToggle";
 export const Layout: React.FC = () => {
 	const location = useLocation();
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
+	const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+		try {
+			return localStorage.getItem("manga_sidebar_collapsed") === "true";
+		} catch {
+			return false;
+		}
+	});
+	const toggleSidebarCollapsed = () => {
+		setSidebarCollapsed((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem("manga_sidebar_collapsed", String(next));
+			} catch {
+				// ignore storage failures
+			}
+			return next;
+		});
+	};
 	const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 	const [semanticEnabled, setSemanticEnabled] = useState(false);
 	const [semanticDraftEnabled, setSemanticDraftEnabled] = useState<
@@ -184,12 +204,16 @@ export const Layout: React.FC = () => {
 			{/* Sidebar */}
 			<aside
 				id="main-navigation"
-				className={`w-64 bg-[var(--bg-card)] border-r border-[var(--border-primary)] flex flex-col fixed h-full z-40 transition-transform md:translate-x-0 md:visible ${mobileNavOpen ? "translate-x-0 visible" : "-translate-x-full invisible"}`}
+				className={`w-64 ${sidebarCollapsed ? "md:w-[72px]" : "md:w-64"} bg-[var(--bg-card)] border-r border-[var(--border-primary)] flex flex-col fixed h-full z-40 transition-all duration-200 md:translate-x-0 md:visible ${mobileNavOpen ? "translate-x-0 visible" : "-translate-x-full invisible"}`}
 			>
 				{/* Brand */}
-				<div className="p-6 border-b border-[var(--border-primary)] flex items-center space-x-3">
-					<BookOpen className="text-[var(--brand-orange)]" size={28} />
-					<span className="font-spartan text-xl font-bold tracking-tight">
+				<div
+					className={`p-6 ${sidebarCollapsed ? "md:px-0 md:justify-center" : ""} border-b border-[var(--border-primary)] flex items-center space-x-3 ${sidebarCollapsed ? "md:space-x-0" : ""}`}
+				>
+					<BookOpen className="text-[var(--brand-orange)] shrink-0" size={28} />
+					<span
+						className={`font-spartan text-xl font-bold tracking-tight ${sidebarCollapsed ? "md:hidden" : ""}`}
+					>
 						Manga<span className="text-[var(--brand-orange)]">List</span>
 					</span>
 				</div>
@@ -198,188 +222,146 @@ export const Layout: React.FC = () => {
 				<nav
 					aria-label="Điều hướng chính"
 					onClick={() => setMobileNavOpen(false)}
-					className="flex-1 p-4 space-y-2 overflow-y-auto"
+					className={`flex-1 p-4 ${sidebarCollapsed ? "md:px-2" : ""} space-y-2 overflow-y-auto`}
 				>
-					<NavLink
-						to="/"
-						className={({ isActive }) =>
-							`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
-								isActive
-									? "bg-[var(--brand-orange)] text-white"
-									: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-							}`
-						}
-					>
-						<Compass size={20} />
-						<span>Manga Library</span>
-					</NavLink>
-
-					<NavLink
-						to="/panel-words-detector"
-						className={({ isActive }) =>
-							`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
-								isActive
-									? "bg-[var(--brand-orange)] text-white"
-									: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-							}`
-						}
-					>
-						<ScanSearch size={20} />
-						<span>Panel Words Detector</span>
-					</NavLink>
-
-					<NavLink
-						to="/translation"
-						className={({ isActive }) =>
-							`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
-								isActive
-									? "bg-[var(--brand-orange)] text-white"
-									: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-							}`
-						}
-					>
-						<Languages size={20} />
-						<span>Translation Studio</span>
-					</NavLink>
-
-					{semanticEnabled && (
+					{[
+						{
+							to: "/",
+							label: "Manga Library",
+							icon: <Compass size={20} className="shrink-0" />,
+						},
+						{
+							to: "/panel-words-detector",
+							label: "Panel Words Detector",
+							icon: <ScanSearch size={20} className="shrink-0" />,
+						},
+						{
+							to: "/translation",
+							label: "Translation Studio",
+							icon: <Languages size={20} className="shrink-0" />,
+						},
+						...(semanticEnabled
+							? [
+									{
+										to: "/semantic-lab",
+										label: "Phòng đặc trưng",
+										icon: <Microscope size={20} className="shrink-0" />,
+									},
+								]
+							: []),
+						{
+							to: "/analytics",
+							label: "Analytics",
+							icon: <BarChart3 size={20} className="shrink-0" />,
+						},
+						{
+							to: "/tags",
+							label: "Manage Tags",
+							icon: <Tag size={20} className="shrink-0" />,
+						},
+						{
+							to: "/tools",
+							label: "Image Tools",
+							icon: <Wrench size={20} className="shrink-0" />,
+						},
+						{
+							to: "/downloads",
+							label: "Downloads",
+							icon: <DownloadCloud size={20} className="shrink-0" />,
+						},
+						{
+							to: "/sync",
+							label: "Sync Manager",
+							icon: <RefreshCw size={20} className="shrink-0" />,
+						},
+						{
+							to: "/datalake-pool",
+							label: "Storage Pool (ETL)",
+							icon: <Database size={20} className="shrink-0" />,
+						},
+						{
+							to: "/audit-logs",
+							label: "Audit Logs",
+							icon: <History size={20} className="shrink-0" />,
+						},
+					].map((item) => (
 						<NavLink
-							to="/semantic-lab"
+							key={item.to}
+							to={item.to}
+							title={sidebarCollapsed ? item.label : undefined}
+							aria-label={item.label}
 							className={({ isActive }) =>
 								`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
+									sidebarCollapsed
+										? "md:justify-center md:space-x-0 md:px-0"
+										: ""
+								} ${
 									isActive
 										? "bg-[var(--brand-orange)] text-white"
 										: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
 								}`
 							}
 						>
-							<Microscope size={20} />
-							<span>Phòng đặc trưng</span>
+							{item.icon}
+							<span className={sidebarCollapsed ? "md:hidden" : undefined}>
+								{item.label}
+							</span>
 						</NavLink>
-					)}
-
-					<NavLink
-						to="/analytics"
-						className={({ isActive }) =>
-							`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
-								isActive
-									? "bg-[var(--brand-orange)] text-white"
-									: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-							}`
-						}
-					>
-						<BarChart3 size={20} />
-						<span>Analytics</span>
-					</NavLink>
-
-					<NavLink
-						to="/tags"
-						className={({ isActive }) =>
-							`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
-								isActive
-									? "bg-[var(--brand-orange)] text-white"
-									: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-							}`
-						}
-					>
-						<Tag size={20} />
-						<span>Manage Tags</span>
-					</NavLink>
-
-					<NavLink
-						to="/tools"
-						className={({ isActive }) =>
-							`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
-								isActive
-									? "bg-[var(--brand-orange)] text-white"
-									: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-							}`
-						}
-					>
-						<Wrench size={20} />
-						<span>Image Tools</span>
-					</NavLink>
-
-					<NavLink
-						to="/downloads"
-						className={({ isActive }) =>
-							`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
-								isActive
-									? "bg-[var(--brand-orange)] text-white"
-									: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-							}`
-						}
-					>
-						<DownloadCloud size={20} />
-						<span>Downloads</span>
-					</NavLink>
-
-					<NavLink
-						to="/sync"
-						className={({ isActive }) =>
-							`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
-								isActive
-									? "bg-[var(--brand-orange)] text-white"
-									: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-							}`
-						}
-					>
-						<RefreshCw size={20} />
-						<span>Sync Manager</span>
-					</NavLink>
-
-					<NavLink
-						to="/datalake-pool"
-						className={({ isActive }) =>
-							`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
-								isActive
-									? "bg-[var(--brand-orange)] text-white"
-									: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-							}`
-						}
-					>
-						<Database size={20} />
-						<span>Storage Pool (ETL)</span>
-					</NavLink>
-
-					<NavLink
-						to="/audit-logs"
-						className={({ isActive }) =>
-							`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
-								isActive
-									? "bg-[var(--brand-orange)] text-white"
-									: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-							}`
-						}
-					>
-						<History size={20} />
-						<span>Audit Logs</span>
-					</NavLink>
+					))}
 				</nav>
 
 				{/* Footer */}
-				<div className="p-4 border-t border-[var(--border-primary)] text-xs text-[var(--text-secondary)] text-center">
+				<div
+					className={`p-4 border-t border-[var(--border-primary)] text-xs text-[var(--text-secondary)] text-center ${sidebarCollapsed ? "md:hidden" : ""}`}
+				>
 					Manga Reviews Manager v1.0
 				</div>
 			</aside>
 
 			{/* Main Content Area */}
-			<div className="flex-1 min-w-0 flex flex-col md:ml-64 min-h-screen">
+			<div
+				className={`flex-1 min-w-0 flex flex-col transition-[margin] duration-200 ${sidebarCollapsed ? "md:ml-[72px]" : "md:ml-64"} min-h-screen`}
+			>
 				{/* Header */}
-				<header className="h-16 bg-[var(--bg-card)] border-b border-[var(--border-primary)] px-4 sm:px-8 flex items-center justify-between sticky top-0 z-20">
-					<button
-						type="button"
-						aria-label="Mở menu"
-						aria-controls="main-navigation"
-						aria-expanded={mobileNavOpen}
-						onClick={() => setMobileNavOpen(!mobileNavOpen)}
-						className="p-2 md:hidden"
-					>
-						<Menu size={22} />
-					</button>
-					<h2 className="font-spartan text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-						Dashboard
-					</h2>
+				<header className="h-16 bg-[var(--bg-card)] border-b border-[var(--border-primary)] px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20">
+					<div className="flex items-center gap-2">
+						<button
+							type="button"
+							aria-label="Mở menu"
+							aria-controls="main-navigation"
+							aria-expanded={mobileNavOpen}
+							onClick={() => setMobileNavOpen(!mobileNavOpen)}
+							className="p-2 md:hidden"
+						>
+							<Menu size={22} />
+						</button>
+						<button
+							type="button"
+							aria-label={
+								sidebarCollapsed
+									? "Mở rộng thanh điều hướng"
+									: "Thu gọn thanh điều hướng"
+							}
+							aria-controls="main-navigation"
+							aria-expanded={!sidebarCollapsed}
+							title={
+								sidebarCollapsed
+									? "Mở rộng thanh điều hướng"
+									: "Thu gọn thanh điều hướng"
+							}
+							onClick={toggleSidebarCollapsed}
+							className="hidden md:inline-flex items-center justify-center p-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+						>
+							{sidebarCollapsed ? (
+								<PanelLeftOpen size={20} />
+							) : (
+								<PanelLeftClose size={20} />
+							)}
+						</button>
+						<h2 className="font-spartan text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+							Dashboard
+						</h2>
+					</div>
 					<div className="flex items-center space-x-4">
 						<ThemeToggle />
 						<button
@@ -402,7 +384,7 @@ export const Layout: React.FC = () => {
 				</header>
 
 				{/* Page View */}
-				<main className="flex-1 min-w-0 p-3 sm:p-5 lg:p-8">
+				<main className="flex-1 min-w-0 p-3 sm:p-4 lg:p-6">
 					<Suspense fallback={<DefaultPageSkeleton />}>
 						<PageTransition pageKey={location.pathname}>
 							<Outlet />
@@ -475,7 +457,7 @@ export const Layout: React.FC = () => {
 											Blur NSFW or selected tag covers while browsing.
 										</span>
 									</div>
-									<label className="relative inline-flex items-center cursor-pointer select-none">
+									<label className="relative inline-flex items-center cursor-pointer select-none has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
 										<input
 											type="checkbox"
 											checked={tempBlurSettings?.enabled || false}
@@ -503,7 +485,7 @@ export const Layout: React.FC = () => {
 														Blur or hide your scores during live stream.
 													</span>
 												</div>
-												<label className="relative inline-flex items-center cursor-pointer select-none">
+												<label className="relative inline-flex items-center cursor-pointer select-none has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
 													<input
 														type="checkbox"
 														checked={tempBlurSettings.hideRating || false}
@@ -667,7 +649,7 @@ export const Layout: React.FC = () => {
 											trên GUI.
 										</span>
 									</div>
-									<label className="relative inline-flex items-center cursor-pointer select-none">
+									<label className="relative inline-flex items-center cursor-pointer select-none has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
 										<input
 											id="global-semantic-toggle"
 											type="checkbox"

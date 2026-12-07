@@ -378,7 +378,7 @@ export const MetadataComparisonDrawer: React.FC<
 							</div>
 
 							{/* Diff Table */}
-							<div className="border border-border rounded-lg overflow-hidden">
+							<div className="border border-border rounded-lg overflow-x-auto">
 								<table className="w-full text-left text-sm border-collapse">
 									<thead>
 										<tr className="bg-muted/50 border-b border-border text-xs text-muted-foreground font-medium">
@@ -442,7 +442,7 @@ export const MetadataComparisonDrawer: React.FC<
 															onChange={() =>
 																handleToggleAccept(diff.field_path)
 															}
-															className="w-4 h-4 rounded border-border text-[var(--brand-orange)] focus:ring-[var(--brand-orange)] disabled:opacity-30 cursor-pointer"
+															className="w-4 h-4 rounded border-border text-[var(--brand-orange)] focus:ring-[var(--brand-orange)] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
 														/>
 													</td>
 

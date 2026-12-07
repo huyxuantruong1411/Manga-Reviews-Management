@@ -3,10 +3,12 @@ import {
 	AlertTriangle,
 	Calculator,
 	CheckCircle2,
+	FilterX,
 	HelpCircle,
 	Lock,
 	Play,
 	RefreshCw,
+	Search,
 	ShieldAlert,
 	Sparkles,
 } from "lucide-react";
@@ -149,6 +151,10 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
 	const [externalConfirmed, setExternalConfirmed] = useState(false);
 	const [planPreview, setPlanPreview] = useState<SemanticJobDTO | null>(null);
 	const [actionError, setActionError] = useState<string | null>(null);
+	const [stageSearch, setStageSearch] = useState("");
+	const [stageStatusFilter, setStageStatusFilter] = useState<
+		"all" | "ready" | "selected" | "locked"
+	>("all");
 
 	const stageMap = useMemo(() => {
 		const m = new Map<string, CapabilityStage>();
@@ -271,11 +277,31 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
 	};
 
 	const groupedStages = useMemo(() => {
+		const q = stageSearch.trim().toLowerCase();
 		return GROUP_LABELS.map((grp) => ({
 			...grp,
-			items: capabilities.stages.filter((s) => s.key.startsWith(grp.prefix)),
+			items: capabilities.stages.filter((s) => {
+				if (!s.key.startsWith(grp.prefix)) return false;
+				const runnable = isStageRunnable(s);
+				const isPicked =
+					requestedStages.includes(s.key) ||
+					(requiredByMap.get(s.key)?.length ?? 0) > 0;
+				if (stageStatusFilter === "ready" && !runnable) return false;
+				if (stageStatusFilter === "locked" && runnable) return false;
+				if (stageStatusFilter === "selected" && !isPicked) return false;
+				if (!q) return true;
+				return (
+					s.key.toLowerCase().includes(q) || s.title.toLowerCase().includes(q)
+				);
+			}),
 		})).filter((g) => g.items.length > 0);
-	}, [capabilities.stages]);
+	}, [
+		capabilities.stages,
+		stageSearch,
+		stageStatusFilter,
+		requestedStages,
+		requiredByMap,
+	]);
 
 	if (pageSetsQuery.isLoading) {
 		return (
@@ -635,102 +661,169 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
 					</div>
 				</CardHeader>
 				<CardContent className="space-y-5">
-					{groupedStages.map((grp) => (
-						<div key={grp.prefix} className="space-y-2">
-							<h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-								{grp.title}
-							</h3>
-							<div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-								{grp.items.map((stage) => {
-									const runnable = isStageRunnable(stage);
-									const directChecked = requestedStages.includes(stage.key);
-									const reqByOwners = requiredByMap.get(stage.key) ?? [];
-									const autoLocked = reqByOwners.length > 0 && !directChecked;
-									const isChecked = directChecked || autoLocked;
+					<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 p-2.5">
+						<div className="relative flex-1 min-w-52">
+							<Search
+								className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground"
+								aria-hidden="true"
+							/>
+							<Input
+								value={stageSearch}
+								onChange={(e) => setStageSearch(e.target.value)}
+								placeholder="Tìm stage (VD: vis.tone_motion, ocr, vlm)…"
+								aria-label="Tìm stage trích xuất"
+								className="h-8 pl-8 text-xs"
+							/>
+						</div>
+						<div className="flex flex-wrap items-center gap-1.5">
+							{(
+								[
+									{ key: "all", label: "Tất cả" },
+									{ key: "ready", label: "Sẵn sàng" },
+									{ key: "selected", label: "Đã chọn" },
+									{ key: "locked", label: "Đang khóa" },
+								] as const
+							).map((opt) => (
+								<button
+									key={opt.key}
+									type="button"
+									aria-pressed={stageStatusFilter === opt.key}
+									onClick={() => setStageStatusFilter(opt.key)}
+									className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+										stageStatusFilter === opt.key
+											? "border-brand-orange bg-brand-orange/15 text-foreground font-semibold"
+											: "border-border bg-card text-muted-foreground hover:text-foreground"
+									}`}
+								>
+									{opt.label}
+								</button>
+							))}
+						</div>
+					</div>
 
-									return (
-										<div
-											key={stage.key}
-											className={`flex items-start justify-between gap-3 rounded-lg border p-3 ${
-												runnable
-													? "border-border bg-card"
-													: "border-border/60 bg-muted/40"
-											}`}
-										>
-											<div className="flex items-start gap-2.5 min-w-0">
-												<Checkbox
-													id={`stage-pick-${stage.key}`}
-													checked={isChecked}
-													disabled={!runnable || autoLocked}
-													onCheckedChange={(c) =>
-														toggleRequestedStage(stage.key, Boolean(c))
-													}
-													aria-label={`Chọn stage ${stage.key}`}
-												/>
-												<div className="space-y-1 min-w-0">
-													<div className="flex flex-wrap items-center gap-1.5">
-														<label
-															htmlFor={`stage-pick-${stage.key}`}
-															className="font-mono text-xs font-semibold cursor-pointer"
-														>
-															{stage.key}
-														</label>
-														<ModeBadge mode={stage.mode} />
-														{autoLocked && (
-															<Badge variant="outline" className="text-[11px]">
-																Bắt buộc bởi {reqByOwners[0]}
-															</Badge>
-														)}
+					{groupedStages.length === 0 ? (
+						<div className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-border py-8 text-center text-xs">
+							<p className="text-muted-foreground">
+								Không tìm thấy stage nào khớp từ khóa hoặc bộ lọc.
+							</p>
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								onClick={() => {
+									setStageSearch("");
+									setStageStatusFilter("all");
+								}}
+							>
+								<FilterX className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+								Xóa bộ lọc
+							</Button>
+						</div>
+					) : (
+						groupedStages.map((grp) => (
+							<div key={grp.prefix} className="space-y-2">
+								<h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+									{grp.title}
+								</h3>
+								<div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+									{grp.items.map((stage) => {
+										const runnable = isStageRunnable(stage);
+										const directChecked = requestedStages.includes(stage.key);
+										const reqByOwners = requiredByMap.get(stage.key) ?? [];
+										const autoLocked = reqByOwners.length > 0 && !directChecked;
+										const isChecked = directChecked || autoLocked;
+
+										return (
+											<div
+												key={stage.key}
+												className={`flex items-start justify-between gap-3 rounded-lg border p-3 ${
+													runnable
+														? "border-border bg-card"
+														: "border-border/60 bg-muted/40"
+												}`}
+											>
+												<div className="flex items-start gap-2.5 min-w-0">
+													<Checkbox
+														id={`stage-pick-${stage.key}`}
+														checked={isChecked}
+														disabled={!runnable || autoLocked}
+														onCheckedChange={(c) =>
+															toggleRequestedStage(stage.key, Boolean(c))
+														}
+														aria-label={`Chọn stage ${stage.key}`}
+													/>
+													<div className="space-y-1 min-w-0">
+														<div className="flex flex-wrap items-center gap-1.5">
+															<label
+																htmlFor={`stage-pick-${stage.key}`}
+																className={`font-mono text-xs font-semibold ${
+																	!runnable || autoLocked
+																		? "cursor-not-allowed opacity-70"
+																		: "cursor-pointer"
+																}`}
+															>
+																{stage.key}
+															</label>
+															<ModeBadge mode={stage.mode} />
+															{autoLocked && (
+																<Badge
+																	variant="outline"
+																	className="text-[11px]"
+																>
+																	Bắt buộc bởi {reqByOwners[0]}
+																</Badge>
+															)}
+														</div>
+														<p className="text-xs text-foreground/80">
+															{stage.title}
+														</p>
 													</div>
-													<p className="text-xs text-foreground/80">
-														{stage.title}
-													</p>
+												</div>
+
+												<div className="flex items-center gap-1.5 shrink-0">
+													{!runnable && (
+														<Lock
+															className="h-3.5 w-3.5 text-muted-foreground"
+															aria-hidden="true"
+														/>
+													)}
+													<StageBadge status={stage.status} />
+													{stage.reasons.length > 0 && (
+														<Popover>
+															<PopoverTrigger asChild>
+																<Button
+																	type="button"
+																	variant="ghost"
+																	size="icon"
+																	className="h-8 w-8"
+																	aria-label={`Xem lý do trạng thái của ${stage.key}`}
+																>
+																	<HelpCircle
+																		className="h-4 w-4"
+																		aria-hidden="true"
+																	/>
+																</Button>
+															</PopoverTrigger>
+															<PopoverContent className="w-72 text-xs space-y-1.5">
+																<p className="font-semibold">
+																	Chi tiết trạng thái {stage.key}
+																</p>
+																<ul className="list-disc pl-4 space-y-1 text-muted-foreground">
+																	{stage.reasons.map((r) => (
+																		<li key={r}>{formatReasonText(r)}</li>
+																	))}
+																</ul>
+															</PopoverContent>
+														</Popover>
+													)}
 												</div>
 											</div>
-
-											<div className="flex items-center gap-1.5 shrink-0">
-												{!runnable && (
-													<Lock
-														className="h-3.5 w-3.5 text-muted-foreground"
-														aria-hidden="true"
-													/>
-												)}
-												<StageBadge status={stage.status} />
-												{stage.reasons.length > 0 && (
-													<Popover>
-														<PopoverTrigger asChild>
-															<Button
-																type="button"
-																variant="ghost"
-																size="icon"
-																className="h-8 w-8"
-																aria-label={`Xem lý do trạng thái của ${stage.key}`}
-															>
-																<HelpCircle
-																	className="h-4 w-4"
-																	aria-hidden="true"
-																/>
-															</Button>
-														</PopoverTrigger>
-														<PopoverContent className="w-72 text-xs space-y-1.5">
-															<p className="font-semibold">
-																Chi tiết trạng thái {stage.key}
-															</p>
-															<ul className="list-disc pl-4 space-y-1 text-muted-foreground">
-																{stage.reasons.map((r) => (
-																	<li key={r}>{formatReasonText(r)}</li>
-																))}
-															</ul>
-														</PopoverContent>
-													</Popover>
-												)}
-											</div>
-										</div>
-									);
-								})}
+										);
+									})}
+								</div>
 							</div>
-						</div>
-					))}
+						))
+					)}
 				</CardContent>
 			</Card>
 

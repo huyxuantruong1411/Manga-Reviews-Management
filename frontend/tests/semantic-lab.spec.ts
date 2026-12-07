@@ -3179,3 +3179,152 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		await expect(page.getByText(/\/metrics\/stages/)).toBeVisible();
 	});
 });
+
+test.describe("Cursor & Clickable UX Affordance", () => {
+	async function getCursorState(locator: import("@playwright/test").Locator) {
+		return locator.evaluate((el) => {
+			const style = el.ownerDocument.defaultView?.getComputedStyle(el);
+			return {
+				cursor: style?.cursor ?? "",
+				pointerEvents: style?.pointerEvents ?? "",
+			};
+		});
+	}
+
+	test("displays pointer on clickable controls, not-allowed on disabled controls, and default on static content", async ({
+		page,
+	}) => {
+		await setupSemanticMockRoutes(page, { semanticEnabled: true });
+		await openSemanticLab(page, "/semantic-lab?tab=curation");
+
+		// 1. Active vs inactive tabs & static heading
+		const activeTab = page.getByRole("tab", { name: "1. Tinh tuyển" });
+		const inactiveTab = page.getByRole("tab", { name: "3. Trích xuất" });
+		const pageHeading = page.getByRole("heading", {
+			name: "Phòng đặc trưng ngữ nghĩa",
+		});
+
+		await expect(activeTab).toHaveAttribute("data-state", "active");
+		expect(await getCursorState(activeTab)).toMatchObject({
+			cursor: "default",
+		});
+		expect(await getCursorState(inactiveTab)).toMatchObject({
+			cursor: "pointer",
+		});
+		const headingCursor = await getCursorState(pageHeading);
+		expect(headingCursor.cursor).not.toBe("pointer");
+		expect(headingCursor.cursor).not.toBe("not-allowed");
+
+		// 2. Enabled CTA button & AutoPipelineDialog controls
+		const autoPipelineBtn = page
+			.getByRole("button", { name: "Chạy trọn gói" })
+			.first();
+		expect(await getCursorState(autoPipelineBtn)).toMatchObject({
+			cursor: "pointer",
+		});
+		await autoPipelineBtn.click();
+
+		const dialog = page.getByRole("dialog");
+		await expect(dialog).toBeVisible();
+
+		const selectedChapsBtn = dialog.getByRole("button", {
+			name: "Chọn chương cụ thể",
+		});
+		await expect(selectedChapsBtn).toBeDisabled();
+		expect(await getCursorState(selectedChapsBtn)).toEqual({
+			cursor: "not-allowed",
+			pointerEvents: "auto",
+		});
+
+		const allChapsBtn = dialog.getByRole("button", { name: "Tất cả chương" });
+		await expect(allChapsBtn).toBeEnabled();
+		expect(await getCursorState(allChapsBtn)).toMatchObject({
+			cursor: "pointer",
+		});
+
+		const runCurCheckbox = dialog.locator("#pipe-run-cur");
+		await expect(runCurCheckbox).toBeChecked();
+		await runCurCheckbox.click();
+		const forceCurCheckbox = dialog.locator("#pipe-force-cur");
+		const forceCurLabel = dialog.locator('label[for="pipe-force-cur"]');
+		await expect(forceCurCheckbox).toBeDisabled();
+		expect(await getCursorState(forceCurCheckbox)).toEqual({
+			cursor: "not-allowed",
+			pointerEvents: "auto",
+		});
+		expect(await getCursorState(forceCurLabel)).toMatchObject({
+			cursor: "not-allowed",
+		});
+
+		const reviewSelectTrigger = dialog.getByRole("combobox", {
+			name: "Chính sách trang REVIEW",
+		});
+		expect(await getCursorState(reviewSelectTrigger)).toMatchObject({
+			cursor: "pointer",
+		});
+		await reviewSelectTrigger.click();
+		const firstSelectItem = page.locator('[data-slot="select-item"]').first();
+		await expect(firstSelectItem).toBeVisible();
+		expect(await getCursorState(firstSelectItem)).toMatchObject({
+			cursor: "pointer",
+		});
+		await page.keyboard.press("Escape");
+		await page.keyboard.press("Escape");
+		await expect(dialog).toBeHidden();
+
+		// 3. Tab 2 (Chọn trang): locked PageCell vs inner active button vs selectable thumbnail
+		await page.getByRole("tab", { name: "2. Chọn trang" }).click();
+		await page.getByRole("button", { name: "Chainsaw Man" }).click();
+		const lockedCell = page.locator('[data-page-uid="uid-grid-2-locked"]');
+		const unlockedCell = page.locator('[data-page-uid="uid-grid-1"]');
+		await expect(lockedCell).toBeVisible();
+		await expect(unlockedCell).toBeVisible();
+
+		expect(await getCursorState(lockedCell)).toMatchObject({
+			cursor: "default",
+		});
+		const lockedThumbBtn = lockedCell.getByRole("button", { name: /đã khóa/ });
+		await expect(lockedThumbBtn).toBeDisabled();
+		expect(await getCursorState(lockedThumbBtn)).toEqual({
+			cursor: "not-allowed",
+			pointerEvents: "auto",
+		});
+		const lockedZoomBtn = lockedCell.getByRole("button", {
+			name: /Phóng to trang/,
+		});
+		expect(await getCursorState(lockedZoomBtn)).toMatchObject({
+			cursor: "pointer",
+		});
+		const unlockedThumbBtn = unlockedCell.getByRole("button", {
+			name: "Chọn trang 1 chương 1",
+		});
+		expect(await getCursorState(unlockedThumbBtn)).toMatchObject({
+			cursor: "pointer",
+		});
+
+		// 4. Tab 3 (Trích xuất): enabled stage checkbox/label vs disabled stage checkbox/label
+		await page.getByRole("tab", { name: "3. Trích xuất" }).click();
+		const toneMotionCheckbox = page.locator("#stage-pick-vis\\.tone_motion");
+		const toneMotionLabel = page.locator(
+			'label[for="stage-pick-vis\\.tone_motion"]',
+		);
+		await expect(toneMotionCheckbox).toBeEnabled({ timeout: 10000 });
+		expect(await getCursorState(toneMotionCheckbox)).toMatchObject({
+			cursor: "pointer",
+		});
+		expect(await getCursorState(toneMotionLabel)).toMatchObject({
+			cursor: "pointer",
+		});
+
+		const siglipCheckbox = page.locator("#stage-pick-vis\\.siglip2");
+		const siglipLabel = page.locator('label[for="stage-pick-vis\\.siglip2"]');
+		await expect(siglipCheckbox).toBeDisabled();
+		expect(await getCursorState(siglipCheckbox)).toEqual({
+			cursor: "not-allowed",
+			pointerEvents: "auto",
+		});
+		expect(await getCursorState(siglipLabel)).toMatchObject({
+			cursor: "not-allowed",
+		});
+	});
+});

@@ -3909,7 +3909,7 @@ export const SyncManagerPage: React.FC = () => {
 											/>
 											<span>Manual Trigger</span>
 										</label>
-										<label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] cursor-pointer">
+										<label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] cursor-not-allowed opacity-50">
 											<input
 												type="radio"
 												name="scheduleType"

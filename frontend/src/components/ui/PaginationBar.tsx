@@ -104,7 +104,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
 						onClick={() => onPageChange(1)}
 						aria-label="Trang đầu"
 						title="Trang đầu"
-						className={`${btnSizeClass} flex items-center justify-center rounded-xl border border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400 hover:text-[var(--text-primary)] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)]`}
+						className={`${btnSizeClass} flex items-center justify-center rounded-xl border border-[var(--border-primary)] text-[var(--text-secondary)] not-disabled:hover:border-zinc-400 not-disabled:hover:text-[var(--text-primary)] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)]`}
 					>
 						<ChevronsLeft size={14} />
 					</button>
@@ -114,7 +114,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
 						onClick={() => onPageChange(safePage - 1)}
 						aria-label="Trang trước"
 						title="Trang trước"
-						className={`${btnSizeClass} flex items-center justify-center rounded-xl border border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400 hover:text-[var(--text-primary)] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)]`}
+						className={`${btnSizeClass} flex items-center justify-center rounded-xl border border-[var(--border-primary)] text-[var(--text-secondary)] not-disabled:hover:border-zinc-400 not-disabled:hover:text-[var(--text-primary)] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)]`}
 					>
 						<ChevronLeft size={14} />
 					</button>
@@ -137,10 +137,10 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
 								type="button"
 								onClick={() => onPageChange(token)}
 								aria-current={isCurrent ? "page" : undefined}
-								className={`${btnSizeClass} px-2 flex items-center justify-center rounded-xl font-bold tabular-nums transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)] ${
+								className={`${btnSizeClass} px-2 flex items-center justify-center rounded-xl font-bold tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)] ${
 									isCurrent
-										? "bg-[var(--brand-orange)] text-white shadow-sm"
-										: "border border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400 hover:text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800"
+										? "cursor-default bg-[var(--brand-orange)] text-white shadow-sm"
+										: "cursor-pointer border border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400 hover:text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800"
 								}`}
 							>
 								{token}
@@ -154,7 +154,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
 						onClick={() => onPageChange(safePage + 1)}
 						aria-label="Trang sau"
 						title="Trang sau"
-						className={`${btnSizeClass} flex items-center justify-center rounded-xl border border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400 hover:text-[var(--text-primary)] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)]`}
+						className={`${btnSizeClass} flex items-center justify-center rounded-xl border border-[var(--border-primary)] text-[var(--text-secondary)] not-disabled:hover:border-zinc-400 not-disabled:hover:text-[var(--text-primary)] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)]`}
 					>
 						<ChevronRight size={14} />
 					</button>
@@ -164,7 +164,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
 						onClick={() => onPageChange(totalPages)}
 						aria-label="Trang cuối"
 						title="Trang cuối"
-						className={`${btnSizeClass} flex items-center justify-center rounded-xl border border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400 hover:text-[var(--text-primary)] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)]`}
+						className={`${btnSizeClass} flex items-center justify-center rounded-xl border border-[var(--border-primary)] text-[var(--text-secondary)] not-disabled:hover:border-zinc-400 not-disabled:hover:text-[var(--text-primary)] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)]`}
 					>
 						<ChevronsRight size={14} />
 					</button>
