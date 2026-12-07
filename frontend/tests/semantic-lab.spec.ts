@@ -2193,6 +2193,169 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		await expect(page.getByText(/INSUFFICIENT_HUMAN_LABELS/)).toBeVisible();
 	});
 
+	test("supports toggleable in-app contextual guide hints and 14-step arrow tour with Back/Next/Jump/Esc, persistence & WCAG AA", async ({
+		page,
+	}, testInfo) => {
+		test.setTimeout(60_000);
+		const reqFromPkg = createRequire(
+			new URL("../package.json", import.meta.url),
+		);
+		const cliPkg = reqFromPkg.resolve("@axe-core/cli/package.json");
+		const axePath = createRequire(cliPkg).resolve("axe-core/axe.min.js");
+
+		await setupSemanticMockRoutes(page, { semanticEnabled: true });
+		await openSemanticLab(page, "/semantic-lab?tab=curation");
+
+		// 1. Both hints banner and interactive tour are OFF by default (zero intrusion)
+		await expect(page.getByTestId("tab-guide-banner")).toHaveCount(0);
+		await expect(
+			page.getByRole("dialog", { name: /Hướng dẫn bước/ }),
+		).toHaveCount(0);
+
+		const hintsToggle = page.getByRole("button", {
+			name: "Gợi ý",
+			exact: true,
+		});
+		await expect(hintsToggle).toHaveAttribute("aria-pressed", "false");
+
+		// 2. Toggle hints ON -> workflow banner + contextual HelpPin with arrow popover
+		await hintsToggle.click();
+		await expect(hintsToggle).toHaveAttribute("aria-pressed", "true");
+		await expect(page.getByTestId("tab-guide-banner")).toBeVisible();
+
+		await page
+			.getByRole("button", { name: "Hướng dẫn: Quét tinh tuyển & Ghi đè" })
+			.click();
+		const helpArrow = page.locator('[data-slot="help-pin-arrow"]');
+		await expect(helpArrow).toBeVisible();
+		const pinPopover = page
+			.locator("[data-radix-popper-content-wrapper]")
+			.last();
+		await expect(pinPopover.getByText("Chức năng:")).toBeVisible();
+		await expect(pinPopover.getByText("Dùng khi nào:")).toBeVisible();
+		await expect(pinPopover.getByText("Luồng thao tác")).toBeVisible();
+		await expect(pinPopover.getByText("Lưu ý & Mẹo")).toBeVisible();
+		await page.keyboard.press("Escape");
+
+		// 3. Reload persists hints ON cleanly
+		await openSemanticLab(page, "/semantic-lab?tab=curation");
+		await expect(
+			page.getByRole("button", { name: "Gợi ý", exact: true }),
+		).toHaveAttribute("aria-pressed", "true");
+		await expect(page.getByTestId("tab-guide-banner")).toBeVisible();
+
+		// 4. Launch 14-step tour from menu -> verify arrow, Next, ArrowRight, Jump, Back, ArrowLeft
+		await page.getByRole("button", { name: "Tour hướng dẫn" }).click();
+		await page
+			.getByRole("button", { name: /Tour toàn bộ 8 tab \(14 bước\)/ })
+			.click();
+
+		const tourDialog = page.getByRole("dialog", { name: /Hướng dẫn bước/ });
+		await expect(tourDialog).toBeVisible();
+		await expect(tourDialog.getByText("Bước 1 / 14")).toBeVisible();
+		await expect(page.locator('[data-slot="guide-tour-arrow"]')).toBeVisible();
+		await expect(page.getByTestId("guide-spotlight")).toBeVisible();
+
+		await tourDialog.getByRole("button", { name: "Tiếp theo" }).click();
+		await expect(tourDialog.getByText("Bước 2 / 14")).toBeVisible();
+
+		await page.keyboard.press("ArrowRight");
+		await expect(tourDialog.getByText("Bước 3 / 14")).toBeVisible();
+
+		// Jump directly to Golden Set step (index 10 = Bước 11 / 14) -> auto-switches to Tab 6 Golden Set
+		const jumpSelect = tourDialog.getByLabel("Chuyển nhanh tới bước hướng dẫn");
+		await jumpSelect.selectOption("10");
+		await jumpSelect.evaluate((el) => (el as HTMLSelectElement).blur());
+		await expect(tourDialog.getByText("Bước 11 / 14")).toBeVisible();
+		await expect(
+			page.getByRole("tab", { name: "Bộ vàng (Golden Set)" }),
+		).toHaveAttribute("aria-selected", "true");
+
+		// Back button + ArrowLeft step smoothly back through sub-tabs
+		await tourDialog.getByRole("button", { name: "Quay lại" }).click();
+		await expect(tourDialog.getByText("Bước 10 / 14")).toBeVisible();
+		await expect(
+			page.getByRole("tab", { name: "Gán nhãn Tinh tuyển" }),
+		).toHaveAttribute("aria-selected", "true");
+
+		await page.keyboard.press("ArrowLeft");
+		await expect(tourDialog.getByText("Bước 9 / 14")).toBeVisible();
+		await expect(page.getByRole("tab", { name: "Duyệt HITL" })).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+
+		// 5. Toggle backdrop dimming OFF -> spotlight removed, dialog remains interactive
+		await tourDialog
+			.getByRole("button", { name: "Bỏ làm mờ nền để thao tác tự do" })
+			.click();
+		await expect(page.getByTestId("guide-spotlight")).toHaveCount(0);
+		await expect(tourDialog).toBeVisible();
+
+		// 6. Verify 0 overflow + axe-core WCAG 2.1 AA on both <main> and open Tour dialog
+		const overflow = await page.evaluate(
+			() =>
+				document.documentElement.scrollWidth -
+				document.documentElement.clientWidth,
+		);
+		expect(overflow).toBeLessThanOrEqual(1);
+
+		await page.addScriptTag({ path: axePath });
+		const guideViolations = await page.evaluate(async () => {
+			const w = window as unknown as {
+				axe: {
+					run: (
+						ctx?: Element | Document,
+						opts?: Record<string, unknown>,
+					) => Promise<{
+						violations: Array<{
+							id: string;
+							impact?: string;
+							nodes: Array<{ target: string[]; failureSummary?: string }>;
+						}>;
+					}>;
+				};
+			};
+			const roots = [
+				document.querySelector("main"),
+				document.querySelector('[role="dialog"]'),
+			].filter((el): el is Element => el !== null);
+			const bad: Array<{ id: string; impact?: string; summary?: string }> = [];
+			for (const r of roots) {
+				const res = await w.axe.run(r, {
+					runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] },
+				});
+				for (const v of res.violations) {
+					if (v.impact === "serious" || v.impact === "critical") {
+						bad.push({
+							id: v.id,
+							impact: v.impact,
+							summary: v.nodes[0]?.failureSummary,
+						});
+					}
+				}
+			}
+			return bad;
+		});
+		expect(
+			guideViolations,
+			`axe-core violations in guide/tour (${testInfo.project.name}): ${JSON.stringify(guideViolations)}`,
+		).toEqual([]);
+
+		// 7. Escape closes tour preserving step 9/14 -> menu shows Resume -> turn hints OFF cleanly
+		await page.keyboard.press("Escape");
+		await expect(tourDialog).toHaveCount(0);
+
+		await page.getByRole("button", { name: "Tour hướng dẫn" }).click();
+		await expect(
+			page.getByRole("button", { name: "Tiếp tục bước 9 / 14" }),
+		).toBeVisible();
+		await page.keyboard.press("Escape");
+
+		await page.getByRole("button", { name: "Gợi ý", exact: true }).click();
+		await expect(page.getByTestId("tab-guide-banner")).toHaveCount(0);
+	});
+
 	test("passes axe-core WCAG AA (0 serious/critical violations) across all Semantic Lab tabs", async ({
 		page,
 	}, testInfo) => {
