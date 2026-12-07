@@ -23,6 +23,7 @@ import numpy as np
 from backend.services.semantic.config import REPO_ROOT, SemanticSettings, get_semantic_settings
 from backend.services.semantic.registry.capabilities import _probe_local_hardware_cached
 from backend.services.semantic.registry.model_registry import SeedModelSpec, get_seed_model_map
+from backend.services.semantic.store.artifact_store import get_collection
 
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 RUNTIME_DIR = REPO_ROOT / "services" / "semantic-runtime"
@@ -406,8 +407,8 @@ def default_smoke_verifier(
     rt_dir = str(RUNTIME_DIR)
     if rt_dir not in sys.path:
         sys.path.insert(0, rt_dir)
-    from semantic_rt.models import verify_model_ref
-    from semantic_rt.protocol import ModelRef
+    from semantic_rt.models import verify_model_ref  # type: ignore[import-not-found]
+    from semantic_rt.protocol import ModelRef  # type: ignore[import-not-found]
 
     verify_model_ref(
         ModelRef(
@@ -568,9 +569,7 @@ class ModelManager:
     async def _upsert_db_record(self, spec: SeedModelSpec, doc_fields: dict[str, Any]) -> None:
         if self.db is None:
             return
-        col = getattr(self.db, "sf_model_registry", None)
-        if col is None and hasattr(self.db, "__getitem__"):
-            col = self.db["sf_model_registry"]
+        col = get_collection(self.db, "sf_model_registry")
         if col is None:
             return
         base = {
@@ -712,9 +711,7 @@ class ModelManager:
 
         db_records: dict[str, dict[str, Any]] = {}
         if self.db is not None:
-            col = getattr(self.db, "sf_model_registry", None) or (
-                self.db["sf_model_registry"] if hasattr(self.db, "__getitem__") else None
-            )
+            col = get_collection(self.db, "sf_model_registry")
             if col is not None:
                 docs = await col.find({}).to_list(length=200)
                 db_records = {str(d.get("model_key")): d for d in docs if d.get("model_key")}
@@ -784,9 +781,7 @@ class ModelManager:
             removed = True
 
         if self.db is not None:
-            col = getattr(self.db, "sf_model_registry", None) or (
-                self.db["sf_model_registry"] if hasattr(self.db, "__getitem__") else None
-            )
+            col = get_collection(self.db, "sf_model_registry")
             if col is not None:
                 await col.update_one(
                     {"model_key": spec.model_key},

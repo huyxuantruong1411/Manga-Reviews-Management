@@ -339,3 +339,28 @@ class RealMongoInvariantsTests(unittest.IsolatedAsyncioTestCase):
             ).to_list(length=10)
             by_st = {d["_id"]: d["count"] for d in counts}
             self.assertEqual(by_st, {"ELIGIBLE": 2, "EXCLUDED_JUNK_CREDIT": 1})
+
+    async def test_model_manager_catalog_and_uninstall_real_mongo(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from backend.database.indexes import ensure_semantic_indexes
+        from backend.services.semantic.config import SemanticSettings
+        from backend.services.semantic.registry.model_manager import ModelManager
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            sem = SemanticSettings(enabled=True, models_dir=tmp_dir)
+            mdir = Path(tmp_dir) / "wd_swinv2_v3"
+            mdir.mkdir(parents=True, exist_ok=True)
+            (mdir / "manifest.json").write_text('{"status": "verified"}', encoding="utf-8")
+
+            async with _temp_real_mongo_db() as db:
+                await ensure_semantic_indexes(db)
+                await db.sf_model_registry.insert_one({"model_key": "wd_swinv2_v3", "status": "verified"})
+                mgr = ModelManager(sem_settings=sem, db=db, probe={"cuda": False, "vram_mb": 0})
+                catalog = await mgr.list_catalog_status()
+                self.assertEqual(len(catalog), 14)
+                out = await mgr.uninstall_model("wd_swinv2_v3")
+                self.assertTrue(out["removed"])
+                doc = await db.sf_model_registry.find_one({"model_key": "wd_swinv2_v3"})
+                self.assertEqual(doc["status"], "not_installed")

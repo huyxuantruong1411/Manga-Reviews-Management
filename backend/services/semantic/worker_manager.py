@@ -168,7 +168,7 @@ class SemanticWorkerManager:
                 "redis": redis_ok,
                 "minio": minio_ok,
                 "cuda": bool(hw.get("cuda")),
-                "gpu_name": hw.get("gpu_name") or "",
+                "gpu_name": hw.get("gpu_name") or hw.get("gpu") or "",
                 "vram_mb": int(hw.get("vram_mb") or 0),
                 "profile": sem.profile,
                 "gpu_lock": gpu_lock,

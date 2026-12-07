@@ -67,3 +67,6 @@ markers = [
     "real_mongo: requires live standalone MongoDB server",
 ]
 
+[tool.pyrefly]
+search-path = ["..", "../services/semantic-runtime", "../services/translator-runtime"]
+
