@@ -23,11 +23,13 @@ class WarmPoolLifecycleTests(unittest.IsolatedAsyncioTestCase):
         """BF-01a: on_shutdown của worker phải đóng phiên warm (không chỉ đóng Redis/Mongo)."""
         from backend.tasks import semantic_worker
 
-        with mock.patch(
-            "backend.services.semantic.stages.subprocess_stage.close_warm_runtime_sessions",
-            new=mock.AsyncMock(),
-        ) as closer, mock.patch.object(semantic_worker, "close_redis_pool", new=mock.AsyncMock()), mock.patch.object(
-            semantic_worker, "close_mongo_connection", new=mock.AsyncMock()
+        with (
+            mock.patch(
+                "backend.services.semantic.stages.subprocess_stage.close_warm_runtime_sessions",
+                new=mock.AsyncMock(),
+            ) as closer,
+            mock.patch.object(semantic_worker, "close_redis_pool", new=mock.AsyncMock()),
+            mock.patch.object(semantic_worker, "close_mongo_connection", new=mock.AsyncMock()),
         ):
             await semantic_worker.release_resources({})
         closer.assert_awaited()
@@ -60,9 +62,11 @@ class WarmPoolLifecycleTests(unittest.IsolatedAsyncioTestCase):
         )
         pool._entry = entry
         killed: list[int] = []
-        with mock.patch.object(ss, "_kill_process_tree", side_effect=lambda pid: killed.append(pid)), mock.patch.object(
-            ss, "_close_proc_transports"
-        ), mock.patch("asyncio.create_subprocess_exec", new=mock.AsyncMock(return_value=_FakeProc(6262))):
+        with (
+            mock.patch.object(ss, "_kill_process_tree", side_effect=lambda pid: killed.append(pid)),
+            mock.patch.object(ss, "_close_proc_transports"),
+            mock.patch("asyncio.create_subprocess_exec", new=mock.AsyncMock(return_value=_FakeProc(6262))),
+        ):
             async with entry.io_lock:  # coroutine A đang chạy chunk trên phiên này
                 task = asyncio.create_task(
                     pool.acquire(py_exe="py", session_key=("B", ()), env_vars={}, idle_ttl_s=120.0)

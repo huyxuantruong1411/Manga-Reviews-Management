@@ -41,8 +41,12 @@ class HandsFreeNeedsEvidenceTests(unittest.TestCase):
 
         entry = compute_character_pose_entry(
             idx=0,
-            entity={"entity_id": "e0", "body_bbox": [0.2, 0.1, 0.6, 0.9], "holding_object_overlap": False,
-                    "hand_object_overlap_evaluated": True},
+            entity={
+                "entity_id": "e0",
+                "body_bbox": [0.2, 0.1, 0.6, 0.9],
+                "holding_object_overlap": False,
+                "hand_object_overlap_evaluated": True,
+            },
             kpts=_kpts_with_confident_hands(),
             tau_hand=0.5,
         )
@@ -53,8 +57,12 @@ class HandsFreeNeedsEvidenceTests(unittest.TestCase):
 
         entry = compute_character_pose_entry(
             idx=0,
-            entity={"entity_id": "e0", "body_bbox": [0.2, 0.1, 0.6, 0.9], "holding_object_overlap": True,
-                    "hand_object_overlap_evaluated": True},
+            entity={
+                "entity_id": "e0",
+                "body_bbox": [0.2, 0.1, 0.6, 0.9],
+                "holding_object_overlap": True,
+                "hand_object_overlap_evaluated": True,
+            },
             kpts=_kpts_with_confident_hands(),
             tau_hand=0.5,
         )

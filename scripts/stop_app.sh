@@ -21,8 +21,13 @@ if [[ ! -f "$PID_FILE" ]]; then
   exit 0
 fi
 
+PY_BIN="python"
+if command -v python3 >/dev/null 2>&1; then
+  PY_BIN="python3"
+fi
+
 readarray -t PIDS < <(
-  python3 - "$PID_FILE" <<'PY' 2>/dev/null || python - "$PID_FILE" <<'PY'
+  "$PY_BIN" - "$PID_FILE" <<'PY'
 import json, sys
 from pathlib import Path
 data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
