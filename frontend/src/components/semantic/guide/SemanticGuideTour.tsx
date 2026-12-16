@@ -48,6 +48,16 @@ export const SemanticGuideTour: React.FC<SemanticGuideTourProps> = ({
 	const rectRef = useRef<SpotlightRect | null>(null);
 	const targetElRef = useRef<HTMLElement | null>(null);
 	const scrolledStepRef = useRef<string | null>(null);
+	const dialogRef = useRef<HTMLDivElement | null>(null);
+	const prevFocusRef = useRef<HTMLElement | null>(null);
+	const [dontShowAgain, setDontShowAgain] = useState<boolean>(() => {
+		if (typeof window === "undefined") return false;
+		try {
+			return window.localStorage.getItem("semantic_lab_tour_dismissed") === "1";
+		} catch {
+			return false;
+		}
+	});
 
 	const virtualAnchorRef = useRef<{ getBoundingClientRect: () => DOMRect }>({
 		getBoundingClientRect: () => {
@@ -197,6 +207,60 @@ export const SemanticGuideTour: React.FC<SemanticGuideTourProps> = ({
 		return () => window.removeEventListener("pointerdown", onPointerDown);
 	}, [dimBackdrop, onClose, open, paddedBox]);
 
+	useEffect(() => {
+		if (!open) {
+			const prev = prevFocusRef.current;
+			prevFocusRef.current = null;
+			if (prev && typeof prev.focus === "function" && prev.isConnected) {
+				window.requestAnimationFrame(() => prev.focus());
+			}
+			return;
+		}
+		if (
+			!prevFocusRef.current &&
+			document.activeElement instanceof HTMLElement
+		) {
+			prevFocusRef.current = document.activeElement;
+		}
+		const frame = window.requestAnimationFrame(() => {
+			if (
+				dialogRef.current &&
+				!dialogRef.current.contains(document.activeElement)
+			) {
+				dialogRef.current.focus();
+			}
+		});
+		return () => window.cancelAnimationFrame(frame);
+	}, [open]);
+
+	useEffect(() => {
+		if (!open || !dimBackdrop) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key !== "Tab" || !dialogRef.current) return;
+			const focusables = Array.from(
+				dialogRef.current.querySelectorAll<HTMLElement>(
+					'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+				),
+			).filter((el) => el.offsetParent !== null);
+			if (focusables.length === 0) return;
+			const first = focusables[0];
+			const last = focusables[focusables.length - 1];
+			if (
+				e.shiftKey &&
+				(document.activeElement === first ||
+					document.activeElement === dialogRef.current)
+			) {
+				e.preventDefault();
+				last.focus();
+			} else if (!e.shiftKey && document.activeElement === last) {
+				e.preventDefault();
+				first.focus();
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [dimBackdrop, open]);
+
 	if (!open || !step) return null;
 
 	const isLast = stepIndex >= totalSteps - 1;
@@ -204,11 +268,16 @@ export const SemanticGuideTour: React.FC<SemanticGuideTourProps> = ({
 
 	const cardInner = (
 		<div
+			ref={dialogRef}
+			tabIndex={-1}
 			role="dialog"
-			aria-modal="false"
+			aria-modal={dimBackdrop ? "true" : "false"}
 			aria-label={`Hướng dẫn bước ${stepIndex + 1} trên ${totalSteps}: ${step.title}`}
-			className="flex max-h-[min(calc(var(--radix-popover-content-available-height,540px)-8px),calc(100dvh-24px))] flex-col gap-1.5 text-xs text-popover-foreground"
+			className="flex max-h-[min(calc(var(--radix-popover-content-available-height,540px)-8px),calc(100dvh-24px))] flex-col gap-1.5 text-xs text-popover-foreground outline-none"
 		>
+			<div className="sr-only" aria-live="polite">
+				{`Bước ${stepIndex + 1} trên ${totalSteps}: ${step.title}`}
+			</div>
 			{/* Header row */}
 			<div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5">
 				<div className="flex items-center gap-1.5">
@@ -216,11 +285,11 @@ export const SemanticGuideTour: React.FC<SemanticGuideTourProps> = ({
 						className="h-3.5 w-3.5 text-brand-orange shrink-0"
 						aria-hidden="true"
 					/>
-					<Badge variant="secondary" className="font-mono text-[11px]">
+					<Badge variant="secondary" className="font-mono text-xs">
 						Bước {stepIndex + 1} / {totalSteps}
 					</Badge>
 					{step.badge && (
-						<Badge variant="outline" className="text-[11px]">
+						<Badge variant="outline" className="text-xs">
 							{step.badge}
 						</Badge>
 					)}
@@ -274,7 +343,7 @@ export const SemanticGuideTour: React.FC<SemanticGuideTourProps> = ({
 					aria-label="Chuyển nhanh tới bước hướng dẫn"
 					value={stepIndex}
 					onChange={(e) => onGoToStep(Number(e.target.value))}
-					className="w-full rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					className="w-full rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 				>
 					{GUIDE_TOUR_STEPS.map((s, idx) => (
 						<option key={s.id} value={idx}>
@@ -332,9 +401,9 @@ export const SemanticGuideTour: React.FC<SemanticGuideTourProps> = ({
 								<Badge
 									key={sc.key}
 									variant="secondary"
-									className="gap-1 font-normal text-[11px]"
+									className="gap-1 font-normal text-xs"
 								>
-									<kbd className="rounded border border-border bg-background px-1 font-mono text-[10px]">
+									<kbd className="rounded border border-border bg-background px-1 font-mono text-xs">
 										{sc.key}
 									</kbd>
 									<span>{sc.label}</span>
@@ -364,18 +433,46 @@ export const SemanticGuideTour: React.FC<SemanticGuideTourProps> = ({
 			</ScrollArea>
 
 			{/* Footer navigation pinned inside viewport */}
-			<div className="flex shrink-0 items-center justify-between gap-2 border-t border-border pt-2">
-				<Button
-					type="button"
-					size="sm"
-					variant="outline"
-					disabled={stepIndex <= 0}
-					onClick={onPrev}
-				>
-					<ArrowLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-					Quay lại
-				</Button>
-				<span className="hidden sm:inline text-[11px] text-foreground/70">
+			<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
+				<div className="flex items-center gap-2">
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						disabled={stepIndex <= 0}
+						onClick={onPrev}
+					>
+						<ArrowLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+						Quay lại
+					</Button>
+					<label className="inline-flex items-center gap-1 text-xs text-muted-foreground cursor-pointer select-none">
+						<input
+							type="checkbox"
+							checked={dontShowAgain}
+							onChange={(e) => {
+								const next = e.target.checked;
+								setDontShowAgain(next);
+								try {
+									if (next) {
+										window.localStorage.setItem(
+											"semantic_lab_tour_dismissed",
+											"1",
+										);
+									} else {
+										window.localStorage.removeItem(
+											"semantic_lab_tour_dismissed",
+										);
+									}
+								} catch {
+									// ignore
+								}
+							}}
+							className="h-3.5 w-3.5 accent-brand-orange cursor-pointer"
+						/>
+						<span>Không hiện lại</span>
+					</label>
+				</div>
+				<span className="hidden sm:inline text-xs text-foreground/70">
 					← / → · Esc
 				</span>
 				<Button

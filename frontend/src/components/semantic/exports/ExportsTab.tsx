@@ -11,6 +11,7 @@ import {
 import type React from "react";
 import { useState } from "react";
 import { semanticApi } from "@/api/semantic";
+import { ActionFeedbackBanner } from "@/components/semantic/ActionFeedbackBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,6 +23,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import type { CoordMode, ExportFormat } from "@/types/semantic";
 
 export const ExportsTab: React.FC = () => {
@@ -32,6 +34,7 @@ export const ExportsTab: React.FC = () => {
 	const [format, setFormat] = useState<ExportFormat>("jsonl");
 	const [coords, setCoords] = useState<CoordMode>("normalized");
 	const [copiedExportId, setCopiedExportId] = useState<string | null>(null);
+	const feedback = useActionFeedback();
 
 	const exportsQuery = useQuery({
 		queryKey: ["semantic", "exports"],
@@ -62,6 +65,12 @@ export const ExportsTab: React.FC = () => {
 		},
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: ["semantic", "exports"] });
+			feedback.notifySuccess("Đã đóng gói dữ liệu xuất bản thành công.");
+		},
+		onError: (err) => {
+			feedback.notifyError(err, "Không thể tạo gói xuất bản dữ liệu.", () =>
+				createMutation.mutateAsync(),
+			);
 		},
 	});
 
@@ -84,6 +93,14 @@ export const ExportsTab: React.FC = () => {
 
 	return (
 		<div className="space-y-6">
+			<ActionFeedbackBanner
+				inlineError={feedback.inlineError}
+				undoState={feedback.undoState}
+				onRetry={() => void feedback.retryLast()}
+				onDismissError={feedback.clearError}
+				onTriggerUndo={() => void feedback.triggerUndo()}
+				onDismissUndo={feedback.dismissUndo}
+			/>
 			{/* Export Builder */}
 			<Card>
 				<CardHeader className="pb-3">
@@ -287,7 +304,7 @@ export const ExportsTab: React.FC = () => {
 										{copiedExportId === exp.export_id ? (
 											<>
 												<Check
-													className="mr-1.5 h-3.5 w-3.5 text-emerald-500"
+													className="mr-1.5 h-3.5 w-3.5 text-success"
 													aria-hidden="true"
 												/>
 												Đã sao chép

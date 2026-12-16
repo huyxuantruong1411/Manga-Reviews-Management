@@ -88,6 +88,7 @@ tools/goodbyedpi/bin/
 # Manga Analytics private local artifacts & reference archives
 .pytest_cache/
 .local/analytics/
+.local/ux-audit/
 analytics/.venv/
 analytics/dbt_project/target/
 analytics/dbt_project/logs/
@@ -99,6 +100,7 @@ lance_data/
 backend/lance_data/
 semantic_models/
 semantic_artifacts/
+semantic_runtime_logs/
 semantic_*.local.yaml
 backend/semantic_*.local.yaml
 services/semantic-runtime/.venv/

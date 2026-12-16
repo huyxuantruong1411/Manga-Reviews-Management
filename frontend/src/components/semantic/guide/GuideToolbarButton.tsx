@@ -32,18 +32,18 @@ export const GuideToolbarButton: React.FC<GuideToolbarButtonProps> = ({
 	const [menuOpen, setMenuOpen] = useState(false);
 
 	return (
-		<div className="flex flex-wrap items-center gap-2">
+		<div className="flex flex-nowrap items-center gap-1.5 shrink-0">
 			<Button
 				type="button"
 				size="sm"
 				variant="outline"
 				aria-pressed={hintsEnabled}
 				onClick={onToggleHints}
-				className={
+				className={`min-h-10 sm:min-h-8 ${
 					hintsEnabled
 						? "border-brand-orange/60 bg-brand-orange/10 text-foreground"
 						: ""
-				}
+				}`}
 			>
 				<HelpCircle
 					className="mr-1.5 h-4 w-4 text-brand-orange"
@@ -54,7 +54,12 @@ export const GuideToolbarButton: React.FC<GuideToolbarButtonProps> = ({
 
 			<Popover open={menuOpen} onOpenChange={setMenuOpen}>
 				<PopoverTrigger asChild>
-					<Button type="button" size="sm" variant="outline">
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						className="min-h-10 sm:min-h-8"
+					>
 						<Compass
 							className="mr-1.5 h-4 w-4 text-brand-orange"
 							aria-hidden="true"
@@ -128,7 +133,7 @@ export const GuideToolbarButton: React.FC<GuideToolbarButtonProps> = ({
 								Hiện gợi ý (?) &amp; sơ đồ luồng
 							</label>
 						</div>
-						<p className="text-[11px] text-foreground/75">
+						<p className="text-xs text-foreground/75">
 							Phím tắt khi mở tour: ← Quay lại · → Tiếp theo · Esc Đóng
 						</p>
 					</div>

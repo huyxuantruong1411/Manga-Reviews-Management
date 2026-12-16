@@ -665,3 +665,74 @@ def test_pipeline_router_endpoints() -> None:
         )
         assert client.post("/api/semantic/pipelines/pipe-abc123/cancel").json()["state"] == "cancelled"
         assert client.post("/api/semantic/pipelines/pipe-abc123/retry").status_code == 200
+
+
+@pytest.mark.anyio
+async def test_full_local_gpu_excludes_vlm_dependent_qa_stages_and_retry_prunes_stale_stages() -> None:
+    from backend.services.semantic.registry.capabilities import evaluate_all_capabilities
+    from backend.services.semantic.registry.model_registry import get_seed_models
+    from backend.services.semantic.registry.stage_registry import get_stage_registry
+
+    sem = SemanticSettings(enabled=True, profile="gpu6", vlm_backend="off")
+    verified_models = {
+        m.model_key: {"model_key": m.model_key, "status": "verified"}
+        for m in get_seed_models()
+        if m.license_class == "permissive"
+    }
+    caps = evaluate_all_capabilities(
+        sem_settings=sem,
+        model_records=verified_models,
+        probe={"cuda": True, "vram_mb": 6144},
+    )
+    cap_by_key = {s.key: s for s in caps.stages}
+    assert cap_by_key["qa.vlm_consistency"].requires_ok is False
+    assert cap_by_key["qa.grounding"].requires_ok is False
+    assert any("MISSING_REQUIRED_STAGE:vlm.page" in r for r in cap_by_key["qa.vlm_consistency"].reasons)
+    assert any("MISSING_REQUIRED_STAGE:vlm.page" in r for r in cap_by_key["qa.grounding"].reasons)
+
+    resolved_gpu = resolve_preset_stages("full_local_gpu", list(caps.stages))
+    for banned in ("vlm.page", "qa.vlm_consistency", "qa.grounding", "seq.coref", "seq.memory"):
+        assert banned not in resolved_gpu
+
+    reg = get_stage_registry()
+    closure = reg.dependency_closure(resolved_gpu, include_uses=False)
+    for dep in closure:
+        assert cap_by_key[dep].status in {"ready", "degraded"}
+
+    # Retry on a failed pipeline that had stale VLM-dependent QA stages prunes them automatically
+    db = _FakeDb()
+    await db["sf_pipeline_runs"].insert_one(
+        {
+            "pipeline_id": "pipe-stale-qa",
+            "name": "Auto: Bamboo",
+            "state": "failed",
+            "manga_id": "m-bamboo",
+            "manga_ids": ["m-bamboo"],
+            "preset": "full_local_gpu",
+            "resolved_stages": ["bun.assemble", "qa.vlm_consistency", "qa.grounding"],
+            "config": {"vlm_backend": "off"},
+            "refs": {"curation_run_id": "cur-1", "page_set_id": "set-1"},
+            "phases": {
+                "curation": {"state": "completed", "progress_pct": 100},
+                "page_set": {"state": "completed", "progress_pct": 100},
+                "extract": {"state": "failed", "progress_pct": 0},
+                "export": {"state": "pending", "progress_pct": 0},
+            },
+            "logs": [],
+            "log_seq": 0,
+        }
+    )
+    svc = SemanticPipelineService(db=db, sem_settings=sem)
+    with patch(
+        "backend.services.semantic.orchestrator.pipeline_service.evaluate_capabilities_from_db",
+        new=AsyncMock(return_value=caps),
+    ):
+        retried = await svc.retry_pipeline("pipe-stale-qa", enqueue_fn=AsyncMock(return_value="arq-clean"))
+
+    assert retried["state"] == "queued"
+    assert retried["phases"]["curation"]["state"] == "completed"
+    assert retried["phases"]["page_set"]["state"] == "completed"
+    assert retried["phases"]["extract"]["state"] == "pending"
+    assert "qa.vlm_consistency" not in retried["resolved_stages"]
+    assert "qa.grounding" not in retried["resolved_stages"]
+    assert "bun.assemble" in retried["resolved_stages"]

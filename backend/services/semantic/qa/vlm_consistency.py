@@ -232,8 +232,18 @@ def verify_vlm_consistency(
             if pose_rec is not None and "hands_free" in pose_rec
             else ((pose_rec.get("pose_summary") or {}).get("hands_free") if pose_rec is not None else None)
         )
-        hands_free_confident = raw_hf is True and (
-            c_hand >= cfg.tau_hand if pose_rec is not None and "c_hand_mean" in pose_rec else True
+        overlap_evaluated = bool(
+            pose_rec.get(
+                "hand_object_overlap_evaluated",
+                (pose_rec.get("pose_summary") or {}).get("hand_object_overlap_evaluated", False),
+            )
+            if pose_rec is not None
+            else False
+        )
+        hands_free_confident = (
+            raw_hf is True
+            and overlap_evaluated
+            and (c_hand >= cfg.tau_hand if pose_rec is not None and "c_hand_mean" in pose_rec else True)
         )
 
         w_pose = (
@@ -325,9 +335,12 @@ def verify_vlm_consistency(
                 verdict = "contradicted"
                 reason_code = "CHIBI_PROPORTION_CONTRADICTION"
             elif bool(claim_tokens & _WEAPON_TOKENS):
+                if pose_rec is not None and p_chibi < 0.5 and not overlap_evaluated:
+                    claim_flags.append("POSE_EVIDENCE_MISSING")
+                    flags.append("POSE_EVIDENCE_MISSING")
                 # Weighted combination S = sum(w_i * s_i) / sum(w_i)
                 s_pose = 0.0 if hands_free_confident else 0.7
-                if pose_rec is not None and w_pose > 0.0:
+                if pose_rec is not None and overlap_evaluated and w_pose > 0.0:
                     fused_score = round((1.0 * s_tag + w_pose * s_pose) / (1.0 + w_pose), 4)
                 else:
                     fused_score = round(s_tag, 4)

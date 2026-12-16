@@ -43,7 +43,7 @@ const ComparePane: React.FC<{
 				<Badge variant="outline" className="text-xs">
 					{label}
 				</Badge>
-				<span className="font-mono text-[11px] text-muted-foreground truncate">
+				<span className="font-mono text-xs text-muted-foreground truncate">
 					{record.page.page_uid}
 				</span>
 			</div>
@@ -70,11 +70,7 @@ const ComparePane: React.FC<{
 				</p>
 				<div className="flex flex-wrap gap-1">
 					{stages.map((s) => (
-						<Badge
-							key={s}
-							variant="secondary"
-							className="text-[10px] font-mono"
-						>
+						<Badge key={s} variant="secondary" className="text-xs font-mono">
 							{s}
 						</Badge>
 					))}

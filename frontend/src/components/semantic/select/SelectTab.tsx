@@ -10,7 +10,9 @@ import {
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { semanticApi } from "@/api/semantic";
+import { ActionFeedbackBanner } from "@/components/semantic/ActionFeedbackBanner";
 import { Button } from "@/components/ui/button";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { usePageSets } from "@/hooks/usePageSets";
 import { useSelectionPreview } from "@/hooks/useSelectionPreview";
 import {
@@ -322,7 +324,24 @@ export const SelectTab: React.FC<SelectTabProps> = ({
 					? "xl:grid-cols-[minmax(0,1fr)_280px]"
 					: "grid-cols-1";
 
+	const feedback = useActionFeedback();
+
 	const handleClearAll = () => {
+		const snapshot = {
+			mangaDrafts,
+			includedPageUids,
+			excludedPageUids,
+			selectedPageSetIds,
+			chapterPageHits,
+			sample,
+			shiftAnchorUid,
+		};
+		const hadSelection =
+			Object.keys(mangaDrafts).length > 0 ||
+			includedPageUids.length > 0 ||
+			excludedPageUids.length > 0 ||
+			selectedPageSetIds.length > 0 ||
+			chapterPageHits.length > 0;
 		setMangaDrafts({});
 		setIncludedPageUids([]);
 		setExcludedPageUids([]);
@@ -331,6 +350,21 @@ export const SelectTab: React.FC<SelectTabProps> = ({
 		sessionStorage.removeItem("semantic_panel_words_hits");
 		setSample(DEFAULT_SAMPLE);
 		setShiftAnchorUid(null);
+		if (hadSelection) {
+			feedback.notifyUndo(
+				"Đã xóa toàn bộ lựa chọn trang hiện tại.",
+				() => {
+					setMangaDrafts(snapshot.mangaDrafts);
+					setIncludedPageUids(snapshot.includedPageUids);
+					setExcludedPageUids(snapshot.excludedPageUids);
+					setSelectedPageSetIds(snapshot.selectedPageSetIds);
+					setChapterPageHits(snapshot.chapterPageHits);
+					setSample(snapshot.sample);
+					setShiftAnchorUid(snapshot.shiftAnchorUid);
+				},
+				8000,
+			);
+		}
 	};
 
 	const handleApplySet = (ps: PageSetDTO) => {
@@ -342,6 +376,14 @@ export const SelectTab: React.FC<SelectTabProps> = ({
 
 	return (
 		<div className="space-y-4 pb-20 lg:pb-0">
+			<ActionFeedbackBanner
+				inlineError={feedback.inlineError}
+				undoState={feedback.undoState}
+				onRetry={() => void feedback.retryLast()}
+				onDismissError={feedback.clearError}
+				onTriggerUndo={() => void feedback.triggerUndo()}
+				onDismissUndo={feedback.dismissUndo}
+			/>
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div className="flex flex-wrap items-center gap-2">
 					<Button

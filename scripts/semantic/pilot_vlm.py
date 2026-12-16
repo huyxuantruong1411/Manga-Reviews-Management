@@ -246,6 +246,7 @@ async def _run_pilot(args: argparse.Namespace) -> dict[str, Any]:
                             "entity_id": "C1",
                             "c_hand_mean": 0.92,
                             "hands_free": True,
+                            "hand_object_overlap_evaluated": True,
                             "p_chibi": 0.05,
                         }
                     ]

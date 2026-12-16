@@ -491,6 +491,18 @@ export type JobState =
 	| "cancelled"
 	| "failed_precondition";
 
+export interface SemanticFailedUnitDTO {
+	page_uid: string;
+	stage_key: string;
+	error_code?: string | null;
+	error_message?: string | null;
+	error_details?: {
+		stderr_tail?: string;
+		log_file?: string;
+		[key: string]: unknown;
+	} | null;
+}
+
 export interface SemanticJobDTO {
 	ok?: boolean;
 	dry_run?: boolean;
@@ -503,6 +515,8 @@ export interface SemanticJobDTO {
 	totals: {
 		pages_selected: number;
 		pages_context: number;
+		pages_eligible?: number;
+		pages_total?: number;
 		units_total: number;
 		units_reused: number;
 		units_to_compute: number;
@@ -517,7 +531,16 @@ export interface SemanticJobDTO {
 	};
 	warnings?: string[];
 	precondition_reasons?: string[];
-	error?: { code?: string; message?: string } | string | null;
+	failed_units?: SemanticFailedUnitDTO[];
+	error?:
+		| {
+				code?: string;
+				message?: string;
+				reasons?: string[];
+				details?: unknown;
+		  }
+		| string
+		| null;
 	created_at?: string;
 	started_at?: string | null;
 	finished_at?: string | null;
@@ -833,6 +856,8 @@ export interface HitlListResponseDTO {
 	max_open: number;
 	queue_overflow: boolean;
 	queue_overflow_count?: number;
+	stale_held_count?: number;
+	stale_threshold_days?: number;
 	reasons_available?: HitlReasonFacetDTO[];
 }
 
@@ -994,11 +1019,22 @@ export type SemanticGuiSettingsUpdatePayload = Partial<
 
 export interface SemanticWorkerStatusDTO {
 	running: boolean;
+	managed?: boolean;
+	external_running?: boolean;
+	lifecycle_mode?: string;
 	redis_worker_detected: boolean;
 	effective_running: boolean;
 	pid: number | null;
 	started_at: string | null;
 	auto_start_worker: boolean;
+	last_gc_at?: string | null;
+	warm_session?: {
+		active_pid?: number | null;
+		models?: string[];
+		idle_s?: number | null;
+		in_use?: boolean;
+		vram_mb?: number | null;
+	} | null;
 	services: {
 		mongodb: boolean;
 		redis: boolean;
@@ -1055,7 +1091,16 @@ export interface SemanticOpsTaskDTO {
 	task_id: string;
 	kind: string;
 	params: Record<string, unknown>;
-	state: "queued" | "running" | "succeeded" | "failed";
+	state:
+		| "queued"
+		| "running"
+		| "succeeded"
+		| "failed"
+		| "cancelled"
+		| "interrupted";
+	attempt?: number;
+	resumable?: boolean;
+	execution_mode?: string;
 	created_at: string;
 	started_at: string | null;
 	finished_at: string | null;
@@ -1248,6 +1293,13 @@ export interface PipelineRunDTO {
 	updated_at: string;
 	started_at: string | null;
 	finished_at: string | null;
+	worker_pid?: number | null;
+	heartbeat_at?: string | null;
+	current_step?: string | null;
+	current_step_label?: string | null;
+	is_stalled?: boolean;
+	stall_reason?: string | null;
+	seconds_since_heartbeat?: number | null;
 }
 
 export interface PipelineCreatePayload {
@@ -1278,4 +1330,77 @@ export interface PipelineCreatePayload {
 
 export interface PipelineResumePayload {
 	include_review?: boolean | null;
+}
+
+export interface PipelineRecoverPayload {
+	restart?: boolean;
+}
+
+export interface ActivityEventDTO {
+	id: string;
+	ts: string;
+	source:
+		| "pipeline"
+		| "curation"
+		| "extract"
+		| "worker"
+		| "ops"
+		| "system"
+		| "ui"
+		| string;
+	level: "info" | "warn" | "error" | string;
+	message: string;
+	run_id?: string;
+	pipeline_id?: string;
+	job_id?: string;
+	phase?: string;
+	stage_key?: string;
+	step?: string;
+	current?: number;
+	total?: number;
+	metrics?: Record<string, unknown>;
+}
+
+export interface ActiveCurationRunDTO {
+	run_id: string;
+	state: string;
+	progress_pct?: number;
+	current_step?: string | null;
+	current_step_label?: string | null;
+	step_current?: number;
+	step_total?: number;
+	ms_per_page?: number | null;
+	eta_seconds?: number | null;
+	heartbeat_at?: string | null;
+	worker_pid?: number | null;
+	started_at?: string | null;
+	counts?: {
+		total?: number;
+		processed?: number;
+		skipped_unchanged?: number;
+		failed?: number;
+		eligible?: number;
+		review?: number;
+		blocked?: number;
+	};
+}
+
+export interface ActivitySnapshotDTO {
+	worker: SemanticWorkerStatusDTO & {
+		queues: SemanticWorkerStatusDTO["queues"] & {
+			pipelines_active?: number;
+			redis_queued?: number;
+			redis_in_progress?: number;
+		};
+	};
+	active_pipelines: PipelineRunDTO[];
+	active_curations: ActiveCurationRunDTO[];
+	active_jobs: Array<
+		SemanticJobDTO & {
+			active_stage?: string | null;
+			active_page_uid?: string | null;
+		}
+	>;
+	active_ops: SemanticOpsTaskDTO[];
+	events: ActivityEventDTO[];
 }

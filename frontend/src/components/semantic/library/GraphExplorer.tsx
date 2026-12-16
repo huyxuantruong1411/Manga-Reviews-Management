@@ -43,11 +43,11 @@ const CharacterNodeButton = memo(function CharacterNodeButton({
 				<span className="text-xs font-mono font-semibold truncate">
 					{node.label}
 				</span>
-				<Badge variant="outline" className="text-[10px]">
+				<Badge variant="outline" className="text-xs">
 					{node.page_uids?.length ?? 0} trang
 				</Badge>
 			</div>
-			<p className="text-[11px] text-foreground/80 mt-0.5 truncate">
+			<p className="text-xs text-foreground/80 mt-0.5 truncate">
 				{node.members?.length ?? 0} lần xuất hiện
 			</p>
 		</button>
@@ -190,7 +190,7 @@ export function GraphExplorer({ mangaId, onOpenPage }: GraphExplorerProps) {
 												<span className="font-mono font-medium truncate">
 													{ed.src_id}
 												</span>
-												<Badge variant="secondary" className="text-[10px]">
+												<Badge variant="secondary" className="text-xs">
 													{ed.relation}
 												</Badge>
 												<span className="font-mono truncate">{ed.dst_id}</span>

@@ -41,8 +41,8 @@ export const CalibrationReport: React.FC<CalibrationReportProps> = ({
 						variant="outline"
 						className={
 							report.acceptance.accepted
-								? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-								: "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+								? "border-success-border bg-success-subtle text-success-foreground"
+								: "border-warning-border bg-warning-subtle text-warning-foreground"
 						}
 					>
 						{isUncalibrated ? (
@@ -68,7 +68,7 @@ export const CalibrationReport: React.FC<CalibrationReportProps> = ({
 				{isSanityTriggered && (
 					<div
 						role="alert"
-						className="flex items-start gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-amber-900 dark:text-amber-200"
+						className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-subtle p-3 text-warning-foreground"
 					>
 						<AlertTriangle
 							className="mt-0.5 h-4 w-4 shrink-0"

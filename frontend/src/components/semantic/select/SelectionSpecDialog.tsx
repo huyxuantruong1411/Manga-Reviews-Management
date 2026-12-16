@@ -45,7 +45,7 @@ export const SelectionSpecDialog: React.FC<SelectionSpecDialogProps> = ({
 					<div className="flex flex-wrap items-center justify-between gap-2 pr-8">
 						<DialogTitle>Định nghĩa lựa chọn (SelectionSpec v1)</DialogTitle>
 						{specHash && (
-							<Badge variant="secondary" className="font-mono text-[11px]">
+							<Badge variant="secondary" className="font-mono text-xs">
 								hash: {specHash.slice(0, 12)}
 							</Badge>
 						)}

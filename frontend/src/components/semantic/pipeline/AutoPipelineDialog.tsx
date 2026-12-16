@@ -1,16 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import {
-	AlertCircle,
-	Cpu,
-	Download,
-	FolderHeart,
-	Layers,
-	Loader2,
-	Play,
-	ShieldAlert,
-	Sparkles,
-	Zap,
-} from "lucide-react";
+import { AlertCircle, Loader2, Play, Sparkles } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { semanticApi } from "@/api/semantic";
@@ -27,13 +16,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
 import type {
 	CapabilitiesResponse,
 	CoordMode,
@@ -41,6 +23,8 @@ import type {
 	PipelinePreset,
 	PipelineReviewPolicy,
 } from "@/types/semantic";
+import { AutoPipelineCurationSection } from "./AutoPipelineCurationSection";
+import { AutoPipelineExtractionSection } from "./AutoPipelineExtractionSection";
 
 interface AutoPipelineDialogProps {
 	open: boolean;
@@ -52,7 +36,13 @@ interface AutoPipelineDialogProps {
 	onOpenSettings?: () => void;
 }
 
-const VLM_STAGE_KEYS = new Set(["vlm.page", "seq.coref", "seq.memory"]);
+const VLM_STAGE_KEYS = new Set([
+	"vlm.page",
+	"qa.vlm_consistency",
+	"qa.grounding",
+	"seq.coref",
+	"seq.memory",
+]);
 
 function extractApiError(err: unknown): { message: string; hint?: string } {
 	if (err && typeof err === "object" && "response" in err) {
@@ -150,6 +140,7 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 			capabilities.stages.filter(
 				(s) =>
 					(s.status === "ready" || s.status === "degraded") &&
+					s.requires_ok !== false &&
 					!s.key.startsWith("cur.") &&
 					!VLM_STAGE_KEYS.has(s.key),
 			),
@@ -236,16 +227,26 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 					</DialogTitle>
 					<DialogDescription className="text-xs text-foreground/80">
 						Chạy nối tiếp Tinh tuyển → Lưu tập trang → Trích xuất đặc trưng →
-						Xuất dữ liệu hoàn toàn trên Worker nền (`arq:semantic`), đóng tab
-						vẫn tiếp tục chạy.
+						Xuất dữ liệu hoàn toàn trên Worker nền, đóng tab vẫn tiếp tục chạy.
 					</DialogDescription>
+					<div className="flex flex-wrap items-center gap-1.5 pt-2 text-xs">
+						<Badge variant="outline">1. Phạm vi &amp; Tinh tuyển</Badge>
+						<span aria-hidden="true" className="text-muted-foreground">
+							→
+						</span>
+						<Badge variant="outline">2. Mức trích xuất</Badge>
+						<span aria-hidden="true" className="text-muted-foreground">
+							→
+						</span>
+						<Badge variant="outline">3. Xuất &amp; Khởi chạy</Badge>
+					</div>
 				</DialogHeader>
 
 				<div className="flex-1 overflow-y-auto px-5 py-4 space-y-5 text-xs">
 					{submitErr && (
 						<div
 							role="alert"
-							className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-red-700 dark:text-red-300 space-y-1"
+							className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive-foreground space-y-1"
 						>
 							<div className="flex items-center gap-2 font-semibold">
 								<AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -423,507 +424,62 @@ export const AutoPipelineDialog: React.FC<AutoPipelineDialogProps> = ({
 						</div>
 					</section>
 
-					{/* 2. Phase 1 & 2 */}
-					<section className="space-y-3 rounded-xl border border-border p-3.5">
-						<h3 className="text-xs font-bold uppercase tracking-wide text-foreground">
-							2. Pha Tinh tuyển &amp; Lưu tập trang
-						</h3>
+					<AutoPipelineCurationSection
+						runCuration={runCuration}
+						onRunCurationChange={setRunCuration}
+						forceCuration={forceCuration}
+						onForceCurationChange={setForceCuration}
+						reviewPolicy={reviewPolicy}
+						onReviewPolicyChange={setReviewPolicy}
+						reviewThreshold={reviewThreshold}
+						onReviewThresholdChange={setReviewThreshold}
+						autoExport={autoExport}
+						savePageSet={savePageSet}
+						onSavePageSetChange={setSavePageSet}
+						freezePageSet={freezePageSet}
+						onFreezePageSetChange={setFreezePageSet}
+						pageSetName={pageSetName}
+						onPageSetNameChange={setPageSetName}
+					/>
 
-						<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-							<div className="space-y-2">
-								<div className="flex items-center gap-2">
-									<Checkbox
-										id="pipe-run-cur"
-										checked={runCuration}
-										onCheckedChange={(c) => setRunCuration(c === true)}
-									/>
-									<label
-										htmlFor="pipe-run-cur"
-										className="cursor-pointer font-medium"
-									>
-										Tự động quét tinh tuyển nếu chưa quét
-									</label>
-								</div>
-
-								<div className="flex items-center gap-2">
-									<Checkbox
-										id="pipe-force-cur"
-										checked={forceCuration}
-										disabled={!runCuration}
-										onCheckedChange={(c) => setForceCuration(c === true)}
-									/>
-									<label
-										htmlFor="pipe-force-cur"
-										className="cursor-pointer text-foreground/85 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
-									>
-										Quét lại toàn bộ (bỏ qua SHA cũ)
-									</label>
-								</div>
-							</div>
-
-							<div className="space-y-1.5">
-								<span className="font-medium text-foreground/85">
-									Xử lý trang REVIEW
-								</span>
-								<Select
-									value={reviewPolicy}
-									onValueChange={(v) =>
-										setReviewPolicy(v as PipelineReviewPolicy)
-									}
-								>
-									<SelectTrigger
-										aria-label="Chính sách trang REVIEW"
-										className="w-full min-w-0"
-									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="eligible_only">
-											Chỉ lấy trang ELIGIBLE (khuyên dùng)
-										</SelectItem>
-										<SelectItem value="include_review">
-											Tự động gộp luôn trang REVIEW
-										</SelectItem>
-										<SelectItem value="pause_if_review">
-											Tạm dừng chờ duyệt nếu có trang REVIEW
-										</SelectItem>
-									</SelectContent>
-								</Select>
-
-								{reviewPolicy === "pause_if_review" && (
-									<div className="flex items-center gap-2 pt-1">
-										<label
-											htmlFor="pipe-rev-threshold"
-											className="text-foreground/85 shrink-0"
-										>
-											Ngưỡng trang REVIEW tạm dừng:
-										</label>
-										<Input
-											id="pipe-rev-threshold"
-											type="number"
-											min={1}
-											max={50000}
-											value={reviewThreshold}
-											onChange={(e) =>
-												setReviewThreshold(
-													Math.max(1, Number(e.target.value) || 1),
-												)
-											}
-											className="h-8 w-24 text-xs"
-										/>
-									</div>
-								)}
-							</div>
-						</div>
-
-						<div className="border-t border-border pt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-							<div className="space-y-2">
-								<div className="flex items-center gap-2">
-									<Checkbox
-										id="pipe-save-set"
-										checked={autoExport ? true : savePageSet}
-										disabled={autoExport}
-										onCheckedChange={(c) => setSavePageSet(c === true)}
-									/>
-									<label
-										htmlFor="pipe-save-set"
-										className="cursor-pointer font-medium flex items-center gap-1.5 peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
-									>
-										<FolderHeart className="h-3.5 w-3.5" aria-hidden="true" />
-										<span>Lưu thành tập trang tĩnh (PageSet)</span>
-									</label>
-								</div>
-								<div className="flex items-center gap-2">
-									<Checkbox
-										id="pipe-freeze-set"
-										checked={freezePageSet}
-										disabled={!(autoExport || savePageSet)}
-										onCheckedChange={(c) => setFreezePageSet(c === true)}
-									/>
-									<label
-										htmlFor="pipe-freeze-set"
-										className="cursor-pointer text-foreground/85 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
-									>
-										Đóng băng (freeze) để tái lập kết quả
-									</label>
-								</div>
-							</div>
-
-							<div className="space-y-1">
-								<label
-									htmlFor="pipe-set-name"
-									className={`font-medium text-foreground/85 ${
-										!(autoExport || savePageSet)
-											? "cursor-not-allowed opacity-50"
-											: ""
-									}`}
-								>
-									Tên PageSet (tùy chọn)
-								</label>
-								<Input
-									id="pipe-set-name"
-									value={pageSetName}
-									disabled={!(autoExport || savePageSet)}
-									onChange={(e) => setPageSetName(e.target.value)}
-									placeholder="Tự đặt theo mã lượt chạy"
-									className="h-9 text-xs"
-								/>
-							</div>
-						</div>
-					</section>
-
-					{/* 3. Phase 3 Extraction */}
-					<section className="space-y-3 rounded-xl border border-border p-3.5">
-						<h3 className="text-xs font-bold uppercase tracking-wide text-foreground">
-							3. Cấu hình Trích xuất đặc trưng
-						</h3>
-
-						<div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-							<Button
-								type="button"
-								size="sm"
-								variant={preset === "full_local_gpu" ? "default" : "outline"}
-								onClick={() => handleSelectPreset("full_local_gpu")}
-								className="justify-start gap-1.5"
-							>
-								<Cpu className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-								<span className="truncate">
-									Đầy đủ cục bộ ({runnableLocalStages.length})
-								</span>
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								variant={preset === "fast_cpu" ? "default" : "outline"}
-								onClick={() => handleSelectPreset("fast_cpu")}
-								className="justify-start gap-1.5"
-							>
-								<Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-								<span className="truncate">Nhanh (CPU)</span>
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								variant={preset === "bundle_only" ? "default" : "outline"}
-								onClick={() => handleSelectPreset("bundle_only")}
-								className="justify-start gap-1.5"
-							>
-								<Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-								<span className="truncate">Chỉ Bundle</span>
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								variant={preset === "full_with_vlm" ? "default" : "outline"}
-								onClick={() => handleSelectPreset("full_with_vlm")}
-								className="justify-start gap-1.5"
-							>
-								<Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-								<span className="truncate">Đầy đủ + VLM</span>
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								variant={preset === "custom" ? "default" : "outline"}
-								onClick={() => handleSelectPreset("custom")}
-								className="justify-start"
-							>
-								Tùy chỉnh stage…
-							</Button>
-						</div>
-
-						{preset === "custom" && (
-							<div className="space-y-2 rounded-lg border border-border p-2.5">
-								<Input
-									value={customStageQuery}
-									onChange={(e) => setCustomStageQuery(e.target.value)}
-									placeholder="Tìm nhanh stage (VD: vis., txt.ocr)…"
-									aria-label="Tìm nhanh stage tùy chỉnh"
-									className="h-8 text-xs"
-								/>
-								<ScrollArea className="h-56">
-									<div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-3">
-										{capabilities.stages
-											.filter((s) => {
-												if (
-													!(s.status === "ready" || s.status === "degraded") ||
-													s.key.startsWith("cur.")
-												) {
-													return false;
-												}
-												const q = customStageQuery.trim().toLowerCase();
-												if (!q) return true;
-												return (
-													s.key.toLowerCase().includes(q) ||
-													s.title.toLowerCase().includes(q)
-												);
-											})
-											.map((s) => {
-												const checked = customStages.includes(s.key);
-												const sid = `pipe-stage-${s.key}`;
-												return (
-													<div
-														key={s.key}
-														className="flex items-center gap-2 rounded border border-border px-2 py-1"
-													>
-														<Checkbox
-															id={sid}
-															checked={checked}
-															onCheckedChange={(c) => {
-																setCustomStages((prev) =>
-																	c === true
-																		? prev.includes(s.key)
-																			? prev
-																			: [...prev, s.key]
-																		: prev.filter((x) => x !== s.key),
-																);
-															}}
-														/>
-														<label
-															htmlFor={sid}
-															className="font-mono text-[11px] truncate cursor-pointer"
-														>
-															{s.key}
-														</label>
-													</div>
-												);
-											})}
-									</div>
-								</ScrollArea>
-							</div>
-						)}
-
-						<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-							<div className="space-y-1">
-								<span className="font-medium text-foreground/85">
-									Chính sách ngữ cảnh
-								</span>
-								<Select
-									value={contextPolicy}
-									onValueChange={(v) =>
-										setContextPolicy(v as "none" | "window" | "full_chapter")
-									}
-								>
-									<SelectTrigger
-										aria-label="Chính sách ngữ cảnh Auto-Pipeline"
-										className="w-full min-w-0"
-									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="none">Độc lập trang (none)</SelectItem>
-										<SelectItem value="window">
-											Cửa sổ lân cận (window)
-										</SelectItem>
-										<SelectItem value="full_chapter">
-											Toàn chương (full_chapter)
-										</SelectItem>
-									</SelectContent>
-								</Select>
-							</div>
-
-							<div className="space-y-1">
-								<span className="font-medium text-foreground/85">
-									Backend VLM
-								</span>
-								<Select
-									value={vlmBackend}
-									onValueChange={(v) => {
-										setVlmBackend(
-											v as "off" | "ollama" | "openai_compat" | "gemini",
-										);
-										setExternalConfirmed(false);
-									}}
-								>
-									<SelectTrigger
-										aria-label="Backend VLM Auto-Pipeline"
-										className="w-full min-w-0"
-									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="off">Tắt VLM (off — $0 API)</SelectItem>
-										<SelectItem value="ollama">Ollama cục bộ</SelectItem>
-										<SelectItem value="openai_compat">
-											OpenAI-Compatible / vLLM
-										</SelectItem>
-										<SelectItem value="gemini">
-											Gemini API ngoài (cần xác nhận)
-										</SelectItem>
-									</SelectContent>
-								</Select>
-							</div>
-						</div>
-
-						{vlmBackend === "gemini" && (
-							<div
-								role="alert"
-								className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-xs"
-							>
-								<div className="flex items-center justify-between gap-2">
-									<span className="flex items-center gap-1.5 font-semibold text-foreground">
-										<ShieldAlert
-											className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0"
-											aria-hidden="true"
-										/>
-										Xác nhận gửi ảnh sang Gemini API ngoài
-									</span>
-									{!capabilities.policy.external_vlm_allowed &&
-										onOpenSettings && (
-											<Button
-												type="button"
-												size="sm"
-												variant="outline"
-												onClick={onOpenSettings}
-											>
-												Mở Tab 8 bật quyền VLM ngoài
-											</Button>
-										)}
-								</div>
-								<div className="flex items-center gap-2">
-									<Checkbox
-										id="pipe-ext-confirm"
-										checked={externalConfirmed}
-										onCheckedChange={(c) => setExternalConfirmed(c === true)}
-									/>
-									<label
-										htmlFor="pipe-ext-confirm"
-										className="cursor-pointer font-medium text-foreground"
-									>
-										Tôi hiểu và xác nhận cho phép gửi ảnh sang Gemini API
-									</label>
-								</div>
-								<div className="flex items-center gap-2">
-									<Checkbox
-										id="pipe-auto-batch"
-										checked={autoBatchVlm}
-										onCheckedChange={(c) => setAutoBatchVlm(c === true)}
-									/>
-									<label
-										htmlFor="pipe-auto-batch"
-										className="cursor-pointer text-foreground/85"
-									>
-										Tự chia thành nhiều lô nhỏ theo giới hạn VLM mỗi job
-									</label>
-								</div>
-							</div>
-						)}
-
-						<div className="flex flex-wrap gap-4">
-							<div className="flex items-center gap-2">
-								<Checkbox
-									id="pipe-force-extract"
-									checked={forceExtract}
-									onCheckedChange={(c) => setForceExtract(c === true)}
-								/>
-								<label
-									htmlFor="pipe-force-extract"
-									className="cursor-pointer text-foreground/85"
-								>
-									Buộc tính lại đặc trưng (bỏ qua cache)
-								</label>
-							</div>
-							<div className="flex items-center gap-2">
-								<Checkbox
-									id="pipe-auto-worker"
-									checked={autoStartWorker}
-									onCheckedChange={(c) => setAutoStartWorker(c === true)}
-								/>
-								<label
-									htmlFor="pipe-auto-worker"
-									className="cursor-pointer text-foreground/85"
-								>
-									Tự bật Worker arq:semantic nếu đang tắt
-								</label>
-							</div>
-						</div>
-					</section>
-
-					{/* 4. Phase 4 Auto-Export */}
-					<section className="space-y-3 rounded-xl border border-border p-3.5">
-						<div className="flex items-center gap-2">
-							<Checkbox
-								id="pipe-auto-export"
-								checked={autoExport}
-								onCheckedChange={(c) => setAutoExport(c === true)}
-							/>
-							<label
-								htmlFor="pipe-auto-export"
-								className="cursor-pointer font-bold uppercase tracking-wide text-foreground flex items-center gap-1.5"
-							>
-								<Download className="h-3.5 w-3.5" aria-hidden="true" />
-								<span>4. Tự động xuất gói dữ liệu sau khi trích xuất</span>
-							</label>
-						</div>
-
-						{autoExport && (
-							<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-1">
-								<div className="space-y-1">
-									<span className="font-medium text-foreground/85">
-										Định dạng xuất
-									</span>
-									<Select
-										value={exportFormat}
-										onValueChange={(v) => setExportFormat(v as ExportFormat)}
-									>
-										<SelectTrigger
-											aria-label="Định dạng xuất tự động"
-											className="w-full min-w-0"
-										>
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="jsonl">
-												JSONL + manifest.json
-											</SelectItem>
-											<SelectItem value="jsonl+npy">
-												JSONL + NPY (kèm tensor)
-											</SelectItem>
-											<SelectItem value="parquet">Parquet (Snappy)</SelectItem>
-										</SelectContent>
-									</Select>
-								</div>
-
-								<div className="space-y-1">
-									<span className="font-medium text-foreground/85">
-										Hệ tọa độ
-									</span>
-									<Select
-										value={exportCoords}
-										onValueChange={(v) => setExportCoords(v as CoordMode)}
-									>
-										<SelectTrigger aria-label="Hệ tọa độ xuất tự động">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="normalized">
-												Chuẩn hóa [0..1] (normalized)
-											</SelectItem>
-											<SelectItem value="pixel">Pixel gốc</SelectItem>
-										</SelectContent>
-									</Select>
-								</div>
-
-								<div className="sm:col-span-2 flex items-center gap-2">
-									<Checkbox
-										id="pipe-export-vec"
-										checked={includeVectors}
-										onCheckedChange={(c) => setIncludeVectors(c === true)}
-									/>
-									<label
-										htmlFor="pipe-export-vec"
-										className="cursor-pointer text-foreground/85"
-									>
-										Bao gồm vector nhúng vào gói xuất
-									</label>
-								</div>
-							</div>
-						)}
-					</section>
+					<AutoPipelineExtractionSection
+						capabilities={capabilities}
+						runnableLocalCount={runnableLocalStages.length}
+						preset={preset}
+						onSelectPreset={handleSelectPreset}
+						customStages={customStages}
+						onCustomStagesChange={setCustomStages}
+						customStageQuery={customStageQuery}
+						onCustomStageQueryChange={setCustomStageQuery}
+						contextPolicy={contextPolicy}
+						onContextPolicyChange={setContextPolicy}
+						vlmBackend={vlmBackend}
+						onVlmBackendChange={(v) => {
+							setVlmBackend(v);
+							setExternalConfirmed(false);
+						}}
+						externalConfirmed={externalConfirmed}
+						onExternalConfirmedChange={setExternalConfirmed}
+						autoBatchVlm={autoBatchVlm}
+						onAutoBatchVlmChange={setAutoBatchVlm}
+						forceExtract={forceExtract}
+						onForceExtractChange={setForceExtract}
+						autoStartWorker={autoStartWorker}
+						onAutoStartWorkerChange={setAutoStartWorker}
+						autoExport={autoExport}
+						onAutoExportChange={setAutoExport}
+						exportFormat={exportFormat}
+						onExportFormatChange={setExportFormat}
+						exportCoords={exportCoords}
+						onExportCoordsChange={setExportCoords}
+						includeVectors={includeVectors}
+						onIncludeVectorsChange={setIncludeVectors}
+						onOpenSettings={onOpenSettings}
+					/>
 				</div>
 
 				<div className="shrink-0 border-t border-border bg-muted/40 px-5 py-3 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
-					<span className="text-[11px] text-foreground/80">
+					<span className="text-xs text-foreground/80">
 						{mangaId === "all"
 							? "Chọn một bộ manga ở mục 1 để bắt đầu."
 							: `Sẵn sàng chạy cho ${mangaTitle || mangaId}.`}

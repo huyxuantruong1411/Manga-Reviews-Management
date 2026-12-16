@@ -305,7 +305,7 @@ export const MangaSearchPicker: React.FC<MangaSearchPickerProps> = ({
 				</div>
 
 				{value !== "all" && (
-					<div className="shrink-0 flex items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px]">
+					<div className="shrink-0 flex items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-2 py-1 text-xs">
 						<span className="truncate text-foreground/90">
 							Đang lọc:{" "}
 							<strong className="font-semibold text-foreground">
@@ -395,7 +395,7 @@ export const MangaSearchPicker: React.FC<MangaSearchPickerProps> = ({
 											<span className="truncate">{opt.title}</span>
 										</span>
 										{opt.kind === "manga" && opt.original_language && (
-											<span className="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase text-foreground/85">
+											<span className="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-xs uppercase text-foreground/85">
 												{opt.original_language}
 											</span>
 										)}
@@ -407,7 +407,7 @@ export const MangaSearchPicker: React.FC<MangaSearchPickerProps> = ({
 				)}
 
 				{!loading && !error && totalMatches > items.length && (
-					<p className="shrink-0 border-t border-border pt-1.5 text-[11px] text-foreground/85">
+					<p className="shrink-0 border-t border-border pt-1.5 text-xs text-foreground/85">
 						Đang hiển thị {items.length.toLocaleString()} /{" "}
 						{totalMatches.toLocaleString()} bộ — nhập từ khóa để thu hẹp.
 					</p>

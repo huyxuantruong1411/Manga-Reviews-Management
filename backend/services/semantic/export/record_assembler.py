@@ -164,11 +164,11 @@ def _validate_safe_export_filename(file_name: str) -> str:
 class PageRecordAndExportService:
     """Domain service for Page Records, Feature Heads, Bundles, Stale Invalidation & Exports (`SF-210`)."""
 
-    def __init__(self, db: Any, minio_svc: Any) -> None:
+    def __init__(self, db: Any, minio_svc: Any, *, sem_settings: SemanticSettings | None = None) -> None:
         self.db = db
         self.minio = minio_svc
         self.reg = get_stage_registry()
-        self.sem = SemanticSettings.from_app_settings(settings)
+        self.sem = sem_settings or SemanticSettings.from_app_settings(settings)
 
     async def _find_chapter_page_meta(self, page_uid: str) -> dict[str, Any] | None:
         curation_col = get_collection(self.db, "sf_page_curation")
@@ -991,3 +991,68 @@ class PageRecordAndExportService:
             return data, (allowed_files[safe_name].get("content_type") or ctype), safe_name
         except Exception as exc:
             raise SemanticRecordNotFoundError(f"Export object missing in storage: {safe_name}") from exc
+
+    async def gc_expired_exports(
+        self,
+        *,
+        now: datetime | None = None,
+        dry_run: bool = True,
+    ) -> dict[str, Any]:
+        """Identify and delete expired `sf_exports` records and their MinIO package objects (`P-06`)."""
+        exports_col = get_collection(self.db, "sf_exports")
+        if exports_col is None:
+            return {
+                "dry_run": dry_run,
+                "expired_exports_found": 0,
+                "deleted_exports": 0,
+                "deleted_objects": 0,
+            }
+
+        ref_now = now or datetime.now(timezone.utc)
+        if ref_now.tzinfo is None:
+            ref_now = ref_now.replace(tzinfo=timezone.utc)
+
+        all_docs = await exports_col.find({}).to_list(length=5000)
+        expired_docs: list[dict[str, Any]] = []
+        for doc in all_docs:
+            exp_val = doc.get("expires_at")
+            if isinstance(exp_val, str):
+                try:
+                    exp_val = datetime.fromisoformat(exp_val.replace("Z", "+00:00"))
+                except ValueError:
+                    continue
+            if not isinstance(exp_val, datetime):
+                continue
+            if exp_val.tzinfo is None:
+                exp_val = exp_val.replace(tzinfo=timezone.utc)
+            if exp_val < ref_now:
+                expired_docs.append(doc)
+
+        deleted_exports = 0
+        deleted_objects = 0
+        delete_fn = getattr(self.minio, "delete_cover", None) if self.minio is not None else None
+
+        if not dry_run:
+            prefix_root = self.sem.artifact_prefix.rstrip("/")
+            for doc in expired_docs:
+                export_id = str(doc.get("export_id") or "")
+                if export_id and callable(delete_fn):
+                    for fmeta in doc.get("files") or []:
+                        fname = str(fmeta.get("name") or "") if isinstance(fmeta, dict) else ""
+                        if not fname:
+                            continue
+                        obj_key = f"{prefix_root}/exports/{export_id}/{fname}"
+                        try:
+                            if await asyncio.to_thread(delete_fn, obj_key):
+                                deleted_objects += 1
+                        except Exception:
+                            pass
+                res = await exports_col.delete_one({"export_id": export_id})
+                deleted_exports += int(getattr(res, "deleted_count", 1))
+
+        return {
+            "dry_run": dry_run,
+            "expired_exports_found": len(expired_docs),
+            "deleted_exports": deleted_exports,
+            "deleted_objects": deleted_objects,
+        }

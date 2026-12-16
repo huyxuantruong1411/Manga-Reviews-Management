@@ -11,6 +11,8 @@ import {
 import type React from "react";
 import { useState } from "react";
 import { apiUrl } from "@/api/client";
+import { ActionFeedbackBanner } from "@/components/semantic/ActionFeedbackBanner";
+import { ConfirmActionDialog } from "@/components/semantic/ConfirmActionDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,6 +25,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 import type { PageSetDTO } from "@/types/semantic";
 
 interface PageSetListProps {
@@ -61,6 +64,29 @@ export const PageSetList: React.FC<PageSetListProps> = ({
 	const [combineName, setCombineName] = useState("");
 	const [busyMsg, setBusyMsg] = useState<string | null>(null);
 	const [errMsg, setErrMsg] = useState<string | null>(null);
+	const [deleteTarget, setDeleteTarget] = useState<PageSetDTO | null>(null);
+	const [isDeleting, setIsDeleting] = useState(false);
+	const feedback = useActionFeedback();
+
+	const handleConfirmDelete = async () => {
+		if (!deleteTarget) return;
+		const target = deleteTarget;
+		setIsDeleting(true);
+		try {
+			await onDelete(target.set_id);
+			setDeleteTarget(null);
+			feedback.notifySuccess(`Đã xóa tập trang "${target.name}".`);
+		} catch (err) {
+			feedback.notifyError(
+				err,
+				`Không thể xóa tập trang "${target.name}".`,
+				() => onDelete(target.set_id),
+			);
+			setDeleteTarget(null);
+		} finally {
+			setIsDeleting(false);
+		}
+	};
 
 	const handleCombine = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -136,6 +162,14 @@ export const PageSetList: React.FC<PageSetListProps> = ({
 
 	return (
 		<div className="space-y-4">
+			<ActionFeedbackBanner
+				inlineError={feedback.inlineError}
+				undoState={feedback.undoState}
+				onRetry={() => void feedback.retryLast()}
+				onDismissError={feedback.clearError}
+				onTriggerUndo={() => void feedback.triggerUndo()}
+				onDismissUndo={feedback.dismissUndo}
+			/>
 			{errMsg && (
 				<div
 					role="alert"
@@ -227,7 +261,7 @@ export const PageSetList: React.FC<PageSetListProps> = ({
 									size="sm"
 									variant="ghost"
 									className="text-destructive hover:text-destructive"
-									onClick={() => void onDelete(ps.set_id)}
+									onClick={() => setDeleteTarget(ps)}
 								>
 									<Trash2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
 									Xóa
@@ -305,6 +339,19 @@ export const PageSetList: React.FC<PageSetListProps> = ({
 					</CardContent>
 				</Card>
 			)}
+			<ConfirmActionDialog
+				open={Boolean(deleteTarget)}
+				onOpenChange={(open) => {
+					if (!open) setDeleteTarget(null);
+				}}
+				title={`Xóa tập trang "${deleteTarget?.name ?? ""}"?`}
+				description="Tập trang này sẽ bị gỡ khỏi danh sách PageSet. Dữ liệu đặc trưng đã trích xuất của các trang không bị xóa."
+				consequence={`Gồm ${deleteTarget?.counts?.total ?? deleteTarget?.counts?.selectable ?? 0} trang đã cấu hình (${deleteTarget?.frozen ? "đang khóa cứng" : "tập động"}).`}
+				confirmLabel="Xóa tập trang"
+				destructive
+				isPending={isDeleting}
+				onConfirm={() => void handleConfirmDelete()}
+			/>
 		</div>
 	);
 };

@@ -160,3 +160,24 @@
 | Latency / External tokens / Cost | `p50 = 1.0 ms`, `p95 = 1.0 ms` | `external_upload_allowed = false`, `est_usd_cost = $0.00` |
 
 - **Golden Set Dry-Run (`UP-03`)**: `uv run --project backend python scripts/semantic/build_golden_set.py --target-n 200 --unseen-ratio 0.20 --dry-run --out .pytest_cache/golden_preview.json` -> `dry_run = true`, `persisted = false`, `split_id = "gold-f3cf17dd0f"`, `population_size = 203`, `selected_count = 200`, `unseen_authors = 1` (live `sf_labels = 0`, `sf_golden_splits = 0`, `sf_golden_labels = 0`, `sf_hitl_items = 0`).
+
+---
+
+## 11. Post-Audit v2 Full Re-Verification (`2026-12-16`, Local Hardware)
+
+> Re-verified end-to-end on `2026-12-16` after completing Audit v2 (`Track-0`, `BF-01..BF-08`, `UX-01..UX-14`, `P-01..P-11`) on `NVIDIA GeForce GTX 1660 Ti` (6,144 MiB) + live MongoDB/MinIO/Redis.
+
+- **Real-Library Release Soak (`scripts/semantic/soak_release.py --pages 1020`)**:
+  - `real_mangas_sampled = 4`, `real_pages_soaked = 1020`, `t1_integrity_ok = 1020`, `t1_elapsed_s = 130.794 s` (`7.8 pages/s`).
+  - Vertical Slice (`6` pages x `9` requested / `17` DAG stages = `102` units): Run #1 `completed` (`102 / 102` done, `0` failed, `0` skipped) in `103.71 s`; Run #2 (`102 / 102` reused, `units_to_compute = 0`) in **`0.083 s`**.
+  - Exports & Safety: `export_jsonl_records = 6`, `export_parquet_records = 6`, `reopened_schema = "sf-page-record/1"`, `rss_start_mb = 106.39`, `rss_peak_mb = 432.84`, `rss_end_mb = 285.22`, `prod_db_untouched = true`.
+- **Isolated GPU/ONNX Checkpoint Benchmark (`scripts/semantic/bench_gpu_models.py`, 8/8 permissive checkpoints)**:
+  - `wd_swinv2_v3` (`1258.77 ms` load / `8821.65 ms` infer / `0.0 MB` CUDA VRAM), `dwpose_onnx` (`376.61` / `36.75` / `0.0`), `manga109_yolo` (`277.82` / `123.9` / `0.0`), `depth_anything_v2_small` (`7199.82` / `1299.76` / `179.22 MB`), `manga_ocr_base` (`5320.85` / `438.78` / `235.89 MB`), `dinov2_vitl14_reg` (`6628.44` / `9646.43` / `628.34 MB`), `bge_m3` (`10463.54` / `111.65` / `1093.1 MB`), `siglip2_so400m_naflex` (`15630.7` / `2583.6` / `2205.18 MB`).
+- **Real GPU, Real MongoDB & Runtime Suites**:
+  - `services/semantic-runtime/tests`: `12 passed`.
+  - `backend/tests/semantic -m real_mongo`: `8 passed`.
+  - `backend/tests/semantic -m model`: `12 passed, 0 skipped`.
+- **Dry-Run & Offline Ablation Tooling (`U-3..U-5`)**:
+  - `calibrate_curation.py --sample 200 --dry-run`: `cal-e9963279eb0c`, `sample_size = 200`, `excluded_or_review_ratio = 0.165`, `acceptance.status = "uncalibrated_insufficient_labels"` (`n_labels = 0 / 100`).
+  - `build_golden_set.py --dry-run`: `split_id = "gold-92f0e61084"`, `population_size = 233`, `selected_count = 146`, `unseen_authors = 1`, `persisted = false`.
+  - `pilot_vlm.py --backend fake --pages 30` (post-`BF-04` `hand_object_overlap_evaluated` sync): `30 / 30` schema valid, **`10 / 10`** traps caught (`contradiction_catch_rate = 1.0`), `held_count = 10`, `published_after_consistency = 20`, `hitl_enqueued_count = 10`, `prod_db_untouched = true`.

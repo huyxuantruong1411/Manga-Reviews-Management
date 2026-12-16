@@ -6,6 +6,7 @@ manifest explicitly records a best-effort live snapshot rather than a consistent
 """
 
 import argparse
+import copy
 import hashlib
 import json
 import sys
@@ -22,6 +23,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from backend.config import settings  # noqa: E402
 
 CRITICAL_SEMANTIC_USER_COLLECTIONS = ("sf_labels", "sf_page_sets", "sf_page_curation")
+SCRUBBED_COLLECTION_FIELDS: dict[str, tuple[str, ...]] = {"settings": ("secrets",)}
 
 
 def file_hash(path: Path) -> str:
@@ -43,17 +45,28 @@ def backup(database, directory: Path, *, writers_paused: bool = False) -> dict:
         "source_database": database.name,
         "consistency": "writers_paused" if writers_paused else "best_effort_live",
         "semantic_user_collections": list(CRITICAL_SEMANTIC_USER_COLLECTIONS),
+        "excluded_secret_fields": [
+            f"{col}.{field}" for col, fields in SCRUBBED_COLLECTION_FIELDS.items() for field in fields
+        ],
         "collections": [],
     }
     for number, info in enumerate(database.list_collections()):
         if info.get("type") != "collection" or info["name"].startswith("system."):
             continue
-        collection = database[info["name"]]
+        col_name = info["name"]
+        collection = database[col_name]
+        scrub_fields = SCRUBBED_COLLECTION_FIELDS.get(col_name, ())
         filename = f"collection-{number:04d}.bson"
         count = 0
         with (directory / filename).open("xb") as stream:
             for document in collection.find({}).batch_size(200):
-                stream.write(BSON.encode(document))
+                if scrub_fields:
+                    out_doc = copy.deepcopy(document)
+                    for sf in scrub_fields:
+                        out_doc.pop(sf, None)
+                else:
+                    out_doc = document
+                stream.write(BSON.encode(out_doc))
                 count += 1
         manifest["collections"].append(
             {

@@ -44,6 +44,10 @@ MAX_BATCH_HALVINGS = 3
 class OOMRetryError(RuntimeError):
     """Raised by runtime/stage when GPU/CPU memory is exhausted so executor halves batch size."""
 
+    def __init__(self, message: str = "", *, details: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.details = details
+
 
 class JobNotFoundError(LookupError):
     """Raised when `job_id` does not exist in `sf_jobs`."""
@@ -616,6 +620,7 @@ class SemanticJobExecutor:
                     code="CUDA_OOM",
                     message=str(exc),
                     retryable=True,
+                    details=getattr(exc, "details", None),
                 )
             except OSError as exc:
                 if exc.errno == errno.ENOSPC:
@@ -640,15 +645,24 @@ class SemanticJobExecutor:
                     retryable=True,
                 )
             except Exception as exc:
+                err_code = (
+                    "RUNTIME_CRASH"
+                    if (
+                        getattr(exc, "error_code", None) == "RUNTIME_CRASH"
+                        or type(exc).__name__ == "RuntimeProtocolError"
+                    )
+                    else "STAGE_EXCEPTION"
+                )
                 return await self._record_unit_failure(
                     job_id=job_id,
                     page_uid=page_uid,
                     stage_key=stage_key,
                     idem_key=idem_key,
                     attempt=curr_attempt,
-                    code="STAGE_EXCEPTION",
+                    code=err_code,
                     message=str(exc),
                     retryable=True,
+                    details=getattr(exc, "details", None),
                 )
 
         if stage_item is None:
@@ -673,6 +687,7 @@ class SemanticJobExecutor:
                 code=stage_item.code,
                 message=stage_item.message,
                 retryable=stage_item.retryable,
+                details=getattr(stage_item, "details", None),
             )
 
         elapsed_ms = round((time.perf_counter() - t_start) * 1000.0, 3)
@@ -864,6 +879,7 @@ class SemanticJobExecutor:
         code: str,
         message: str,
         retryable: bool,
+        details: dict[str, Any] | None = None,
     ) -> str:
         runs_col = get_collection(self.db, "sf_stage_runs")
         now = datetime.now(timezone.utc)
@@ -875,6 +891,10 @@ class SemanticJobExecutor:
             backoff_s = min((2**attempt) * 5, 300)
             next_retry_at = now + timedelta(seconds=backoff_s)
 
+        err_doc: dict[str, Any] = {"code": code, "message": message, "retryable": retryable}
+        if details:
+            err_doc["details"] = details
+
         if runs_col is not None:
             await runs_col.update_one(
                 {"unit_id": page_uid, "stage_key": stage_key, "idempotency_key": idem_key},
@@ -883,7 +903,7 @@ class SemanticJobExecutor:
                         "state": ledger_status,
                         "heartbeat_ts": now,
                         "feature_id": None,
-                        "error": {"code": code, "message": message, "retryable": retryable},
+                        "error": err_doc,
                         "next_retry_at": next_retry_at,
                         "updated_at": now,
                     },
@@ -891,17 +911,17 @@ class SemanticJobExecutor:
                 },
             )
 
-        await self._mark_job_page_stage(
-            job_id,
-            page_uid,
-            stage_key,
-            {
-                "state": "failed",
-                "error_code": code,
-                "error_message": message,
-                "retryable": retryable and attempt < MAX_UNIT_ATTEMPTS,
-            },
-        )
+        jp_entry: dict[str, Any] = {
+            "state": "failed",
+            "error_code": code,
+            "error_message": message,
+            "retryable": retryable and attempt < MAX_UNIT_ATTEMPTS,
+        }
+        if details:
+            jp_entry["error_details"] = details
+        await self._mark_job_page_stage(job_id, page_uid, stage_key, jp_entry)
+
+        ev_extra: dict[str, Any] = {"details": details} if details else {}
         await self.events.emit(
             job_id,
             "unit_failed",
@@ -909,6 +929,7 @@ class SemanticJobExecutor:
             page_uid=page_uid,
             code=code,
             message=message,
+            **ev_extra,
         )
         return "failed"
 
@@ -990,6 +1011,15 @@ class SemanticJobExecutor:
             if latest_job.get("state") == "paused":
                 break
 
+            await jobs_col.update_one(
+                {"job_id": job_id},
+                {
+                    "$set": {
+                        "active_stage": sk,
+                        "heartbeat_at": datetime.now(timezone.utc),
+                    }
+                },
+            )
             await self.events.emit(job_id, "stage_started", stage_key=sk)
             is_forced = (force_opt is True) or (isinstance(force_opt, list) and sk in force_opt)
             stage_cfg = dict(cfg_overrides.get(sk) or {})
@@ -1014,6 +1044,16 @@ class SemanticJobExecutor:
                     ):
                         break
 
+                    await jobs_col.update_one(
+                        {"job_id": job_id},
+                        {
+                            "$set": {
+                                "active_stage": sk,
+                                "active_page_uid": str(uid),
+                                "heartbeat_at": datetime.now(timezone.utc),
+                            }
+                        },
+                    )
                     await self.renew_chunk_lease(
                         job_id,
                         chunk["chunk_id"],
@@ -1078,7 +1118,7 @@ class SemanticJobExecutor:
         else:
             next_state = "completed"
 
-        finish_fields: dict[str, Any] = {"state": next_state}
+        finish_fields: dict[str, Any] = {"state": next_state, "active_stage": None, "active_page_uid": None}
         if next_state in {"completed", "partial", "failed", "cancelled"}:
             finish_fields["finished_at"] = datetime.now(timezone.utc)
 
@@ -1206,6 +1246,29 @@ class SemanticJobExecutor:
             raise JobNotFoundError(job_id)
         out = dict(doc)
         out.pop("_id", None)
+
+        failed_units: list[dict[str, Any]] = []
+        if int((out.get("progress") or {}).get("failed") or 0) > 0:
+            jp_col = get_collection(self.db, "sf_job_pages")
+            if jp_col is not None:
+                async for jp in jp_col.find({"job_id": job_id}):
+                    for sk, st in (jp.get("stages") or {}).items():
+                        if isinstance(st, dict) and st.get("state") == "failed":
+                            failed_units.append(
+                                {
+                                    "page_uid": str(jp.get("page_uid") or ""),
+                                    "stage_key": str(sk),
+                                    "error_code": st.get("error_code"),
+                                    "error_message": st.get("error_message"),
+                                    "error_details": st.get("error_details"),
+                                }
+                            )
+                            if len(failed_units) >= 20:
+                                break
+                    if len(failed_units) >= 20:
+                        break
+        if failed_units:
+            out["failed_units"] = failed_units
         return out
 
     async def list_jobs(self, *, state: str | None = None, limit: int = 50) -> list[dict[str, Any]]:

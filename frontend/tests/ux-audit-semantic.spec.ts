@@ -421,6 +421,58 @@ async function setupStressSemanticRoutes(page: Page) {
 			if (path === "/api/semantic/graph/characters") {
 				return reply(route, { items: [], total: 0 });
 			}
+			if (path === "/api/semantic/activity/snapshot") {
+				return reply(route, {
+					worker: {
+						running: true,
+						redis_worker_detected: true,
+						effective_running: true,
+						pid: 4321,
+						started_at: "2026-12-08T04:00:00Z",
+						auto_start_worker: true,
+						services: {
+							mongodb: true,
+							redis: true,
+							minio: true,
+							cuda: true,
+							gpu_name: "NVIDIA GeForce GTX 1660 Ti",
+							vram_mb: 6144,
+							profile: "gpu6",
+							gpu_lock: {
+								busy: false,
+								semantic_lock_held: false,
+								holders: [],
+								translation_busy: false,
+							},
+						},
+						queues: {
+							jobs_queued: 0,
+							jobs_running: 0,
+							curation_active: 0,
+							pipelines_active: 0,
+							hitl_open: 0,
+							redis_queued: 0,
+							redis_in_progress: 0,
+						},
+						log_tail: [
+							"11:02:14: Starting worker for 5 functions",
+							"11:02:15: Warm session pool ready",
+						],
+					},
+					active_pipelines: [],
+					active_curations: [],
+					active_jobs: [],
+					active_ops: [],
+					events: [],
+				});
+			}
+			if (path === "/api/semantic/activity/stream") {
+				return route.fulfill({
+					status: 200,
+					contentType: "text/event-stream",
+					body: 'data: {"type":"snapshot","events":[]}\n\n',
+				});
+			}
 			return reply(route, {});
 		},
 	);
@@ -649,5 +701,310 @@ test.describe("Semantic Lab UX/UI Stress Audit", () => {
 		await page.getByRole("tab", { name: /5\. Thư viện đặc trưng/ }).click();
 		await assertUxInvariants(page, { label: "LibraryTab Light" });
 		await runAxeWcagCheck(page, "LibraryTab Light");
+	});
+
+	test("LiveActivityPill, Bottom Telemetry Drawer & 1-click Stalled Auto-Pipeline recovery pass UX & WCAG AA", async ({
+		page,
+	}, testInfo) => {
+		test.setTimeout(90_000);
+		await setupStressSemanticRoutes(page);
+
+		let recoverCalls = 0;
+		const stalledRun = {
+			...STRESS_PIPELINE_RUN,
+			pipeline_id: "pipe-stalled-1",
+			name: "Auto: Moshimo Tokyo",
+			state: "running",
+			overall_progress_pct: 42,
+			worker_pid: 99999,
+			heartbeat_at: "2026-12-08T04:00:11.000000",
+			started_at: "2026-12-08T04:00:09.504000",
+			finished_at: null,
+			current_step: "zeroshot_gpu",
+			current_step_label: "SigLIP2 Zero-shot GPU (12/25 trang)",
+			is_stalled: true,
+			stall_reason:
+				"Worker PID 99999 đã ngừng hoạt động giữa chừng (khóa ARQ có thể đang bị kẹt trong Redis).",
+			seconds_since_heartbeat: 2400,
+			phases: {
+				...STRESS_PIPELINE_RUN.phases,
+				curation: {
+					state: "running",
+					progress_pct: 42,
+					started_at: "2026-12-08T04:00:09.511000",
+					finished_at: null,
+					duration_ms: null,
+					message: "SigLIP2 Zero-shot GPU (12/25 trang)…",
+					metrics: {
+						total: 25,
+						processed: 12,
+						eligible: 10,
+						review: 2,
+						blocked: 0,
+						ms_per_page: 640,
+						eta_seconds: 8,
+					},
+					batches: [],
+				},
+			},
+			logs: [
+				{
+					seq: 1,
+					ts: "2026-12-08T04:00:07.655386+00:00",
+					phase: "system",
+					level: "info",
+					message: "Đã xếp hàng Auto-Pipeline (full_local_gpu, 30 stage).",
+				},
+				{
+					seq: 2,
+					ts: "2026-12-08T04:00:11.623902+00:00",
+					phase: "curation",
+					level: "info",
+					message: "SigLIP2 Zero-shot GPU (12/25 trang)…",
+				},
+			],
+		};
+
+		let currentRunState: Omit<
+			typeof stalledRun,
+			"stall_reason" | "worker_pid"
+		> & {
+			stall_reason: string | null;
+			worker_pid: number | null;
+		} = stalledRun;
+		await page.route("**/api/semantic/pipelines**", async (route) => {
+			const req = route.request();
+			const url = new URL(req.url());
+			const p = url.pathname;
+			if (p === "/api/semantic/pipelines") {
+				return reply(route, { items: [currentRunState], total: 1 });
+			}
+			if (p === "/api/semantic/pipelines/pipe-stalled-1") {
+				return reply(route, currentRunState);
+			}
+			if (
+				p === "/api/semantic/pipelines/pipe-stalled-1/recover" &&
+				req.method() === "POST"
+			) {
+				recoverCalls += 1;
+				currentRunState = {
+					...stalledRun,
+					state: "queued",
+					is_stalled: false,
+					stall_reason: null,
+					worker_pid: null,
+					seconds_since_heartbeat: 0,
+					current_step_label: "Đang xếp hàng chạy lại sau khôi phục…",
+				};
+				return reply(route, currentRunState);
+			}
+			return reply(route, {});
+		});
+
+		await page.route("**/api/semantic/activity/snapshot**", async (route) => {
+			return reply(route, {
+				worker: {
+					running: true,
+					redis_worker_detected: true,
+					effective_running: true,
+					pid: 36988,
+					started_at: "2026-12-08T04:02:13.664187+00:00",
+					auto_start_worker: true,
+					services: {
+						mongodb: true,
+						redis: true,
+						minio: true,
+						cuda: true,
+						gpu_name: "NVIDIA GeForce GTX 1660 Ti",
+						vram_mb: 6144,
+						profile: "gpu6",
+						gpu_lock: {
+							busy: false,
+							semantic_lock_held: false,
+							holders: [],
+							translation_busy: false,
+						},
+					},
+					queues: {
+						jobs_queued: 0,
+						jobs_running: 0,
+						curation_active: 1,
+						pipelines_active: 1,
+						hitl_open: 0,
+						redis_queued: 0,
+						redis_in_progress: currentRunState.is_stalled ? 1 : 0,
+					},
+					log_tail: [
+						"[2026-12-08T04:02:13Z] Started arq:semantic PID=36988",
+						"11:02:14: Starting worker for 5 functions",
+					],
+				},
+				active_pipelines: [currentRunState],
+				active_curations: [],
+				active_jobs: [],
+				active_ops: [],
+				events: [
+					{
+						id: "ev-cur-1",
+						ts: "2026-12-08T04:00:12+00:00",
+						source: "curation",
+						level: "info",
+						message: "SigLIP2 Zero-shot GPU (12/25 trang)…",
+						step: "zeroshot_gpu",
+						pipeline_id: "pipe-stalled-1",
+					},
+					{
+						id: "ev-wrk-1",
+						ts: "2026-12-08T04:02:14+00:00",
+						source: "worker",
+						level: "warn",
+						message: "Worker restarted PID=36988",
+					},
+				],
+			});
+		});
+
+		await openLab(page, "/semantic-lab?tab=runs&sub=pipelines", true);
+
+		const pill = page.getByTestId("live-activity-pill");
+		await expect(pill).toBeVisible();
+		await expect(page.getByTestId("pipeline-stalled-banner")).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: /Giải phóng khóa & Khôi phục ngay/ }),
+		).toBeVisible();
+
+		await assertUxInvariants(page, {
+			label: `Stalled Pipeline + Pill (${testInfo.project.name})`,
+		});
+
+		// Open Live Activity Drawer via header Pill
+		await pill.click();
+		const drawer = page.getByTestId("live-activity-drawer");
+		await expect(drawer).toBeVisible();
+
+		// Switch height presets on desktop
+		if (testInfo.project.name === "desktop-chrome") {
+			await drawer.getByRole("button", { name: "Lớn", exact: true }).click();
+			await drawer.getByRole("button", { name: "Vừa", exact: true }).click();
+		}
+
+		// Trigger 1-click recover inside Live Activity Drawer
+		await drawer.getByRole("button", { name: /Khôi phục & Chạy lại/ }).click();
+		await expect.poll(() => recoverCalls).toBe(1);
+
+		// Check Tab 2: Luồng Log hợp nhất
+		await drawer.getByRole("button", { name: /Luồng Log hợp nhất/ }).click();
+		await expect(
+			drawer.getByText("SigLIP2 Zero-shot GPU (12/25 trang)…"),
+		).toBeVisible();
+		await drawer.getByPlaceholder("Lọc nội dung log...").fill("Worker");
+		await expect(drawer.getByText("Worker restarted PID=36988")).toBeVisible();
+		await drawer.getByPlaceholder("Lọc nội dung log...").fill("");
+
+		// Check Tab 3: Hạ tầng & GPU
+		await drawer.getByRole("button", { name: /Hạ tầng & GPU/ }).click();
+		await expect(drawer.getByText("NVIDIA GeForce GTX 1660 Ti")).toBeVisible();
+
+		// Check Tab 4: Nút vừa bấm captures the recover click
+		await drawer.getByRole("button", { name: /Nút vừa bấm/ }).click();
+		await expect(
+			drawer.getByText(/Khôi phục Auto-Pipeline treo/),
+		).toBeVisible();
+
+		await assertUxInvariants(page, {
+			label: `LiveActivityDrawer Open (${testInfo.project.name})`,
+		});
+		await runAxeWcagCheck(
+			page,
+			`LiveActivityDrawer WCAG AA (${testInfo.project.name})`,
+			[["main"], ["#live-activity-drawer"]],
+		);
+
+		// Toggle close via Ctrl+` shortcut
+		await page.keyboard.press("Control+Backquote");
+		await expect(drawer).toBeHidden();
+	});
+
+	test("LiveActivityPill ignores aborted GET requests (ERR_CANCELED), jumps directly to Nút vừa bấm on real HTTP 500, and clears error badge on dismiss", async ({
+		page,
+	}, testInfo) => {
+		test.setTimeout(90_000);
+		await setupStressSemanticRoutes(page);
+
+		// Delay /api/manga/m1 so SPA navigation away from /manga/m1 cancels in-flight GET via AbortController
+		await page.route("**/api/manga/m1", async (route) => {
+			await new Promise((r) => setTimeout(r, 800));
+			try {
+				await reply(route, {
+					_id: "m1",
+					id: "m1",
+					title: "Delayed Manga",
+					original_language: "ja",
+				});
+			} catch {
+				// Route may already be aborted on navigation
+			}
+		});
+		await page.route("**/api/semantic/curation/scan", async (route) => {
+			return reply(route, { detail: "Mock scan backend failure" }, 500);
+		});
+
+		await page.addInitScript(() => {
+			window.localStorage.setItem("semantic.onboarding.v1.seen", "1");
+		});
+		await page.goto("/manga/m1", { waitUntil: "domcontentloaded" });
+
+		// Navigate inside SPA to Semantic Lab while /api/manga/m1 is still in flight -> ERR_CANCELED
+		const nav = page.locator("nav[aria-label='Điều hướng chính']");
+		if (!(await nav.isVisible())) {
+			await page.getByRole("button", { name: "Mở menu" }).click();
+		}
+		await nav.getByRole("link", { name: "Phòng đặc trưng" }).click();
+		await expect(
+			page.getByRole("heading", { name: "Phòng đặc trưng ngữ nghĩa" }),
+		).toBeVisible({ timeout: 15000 });
+
+		const pill = page.getByTestId("live-activity-pill");
+		await expect(pill).toBeVisible();
+		await expect(pill).toHaveAttribute("title", /Nhật ký trực tiếp/);
+		await expect(pill).not.toHaveAttribute("title", /HTTP NET|Mất kết nối API/);
+
+		// Trigger real HTTP 500 failure via Quét tinh tuyển button
+		const scanBtn = page
+			.getByRole("button", { name: /Quét tinh tuyển/ })
+			.first();
+		await expect(scanBtn).toBeVisible({ timeout: 10000 });
+		await scanBtn.click();
+
+		await expect(pill).toHaveAttribute("title", /Lỗi HTTP 500/);
+
+		// Clicking red Pill must jump straight to Tab "Nút vừa bấm", not empty Tab 1
+		await pill.click();
+		const drawer = page.getByTestId("live-activity-drawer");
+		await expect(drawer).toBeVisible();
+		const actionsTab = drawer.getByRole("button", { name: /Nút vừa bấm/ });
+		await expect(actionsTab).toHaveAttribute("aria-pressed", "true");
+		await expect(
+			drawer.getByText("Quét tinh tuyển trang (POST)", { exact: true }),
+		).toBeVisible();
+		await expect(
+			drawer.getByText(/Mock scan backend failure/).first(),
+		).toBeVisible();
+
+		await assertUxInvariants(page, {
+			label: `LiveActivityDrawer Error Actions (${testInfo.project.name})`,
+		});
+		await runAxeWcagCheck(
+			page,
+			`LiveActivityDrawer Error Actions WCAG AA (${testInfo.project.name})`,
+			[["main"], ["#live-activity-drawer"]],
+		);
+
+		// Dismiss seen error without wiping log history
+		await drawer.getByRole("button", { name: "Đánh dấu đã xem lỗi" }).click();
+		await expect(pill).toHaveAttribute("title", /Nhật ký trực tiếp/);
+		await expect(
+			drawer.getByText("Quét tinh tuyển trang (POST)", { exact: true }),
+		).toBeVisible();
 	});
 });

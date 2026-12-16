@@ -229,3 +229,158 @@ class FailureInjectionMatrixTests(unittest.IsolatedAsyncioTestCase):
         assert jp is not None
         self.assertEqual(jp["stages"]["test.fim"]["state"], "skipped")
         self.assertEqual(jp["stages"]["test.fim"]["skip_reason"], "stale_revision")
+
+    async def test_fi_11_pipeline_worker_restart_recovery_resumes_from_failed_phase(self) -> None:
+        """P-04 / FI #11: Dead worker PID + stale heartbeat -> recover_stuck_chunks -> recover_pipeline resumes cleanly."""
+        from backend.services.semantic.orchestrator.pipeline_service import SemanticPipelineService
+        from backend.tasks.semantic_worker import recover_stuck_chunks
+
+        now = datetime.now(timezone.utc)
+        stale_ts = now - timedelta(seconds=600)
+        pid = "pipe-fi11"
+        await self.db.sf_pipeline_runs.insert_one(
+            {
+                "pipeline_id": pid,
+                "name": "FI11 Stale Pipeline",
+                "state": "running",
+                "worker_pid": 99999999,
+                "heartbeat_at": stale_ts,
+                "started_at": stale_ts,
+                "updated_at": stale_ts,
+                "config": {
+                    "target": {"mode": "manga", "manga_id": "m-fi"},
+                    "stages": ["test.fim"],
+                    "auto_export": False,
+                },
+                "refs": {"arq_job_id": "arq-fi11"},
+                "phases": {
+                    "curation": {"state": "completed", "progress_pct": 100},
+                    "page_set": {"state": "completed", "progress_pct": 100},
+                    "extract": {"state": "running", "progress_pct": 50},
+                    "export": {"state": "skipped", "progress_pct": 100},
+                },
+                "logs": [],
+                "log_seq": 0,
+            }
+        )
+
+        rec = await recover_stuck_chunks(db=self.db, redis_client=None)
+        self.assertGreaterEqual(rec["recovered_pipelines"], 1)
+        after_crash = await self.db.sf_pipeline_runs.find_one({"pipeline_id": pid})
+        assert after_crash is not None
+        self.assertEqual(after_crash["state"], "failed")
+        self.assertEqual(after_crash["phases"]["curation"]["state"], "completed")
+        self.assertEqual(after_crash["phases"]["extract"]["state"], "failed")
+
+        enqueued: list[tuple[str, str]] = []
+
+        async def _fake_enqueue(fn_name: str, arg: str) -> str:
+            enqueued.append((fn_name, arg))
+            return "arq-fi11-retry"
+
+        psvc = SemanticPipelineService(db=self.db, minio_svc=self.minio)
+        resumed = await psvc.recover_pipeline(pid, restart=True, enqueue_fn=_fake_enqueue, redis_client=None)
+        self.assertEqual(resumed["state"], "queued")
+        self.assertEqual(resumed["phases"]["curation"]["state"], "completed")
+        self.assertEqual(resumed["phases"]["page_set"]["state"], "completed")
+        self.assertEqual(resumed["phases"]["extract"]["state"], "pending")
+        self.assertEqual(enqueued, [("run_semantic_pipeline", pid)])
+
+    async def test_fi_12_pipeline_cancel_mid_phase_stops_cooperatively(self) -> None:
+        """P-04 / FI #12: Cancelling a running pipeline transitions cleanly to `cancelled` without completing extract."""
+        from unittest.mock import AsyncMock
+
+        from backend.services.semantic.orchestrator.pipeline_service import SemanticPipelineService
+
+        psvc = SemanticPipelineService(db=self.db, minio_svc=self.minio)
+        created = await psvc.create_pipeline(
+            {
+                "name": "FI12 Cancel",
+                "manga_id": "m-fi",
+                "preset": "fast_cpu",
+                "auto_export": False,
+                "include_review": False,
+            },
+            enqueue_fn=AsyncMock(return_value="arq-fi12"),
+        )
+        pid = created["pipeline_id"]
+
+        async def _cancel_on_check(check_pid: str, phase: str):
+            await self.db.sf_pipeline_runs.update_one(
+                {"pipeline_id": check_pid}, {"$set": {"control_signal": "cancel"}}
+            )
+            return await SemanticPipelineService._check_control_stop(psvc, check_pid, phase)
+
+        with patch.object(psvc, "_check_control_stop", side_effect=_cancel_on_check):
+            out = await psvc.run_pipeline(pid)
+        self.assertEqual(out["state"], "cancelled")
+
+    async def test_fi_13_pipeline_redis_offline_degrades_gracefully(self) -> None:
+        """P-04 / FI #13: With Redis offline (client None), run_pipeline completes curation->extract cleanly via Mongo."""
+        from unittest.mock import AsyncMock
+
+        from backend.services.semantic.orchestrator import events as ev_mod
+        from backend.services.semantic.orchestrator.pipeline_service import SemanticPipelineService
+
+        @register_stage("test.fim")
+        class _StageOk:
+            async def readiness(self, ctx: Any) -> Readiness:
+                return Readiness(status="ready", mode="exact")
+
+            async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult]:
+                for u in units:
+                    yield UnitResult(unit_id=u.unit_id, payload={"ok": True}, mode="exact")
+
+        def _planner_factory(*, db: Any, **kwargs: Any):
+            return SemanticJobPlanner(
+                db, minio_svc=self.minio, registry=self.reg, registered_stages={"test.fim"}, sem_settings=self.sem
+            )
+
+        def _exec_factory(*, db: Any, minio_svc: Any, **kwargs: Any):
+            return SemanticJobExecutor(db, minio_svc=minio_svc, registry=self.reg, sem_settings=self.sem)
+
+        psvc = SemanticPipelineService(
+            db=self.db,
+            minio_svc=self.minio,
+            sem_settings=self.sem,
+            planner_factory=_planner_factory,
+            executor_factory=_exec_factory,
+        )
+        now = datetime.now(timezone.utc)
+        pid = "pipe-fi13"
+        await self.db.sf_pipeline_runs.insert_one(
+            {
+                "pipeline_id": pid,
+                "name": "FI13 Redis Offline",
+                "state": "queued",
+                "manga_id": "m-fi",
+                "manga_ids": ["m-fi"],
+                "chapter_ids": [],
+                "resolved_stages": ["test.fim"],
+                "scope": {"manga_ids": ["m-fi"], "chapter_ids": []},
+                "config": {
+                    "target": {"mode": "manga", "manga_id": "m-fi"},
+                    "stages": ["test.fim"],
+                    "review_policy": "eligible_only",
+                    "force_curation": False,
+                    "auto_export": False,
+                },
+                "refs": {"arq_job_id": "arq-fi13"},
+                "phases": {
+                    "curation": {"state": "pending", "progress_pct": 0},
+                    "page_set": {"state": "pending", "progress_pct": 0},
+                    "extract": {"state": "pending", "progress_pct": 0},
+                    "export": {"state": "skipped", "progress_pct": 100},
+                },
+                "logs": [],
+                "log_seq": 0,
+                "created_at": now,
+                "updated_at": now,
+            }
+        )
+
+        with patch.object(ev_mod, "get_redis_client", new=AsyncMock(return_value=None)):
+            res = await psvc.run_pipeline(pid)
+        self.assertEqual(res["state"], "completed")
+        self.assertEqual(res["phases"]["curation"]["state"], "completed")
+        self.assertEqual(res["phases"]["extract"]["state"], "completed")

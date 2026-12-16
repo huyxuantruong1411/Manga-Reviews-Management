@@ -105,7 +105,7 @@ export function HitlEditor({ item, busy, onResolve, onUndo }: HitlEditorProps) {
 							variant={item.status === "open" ? "outline" : "default"}
 							className={
 								item.status === "open"
-									? "border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
+									? "border-destructive/40 bg-destructive/10 text-destructive-foreground"
 									: ""
 							}
 						>
@@ -124,22 +124,22 @@ export function HitlEditor({ item, busy, onResolve, onUndo }: HitlEditorProps) {
 					item.quality?.raw_conf != null) && (
 					<div className="flex flex-wrap items-center gap-1.5 pt-1">
 						{item.quality.raw_conf != null && (
-							<Badge variant="outline" className="font-mono text-[11px]">
+							<Badge variant="outline" className="font-mono text-xs">
 								raw_conf {item.quality.raw_conf.toFixed(3)}
 							</Badge>
 						)}
 						{item.quality.calibrated_conf != null && (
-							<Badge variant="secondary" className="font-mono text-[11px]">
+							<Badge variant="secondary" className="font-mono text-xs">
 								cal_conf {item.quality.calibrated_conf.toFixed(3)}
 							</Badge>
 						)}
 						{item.quality.u_aleatoric != null && (
-							<Badge variant="outline" className="font-mono text-[11px]">
+							<Badge variant="outline" className="font-mono text-xs">
 								u_aleatoric {item.quality.u_aleatoric.toFixed(3)}
 							</Badge>
 						)}
 						{item.quality.u_epistemic != null && (
-							<Badge variant="outline" className="font-mono text-[11px]">
+							<Badge variant="outline" className="font-mono text-xs">
 								u_epistemic {item.quality.u_epistemic.toFixed(3)}
 							</Badge>
 						)}
@@ -157,7 +157,7 @@ export function HitlEditor({ item, busy, onResolve, onUndo }: HitlEditorProps) {
 			<CardContent className="space-y-4">
 				{item.contradictions.length > 0 && (
 					<div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 space-y-1">
-						<p className="text-xs font-semibold text-red-700 dark:text-red-300">
+						<p className="text-xs font-semibold text-destructive-foreground">
 							Mâu thuẫn đa cảm biến phát hiện ({item.contradictions.length})
 						</p>
 						{item.contradictions.map((c) => (
@@ -230,7 +230,7 @@ export function HitlEditor({ item, busy, onResolve, onUndo }: HitlEditorProps) {
 						type="button"
 						size="sm"
 						variant="outline"
-						className="border-destructive/40 bg-destructive/10 text-red-700 hover:bg-destructive/15 dark:text-red-300"
+						className="border-destructive/40 bg-destructive/10 text-destructive-foreground hover:bg-destructive/15 dark:text-destructive-foreground"
 						disabled={isReadOnly}
 						onClick={() => handleDecision("reject")}
 					>

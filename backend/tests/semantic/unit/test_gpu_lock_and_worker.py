@@ -65,10 +65,11 @@ class GpuLockAndWorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await lock.acquire(timeout_s=0.05))
 
     async def test_recover_stuck_chunks_and_worker_settings(self):
-        from backend.tasks.semantic_worker import WorkerSettings, recover_stuck_chunks
+        from backend.tasks.semantic_worker import WorkerSettings, recover_stuck_chunks, resolve_worker_max_jobs
 
         self.assertEqual(WorkerSettings.queue_name, "arq:semantic")
-        self.assertEqual(WorkerSettings.max_jobs, 2)
+        self.assertEqual(WorkerSettings.max_jobs, resolve_worker_max_jobs())
+        self.assertGreaterEqual(WorkerSettings.max_jobs, 1)
         self.assertEqual(WorkerSettings.max_tries, 1)
 
         db = InMemoryAsyncDB()

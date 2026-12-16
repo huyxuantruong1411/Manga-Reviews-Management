@@ -109,7 +109,7 @@ export const ReaderSemanticOverlay: React.FC<ReaderSemanticOverlayProps> = ({
 			</div>
 
 			{!enabled ? (
-				<p className="text-[11px] text-muted-foreground">
+				<p className="text-xs text-muted-foreground">
 					Mặc định tắt. Bật công tắc để xem thẻ ngữ nghĩa, panel & OCR trang{" "}
 					{currentPage}.
 				</p>
@@ -132,7 +132,7 @@ export const ReaderSemanticOverlay: React.FC<ReaderSemanticOverlayProps> = ({
 					</Button>
 				</div>
 			) : notFound || (!record && enabled) || featureEntries.length === 0 ? (
-				<div className="space-y-1.5 text-[11px] text-muted-foreground">
+				<div className="space-y-1.5 text-xs text-muted-foreground">
 					<p>Trang này chưa có bản ghi đặc trưng ngữ nghĩa.</p>
 					<Link
 						to="/semantic-lab"
@@ -144,18 +144,18 @@ export const ReaderSemanticOverlay: React.FC<ReaderSemanticOverlayProps> = ({
 			) : (
 				<div className="space-y-2 text-xs" data-testid="semantic-overlay-body">
 					<div className="flex flex-wrap items-center gap-1.5">
-						<Badge variant="secondary" className="text-[10px]">
+						<Badge variant="secondary" className="text-xs">
 							<Layers className="mr-1 h-2.5 w-2.5" />
 							{panelCount} panel
 						</Badge>
-						<Badge variant="outline" className="text-[10px]">
+						<Badge variant="outline" className="text-xs">
 							{featureEntries.length} stage
 						</Badge>
 					</div>
 					{topTags.length > 0 && (
 						<div className="flex flex-wrap gap-1">
 							{topTags.map((tag) => (
-								<Badge key={tag} variant="outline" className="text-[10px]">
+								<Badge key={tag} variant="outline" className="text-xs">
 									{tag}
 								</Badge>
 							))}
@@ -163,7 +163,7 @@ export const ReaderSemanticOverlay: React.FC<ReaderSemanticOverlayProps> = ({
 					)}
 					<Link
 						to="/semantic-lab"
-						className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+						className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
 					>
 						Xem chi tiết tại Semantic Lab <ExternalLink className="h-3 w-3" />
 					</Link>

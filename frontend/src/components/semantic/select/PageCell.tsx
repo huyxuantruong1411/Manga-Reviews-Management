@@ -101,7 +101,7 @@ export const PageCell: React.FC<PageCellProps> = memo(
 						/>
 					</div>
 
-					<div className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md border border-white/15 bg-zinc-900/85 text-white shadow-md backdrop-blur-sm">
+					<div className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md border border-border bg-foreground/90 text-background shadow-md backdrop-blur-sm">
 						{!selectable ? (
 							<Lock
 								className="h-3.5 w-3.5 text-destructive"
@@ -113,7 +113,7 @@ export const PageCell: React.FC<PageCellProps> = memo(
 					</div>
 
 					{!selectable && (
-						<div className="absolute inset-x-0 bottom-0 bg-background/85 px-2 py-1 text-[10px] font-medium text-muted-foreground backdrop-blur-xs">
+						<div className="absolute inset-x-0 bottom-0 bg-background/85 px-2 py-1 text-xs font-medium text-muted-foreground backdrop-blur-xs">
 							{item.effective_status === "REVIEW"
 								? "Cần bật 'Bao gồm REVIEW' để chọn"
 								: item.effective_status === "PENDING"
@@ -145,10 +145,10 @@ export const PageCell: React.FC<PageCellProps> = memo(
 								<Badge
 									key={stageKey}
 									variant="outline"
-									className={`px-1.5 py-0 text-[10px] ${
+									className={`px-1.5 py-0 text-xs ${
 										state === "has_current"
-											? "border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
-											: "border-amber-500/40 text-amber-800 dark:text-amber-300"
+											? "border-success-border text-success-foreground"
+											: "border-warning-border text-warning-foreground"
 									}`}
 								>
 									{stageKey}

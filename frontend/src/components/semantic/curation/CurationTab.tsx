@@ -144,25 +144,25 @@ export const CurationTab: React.FC<CurationTabProps> = ({
 				onOpenAutoPipeline={onOpenAutoPipeline}
 			/>
 
-			<div
-				role="group"
+			<fieldset
 				aria-label="Chế độ xem tinh tuyển"
-				className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-card)] p-1 shadow-xs"
+				className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-border bg-card p-1 shadow-xs"
 			>
+				<legend className="sr-only">Chế độ xem tinh tuyển</legend>
 				<button
 					type="button"
 					aria-pressed={viewMode === "list"}
 					onClick={() => startTransition(() => setViewMode("list"))}
-					className={`relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)] ${
+					className={`relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
 						viewMode === "list"
-							? "text-white dark:text-zinc-950"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+							? "text-primary-foreground"
+							: "text-muted-foreground hover:text-foreground"
 					}`}
 				>
 					{viewMode === "list" && (
 						<AnimatedTabPill
 							layoutId="curation-subtab"
-							className="rounded-xl bg-zinc-900 dark:bg-zinc-100 shadow-sm"
+							className="rounded-xl bg-primary shadow-sm"
 						/>
 					)}
 					<LayoutList className="relative z-10 h-4 w-4" aria-hidden="true" />
@@ -172,16 +172,16 @@ export const CurationTab: React.FC<CurationTabProps> = ({
 					type="button"
 					aria-pressed={viewMode === "review"}
 					onClick={() => startTransition(() => setViewMode("review"))}
-					className={`relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)] ${
+					className={`relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
 						viewMode === "review"
-							? "text-white dark:text-zinc-950"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+							? "text-primary-foreground"
+							: "text-muted-foreground hover:text-foreground"
 					}`}
 				>
 					{viewMode === "review" && (
 						<AnimatedTabPill
 							layoutId="curation-subtab"
-							className="rounded-xl bg-zinc-900 dark:bg-zinc-100 shadow-sm"
+							className="rounded-xl bg-primary shadow-sm"
 						/>
 					)}
 					<ClipboardCheck
@@ -190,7 +190,7 @@ export const CurationTab: React.FC<CurationTabProps> = ({
 					/>
 					<span className="relative z-10">Hàng đợi duyệt nhanh (REVIEW)</span>
 				</button>
-			</div>
+			</fieldset>
 
 			<AnimatedTabPanel tabKey={viewMode}>
 				{viewMode === "review" ? (

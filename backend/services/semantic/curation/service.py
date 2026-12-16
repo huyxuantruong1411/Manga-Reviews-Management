@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 import logging
+import os
 import random
+import time
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 from uuid import uuid4
 
 from bson import ObjectId
@@ -59,6 +63,14 @@ def _page_uid_of(p: dict[str, Any], chapter_id: str, idx: int) -> str:
     return str(p.get("page_uid") or f"{chapter_id}:{p.get('page_number', idx + 1)}")
 
 
+def _iso_utc(val: Any) -> Any:
+    if isinstance(val, datetime):
+        if val.tzinfo is None:
+            return val.replace(tzinfo=timezone.utc).isoformat()
+        return val.isoformat()
+    return val
+
+
 def _serialize_curation_dto(doc: dict[str, Any], thumb_url: str | None = None) -> dict[str, Any]:
     return {
         "page_uid": str(doc["page_uid"]),
@@ -78,7 +90,7 @@ def _serialize_curation_dto(doc: dict[str, Any], thumb_url: str | None = None) -
         "content_sha256": doc.get("content_sha256"),
         "curation_version": doc.get("curation_version", "1.0.0"),
         "fusion_score": (doc.get("fusion") or {}).get("score"),
-        "updated_at": doc.get("updated_at"),
+        "updated_at": _iso_utc(doc.get("updated_at")),
     }
 
 
@@ -150,6 +162,8 @@ class CurationService:
         what_if: bool = False,
         run_id: str | None = None,
         candidate_thresholds: CurationThresholds | None = None,
+        progress_cb: Callable[[dict[str, Any]], Any] | None = None,
+        cancel_check: Callable[[], Any] | None = None,
     ) -> dict[str, Any]:
         """Run (or simulate via `what_if`) curation over `manga_ids`, `chapter_ids`, or `page_uids`."""
         cfg, cfg_hash = load_effective_thresholds()
@@ -205,6 +219,8 @@ class CurationService:
 
         actual_run_id = run_id or f"cur-{uuid4().hex[:12]}"
         started_at = datetime.now(timezone.utc)
+        t_scan_start = time.monotonic()
+        total_targets = len(targets)
         if runs_col is not None:
             await runs_col.update_one(
                 {"run_id": actual_run_id},
@@ -214,7 +230,16 @@ class CurationService:
                         "scope": scope,
                         "config_hash": cfg_hash,
                         "state": "running",
-                        "counts": {"total": len(targets), "processed": 0, "skipped_unchanged": 0, "failed": 0},
+                        "counts": {"total": total_targets, "processed": 0, "skipped_unchanged": 0, "failed": 0},
+                        "progress_pct": 0,
+                        "current_step": "init",
+                        "current_step_label": f"Chuẩn bị quét {total_targets} trang…",
+                        "step_current": 0,
+                        "step_total": total_targets,
+                        "heartbeat_at": started_at,
+                        "worker_pid": os.getpid(),
+                        "ms_per_page": None,
+                        "eta_seconds": None,
                         "started_at": started_at,
                         "finished_at": None,
                         "error": None,
@@ -234,12 +259,144 @@ class CurationService:
         failed = 0
         by_status: dict[str, int] = {}
 
+        async def _should_cancel() -> bool:
+            if cancel_check is None:
+                return False
+            res = cancel_check()
+            if inspect.isawaitable(res):
+                return bool(await res)
+            return bool(res)
+
+        async def _emit_progress(
+            step: str,
+            label: str,
+            *,
+            current: int,
+            total: int,
+            pct: int,
+            extra: dict[str, Any] | None = None,
+        ) -> None:
+            now_hb = datetime.now(timezone.utc)
+            elapsed_ms = max(0.0, (time.monotonic() - t_scan_start) * 1000.0)
+            done_for_rate = max(processed + skipped_unchanged, current if current > 0 else 0)
+            ms_per_page = round(elapsed_ms / done_for_rate, 1) if done_for_rate > 0 else None
+            clamped_pct = max(0, min(99, int(pct)))
+            eta_seconds: int | None = None
+            if 5 <= clamped_pct < 99 and elapsed_ms > 200:
+                est_total_ms = elapsed_ms * (100.0 / clamped_pct)
+                eta_seconds = max(0, round((est_total_ms - elapsed_ms) / 1000.0))
+
+            counts_snap = {
+                "total": total_targets,
+                "processed": processed,
+                "skipped_unchanged": skipped_unchanged,
+                "failed": failed,
+                "by_status": dict(by_status),
+                **(extra or {}),
+            }
+            if runs_col is not None:
+                await runs_col.update_one(
+                    {"run_id": actual_run_id},
+                    {
+                        "$set": {
+                            "counts": counts_snap,
+                            "progress_pct": clamped_pct,
+                            "current_step": step,
+                            "current_step_label": label,
+                            "step_current": current,
+                            "step_total": total,
+                            "heartbeat_at": now_hb,
+                            "worker_pid": os.getpid(),
+                            "ms_per_page": ms_per_page,
+                            "eta_seconds": eta_seconds,
+                        }
+                    },
+                )
+            payload = {
+                "run_id": actual_run_id,
+                "step": step,
+                "label": label,
+                "current": current,
+                "total": total,
+                "progress_pct": clamped_pct,
+                "processed": processed,
+                "skipped_unchanged": skipped_unchanged,
+                "failed": failed,
+                "by_status": dict(by_status),
+                "ms_per_page": ms_per_page,
+                "eta_seconds": eta_seconds,
+                **(extra or {}),
+            }
+            if progress_cb is not None:
+                cb_res = progress_cb(payload)
+                if inspect.isawaitable(cb_res):
+                    await cb_res
+            try:
+                from backend.services.semantic.orchestrator.events import get_event_broker
+
+                await get_event_broker().emit_activity(
+                    source="curation",
+                    level="info",
+                    message=label,
+                    run_id=actual_run_id,
+                    phase="curation",
+                    step=step,
+                    current=current,
+                    total=total,
+                    metrics=payload,
+                )
+            except Exception:
+                pass
+
+        async def _finish_cancelled() -> dict[str, Any]:
+            finished_at = datetime.now(timezone.utc)
+            summary_counts = {
+                "total": total_targets,
+                "processed": processed,
+                "skipped_unchanged": skipped_unchanged,
+                "failed": failed,
+                "by_status": by_status,
+            }
+            if runs_col is not None:
+                await runs_col.update_one(
+                    {"run_id": actual_run_id},
+                    {
+                        "$set": {
+                            "state": "cancelled",
+                            "counts": summary_counts,
+                            "current_step": "cancelled",
+                            "current_step_label": "Đã hủy quét tinh tuyển theo yêu cầu.",
+                            "heartbeat_at": finished_at,
+                            "finished_at": finished_at,
+                        }
+                    },
+                )
+            return {
+                "run_id": actual_run_id,
+                "state": "cancelled",
+                **summary_counts,
+                "config_hash": cfg_hash,
+            }
+
         # Step A: Determine which pages need Tier 1 computation vs can be reused
         page_t1: dict[str, dict[str, Any]] = {}
         page_bytes_cache: dict[str, bytes] = {}
         affected_mangas: set[str] = set()
+        last_emit_ts = time.monotonic()
 
-        for t in targets:
+        if total_targets > 0:
+            await _emit_progress(
+                "loading_images",
+                f"Đang nạp ảnh & tính chỉ số Tier 1 (0/{total_targets} trang)…",
+                current=0,
+                total=total_targets,
+                pct=2,
+            )
+
+        for idx_t, t in enumerate(targets, 1):
+            if await _should_cancel():
+                return await _finish_cancelled()
+
             uid = t["page_uid"]
             existing = existing_map.get(uid)
             if (
@@ -254,29 +411,56 @@ class CurationService:
                 skipped_unchanged += 1
                 st = str(existing.get("effective_status", "ELIGIBLE"))
                 by_status[st] = by_status.get(st, 0) + 1
-                continue
+            else:
+                obj_key = t["object_key"]
+                if not obj_key or self.minio is None:
+                    failed += 1
+                else:
+                    try:
+                        raw_bytes, _ = await asyncio.to_thread(self.minio.get_object_stream, obj_key)
+                    except Exception as exc:
+                        logger.warning("Failed to fetch MinIO object %s for curation: %s", obj_key, exc)
+                        failed += 1
+                    else:
+                        t1 = await asyncio.to_thread(
+                            compute_tier1_stats,
+                            raw_bytes,
+                            thresholds=cfg,
+                            expected_sha256=t["expected_sha256"],
+                        )
+                        page_t1[uid] = t1
+                        if (t1.get("integrity") or {}).get("ok"):
+                            page_bytes_cache[uid] = raw_bytes
+                        affected_mangas.add(t["manga_id"])
 
-            obj_key = t["object_key"]
-            if not obj_key or self.minio is None:
-                failed += 1
-                continue
-            try:
-                raw_bytes, _ = self.minio.get_object_stream(obj_key)
-            except Exception as exc:
-                logger.warning("Failed to fetch MinIO object %s for curation: %s", obj_key, exc)
-                failed += 1
-                continue
-
-            t1 = compute_tier1_stats(raw_bytes, thresholds=cfg, expected_sha256=t["expected_sha256"])
-            page_t1[uid] = t1
-            if (t1.get("integrity") or {}).get("ok"):
-                page_bytes_cache[uid] = raw_bytes
-            affected_mangas.add(t["manga_id"])
+            now_m = time.monotonic()
+            if idx_t == 1 or idx_t == total_targets or idx_t % 3 == 0 or (now_m - last_emit_ts) >= 1.0:
+                last_emit_ts = now_m
+                step_pct = 2 + round((idx_t / max(1, total_targets)) * 23)
+                await _emit_progress(
+                    "loading_images",
+                    f"Đang nạp ảnh & kiểm tra Tier 1 ({idx_t}/{total_targets} trang)…",
+                    current=idx_t,
+                    total=total_targets,
+                    pct=step_pct,
+                )
+            await asyncio.sleep(0)
 
         # Step B: Run cur.t1_dedup per affected manga (combining existing + newly scanned pages)
         dedup_by_uid: dict[str, dict[str, Any]] = {}
         target_by_uid = {t["page_uid"]: t for t in targets}
-        for mid in sorted(affected_mangas):
+        if affected_mangas:
+            await _emit_progress(
+                "dedup",
+                f"Đang gom nhóm trùng lặp pHash cho {len(affected_mangas)} bộ manga…",
+                current=0,
+                total=len(affected_mangas),
+                pct=26,
+            )
+        sorted_mangas = sorted(affected_mangas)
+        for m_idx, mid in enumerate(sorted_mangas, 1):
+            if await _should_cancel():
+                return await _finish_cancelled()
             manga_pages_map: dict[str, dict[str, Any]] = {}
             if curation_col is not None:
                 async for doc in curation_col.find({"manga_id": mid}):
@@ -308,8 +492,20 @@ class CurationService:
                     "phash64": t1["hash"]["phash64"],
                 }
 
-            dedup_res = build_manga_dedup_clusters(mid, list(manga_pages_map.values()), thresholds=cfg)
+            dedup_res = await asyncio.to_thread(
+                build_manga_dedup_clusters,
+                mid,
+                list(manga_pages_map.values()),
+                thresholds=cfg,
+            )
             dedup_by_uid.update(extract_page_dedup_map(dedup_res))
+            await _emit_progress(
+                "dedup",
+                f"Đã đối chiếu trùng lặp ({m_idx}/{len(sorted_mangas)} manga)…",
+                current=m_idx,
+                total=len(sorted_mangas),
+                pct=26 + round((m_idx / max(1, len(sorted_mangas))) * 4),
+            )
 
         # Step C: Tier 2 (layout + optional zero-shot + gated OCR) -> Tier 3 fusion -> upsert sf_page_curation
         now = datetime.now(timezone.utc)
@@ -322,10 +518,60 @@ class CurationService:
                 & {"R_CORRUPT", "R_TOO_SMALL", "R_BLANK", "R_ASPECT"}
             )
         ]
-        zeroshot_by_uid = await run_zeroshot_batch(zs_units) if zs_units else {}
+        zeroshot_by_uid: dict[str, dict[str, Any]] = {}
+        if zs_units:
+            zs_total = len(zs_units)
+            zs_batch_size = 8
+            zs_done = 0
+            await _emit_progress(
+                "zeroshot_gpu",
+                f"Đang kiểm tra / chạy phân loại SigLIP2 GPU (0/{zs_total} trang)…",
+                current=0,
+                total=zs_total,
+                pct=31,
+            )
+            for i in range(0, zs_total, zs_batch_size):
+                if await _should_cancel():
+                    return await _finish_cancelled()
+                sub_units = zs_units[i : i + zs_batch_size]
+                sub_res = await run_zeroshot_batch(sub_units)
+                if not sub_res and i == 0:
+                    await _emit_progress(
+                        "zeroshot_gpu",
+                        "SigLIP2 GPU chưa cài checkpoint — bỏ qua nhánh zero-shot, dùng Layout + OCR.",
+                        current=zs_total,
+                        total=zs_total,
+                        pct=60,
+                    )
+                    break
+                zeroshot_by_uid.update(sub_res)
+                zs_done = min(zs_total, i + len(sub_units))
+                await _emit_progress(
+                    "zeroshot_gpu",
+                    f"SigLIP2 Zero-shot GPU ({zs_done}/{zs_total} trang)…",
+                    current=zs_done,
+                    total=zs_total,
+                    pct=31 + round((zs_done / max(1, zs_total)) * 29),
+                )
+
         layout_cache_by_sha: dict[str, dict[str, Any]] = {}
         ocr_text_cache_by_sha: dict[str, list[str]] = {}
-        for uid, t1 in page_t1.items():
+        to_fuse_items = list(page_t1.items())
+        fuse_total = len(to_fuse_items)
+        last_fuse_emit = time.monotonic()
+
+        if fuse_total > 0:
+            await _emit_progress(
+                "layout_ocr_fusion",
+                f"Đang phân tích khung tranh, OCR & hợp nhất quy tắc (0/{fuse_total} trang)…",
+                current=0,
+                total=fuse_total,
+                pct=61,
+            )
+
+        for idx_f, (uid, t1) in enumerate(to_fuse_items, 1):
+            if await _should_cancel():
+                return await _finish_cancelled()
             t = target_by_uid[uid]
             sha = t1["hash"]["sha256"]
             dedup_info = dedup_by_uid.get(
@@ -488,10 +734,29 @@ class CurationService:
                 )
             processed += 1
             by_status[eff_status] = by_status.get(eff_status, 0) + 1
+            now_f = time.monotonic()
+            if idx_f == fuse_total or idx_f % 2 == 0 or (now_f - last_fuse_emit) >= 1.0:
+                last_fuse_emit = now_f
+                fuse_pct = 61 + round((idx_f / max(1, fuse_total)) * 38)
+                await _emit_progress(
+                    "layout_ocr_fusion",
+                    f"Phân tích Layout/OCR & chấm điểm ({idx_f}/{fuse_total} trang · hợp lệ: {by_status.get('ELIGIBLE', 0)}, review: {by_status.get('REVIEW', 0)})…",
+                    current=idx_f,
+                    total=fuse_total,
+                    pct=min(99, fuse_pct),
+                    extra={
+                        "eligible": by_status.get("ELIGIBLE", 0),
+                        "review": by_status.get("REVIEW", 0),
+                        "blocked": sum(
+                            cnt for st_k, cnt in by_status.items() if st_k not in {"ELIGIBLE", "REVIEW", "PENDING"}
+                        ),
+                    },
+                )
+            await asyncio.sleep(0)
 
         finished_at = datetime.now(timezone.utc)
         summary_counts = {
-            "total": len(targets),
+            "total": total_targets,
             "processed": processed,
             "skipped_unchanged": skipped_unchanged,
             "failed": failed,
@@ -504,6 +769,10 @@ class CurationService:
                     "$set": {
                         "state": "completed" if failed == 0 else "partial",
                         "counts": summary_counts,
+                        "progress_pct": 100,
+                        "current_step": "completed",
+                        "current_step_label": f"Hoàn tất quét tinh tuyển ({total_targets} trang).",
+                        "heartbeat_at": finished_at,
                         "finished_at": finished_at,
                     }
                 },
@@ -531,6 +800,9 @@ class CurationService:
         if not doc:
             return None
         doc.pop("_id", None)
+        for k in ("started_at", "finished_at", "heartbeat_at"):
+            if k in doc:
+                doc[k] = _iso_utc(doc[k])
         return doc
 
     async def apply_override(

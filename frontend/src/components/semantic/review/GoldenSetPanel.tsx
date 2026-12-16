@@ -1,16 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Award, CheckCircle2, Play, Sparkles } from "lucide-react";
+import { Award, CheckCircle2, Play } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { apiErrorMessage } from "@/api/client";
 import { semanticApi } from "@/api/semantic";
 import { MangaThumb } from "@/components/semantic/MangaThumb";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import {
 	Select,
 	SelectContent,
@@ -19,6 +17,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GoldenSetEvalCard } from "./GoldenSetEvalCard";
 
 export const GoldenSetPanel: React.FC = () => {
 	const queryClient = useQueryClient();
@@ -195,14 +194,13 @@ export const GoldenSetPanel: React.FC = () => {
 				| undefined)) ||
 		[];
 	const l1Count = summary?.by_level.L1 ?? 0;
-	const l1Pct = Math.min(100, Math.round((l1Count / 300) * 100));
 
 	return (
 		<div className="space-y-4">
 			{errMsg && (
 				<div
 					role="alert"
-					className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-red-700 dark:text-red-300"
+					className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive-foreground"
 				>
 					{errMsg}
 				</div>
@@ -210,7 +208,7 @@ export const GoldenSetPanel: React.FC = () => {
 			{feedback && (
 				<div
 					role="status"
-					className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2"
+					className="rounded-lg border border-success-border bg-success-subtle p-3 text-xs text-success-foreground flex items-center gap-2"
 				>
 					<CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
 					<span>{feedback}</span>
@@ -341,7 +339,7 @@ export const GoldenSetPanel: React.FC = () => {
 											type="button"
 											size="sm"
 											variant={pageUid === sp.page_uid ? "default" : "outline"}
-											className="font-mono text-[11px] h-7"
+											className="font-mono text-xs h-7"
 											onClick={() => {
 												setPageUid(sp.page_uid);
 												setMangaId(sp.manga_id);
@@ -507,98 +505,15 @@ export const GoldenSetPanel: React.FC = () => {
 				</Card>
 			</div>
 
-			{/* Evaluation Gates & UP-11 Linear Heads */}
-			<Card>
-				<CardHeader className="pb-2">
-					<CardTitle className="text-sm flex items-center gap-2">
-						<Sparkles className="h-4 w-4 text-brand-orange" />
-						<span>
-							Đánh giá Release/Canary &amp; Tinh chỉnh Đầu tuyến tính (UP-11)
-						</span>
-					</CardTitle>
-				</CardHeader>
-				<CardContent className="space-y-3 text-xs">
-					<div className="space-y-1">
-						<div className="flex items-center justify-between">
-							<span>Tiến độ nhãn L1 cho huấn luyện tuyến tính</span>
-							<span className="font-mono">{l1Count} / 300</span>
-						</div>
-						<Progress value={l1Pct} aria-label="Tiến độ nhãn L1 cho UP-11" />
-					</div>
-
-					<div className="flex flex-wrap items-center gap-2">
-						<Button
-							type="button"
-							size="sm"
-							variant="outline"
-							disabled={opsMutation.isPending}
-							onClick={() => opsMutation.mutate({ kind: "eval_canary" })}
-						>
-							Kiểm tra Canary Gate
-						</Button>
-						<Button
-							type="button"
-							size="sm"
-							variant="outline"
-							disabled={opsMutation.isPending}
-							onClick={() => opsMutation.mutate({ kind: "eval_release" })}
-						>
-							Kiểm tra Release Gate
-						</Button>
-						<Select
-							value={trainHead}
-							onValueChange={(v) => setTrainHead(v as "shot_angle" | "bubble")}
-						>
-							<SelectTrigger className="w-40" aria-label="Chọn đầu tuyến tính">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="shot_angle">shot_angle</SelectItem>
-								<SelectItem value="bubble">bubble</SelectItem>
-							</SelectContent>
-						</Select>
-						<Button
-							type="button"
-							size="sm"
-							variant="outline"
-							disabled={opsMutation.isPending}
-							onClick={() =>
-								opsMutation.mutate({
-									kind: "train_linear_heads",
-									params: { head_name: trainHead },
-								})
-							}
-						>
-							Huấn luyện Linear Head
-						</Button>
-					</div>
-
-					{opsOutput && (
-						<pre className="whitespace-pre-wrap break-words rounded bg-muted/40 p-2 font-mono text-[11px]">
-							{opsOutput}
-						</pre>
-					)}
-
-					{labels.length > 0 && (
-						<div className="pt-2 space-y-1">
-							<p className="font-medium text-muted-foreground">
-								Nhãn đã lưu ({labels.length}):
-							</p>
-							<div className="flex flex-wrap gap-1.5">
-								{labels.slice(0, 12).map((lbl) => (
-									<Badge
-										key={lbl.label_id}
-										variant="outline"
-										className="font-mono"
-									>
-										{lbl.label_level} · {lbl.page_uid} ({lbl.split})
-									</Badge>
-								))}
-							</div>
-						</div>
-					)}
-				</CardContent>
-			</Card>
+			<GoldenSetEvalCard
+				l1Count={l1Count}
+				trainHead={trainHead}
+				onTrainHeadChange={setTrainHead}
+				opsPending={opsMutation.isPending}
+				opsOutput={opsOutput}
+				labels={labels}
+				onRunOps={(kind, params) => opsMutation.mutate({ kind, params })}
+			/>
 		</div>
 	);
 };

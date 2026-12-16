@@ -36,6 +36,7 @@ from backend.models.semantic import (
     FeatureInvalidateRequest,
     GoldenBuildRequest,
     GoldenLabelRequest,
+    HitlBulkResolveRequest,
     HitlResolveRequest,
     HitlUndoRequest,
     JobCreateRequest,
@@ -49,6 +50,7 @@ from backend.models.semantic import (
     PageSetDuplicateRequest,
     PageSetUpdateRequest,
     PipelineCreateRequest,
+    PipelineRecoverRequest,
     PipelineResumeRequest,
     PublishHoldRequest,
     QaPolicyUpdateRequest,
@@ -60,6 +62,7 @@ from backend.models.semantic import (
     StageCatalogItemDTO,
 )
 from backend.services.minio_service import minio_service
+from backend.services.semantic.activity_service import SemanticActivityService
 from backend.services.semantic.config import SemanticSettings
 from backend.services.semantic.config_service import SemanticConfigService
 from backend.services.semantic.curation.service import (
@@ -854,6 +857,53 @@ async def retry_semantic_pipeline(pipeline_id: str) -> dict[str, Any]:
         raise semantic_error(exc.status_code, exc.code, exc.message, hint=exc.hint or "") from exc
 
 
+@router.post("/pipelines/{pipeline_id}/recover")
+async def recover_semantic_pipeline(
+    pipeline_id: str,
+    body: PipelineRecoverRequest | None = Body(default=None),
+) -> dict[str, Any]:
+    """Clear orphaned Redis/DB locks for a stalled or interrupted Auto-Pipeline run and optionally restart it."""
+    try:
+        return await _pipeline_svc().recover_pipeline(
+            pipeline_id,
+            restart=body.restart if body is not None else True,
+        )
+    except PipelineError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message, hint=exc.hint or "") from exc
+
+
+def _activity_svc() -> SemanticActivityService:
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
+    return SemanticActivityService(
+        db=db,
+        sem_settings=SemanticSettings.from_app_settings(settings),
+        worker_manager=semantic_worker_manager,
+    )
+
+
+@router.get("/activity/snapshot")
+async def get_semantic_activity_snapshot(
+    limit: int = Query(default=120, ge=1, le=300),
+) -> dict[str, Any]:
+    """Return live active pipelines, curations, jobs, ops tasks, worker health, and recent telemetry events."""
+    return await _activity_svc().get_snapshot(event_limit=limit)
+
+
+@router.get("/activity/stream")
+async def stream_semantic_activity(
+    once: bool = Query(default=False),
+) -> StreamingResponse:
+    """Stream global live telemetry and log events via SSE (in-process + Redis Pub/Sub bridge)."""
+    _ = get_db_safe()
+    return StreamingResponse(
+        get_event_broker().stream_activity_sse(once=once),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 # ---------------------------------------------------------------------------
 # Phase 2 (`SF-210`): Page Records, Feature Heads, Bundles, Stale & Exports
 # ---------------------------------------------------------------------------
@@ -1083,7 +1133,7 @@ def _admin_svc() -> AdminService:
     db = get_db_safe()
     if db is None:
         raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
-    return AdminService(db=db, vector_store=get_vector_store_safe())
+    return AdminService(db=db, vector_store=get_vector_store_safe(), minio_svc=minio_service)
 
 
 @router.get("/qa/summary")
@@ -1102,6 +1152,18 @@ async def list_hitl_items(
 ) -> dict[str, Any]:
     """List HITL quality review queue items."""
     return await _hitl_svc().list_items(status=status, reason=reason, manga_id=manga_id, skip=skip, limit=limit)
+
+
+@router.post("/qa/hitl/bulk-resolve")
+async def bulk_resolve_hitl_items(body: HitlBulkResolveRequest) -> dict[str, Any]:
+    """Resolve open HITL items matching a reason and drain queued overflow items (`P-03`)."""
+    return await _hitl_svc().bulk_resolve(
+        reason=body.reason,
+        decision=body.decision,
+        note=body.note,
+        actor=body.actor,
+        limit=body.limit,
+    )
 
 
 @router.get("/qa/hitl/{item_id}")
@@ -1199,8 +1261,13 @@ async def get_semantic_worker_status() -> dict[str, Any]:
 
 @router.post("/worker/start")
 async def start_semantic_worker() -> dict[str, Any]:
-    """Start the managed local `arq:semantic` worker process."""
-    return semantic_worker_manager.start()
+    """Start the managed local `arq:semantic` worker process (rejects duplicate external workers)."""
+    from backend.services.semantic.worker_manager import WorkerAlreadyRunningError
+
+    try:
+        return await semantic_worker_manager.start_checked()
+    except WorkerAlreadyRunningError as exc:
+        raise semantic_error(409, exc.code, str(exc)) from exc
 
 
 @router.post("/worker/stop")
@@ -1212,7 +1279,29 @@ async def stop_semantic_worker() -> dict[str, Any]:
 @router.post("/worker/restart")
 async def restart_semantic_worker() -> dict[str, Any]:
     """Restart the managed local `arq:semantic` worker process."""
-    return semantic_worker_manager.restart()
+    from backend.services.semantic.worker_manager import WorkerAlreadyRunningError
+
+    try:
+        return await semantic_worker_manager.restart_checked()
+    except WorkerAlreadyRunningError as exc:
+        raise semantic_error(409, exc.code, str(exc)) from exc
+
+
+@router.post("/worker/release-gpu")
+async def release_semantic_warm_gpu() -> dict[str, Any]:
+    """Close active warm semantic runtime subprocesses and request the worker to free VRAM (`BF-01`)."""
+    from backend.core.redis import get_redis_client
+    from backend.services.semantic.stages.subprocess_stage import close_warm_runtime_sessions
+
+    await close_warm_runtime_sessions()
+    r = await get_redis_client()
+    if r is not None:
+        await r.set("semantic:warm:release_requested", "1", ex=30)
+        await r.delete("semantic:warm:state")
+    return await semantic_worker_manager.get_status(
+        db=get_db_safe(),
+        sem_settings=SemanticSettings.from_app_settings(settings),
+    )
 
 
 @router.get("/models")
@@ -1256,17 +1345,22 @@ async def install_semantic_model_task(
     body: ModelInstallRequest = Body(default_factory=ModelInstallRequest),
 ) -> dict[str, Any]:
     """Start async verified checkpoint installation (SHA-256 + smoke check) tracked via `/ops/tasks`."""
+    from backend.services.semantic.ops_service import OpsTaskConflictError
+
     mgr = ModelManager(sem_settings=SemanticSettings.from_app_settings(settings), db=get_db_safe())
     try:
         mgr.get_spec(model_key)
     except KeyError as exc:
         raise semantic_error(404, "MODEL_NOT_FOUND", str(exc)) from exc
-    return await semantic_ops_runner.start_task(
-        "model_install",
-        {"model_key": model_key, "acknowledge_license": body.acknowledge_license},
-        db=get_db_safe(),
-        sem_settings=SemanticSettings.from_app_settings(settings),
-    )
+    try:
+        return await semantic_ops_runner.start_task(
+            "model_install",
+            {"model_key": model_key, "acknowledge_license": body.acknowledge_license},
+            db=get_db_safe(),
+            sem_settings=SemanticSettings.from_app_settings(settings),
+        )
+    except OpsTaskConflictError as exc:
+        raise semantic_error(409, exc.code, str(exc)) from exc
 
 
 @router.post("/models/{model_key}/verify", status_code=202)
@@ -1324,14 +1418,16 @@ async def reset_qa_policy() -> dict[str, Any]:
 
 @router.get("/ops/tasks")
 async def list_semantic_ops_tasks(limit: int = Query(default=30, ge=1, le=50)) -> dict[str, Any]:
-    """List recent diagnostic, model, benchmark, and evaluation ops tasks."""
-    items = semantic_ops_runner.list_tasks(limit=limit)
+    """List recent diagnostic, model, benchmark, and evaluation ops tasks (backed by MongoDB)."""
+    items = await semantic_ops_runner.list_tasks_async(db=get_db_safe(), limit=limit)
     return {"items": items, "total": len(items)}
 
 
 @router.post("/ops/tasks", status_code=202)
 async def create_semantic_ops_task(body: OpsTaskCreateRequest) -> dict[str, Any]:
     """Launch an allowlisted diagnostic, pilot, benchmark, or evaluation task asynchronously."""
+    from backend.services.semantic.ops_service import OpsTaskConflictError
+
     try:
         return await semantic_ops_runner.start_task(
             body.kind,
@@ -1339,6 +1435,8 @@ async def create_semantic_ops_task(body: OpsTaskCreateRequest) -> dict[str, Any]
             db=get_db_safe(),
             sem_settings=SemanticSettings.from_app_settings(settings),
         )
+    except OpsTaskConflictError as exc:
+        raise semantic_error(409, exc.code, str(exc)) from exc
     except ValueError as exc:
         raise semantic_error(422, "INVALID_OPS_TASK", str(exc)) from exc
 
@@ -1346,10 +1444,44 @@ async def create_semantic_ops_task(body: OpsTaskCreateRequest) -> dict[str, Any]
 @router.get("/ops/tasks/{task_id}")
 async def get_semantic_ops_task(task_id: str) -> dict[str, Any]:
     """Fetch current state and output payload for a diagnostic ops task."""
-    rec = semantic_ops_runner.get_task(task_id)
+    rec = await semantic_ops_runner.get_task_async(task_id, db=get_db_safe())
     if rec is None:
         raise semantic_error(404, "OPS_TASK_NOT_FOUND", f"Không tìm thấy tác vụ '{task_id}'.")
     return rec
+
+
+@router.post("/ops/tasks/{task_id}/cancel")
+async def cancel_semantic_ops_task(task_id: str) -> dict[str, Any]:
+    """Cancel a queued or running ops task (`BF-07`)."""
+    from backend.services.semantic.ops_service import OpsTaskNotFoundError
+
+    try:
+        return await semantic_ops_runner.cancel_task(task_id, db=get_db_safe())
+    except OpsTaskNotFoundError as exc:
+        raise semantic_error(404, "OPS_TASK_NOT_FOUND", f"Không tìm thấy tác vụ '{task_id}'.") from exc
+
+
+@router.post("/ops/tasks/{task_id}/resume", status_code=202)
+async def resume_semantic_ops_task(task_id: str) -> dict[str, Any]:
+    """Resume an interrupted, cancelled, or failed ops task (`BF-07`)."""
+    from backend.services.semantic.ops_service import (
+        OpsTaskConflictError,
+        OpsTaskNotFoundError,
+        OpsTaskStateError,
+    )
+
+    try:
+        return await semantic_ops_runner.resume_task(
+            task_id,
+            db=get_db_safe(),
+            sem_settings=SemanticSettings.from_app_settings(settings),
+        )
+    except OpsTaskNotFoundError as exc:
+        raise semantic_error(404, "OPS_TASK_NOT_FOUND", f"Không tìm thấy tác vụ '{task_id}'.") from exc
+    except OpsTaskConflictError as exc:
+        raise semantic_error(409, exc.code, str(exc)) from exc
+    except OpsTaskStateError as exc:
+        raise semantic_error(409, exc.code, str(exc)) from exc
 
 
 @router.get("/qa/calibration")

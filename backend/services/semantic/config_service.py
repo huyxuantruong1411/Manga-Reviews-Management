@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import os
 import tempfile
 from datetime import datetime, timezone
@@ -179,24 +180,56 @@ def _apply_to_settings_obj(target: Settings, updates: dict[str, Any]) -> None:
             setattr(target, attr, val)
 
 
-async def sync_semantic_settings_from_db(db: Any, target_settings: Settings | None = None) -> dict[str, Any]:
-    """Load persisted semantic overrides from MongoDB `settings` onto runtime `settings`."""
+def _parse_env_secrets(env_path: Path | None) -> dict[str, str]:
+    """Read only allowlisted secret keys from `.env` (fallback to `os.environ`) (`BF-03` Option A)."""
+    target_env = env_path if env_path is not None else DEFAULT_ENV_PATH
+    env_map: dict[str, str] = {}
+    if target_env.is_file():
+        for raw_line in target_env.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            key = k.strip()
+            val = v.strip()
+            if len(val) >= 2 and ((val[0] == val[-1] == '"') or (val[0] == val[-1] == "'")):
+                val = val[1:-1]
+            env_map[key] = val
+
+    out: dict[str, str] = {}
+    for field in SECRET_FIELD_TO_APP_ATTR:
+        env_key = FIELD_TO_ENV_KEY.get(field)
+        if not env_key:
+            continue
+        if env_key in env_map:
+            out[field] = env_map[env_key]
+        elif env_key in os.environ:
+            out[field] = os.environ[env_key]
+    return out
+
+
+async def sync_semantic_settings_from_db(
+    db: Any,
+    target_settings: Settings | None = None,
+    *,
+    env_path: Path | None = None,
+) -> dict[str, Any]:
+    """Load non-secret semantic overrides from MongoDB `settings` and secrets exclusively from `.env`/env (`BF-03`)."""
     target = target_settings or settings
-    col = get_collection(db, "settings")
-    if col is None:
-        return {}
-    doc = await col.find_one({"_id": SETTINGS_DOC_ID})
-    if not isinstance(doc, dict):
-        return {}
-    values = dict(doc.get("values") or {})
-    secrets = dict(doc.get("secrets") or {})
     combined: dict[str, Any] = {}
-    for k, v in values.items():
-        if k in FIELD_TO_APP_ATTR:
-            combined[k] = v
-    for k, v in secrets.items():
-        if k in SECRET_FIELD_TO_APP_ATTR and isinstance(v, str):
-            combined[k] = v
+    col = get_collection(db, "settings")
+    if col is not None:
+        doc = await col.find_one({"_id": SETTINGS_DOC_ID})
+        if isinstance(doc, dict):
+            values = dict(doc.get("values") or {})
+            for k, v in values.items():
+                if k in FIELD_TO_APP_ATTR:
+                    combined[k] = v
+
+    for sk, sv in _parse_env_secrets(env_path).items():
+        if sk in SECRET_FIELD_TO_APP_ATTR and isinstance(sv, str):
+            combined[sk] = sv
+
     if combined:
         _apply_to_settings_obj(target, combined)
     return combined
@@ -297,16 +330,14 @@ class SemanticConfigService:
         if col is not None:
             existing = await col.find_one({"_id": SETTINGS_DOC_ID}) or {}
             prev_vals = dict(existing.get("values") or {})
-            prev_secrets = dict(existing.get("secrets") or {})
+            prev_meta = copy.deepcopy(dict(existing.get("secret_meta") or {}))
             changed_public: dict[str, Any] = {}
             secret_keys_updated: list[str] = []
 
             for k, v in cleaned.items():
                 if k in SECRET_FIELD_TO_APP_ATTR:
-                    if v:
-                        prev_secrets[k] = v
-                    else:
-                        prev_secrets.pop(k, None)
+                    has_val, hint = _mask_secret(v)
+                    prev_meta[k] = {"has_secret": has_val, "hint": hint}
                     secret_keys_updated.append(k)
                 else:
                     prev_vals[k] = v
@@ -318,10 +349,11 @@ class SemanticConfigService:
                     "$set": {
                         "_id": SETTINGS_DOC_ID,
                         "values": prev_vals,
-                        "secrets": prev_secrets,
+                        "secret_meta": prev_meta,
                         "updated_at": now,
                         "updated_by": actor,
-                    }
+                    },
+                    "$unset": {"secrets": ""},
                 },
                 upsert=True,
             )

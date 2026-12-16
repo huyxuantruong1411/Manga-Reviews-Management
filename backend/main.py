@@ -70,15 +70,20 @@ async def lifespan(app: FastAPI):
         # Sync GUI-persisted Semantic Lab overrides and optionally auto-start worker
         try:
             from backend.services.semantic.config_service import sync_semantic_settings_from_db
-            from backend.services.semantic.worker_manager import semantic_worker_manager
+            from backend.services.semantic.ops_service import semantic_ops_runner
+            from backend.services.semantic.worker_manager import WorkerAlreadyRunningError, semantic_worker_manager
 
             await sync_semantic_settings_from_db(get_db())
+            await semantic_ops_runner.recover_interrupted_tasks(db=get_db(), process_role="api")
             if (
                 settings.semantic_enabled
                 and settings.semantic_auto_start_worker
                 and not os.environ.get("PYTEST_CURRENT_TEST")
             ):
-                semantic_worker_manager.start()
+                try:
+                    await semantic_worker_manager.start_checked()
+                except WorkerAlreadyRunningError as dup_exc:
+                    logger.info(f"Semantic worker auto-start skipped (already active): {dup_exc}")
         except Exception as sem_exc:
             logger.warning(f"Semantic Lab startup sync skipped: {sem_exc}")
     except Exception as e:

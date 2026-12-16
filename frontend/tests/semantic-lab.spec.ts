@@ -1432,6 +1432,57 @@ async function setupSemanticMockRoutes(
 				return reply(route, { items: [], total: 0 });
 			}
 
+			if (path === "/api/semantic/activity/snapshot") {
+				return reply(route, {
+					worker: {
+						running: true,
+						redis_worker_detected: true,
+						effective_running: true,
+						pid: 4321,
+						started_at: "2026-12-08T04:00:00Z",
+						auto_start_worker: true,
+						services: {
+							mongodb: true,
+							redis: true,
+							minio: true,
+							cuda: true,
+							gpu_name: "GTX 1660 Ti",
+							vram_mb: 6144,
+							profile: "gpu6",
+							gpu_lock: {
+								busy: false,
+								semantic_lock_held: false,
+								holders: [],
+								translation_busy: false,
+							},
+						},
+						queues: {
+							jobs_queued: 0,
+							jobs_running: 0,
+							curation_active: 0,
+							pipelines_active: 0,
+							hitl_open: 0,
+							redis_queued: 0,
+							redis_in_progress: 0,
+						},
+						log_tail: [],
+					},
+					active_pipelines: [],
+					active_curations: [],
+					active_jobs: [],
+					active_ops: [],
+					events: [],
+				});
+			}
+
+			if (path === "/api/semantic/activity/stream") {
+				return route.fulfill({
+					status: 200,
+					contentType: "text/event-stream",
+					body: 'data: {"type":"snapshot","events":[]}\n\n',
+				});
+			}
+
 			return reply(route, {});
 		},
 	);
@@ -1809,6 +1860,15 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		await assertNoHorizontalOverflowAndAccessibleControls(page);
 
 		await page.getByRole("button", { name: "Hủy job" }).click();
+		const cancelDialog = page.getByRole("alertdialog");
+		await expect(cancelDialog).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(cancelDialog).toBeHidden();
+		expect(tracker.getCancelCalls().length).toBe(0);
+
+		await page.getByRole("button", { name: "Hủy job" }).click();
+		await expect(cancelDialog).toBeVisible();
+		await cancelDialog.getByRole("button", { name: /Xác nhận hủy/i }).click();
 		await expect.poll(() => tracker.getCancelCalls().length).toBe(1);
 	});
 

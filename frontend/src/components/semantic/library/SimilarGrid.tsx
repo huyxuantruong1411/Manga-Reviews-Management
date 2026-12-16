@@ -80,7 +80,7 @@ export const SimilarGrid: React.FC<SimilarGridProps> = ({
 						<span>Kết quả tìm kiếm ({list.length})</span>
 					</CardTitle>
 					{vectorTable && (
-						<Badge variant="outline" className="font-mono text-[10px]">
+						<Badge variant="outline" className="font-mono text-xs">
 							{vectorTable}
 						</Badge>
 					)}
@@ -120,26 +120,19 @@ export const SimilarGrid: React.FC<SimilarGridProps> = ({
 											{hit.manga_title || "Manga"} • Ch.{hit.chapter_number} #
 											{hit.page_number}
 										</span>
-										<Badge
-											variant="secondary"
-											className="text-[10px] font-mono"
-										>
+										<Badge variant="secondary" className="text-xs font-mono">
 											{(hit.score * 100).toFixed(1)}%
 										</Badge>
 									</div>
 									{hit.why[0] && (
-										<p className="text-[11px] text-muted-foreground line-clamp-2">
+										<p className="text-xs text-muted-foreground line-clamp-2">
 											{hit.why[0]}
 										</p>
 									)}
 									{hit.matched_tags.length > 0 && (
 										<div className="flex flex-wrap gap-1">
 											{hit.matched_tags.slice(0, 4).map((t) => (
-												<Badge
-													key={t}
-													variant="outline"
-													className="text-[10px]"
-												>
+												<Badge key={t} variant="outline" className="text-xs">
 													{t}
 												</Badge>
 											))}

@@ -4,6 +4,7 @@ import {
 	type HTMLMotionProps,
 	LayoutGroup,
 	motion,
+	useReducedMotion,
 } from "motion/react";
 import type React from "react";
 import { useEffect } from "react";
@@ -30,6 +31,18 @@ export const MOTION_DURATIONS = {
 	slow: 0.28,
 } as const;
 
+function usePrefersReducedMotionSync(): boolean {
+	const hookVal = useReducedMotion();
+	if (hookVal !== null) return hookVal;
+	if (
+		typeof window !== "undefined" &&
+		typeof window.matchMedia === "function"
+	) {
+		return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	}
+	return false;
+}
+
 interface PageTransitionProps {
 	children: React.ReactNode;
 	pageKey?: string;
@@ -44,6 +57,14 @@ export const PageTransition: React.FC<PageTransitionProps> = ({
 	pageKey,
 	className,
 }) => {
+	const prefersReduced = usePrefersReducedMotionSync();
+	if (prefersReduced) {
+		return (
+			<div key={pageKey} className={className}>
+				{children}
+			</div>
+		);
+	}
 	return (
 		<motion.div
 			key={pageKey}
@@ -73,6 +94,14 @@ export const AnimatedViewSwitcher: React.FC<AnimatedViewSwitcherProps> = ({
 	children,
 	className,
 }) => {
+	const prefersReduced = usePrefersReducedMotionSync();
+	if (prefersReduced) {
+		return (
+			<div key={viewKey} className={className}>
+				{children}
+			</div>
+		);
+	}
 	return (
 		<LayoutGroup id={`view-switcher-${viewKey}`}>
 			<AnimatePresence mode="wait" initial={false}>
@@ -107,6 +136,20 @@ export const AnimatedItemReveal: React.FC<AnimatedItemRevealProps> = ({
 	hoverLift = false,
 	...props
 }) => {
+	const prefersReduced = usePrefersReducedMotionSync();
+	if (prefersReduced) {
+		return (
+			<motion.div
+				initial={false}
+				animate={{ opacity: 1, y: 0 }}
+				transition={{ duration: 0 }}
+				className={className}
+				{...props}
+			>
+				{children}
+			</motion.div>
+		);
+	}
 	const delay = Math.min(index, 12) * 0.016;
 	return (
 		<motion.div
@@ -138,6 +181,18 @@ export const AnimatedTabPill: React.FC<AnimatedTabPillProps> = ({
 	layoutId,
 	className,
 }) => {
+	const prefersReduced = usePrefersReducedMotionSync();
+	if (prefersReduced) {
+		return (
+			<span
+				aria-hidden="true"
+				className={cn(
+					"pointer-events-none absolute inset-0 rounded-xl shadow-sm",
+					className,
+				)}
+			/>
+		);
+	}
 	return (
 		<motion.span
 			layoutId={layoutId}
@@ -166,6 +221,14 @@ export const AnimatedTabPanel: React.FC<AnimatedTabPanelProps> = ({
 	children,
 	className,
 }) => {
+	const prefersReduced = usePrefersReducedMotionSync();
+	if (prefersReduced) {
+		return (
+			<div key={tabKey} className={className}>
+				{children}
+			</div>
+		);
+	}
 	return (
 		<motion.div
 			key={tabKey}
@@ -193,6 +256,12 @@ export const CollapsiblePanel: React.FC<CollapsiblePanelProps> = ({
 	children,
 	className,
 }) => {
+	const prefersReduced = usePrefersReducedMotionSync();
+	if (prefersReduced) {
+		return isOpen ? (
+			<div className={cn("overflow-hidden", className)}>{children}</div>
+		) : null;
+	}
 	return (
 		<AnimatePresence initial={false}>
 			{isOpen && (
@@ -232,6 +301,8 @@ export const ModalMotion: React.FC<ModalMotionProps> = ({
 	overlayClassName,
 	panelClassName,
 }) => {
+	const prefersReduced = usePrefersReducedMotionSync();
+
 	useEffect(() => {
 		if (!isOpen) return;
 		const onKeyDown = (e: KeyboardEvent) => {
@@ -242,6 +313,31 @@ export const ModalMotion: React.FC<ModalMotionProps> = ({
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [isOpen, onClose]);
+
+	if (prefersReduced) {
+		if (!isOpen) return null;
+		return (
+			<div
+				role="presentation"
+				onClick={(e) => {
+					if (e.target === e.currentTarget) onClose();
+				}}
+				className={cn(
+					"fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm",
+					overlayClassName,
+				)}
+			>
+				<div
+					role="dialog"
+					aria-modal="true"
+					aria-label={ariaLabel}
+					className={cn("w-full", maxWidthClass, panelClassName)}
+				>
+					{children}
+				</div>
+			</div>
+		);
+	}
 
 	return (
 		<AnimatePresence>

@@ -298,6 +298,29 @@ def _matches_any(rel_path: str, patterns: list[str] | None) -> bool:
     return any(fnmatch.fnmatch(rel_path, pat) or fnmatch.fnmatch(name, pat) for pat in patterns)
 
 
+def check_disk_space_for_model(
+    target_dir: Path,
+    required_bytes: int,
+    *,
+    safety_margin_bytes: int = 512 * 1024 * 1024,
+) -> None:
+    """Verify sufficient free disk space exists before downloading model checkpoints (`BF-07`)."""
+    probe_path = target_dir if target_dir.exists() else target_dir.parent
+    while probe_path and not probe_path.exists():
+        if probe_path.parent == probe_path:
+            break
+        probe_path = probe_path.parent
+    usage = shutil.disk_usage(str(probe_path))
+    needed = max(0, int(required_bytes)) + max(0, int(safety_margin_bytes))
+    if usage.free < needed:
+        free_mb = round(usage.free / (1024 * 1024), 1)
+        needed_mb = round(needed / (1024 * 1024), 1)
+        raise ModelVerificationError(
+            "INSUFFICIENT_DISK_SPACE",
+            f"Không đủ dung lượng đĩa tại '{target_dir}': còn {free_mb} MB, cần tối thiểu {needed_mb} MB.",
+        )
+
+
 def default_hf_downloader(
     hf_id: str,
     revision: str,
@@ -342,6 +365,19 @@ def default_hf_downloader(
                 "NO_MATCHING_FILES",
                 f"No files matched allow_patterns={allow_patterns} in {hf_id}@{revision}",
             )
+
+        remaining_bytes = 0
+        for it in file_items:
+            rel_path = str(it["path"])
+            expected_size = int(it.get("size") or 0)
+            dest = target_dir / rel_path
+            part = dest.with_suffix(dest.suffix + ".part")
+            if dest.is_file() and expected_size > 0 and dest.stat().st_size == expected_size:
+                continue
+            part_bytes = part.stat().st_size if part.is_file() else 0
+            remaining_bytes += max(0, expected_size - min(expected_size, part_bytes))
+        if remaining_bytes > 0:
+            check_disk_space_for_model(target_dir, remaining_bytes)
 
         for it in file_items:
             rel_path = str(it["path"])
@@ -620,6 +656,8 @@ class ModelManager:
             )
 
         target_dir = self.models_dir / spec.model_key
+        est_bytes = max(int(spec.vram_mb_fp16 or 0) * 2, 256) * 1024 * 1024
+        check_disk_space_for_model(target_dir, est_bytes)
         target_dir.mkdir(parents=True, exist_ok=True)
         patterns = DEFAULT_ALLOW_PATTERNS.get(spec.model_key)
         self._downloader(spec.hf_id, pinned_rev, target_dir, patterns)

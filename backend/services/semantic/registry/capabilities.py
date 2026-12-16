@@ -319,9 +319,17 @@ def evaluate_all_capabilities(
         )
 
     for dto in stage_dtos:
-        dto.requires_ok = all(
-            readiness_map[dep].status in {"ready", "degraded"} for dep in dto.requires if dep in readiness_map
+        req_closure = reg.dependency_closure([dto.key], include_uses=False) - {dto.key}
+        blocked_deps = sorted(
+            dep
+            for dep in req_closure
+            if dep in readiness_map and readiness_map[dep].status not in {"ready", "degraded"}
         )
+        dto.requires_ok = len(blocked_deps) == 0
+        if blocked_deps:
+            dep_reason = f"MISSING_REQUIRED_STAGE:{','.join(blocked_deps)}"
+            if dep_reason not in dto.reasons:
+                dto.reasons.append(dep_reason)
 
     warnings: list[str] = []
     if not cfg.allow_noncommercial_models:

@@ -59,9 +59,7 @@ export const OverrideMenu: React.FC<OverrideMenuProps> = ({
 					type="button"
 					variant="outline"
 					size={compact ? "sm" : "default"}
-					className={
-						compact ? "min-h-8 gap-1 px-2 text-[11px]" : "min-h-9 gap-1.5"
-					}
+					className={compact ? "min-h-8 gap-1 px-2 text-xs" : "min-h-9 gap-1.5"}
 					aria-label={`Ghi đè trạng thái trang ${page.page_number}`}
 				>
 					<SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
@@ -118,7 +116,7 @@ export const OverrideMenu: React.FC<OverrideMenuProps> = ({
 						type="button"
 						size="sm"
 						variant="outline"
-						className="justify-start gap-2 border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+						className="justify-start gap-2 border-success-border text-success-foreground hover:bg-success-subtle "
 						disabled={saving || isCorrupt}
 						onClick={() => void handleSubmit("force_include")}
 					>

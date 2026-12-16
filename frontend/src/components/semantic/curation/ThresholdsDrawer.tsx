@@ -202,7 +202,7 @@ export const ThresholdsDrawer: React.FC<ThresholdsDrawerProps> = ({
 					{curationVersion && (
 						<div className="flex flex-wrap gap-2 pt-2">
 							<Badge variant="outline">Phiên bản: {curationVersion}</Badge>
-							<Badge variant="secondary" className="font-mono text-[11px]">
+							<Badge variant="secondary" className="font-mono text-xs">
 								hash: {configHash.slice(0, 12)}
 							</Badge>
 						</div>
@@ -229,7 +229,7 @@ export const ThresholdsDrawer: React.FC<ThresholdsDrawerProps> = ({
 					{statusMsg && (
 						<div
 							role="status"
-							className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300"
+							className="rounded-lg border border-success-border bg-success-subtle p-3 text-xs text-success-foreground"
 						>
 							{statusMsg}
 						</div>

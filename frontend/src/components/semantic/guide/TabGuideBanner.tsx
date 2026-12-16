@@ -113,7 +113,7 @@ export const TabGuideBanner: React.FC<TabGuideBannerProps> = memo(
 											type="button"
 											onClick={() => onNavigateTab(step.tab, null)}
 											aria-current={isCurrent ? "step" : undefined}
-											className={`inline-flex min-h-7 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+											className={`inline-flex min-h-7 items-center gap-1 rounded-md border px-2 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
 												isCurrent
 													? "cursor-default border-brand-orange bg-background font-semibold text-foreground shadow-2xs"
 													: "cursor-pointer border-transparent text-foreground/80 hover:border-border hover:bg-background/80 hover:text-foreground"
@@ -170,7 +170,7 @@ export const TabGuideBanner: React.FC<TabGuideBannerProps> = memo(
 					<div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
 						<div className="space-y-0.5 max-w-4xl">
 							<div className="flex flex-wrap items-center gap-1.5">
-								<Badge variant="secondary" className="text-[11px]">
+								<Badge variant="secondary" className="text-xs">
 									Bước {meta.stepNumber}/8 · {meta.shortLabel}
 								</Badge>
 								<span className="font-medium text-foreground">

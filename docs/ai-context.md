@@ -13,12 +13,12 @@
 - A high-speed reader supporting Webtoon, Single-page, and Double-page modes.
 - A rich WYSIWYG review editor (TipTap) with interactive manga cards and Gemini AI writing assistance.
 - A **Panel Words Detector**: comic panel dialogue extraction and lexical search via OpenCV contour segmentation, RapidOCR (PP-OCRv4), dictionary lemmatization (spaCy), and MangaOCR cleanups.
-- An asynchronous task worker (ARQ + Redis) for background OCR and a Redis caching layer.
-- A **Multi-Source Ingestion & Chapter Slot Architecture**: Unified downloading and reading from MangaDex and MangaFire with source-scoped identity, logical slot coverage, and safe metadata merging with user field locks.
-- A **Translation Studio & Reader Translation Subsystem** (UI/orchestration present; real inference unavailable): In-reader automated translation with compare split slider, dedicated studio workspace (`/translation`), pure-canvas re-rendering (Pillow No-LLM), font glyph coverage validator, and isolated execution plane via subprocess envelope.
-- A **Manga Data Lake Pool & External Source Connector**: Curated packages (`manga-reader-package:2.0`) served via isolated ASGI gateway ([`backend/connector_app.py`](../backend/connector_app.py), port `8001`, `/api/connector/v1/*`) with HMAC-SHA256 CDC webhooks for external reader apps (embedded `manga-reader/` removed).
-- A **Medallion OLAP Analytics Pipeline** ([`analytics/`](../analytics/)): Offline Bronze Parquet, DuckDB/dbt Silver & 9 Gold Arrow IPC marts served via `/api/analytics-lab/*` to a lazy-loaded Perspective WASM tab at `/analytics?tab=olap-lab`.
-- A **Semantic Feature Extraction Lab** (`/semantic-lab`, default `SEMANTIC_ENABLED=false`): 8-tab GUI control plane, 41-stage non-destructive curation, Page Bundle v1, ONNX/VLM extraction, ARQ Auto-Pipeline (`sf_pipeline_runs`), LanceDB RRF, MNKG, QA Gate, HITL & guided tour ([`docs/semantic/adr-002-semantic-feature-extraction.md`](./semantic/adr-002-semantic-feature-extraction.md)).
+- An **OCR Async Worker** (`ARQ + Redis`) and **Redis Cache Layer**.
+- **Multi-Source Ingestion & Chapter Slots**: Unified MangaDex + MangaFire reader/downloader with field-locked metadata merges.
+- **Translation Studio** (UI/orchestration present; real ML inference unavailable — synthetic harness only): in-reader compare slider, canvas re-render, font glyph validation, subprocess isolation.
+- **Data Lake Pool & Connector**: `manga-reader-package:2.0` served via [`backend/connector_app.py`](../backend/connector_app.py) (`:8001`, `/api/connector/v1/*`) with HMAC-SHA256 webhooks.
+- **Medallion OLAP Analytics** ([`analytics/`](../analytics/)): Bronze Parquet, DuckDB/dbt Silver & 9 Gold Arrow IPC marts -> `/analytics?tab=olap-lab`.
+- **Semantic Feature Extraction Lab** (`/semantic-lab`, default `SEMANTIC_ENABLED=false`): 8-tab GUI, 41 stages, Page Bundle v1, ARQ Auto-Pipeline, LanceDB RRF, MNKG, QA/HITL & tour ([`adr-002`](semantic/adr-002-semantic-feature-extraction.md)).
 
 ---
 
@@ -49,33 +49,12 @@ Always refer to project manifests and lockfiles rather than assumptions:
 
 ## 4. Asynchronous Processing Mechanisms
 
-**Translation readiness correction (2026-10-09):** the bundled runner is a synthetic
-protocol harness, not a real translation engine. Create/retry returns 503 before
-writing jobs; capabilities reports `ready_for_inference=false`. Synthetic execution
-requires `--synthetic` and cannot be published. Hardware and configured API keys do
-not establish inference readiness. The dedicated ARQ worker is the sole execution
-owner; the API no longer also launches an in-process translation task. Real engine
-integration, durable queue recovery and translation quality acceptance remain open.
+**Translation readiness caveat:** the bundled runner is a synthetic test harness (`ready_for_inference=false`; `/api/translation/jobs` returns 503). Dedicated `arq:translation` owns execution; real engine integration remains open.
 
-
-The system employs three asynchronous execution paths:
-
-1. **In-Process Scanner (`PanelScannerService`)**:
-   - Location: [`backend/services/panel_scanner_service.py`](../backend/services/panel_scanner_service.py)
-   - Triggered by: `POST /api/vision/scan/manga/{id}` or `POST /api/vision/scan/library`
-   - Execution: Launched inside the FastAPI process via `asyncio.create_task`.
-   - Client Tracking: Server-Sent Events (SSE) via `GET /api/vision/scan-progress`.
-   - Workflow: Reads page image from MinIO/disk $\rightarrow$ RapidOCR whole-page detection $\rightarrow$ selects bbox mode (`panel`, `bubble`, `fullpage`) $\rightarrow$ cleans text with `MangaOCRService` $\rightarrow$ linguistic extraction (spaCy) $\rightarrow$ writes to `manga_panels` collection.
-2. **Background Task Queue (`ARQ Worker - OCR`)**:
-   - Location: [`backend/tasks/ocr.py`](../backend/tasks/ocr.py) & [`backend/tasks/worker.py`](../backend/tasks/worker.py)
-   - Triggered by: `POST /tasks/ocr` or `POST /api/panels/{id}/ocr-async`
-   - Execution: Enqueued into Redis; consumed by an external ARQ worker process.
-   - Client Tracking: Polling `GET /tasks/{task_id}`.
-3. **Isolated Translation Worker (`ARQ + Subprocess Envelope`)**:
-   - Location: [`backend/tasks/translation.py`](../backend/tasks/translation.py) & [`backend/tasks/translation_worker.py`](../backend/tasks/translation_worker.py)
-   - Triggered by: `POST /api/translation/jobs`
-   - Execution: Dedicated queue `arq:translation`. Claims page slot with fencing token $\rightarrow$ sends JSONL envelope to subprocess runner ([`services/translator-runtime/adapter/runner.py`](../services/translator-runtime/adapter/runner.py)) $\rightarrow$ isolates heavy ML dependencies from FastAPI host $\rightarrow$ commits results to MinIO and MongoDB.
-   - Client Tracking: Polling `GET /api/translation/jobs/{job_id}`.
+1. **In-Process Scanner (`PanelScannerService`)**: [`backend/services/panel_scanner_service.py`](../backend/services/panel_scanner_service.py) (`POST /api/vision/scan/{manga|library}`, SSE `/api/vision/scan-progress`) -> `asyncio.create_task` RapidOCR + MangaOCR + spaCy -> `manga_panels`.
+2. **OCR Queue (`ARQ - ocr`)**: [`backend/tasks/ocr.py`](../backend/tasks/ocr.py) & [`backend/tasks/worker.py`](../backend/tasks/worker.py) (`POST /tasks/ocr`, poll `GET /tasks/{task_id}`).
+3. **Translation (`ARQ + Subprocess`)**: [`backend/tasks/translation.py`](../backend/tasks/translation.py) & [`backend/tasks/translation_worker.py`](../backend/tasks/translation_worker.py) -> [`services/translator-runtime/adapter/runner.py`](../services/translator-runtime/adapter/runner.py).
+4. **Semantic Pipeline (`arq:semantic`)**: [`backend/tasks/semantic_worker.py`](../backend/tasks/semantic_worker.py) (`gpu6` `max_jobs=1`, daily GC cron) -> [`services/semantic-runtime`](../services/semantic-runtime/README.md). Details in [`operational-runbook.md`](./semantic/operational-runbook.md).
 
 ---
 

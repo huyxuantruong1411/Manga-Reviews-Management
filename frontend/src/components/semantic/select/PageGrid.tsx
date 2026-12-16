@@ -1,48 +1,19 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import {
-	AlertCircle,
-	BookOpen,
-	CheckSquare,
-	ChevronLeft,
-	ChevronRight,
-	FilterX,
-	Keyboard,
-	Play,
-	RefreshCw,
-} from "lucide-react";
+import { AlertCircle, BookOpen, FilterX, Play, RefreshCw } from "lucide-react";
 import type React from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { OverrideMenu } from "@/components/semantic/curation/OverrideMenu";
-import { MangaThumb } from "@/components/semantic/MangaThumb";
-import { ReasonPopover } from "@/components/semantic/ReasonPopover";
-import { CurationStatusBadge } from "@/components/semantic/StageBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isPageSelectable } from "@/lib/semanticSpec";
-import type { CurationPageDTO, SelectionGridPageItem } from "@/types/semantic";
+import type { SelectionGridPageItem } from "@/types/semantic";
 import { PageCell } from "./PageCell";
-
-type GridDensity = "comfortable" | "balanced" | "compact";
-type PageStatusFilter =
-	| "all"
-	| "ELIGIBLE"
-	| "REVIEW"
-	| "PENDING"
-	| "EXCLUDED"
-	| "SELECTED";
+import {
+	type GridDensity,
+	PageGridToolbar,
+	type PageStatusFilter,
+} from "./PageGridToolbar";
+import { PagePreviewLightbox } from "./PagePreviewLightbox";
 
 const DENSITY_MIN_WIDTH: Record<GridDensity, number> = {
 	comfortable: 265,
@@ -82,24 +53,6 @@ interface PageGridProps {
 	onOverridden: () => void;
 	onQuickScanManga?: (mangaId: string) => Promise<void> | void;
 	onGoCuration?: (mangaId: string, mangaTitle?: string) => void;
-}
-
-function toCurationPageDto(item: SelectionGridPageItem): CurationPageDTO {
-	return {
-		page_uid: item.page_uid,
-		manga_id: item.manga_id,
-		chapter_id: item.chapter_id,
-		page_number: item.page_number,
-		status: item.effective_status,
-		effective_status: item.effective_status,
-		effective_eligible: item.effective_eligible,
-		eligibility_source: item.eligibility_source,
-		flags: item.flags,
-		reasons: item.reasons,
-		override: null,
-		thumb_url: item.thumb_url,
-		is_stale: item.is_stale,
-	};
 }
 
 export const PageGrid: React.FC<PageGridProps> = ({
@@ -405,127 +358,25 @@ export const PageGrid: React.FC<PageGridProps> = ({
 
 	return (
 		<div className="space-y-3 min-w-0">
-			{/* Top summary & utility bar */}
-			<div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-				<span className="text-muted-foreground">
-					Lưới trang:{" "}
-					<strong className="text-foreground">
-						{focusedMangaTitle || focusedMangaId}
-					</strong>{" "}
-					({filteredItems.length} / {total.toLocaleString()} trang)
-				</span>
-
-				<div className="flex flex-wrap items-center gap-1.5">
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						disabled={unlockedVisibleUids.length === 0}
-						onClick={() => onSelectAllUnlocked(unlockedVisibleUids)}
-						className="h-7 px-2 text-[11px]"
-					>
-						<CheckSquare className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-						Chọn hợp lệ ({unlockedVisibleUids.length})
-					</Button>
-
-					<div
-						className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5"
-						role="group"
-						aria-label="Mật độ lưới trang"
-					>
-						{(
-							[
-								{ key: "comfortable", label: "To" },
-								{ key: "balanced", label: "Vừa" },
-								{ key: "compact", label: "Gọn" },
-							] as const
-						).map((opt) => (
-							<button
-								key={opt.key}
-								type="button"
-								aria-pressed={density === opt.key}
-								onClick={() => setDensity(opt.key)}
-								className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
-									density === opt.key
-										? "bg-background text-foreground shadow-2xs"
-										: "text-muted-foreground hover:text-foreground"
-								}`}
-							>
-								{opt.label}
-							</button>
-						))}
-					</div>
-
-					<Popover>
-						<PopoverTrigger asChild>
-							<Button
-								type="button"
-								size="sm"
-								variant="ghost"
-								className="h-7 px-2 text-[11px]"
-								aria-label="Xem phím tắt điều hướng lưới"
-							>
-								<Keyboard className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-								<span className="hidden sm:inline">Phím tắt</span>
-							</Button>
-						</PopoverTrigger>
-						<PopoverContent align="end" className="w-72 space-y-1.5 text-xs">
-							<div className="font-semibold">Phím tắt trong lưới trang</div>
-							<ul className="space-y-1 text-muted-foreground">
-								<li>
-									<strong className="text-foreground">Mũi tên</strong>: di
-									chuyển ô tiêu điểm
-								</li>
-								<li>
-									<strong className="text-foreground">Space</strong>: chọn / bỏ
-									chọn trang đang chọn
-								</li>
-								<li>
-									<strong className="text-foreground">Shift + Click</strong>:
-									chọn nhanh theo dải
-								</li>
-								<li>
-									<strong className="text-foreground">Ctrl + A</strong>: chọn
-									tất cả trang hợp lệ đang hiển thị
-								</li>
-								<li>
-									<strong className="text-foreground">Enter</strong>: phóng to
-									trang đang chọn
-								</li>
-							</ul>
-						</PopoverContent>
-					</Popover>
-				</div>
-			</div>
-
-			{/* Status filter pills */}
-			<div className="flex flex-wrap items-center gap-1.5">
-				{filterPills.map((pill) => {
-					const active = statusFilter === pill.key;
-					return (
-						<button
-							key={pill.key}
-							type="button"
-							aria-pressed={active}
-							onClick={() => setStatusFilter(pill.key)}
-							className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-								active
-									? "border-brand-orange bg-brand-orange/15 text-foreground font-semibold"
-									: "border-border bg-card text-muted-foreground hover:border-foreground/30 hover:text-foreground"
-							}`}
-						>
-							<span>{pill.label}</span>
-							<span className="tabular-nums opacity-80">({pill.count})</span>
-						</button>
-					);
-				})}
-			</div>
+			<PageGridToolbar
+				focusedMangaTitle={focusedMangaTitle}
+				focusedMangaId={focusedMangaId}
+				filteredCount={filteredItems.length}
+				totalCount={total}
+				unlockedVisibleUids={unlockedVisibleUids}
+				onSelectAllUnlocked={onSelectAllUnlocked}
+				density={density}
+				onDensityChange={setDensity}
+				statusFilter={statusFilter}
+				onStatusFilterChange={setStatusFilter}
+				filterPills={filterPills}
+			/>
 
 			{/* Contextual quick-scan CTA when pages are still PENDING curation */}
 			{statusCounts.pending > 0 && (onQuickScanManga || onGoCuration) && (
 				<div
 					role="note"
-					className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs"
+					className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-xs"
 				>
 					<span className="text-foreground/90">
 						Còn{" "}
@@ -542,7 +393,7 @@ export const PageGrid: React.FC<PageGridProps> = ({
 								variant="outline"
 								disabled={quickScanning}
 								onClick={() => void handleQuickScan()}
-								className="h-7 px-2.5 text-[11px]"
+								className="h-7 px-2.5 text-xs"
 							>
 								<Play className="mr-1 h-3 w-3" aria-hidden="true" />
 								{quickScanning ? "Đang xếp hàng…" : "Quét tinh tuyển bộ này"}
@@ -554,7 +405,7 @@ export const PageGrid: React.FC<PageGridProps> = ({
 								size="sm"
 								variant="ghost"
 								onClick={() => onGoCuration(focusedMangaId, focusedMangaTitle)}
-								className="h-7 px-2 text-[11px]"
+								className="h-7 px-2 text-xs"
 							>
 								Mở Tab Tinh tuyển
 							</Button>
@@ -631,106 +482,15 @@ export const PageGrid: React.FC<PageGridProps> = ({
 				</div>
 			)}
 
-			<Dialog
-				open={Boolean(zoomItem)}
-				onOpenChange={(open) => {
-					if (!open) setZoomItem(null);
-				}}
-			>
-				<DialogContent
-					className="max-w-4xl"
-					onKeyDown={(e) => {
-						if (e.key === "ArrowLeft" && canZoomPrev) {
-							e.preventDefault();
-							setZoomItem(zoomList[zoomIndex - 1]);
-						} else if (e.key === "ArrowRight" && canZoomNext) {
-							e.preventDefault();
-							setZoomItem(zoomList[zoomIndex + 1]);
-						}
-					}}
-				>
-					{zoomItem && (
-						<>
-							<DialogHeader>
-								<div className="flex flex-wrap items-center justify-between gap-2 pr-8">
-									<div>
-										<DialogTitle>
-											Chương {zoomItem.chapter_number} — Trang{" "}
-											{zoomItem.page_number}
-										</DialogTitle>
-										<DialogDescription className="font-mono text-xs">
-											{zoomItem.page_uid}
-										</DialogDescription>
-									</div>
-									<div className="flex items-center gap-1.5">
-										<Button
-											type="button"
-											size="sm"
-											variant="outline"
-											disabled={!canZoomPrev}
-											onClick={() =>
-												canZoomPrev && setZoomItem(zoomList[zoomIndex - 1])
-											}
-										>
-											<ChevronLeft
-												className="mr-1 h-4 w-4"
-												aria-hidden="true"
-											/>
-											Trang trước
-										</Button>
-										<Button
-											type="button"
-											size="sm"
-											variant="outline"
-											disabled={!canZoomNext}
-											onClick={() =>
-												canZoomNext && setZoomItem(zoomList[zoomIndex + 1])
-											}
-										>
-											Trang sau
-											<ChevronRight
-												className="ml-1 h-4 w-4"
-												aria-hidden="true"
-											/>
-										</Button>
-									</div>
-								</div>
-							</DialogHeader>
-							<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-start">
-								<MangaThumb
-									src={zoomItem.thumb_url}
-									alt={`Phóng to trang ${zoomItem.page_number}`}
-									priority="high"
-								/>
-								<div className="space-y-3 text-xs">
-									<div className="flex flex-wrap items-center gap-2">
-										<CurationStatusBadge status={zoomItem.effective_status} />
-										<ReasonPopover
-											reasons={zoomItem.reasons}
-											flags={zoomItem.flags}
-										/>
-									</div>
-									<p className="text-muted-foreground">
-										Nguồn trạng thái:{" "}
-										<strong>
-											{zoomItem.eligibility_source === "override"
-												? "Ghi đè thủ công"
-												: "Tính tự động"}
-										</strong>
-									</p>
-									<OverrideMenu
-										page={toCurationPageDto(zoomItem)}
-										onUpdated={() => {
-											onOverridden();
-											setZoomItem(null);
-										}}
-									/>
-								</div>
-							</div>
-						</>
-					)}
-				</DialogContent>
-			</Dialog>
+			<PagePreviewLightbox
+				zoomItem={zoomItem}
+				zoomList={zoomList}
+				zoomIndex={zoomIndex}
+				canZoomPrev={canZoomPrev}
+				canZoomNext={canZoomNext}
+				onSelectItem={setZoomItem}
+				onOverridden={onOverridden}
+			/>
 		</div>
 	);
 };

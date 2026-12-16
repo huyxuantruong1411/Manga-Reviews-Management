@@ -132,6 +132,7 @@ SEMANTIC_CORE_INDEXES = (
     # sf_exports
     ("sf_exports", [("export_id", 1)], "sf_exports_id_uniq", {"unique": True}),
     ("sf_exports", [("created_at", -1)], "sf_exports_created", {}),
+    ("sf_exports", [("expires_at", 1)], "sf_exports_expires_at", {}),
 )
 
 # Semantic QA, HITL & Drift collections (`07D`, `SF-403`).
@@ -176,6 +177,14 @@ SEMANTIC_PIPELINE_INDEXES = (
     ("sf_pipeline_runs", [("created_at", -1)], "sf_pipeline_runs_created", {}),
 )
 
+# Durable GUI administrative/ops tasks (`sf_ops_tasks`, BF-07).
+SEMANTIC_OPS_INDEXES = (
+    ("sf_ops_tasks", [("task_id", 1)], "sf_ops_tasks_id_uniq", {"unique": True}),
+    ("sf_ops_tasks", [("state", 1), ("created_at", -1)], "sf_ops_tasks_state_created", {}),
+    ("sf_ops_tasks", [("kind", 1), ("state", 1)], "sf_ops_tasks_kind_state", {}),
+    ("sf_ops_tasks", [("created_at", -1)], "sf_ops_tasks_created", {}),
+)
+
 
 async def ensure_semantic_indexes(db):
     all_semantic = (
@@ -184,6 +193,7 @@ async def ensure_semantic_indexes(db):
         + SEMANTIC_GRAPH_INDEXES
         + SEMANTIC_LABEL_SPLIT_INDEXES
         + SEMANTIC_PIPELINE_INDEXES
+        + SEMANTIC_OPS_INDEXES
     )
     for collection, keys, name, kwargs in all_semantic:
         await db[collection].create_index(keys, name=name, **kwargs)

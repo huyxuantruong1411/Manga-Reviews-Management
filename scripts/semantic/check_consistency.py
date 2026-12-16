@@ -77,6 +77,7 @@ def run_consistency_checks(
             SEMANTIC_CORE_INDEXES,
             SEMANTIC_GRAPH_INDEXES,
             SEMANTIC_LABEL_SPLIT_INDEXES,
+            SEMANTIC_OPS_INDEXES,
             SEMANTIC_PIPELINE_INDEXES,
             SEMANTIC_QA_INDEXES,
         )
@@ -87,6 +88,7 @@ def run_consistency_checks(
             + SEMANTIC_GRAPH_INDEXES
             + SEMANTIC_LABEL_SPLIT_INDEXES
             + SEMANTIC_PIPELINE_INDEXES
+            + SEMANTIC_OPS_INDEXES
         )
 
     if vlm_classes is None:
@@ -198,6 +200,7 @@ def run_consistency_checks(
         "sf_jobs",
         "sf_labels",
         "sf_model_registry",
+        "sf_ops_tasks",
         "sf_page_bundles",
         "sf_page_curation",
         "sf_page_set_items",

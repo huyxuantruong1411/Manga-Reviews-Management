@@ -125,6 +125,33 @@ export function useHitl(
 		[reload],
 	);
 
+	const bulkResolveByReason = useCallback(
+		async (body: {
+			reason: string;
+			decision: "accept" | "reject";
+			note?: string;
+			limit?: number;
+		}) => {
+			setBusy(true);
+			setError(null);
+			try {
+				const res = await semanticApi.bulkResolveHitl(body);
+				await reload();
+				return res;
+			} catch (err) {
+				setError(
+					err instanceof Error
+						? err.message
+						: "Không thể xử lý hàng loạt mục HITL.",
+				);
+				throw err;
+			} finally {
+				setBusy(false);
+			}
+		},
+		[reload],
+	);
+
 	return {
 		summary,
 		hitlList,
@@ -137,5 +164,6 @@ export function useHitl(
 		resolveItem,
 		undoItem,
 		managePublishHold,
+		bulkResolveByReason,
 	};
 }

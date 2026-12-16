@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
 import { useState } from "react";
+import { GlossaryTerm } from "@/components/semantic/GlossaryTerm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -68,7 +69,7 @@ export function QaOverview({
 						<div className="flex items-start gap-2.5 min-w-0">
 							<ShieldAlert className="h-5 w-5 shrink-0 text-destructive mt-0.5" />
 							<div className="space-y-0.5">
-								<p className="text-sm font-semibold text-red-700 dark:text-red-300">
+								<p className="text-sm font-semibold text-destructive-foreground">
 									Khóa xuất bản do lệch phân phối PSI (PSI ={" "}
 									{summary.drift.max_psi.toFixed(3)})
 								</p>
@@ -82,7 +83,7 @@ export function QaOverview({
 							type="button"
 							variant="outline"
 							size="sm"
-							className="border-destructive/40 bg-destructive/10 text-red-700 hover:bg-destructive/15 dark:text-red-300"
+							className="border-destructive/40 bg-destructive/10 text-destructive-foreground hover:bg-destructive/15 dark:text-destructive-foreground"
 							disabled={busy}
 							onClick={() => setOverrideOpen(true)}
 						>
@@ -96,7 +97,10 @@ export function QaOverview({
 				<Card>
 					<CardHeader className="pb-2">
 						<CardTitle className="text-xs font-medium text-muted-foreground">
-							Tồn đọng HITL mở
+							<GlossaryTerm
+								term="HITL"
+								displayLabel="Tồn đọng duyệt tay (HITL) mở"
+							/>
 						</CardTitle>
 					</CardHeader>
 					<CardContent>
@@ -112,7 +116,7 @@ export function QaOverview({
 				<Card>
 					<CardHeader className="pb-2">
 						<CardTitle className="text-xs font-medium text-muted-foreground">
-							Tỷ lệ mâu thuẫn VLM
+							<GlossaryTerm term="VLM" displayLabel="Tỷ lệ mâu thuẫn VLM" />
 						</CardTitle>
 					</CardHeader>
 					<CardContent>
@@ -120,7 +124,10 @@ export function QaOverview({
 							{(ops.contradiction_rate * 100).toFixed(1)}%
 						</div>
 						<p className="text-xs text-muted-foreground mt-1">
-							Trạng thái HELD: {summary.tier_counts.HELD ?? 0} mục
+							<GlossaryTerm
+								term="HELD"
+								displayLabel={`Trạng thái giữ chờ duyệt (HELD): ${summary.tier_counts.HELD ?? 0} mục`}
+							/>
 						</p>
 					</CardContent>
 				</Card>
@@ -143,7 +150,7 @@ export function QaOverview({
 								type="button"
 								size="sm"
 								variant="outline"
-								className="mt-2 h-7 text-[11px]"
+								className="mt-2 h-7 text-xs"
 								disabled={busy}
 								onClick={() => setCalOpen(true)}
 							>
@@ -167,10 +174,10 @@ export function QaOverview({
 							{isLocked ? (
 								<Badge
 									variant="outline"
-									className="gap-1 border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
+									className="gap-1 border-destructive/40 bg-destructive/10 text-destructive-foreground"
 								>
 									<AlertTriangle className="h-3 w-3" />
-									PSI Lock
+									<GlossaryTerm term="PSI" displayLabel="Khóa PSI" />
 								</Badge>
 							) : (
 								<Badge variant="secondary" className="gap-1">
@@ -188,14 +195,14 @@ export function QaOverview({
 								<Input
 									value={driftStage}
 									onChange={(e) => setDriftStage(e.target.value)}
-									className="h-7 w-24 text-[11px] font-mono"
+									className="h-7 w-24 text-xs font-mono"
 									aria-label="Stage kiểm tra drift PSI"
 								/>
 								<Button
 									type="button"
 									size="sm"
 									variant="outline"
-									className="h-7 text-[11px]"
+									className="h-7 text-xs"
 									disabled={busy || !driftStage.trim()}
 									onClick={() => void onCheckDrift(driftStage.trim())}
 								>

@@ -14,11 +14,17 @@ from backend.tests.fixtures.semantic.in_memory_infra import InMemoryAsyncDB, InM
 from backend.tests.fixtures.semantic.synthetic_pages import make_library, make_page
 
 
-def _configure_semantic_settings(mock_settings, *, enabled: bool = True, thresholds_path: str = "") -> None:
+def _configure_semantic_settings(
+    mock_settings,
+    *,
+    enabled: bool = True,
+    thresholds_path: str = "",
+    models_dir: str = "",
+) -> None:
     mock_settings.semantic_enabled = enabled
     mock_settings.semantic_profile = "cpu"
     mock_settings.semantic_runtime_python_path = ""
-    mock_settings.semantic_models_dir = "./semantic_models"
+    mock_settings.semantic_models_dir = models_dir or str(Path(tempfile.gettempdir()) / "sf_test_empty_models")
     mock_settings.semantic_lance_dir = "./lance_data"
     mock_settings.semantic_artifact_prefix = "semantic/"
     mock_settings.semantic_allow_noncommercial_models = False
@@ -80,6 +86,8 @@ class CurationApiTests(unittest.IsolatedAsyncioTestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             thr_file = str(Path(tmp) / "semantic_thresholds.local.yaml")
+            empty_models = Path(tmp) / "empty_models"
+            empty_models.mkdir(exist_ok=True)
             with (
                 patch("backend.routers.semantic.settings") as mock_router_settings,
                 patch("backend.services.semantic.config.settings", mock_router_settings),
@@ -87,7 +95,12 @@ class CurationApiTests(unittest.IsolatedAsyncioTestCase):
                 patch("backend.routers.semantic.minio_service", minio),
                 patch("backend.routers.semantic.get_arq_pool", new=AsyncMock(return_value=fake_pool)),
             ):
-                _configure_semantic_settings(mock_router_settings, enabled=True, thresholds_path=thr_file)
+                _configure_semantic_settings(
+                    mock_router_settings,
+                    enabled=True,
+                    thresholds_path=thr_file,
+                    models_dir=str(empty_models),
+                )
 
                 async with httpx.AsyncClient(
                     transport=httpx.ASGITransport(app=app),

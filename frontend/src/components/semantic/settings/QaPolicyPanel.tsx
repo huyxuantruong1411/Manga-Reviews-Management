@@ -4,12 +4,15 @@ import type React from "react";
 import { useEffect, useState } from "react";
 import { apiErrorMessage } from "@/api/client";
 import { semanticApi } from "@/api/semantic";
+import { ActionFeedbackBanner } from "@/components/semantic/ActionFeedbackBanner";
+import { ConfirmActionDialog } from "@/components/semantic/ConfirmActionDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useActionFeedback } from "@/hooks/useActionFeedback";
 
 type QaPolicyDict = Record<string, Record<string, unknown>>;
 
@@ -24,6 +27,8 @@ export const QaPolicyPanel: React.FC = () => {
 	const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(
 		null,
 	);
+	const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+	const actionFeedback = useActionFeedback();
 
 	useEffect(() => {
 		if (policyQuery.data?.config) {
@@ -55,12 +60,26 @@ export const QaPolicyPanel: React.FC = () => {
 	const resetMutation = useMutation({
 		mutationFn: semanticApi.resetQaPolicy,
 		onSuccess: (res) => {
+			setConfirmResetOpen(false);
 			setDraft(res.config as QaPolicyDict);
 			setFeedback({
 				ok: true,
 				msg: "Đã khôi phục chính sách QA về mặc định gốc.",
 			});
+			actionFeedback.notifySuccess(
+				"Đã khôi phục chính sách QA về mặc định gốc.",
+			);
 			void queryClient.invalidateQueries({ queryKey: ["semantic", "qa"] });
+		},
+		onError: (err) => {
+			setConfirmResetOpen(false);
+			const msg = apiErrorMessage(err, "Không thể khôi phục chính sách QA.");
+			setFeedback({ ok: false, msg });
+			actionFeedback.notifyError(
+				err,
+				"Không thể khôi phục chính sách QA.",
+				() => resetMutation.mutateAsync(),
+			);
 		},
 	});
 
@@ -126,6 +145,14 @@ export const QaPolicyPanel: React.FC = () => {
 
 	return (
 		<div className="space-y-4">
+			<ActionFeedbackBanner
+				inlineError={actionFeedback.inlineError}
+				undoState={actionFeedback.undoState}
+				onRetry={() => void actionFeedback.retryLast()}
+				onDismissError={actionFeedback.clearError}
+				onTriggerUndo={() => void actionFeedback.triggerUndo()}
+				onDismissUndo={actionFeedback.dismissUndo}
+			/>
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div className="flex items-center gap-2 text-xs">
 					<ShieldCheck
@@ -145,7 +172,7 @@ export const QaPolicyPanel: React.FC = () => {
 						variant="outline"
 						size="sm"
 						disabled={resetMutation.isPending || saveMutation.isPending}
-						onClick={() => resetMutation.mutate()}
+						onClick={() => setConfirmResetOpen(true)}
 					>
 						<RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
 						Khôi phục mặc định
@@ -167,8 +194,8 @@ export const QaPolicyPanel: React.FC = () => {
 					role="status"
 					className={`rounded-lg border p-3 text-xs flex items-center gap-2 ${
 						feedback.ok
-							? "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
-							: "border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
+							? "border-success-border bg-success-subtle text-success-foreground"
+							: "border-destructive/40 bg-destructive/10 text-destructive-foreground"
 					}`}
 				>
 					<CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -463,6 +490,18 @@ export const QaPolicyPanel: React.FC = () => {
 					</CardContent>
 				</Card>
 			</div>
+			<ConfirmActionDialog
+				open={confirmResetOpen}
+				onOpenChange={setConfirmResetOpen}
+				title="Khôi phục chính sách QA về mặc định?"
+				description="Mọi ngưỡng routing, PSI, golden set và calibration đã chỉnh sẽ quay về cấu hình mặc định ban đầu."
+				confirmLabel={
+					resetMutation.isPending ? "Đang khôi phục…" : "Xác nhận khôi phục"
+				}
+				destructive
+				isPending={resetMutation.isPending}
+				onConfirm={() => resetMutation.mutate()}
+			/>
 		</div>
 	);
 };

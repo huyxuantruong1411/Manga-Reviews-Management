@@ -1,0 +1,21 @@
+{
+  "min_content_font_px": 12,
+  "max_content_nodes_below_12px": 0,
+  "max_decorative_11px_nodes": 10,
+  "min_touch_target_px": 40,
+  "min_primary_cta_px": 44,
+  "max_horizontal_overflow_px": 1,
+  "max_tab_rows_375": 1,
+  "max_tab_rows_768": 1,
+  "max_chrome_height_desktop_px": 160,
+  "max_chrome_height_mobile_px": 220,
+  "max_axe_serious_critical": 0,
+  "max_axe_color_contrast": 0,
+  "max_silent_mutations": 0,
+  "max_reduced_motion_duration_ms": 10,
+  "max_raw_palette_classes": 10,
+  "max_small_font_classes": 0,
+  "max_semantic_tsx_lines": 600,
+  "max_settings_initial_requests": 3,
+  "max_inp_ms": 200
+}

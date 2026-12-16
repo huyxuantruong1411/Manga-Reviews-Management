@@ -29,6 +29,7 @@ import {
 	DefaultPageSkeleton,
 	ReaderPageSkeleton,
 } from "./components/loading/PageSkeletons";
+import { ActivityProvider } from "./hooks/useActivityTracker";
 import { AlertProvider } from "./hooks/useAlert";
 import { ConfirmProvider } from "./hooks/useConfirm";
 import { DownloadProvider } from "./hooks/useDownload";
@@ -41,86 +42,94 @@ export const App: React.FC = () => {
 					<ConfirmProvider>
 						<DownloadProvider>
 							<TooltipProvider>
-								<ErrorBoundary>
-									<Suspense fallback={<DefaultPageSkeleton />}>
-										<Routes>
-											{/* Dedicated full-screen MangaDex-style reader route */}
-											<Route
-												path="manga/:id/read/:chapterId"
-												element={
-													<Suspense fallback={<ReaderPageSkeleton />}>
-														<MangaReaderPage />
-													</Suspense>
-												}
-											/>
+								<ActivityProvider>
+									<ErrorBoundary>
+										<Suspense fallback={<DefaultPageSkeleton />}>
+											<Routes>
+												{/* Dedicated full-screen MangaDex-style reader route */}
+												<Route
+													path="manga/:id/read/:chapterId"
+													element={
+														<Suspense fallback={<ReaderPageSkeleton />}>
+															<MangaReaderPage />
+														</Suspense>
+													}
+												/>
 
-											<Route path="/" element={<Layout />}>
-												<Route index element={<MangaListPage />} />
-												<Route path="manga/:id" element={<MangaDetailPage />} />
-												<Route
-													path="panel-words-detector"
-													element={<PanelWordsDetectorPage />}
-												/>
-												<Route
-													path="panels"
-													element={<PanelWordsDetectorPage />}
-												/>
-												<Route path="analytics" element={<AnalyticsPage />} />
-												<Route
-													path="analytics-lab"
-													element={
-														<Navigate to="/analytics?tab=olap-lab" replace />
-													}
-												/>
-												<Route path="tags" element={<TagsPage />} />
-												<Route
-													path="author/:id/:slug"
-													element={<AuthorDetailPage />}
-												/>
-												<Route
-													path="author/:name"
-													element={<AuthorDetailPage />}
-												/>
-												<Route path="tools" element={<ImageToolsPage />} />
-												<Route path="downloads" element={<DownloadsPage />} />
-												<Route path="sync" element={<SyncManagerPage />} />
-												<Route path="audit-logs" element={<AuditLogsPage />} />
-												<Route path="audit" element={<AuditLogsPage />} />
-												<Route
-													path="translation"
-													element={<TranslationStudioPage />}
-												/>
-												<Route
-													path="studio"
-													element={<TranslationStudioPage />}
-												/>
-												<Route
-													path="datalake-pool"
-													element={<DataLakePoolPage />}
-												/>
-												<Route
-													path="reader-pool"
-													element={<DataLakePoolPage />}
-												/>
-												<Route
-													path="semantic-lab"
-													element={<SemanticLabPage />}
-												/>
-												<Route
-													path="*"
-													element={
-														<div className="p-8 text-center space-y-4">
-															<h1>Không tìm thấy trang</h1>
-															<Link to="/" className="underline">
-																Về thư viện manga
-															</Link>
-														</div>
-													}
-												/>
-											</Route>
-										</Routes>
-									</Suspense>
-								</ErrorBoundary>
+												<Route path="/" element={<Layout />}>
+													<Route index element={<MangaListPage />} />
+													<Route
+														path="manga/:id"
+														element={<MangaDetailPage />}
+													/>
+													<Route
+														path="panel-words-detector"
+														element={<PanelWordsDetectorPage />}
+													/>
+													<Route
+														path="panels"
+														element={<PanelWordsDetectorPage />}
+													/>
+													<Route path="analytics" element={<AnalyticsPage />} />
+													<Route
+														path="analytics-lab"
+														element={
+															<Navigate to="/analytics?tab=olap-lab" replace />
+														}
+													/>
+													<Route path="tags" element={<TagsPage />} />
+													<Route
+														path="author/:id/:slug"
+														element={<AuthorDetailPage />}
+													/>
+													<Route
+														path="author/:name"
+														element={<AuthorDetailPage />}
+													/>
+													<Route path="tools" element={<ImageToolsPage />} />
+													<Route path="downloads" element={<DownloadsPage />} />
+													<Route path="sync" element={<SyncManagerPage />} />
+													<Route
+														path="audit-logs"
+														element={<AuditLogsPage />}
+													/>
+													<Route path="audit" element={<AuditLogsPage />} />
+													<Route
+														path="translation"
+														element={<TranslationStudioPage />}
+													/>
+													<Route
+														path="studio"
+														element={<TranslationStudioPage />}
+													/>
+													<Route
+														path="datalake-pool"
+														element={<DataLakePoolPage />}
+													/>
+													<Route
+														path="reader-pool"
+														element={<DataLakePoolPage />}
+													/>
+													<Route
+														path="semantic-lab"
+														element={<SemanticLabPage />}
+													/>
+													<Route
+														path="*"
+														element={
+															<div className="p-8 text-center space-y-4">
+																<h1>Không tìm thấy trang</h1>
+																<Link to="/" className="underline">
+																	Về thư viện manga
+																</Link>
+															</div>
+														}
+													/>
+												</Route>
+											</Routes>
+										</Suspense>
+									</ErrorBoundary>
+								</ActivityProvider>
 							</TooltipProvider>
 						</DownloadProvider>
 					</ConfirmProvider>

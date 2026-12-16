@@ -37,7 +37,7 @@ export const MangaThumb: React.FC<MangaThumbProps> = ({
 				aria-label={alt}
 			>
 				<ImageOff className="h-5 w-5" aria-hidden="true" />
-				<span className="px-1 text-center text-[10px]">Không có ảnh</span>
+				<span className="px-1 text-center text-xs">Không có ảnh</span>
 			</div>
 		);
 	}

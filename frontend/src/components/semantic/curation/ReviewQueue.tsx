@@ -287,7 +287,7 @@ export const ReviewQueue: React.FC<ReviewQueueProps> = ({
 				<Card>
 					<CardContent className="flex flex-col items-center justify-center gap-3 py-14 text-center">
 						<CheckCircle2
-							className="h-10 w-10 text-emerald-600 dark:text-emerald-400"
+							className="h-10 w-10 text-success-foreground"
 							aria-hidden="true"
 						/>
 						<div className="space-y-1">
@@ -445,7 +445,7 @@ export const ReviewQueue: React.FC<ReviewQueueProps> = ({
 								<Button
 									type="button"
 									variant="outline"
-									className="min-h-11 gap-1.5 border-destructive/40 bg-destructive/10 text-red-700 hover:bg-destructive/15 dark:text-red-300"
+									className="min-h-11 gap-1.5 border-destructive/40 bg-destructive/10 text-destructive-foreground hover:bg-destructive/15 dark:text-destructive-foreground"
 									disabled={submitting}
 									onClick={() => void handleRecordLabel("junk")}
 								>
@@ -454,7 +454,7 @@ export const ReviewQueue: React.FC<ReviewQueueProps> = ({
 								</Button>
 							</div>
 
-							<div className="flex items-center gap-1.5 rounded-md bg-muted/50 p-2 text-[11px] text-foreground/80">
+							<div className="flex items-center gap-1.5 rounded-md bg-muted/50 p-2 text-xs text-foreground/80">
 								<Keyboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 								<span>
 									Phím tắt: <strong>K</strong> Giữ · <strong>X</strong> Loại ·{" "}

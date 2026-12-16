@@ -30,7 +30,7 @@ export function SpeakerEdgeEditor({
 					<div>
 						<label
 							htmlFor={`spk-bub-${idx}`}
-							className="text-[11px] text-muted-foreground"
+							className="text-xs text-muted-foreground"
 						>
 							Bong bóng thoại
 						</label>
@@ -43,7 +43,7 @@ export function SpeakerEdgeEditor({
 					<div>
 						<label
 							htmlFor={`spk-ent-${idx}`}
-							className="text-[11px] text-muted-foreground"
+							className="text-xs text-muted-foreground"
 						>
 							Người nói (Speaker)
 						</label>
@@ -68,7 +68,7 @@ export function SpeakerEdgeEditor({
 					<div>
 						<label
 							htmlFor={`spk-addr-${idx}`}
-							className="text-[11px] text-muted-foreground"
+							className="text-xs text-muted-foreground"
 						>
 							Người nghe (Addressee)
 						</label>
@@ -86,7 +86,7 @@ export function SpeakerEdgeEditor({
 					</div>
 					{edge.top_k && edge.top_k.length > 0 && (
 						<div className="sm:col-span-3 flex flex-wrap items-center gap-1.5 pt-1">
-							<span className="text-[11px] text-muted-foreground">
+							<span className="text-xs text-muted-foreground">
 								Ứng viên Top-K:
 							</span>
 							{edge.top_k.map((cand, cIdx) => {
@@ -113,7 +113,7 @@ export function SpeakerEdgeEditor({
 											);
 											onChange(next);
 										}}
-										className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-mono transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${
+										className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-mono transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${
 											isChosen
 												? "border-primary bg-primary/10 text-foreground font-semibold"
 												: "border-border bg-muted/40 text-foreground hover:bg-muted"

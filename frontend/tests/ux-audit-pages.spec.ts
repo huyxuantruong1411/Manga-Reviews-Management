@@ -82,6 +82,55 @@ async function setupAllPagesMockRoutes(page: Page) {
 			if (path === "/api/semantic/settings") {
 				return reply(route, { enabled: true });
 			}
+			if (path === "/api/semantic/activity/snapshot") {
+				return reply(route, {
+					worker: {
+						running: false,
+						redis_worker_detected: false,
+						effective_running: false,
+						pid: null,
+						started_at: null,
+						auto_start_worker: false,
+						services: {
+							mongodb: true,
+							redis: true,
+							minio: true,
+							cuda: false,
+							gpu_name: "",
+							vram_mb: 0,
+							profile: "cpu",
+							gpu_lock: {
+								busy: false,
+								semantic_lock_held: false,
+								holders: [],
+								translation_busy: false,
+							},
+						},
+						queues: {
+							jobs_queued: 0,
+							jobs_running: 0,
+							curation_active: 0,
+							pipelines_active: 0,
+							hitl_open: 0,
+							redis_queued: 0,
+							redis_in_progress: 0,
+						},
+						log_tail: [],
+					},
+					active_pipelines: [],
+					active_curations: [],
+					active_jobs: [],
+					active_ops: [],
+					events: [],
+				});
+			}
+			if (path === "/api/semantic/activity/stream") {
+				return route.fulfill({
+					status: 200,
+					contentType: "text/event-stream",
+					body: 'data: {"type":"snapshot","events":[]}\n\n',
+				});
+			}
 			if (path.startsWith("/api/semantic/")) {
 				return reply(route, { items: [], total: 0 });
 			}

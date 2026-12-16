@@ -65,6 +65,7 @@ markers = [
     "real_library: smoke or calibration test against local user manga library",
     "stage(name): tag test with semantic stage_key",
     "real_mongo: requires live standalone MongoDB server",
+    "allow_network: allow real outbound sockets in explicit opt-in tests",
 ]
 
 [tool.pyrefly]

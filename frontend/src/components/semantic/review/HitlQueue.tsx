@@ -37,9 +37,9 @@ const HitlQueueRow = memo(function HitlQueueRow({
 								? "default"
 								: "secondary"
 					}
-					className={`text-[11px] ${
+					className={`text-xs ${
 						item.status === "open"
-							? "border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
+							? "border-destructive/40 bg-destructive/10 text-destructive-foreground"
 							: ""
 					}`}
 				>
@@ -59,17 +59,17 @@ const HitlQueueRow = memo(function HitlQueueRow({
 				(item.undo_count ?? 0) > 0) && (
 				<div className="flex flex-wrap gap-1.5 mt-1.5">
 					{item.quality?.u_aleatoric != null && (
-						<Badge variant="outline" className="font-mono text-[10px]">
+						<Badge variant="outline" className="font-mono text-xs">
 							u_a {item.quality.u_aleatoric.toFixed(2)}
 						</Badge>
 					)}
 					{item.quality?.u_epistemic != null && (
-						<Badge variant="outline" className="font-mono text-[10px]">
+						<Badge variant="outline" className="font-mono text-xs">
 							u_e {item.quality.u_epistemic.toFixed(2)}
 						</Badge>
 					)}
 					{(item.undo_count ?? 0) > 0 && (
-						<Badge variant="secondary" className="text-[10px]">
+						<Badge variant="secondary" className="text-xs">
 							Hoàn tác ×{item.undo_count}
 						</Badge>
 					)}

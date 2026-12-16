@@ -252,14 +252,14 @@ export const CurationList: React.FC<CurationListProps> = ({
 									</div>
 									<span
 										aria-hidden="true"
-										className="pointer-events-none absolute bottom-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-zinc-900/80 text-white shadow-md backdrop-blur-sm"
+										className="pointer-events-none absolute bottom-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-foreground/90 text-background shadow-md backdrop-blur-sm"
 									>
 										<Maximize2 className="h-3.5 w-3.5" />
 									</span>
 									{page.is_stale && (
 										<Badge
 											variant="outline"
-											className="absolute right-2 top-2 border border-amber-400/50 bg-zinc-900/90 text-amber-200 text-[10px] shadow-md backdrop-blur-md"
+											className="absolute right-2 top-2 border border-warning-border bg-warning-subtle text-warning-foreground text-xs shadow-md backdrop-blur-md"
 										>
 											Cũ
 										</Badge>
@@ -272,7 +272,7 @@ export const CurationList: React.FC<CurationListProps> = ({
 											<div className="text-sm font-semibold">
 												Trang {page.page_number}
 											</div>
-											<div className="truncate font-mono text-[11px] text-muted-foreground">
+											<div className="truncate font-mono text-xs text-muted-foreground">
 												{page.page_uid}
 											</div>
 										</div>
@@ -280,13 +280,13 @@ export const CurationList: React.FC<CurationListProps> = ({
 									</div>
 
 									{page.override?.mode && (
-										<Badge variant="outline" className="text-[11px]">
+										<Badge variant="outline" className="text-xs">
 											Ghi đè: {page.override.mode}
 										</Badge>
 									)}
 
 									<div className="flex items-center justify-between gap-2 pt-1">
-										<span className="text-[11px] text-muted-foreground">
+										<span className="text-xs text-muted-foreground">
 											v{page.curation_version ?? "1.0.0"}
 										</span>
 										<OverrideMenu

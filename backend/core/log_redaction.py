@@ -29,12 +29,13 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # Authorization & Connector API Key headers
     (re.compile(r"(Authorization:\s*(?:Bearer|Basic)\s+)[^\s\"']+", re.IGNORECASE), rf"\1{_REDACTED}"),
     (re.compile(r"(X-Connector-API-Key:\s*)[^\s\"']+", re.IGNORECASE), rf"\1{_REDACTED}"),
-    # Google Gemini / AI Studio key pattern (AIza + 30-45 alphanumeric chars)
+    # Google Gemini / AI Studio key pattern & OpenAI-style sk- keys
     (re.compile(r"AIza[0-9A-Za-z_\-]{30,45}"), _REDACTED),
+    (re.compile(r"\bsk-(?:proj-)?[0-9A-Za-z_\-]{16,}\b"), _REDACTED),
     # JSON key-value: "password": "...", "secret": "...", "secret_key": "..."
     (
         re.compile(
-            r'("(?:password|secret|secret_key|client_secret|api_key|gemini_api_key|webhook_secret|connector_api_key|connector_webhook_secret)"'
+            r'("(?:password|secret|secret_key|client_secret|api_key|gemini_api_key|vlm_openai_api_key|semantic_vlm_openai_api_key|webhook_secret|connector_api_key|connector_webhook_secret)"'
             r"\s*:\s*)"
             r'"[^"]*"',
             re.IGNORECASE,
@@ -44,7 +45,7 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # Plain text key-value: password: ... or password=... (avoiding already redacted)
     (
         re.compile(
-            r'(\b(?:password|secret|secret_key|client_secret|api_key|webhook_secret|connector_api_key|connector_webhook_secret)\s*[:=]\s*)(?!"?\[REDACTED\]"?)[^\s,"\'}]+',
+            r'(\b(?:password|secret|secret_key|client_secret|api_key|gemini_api_key|vlm_openai_api_key|semantic_vlm_openai_api_key|webhook_secret|connector_api_key|connector_webhook_secret)\s*[:=]\s*)(?!"?\[REDACTED\]"?)[^\s,"\'}]+',
             re.IGNORECASE,
         ),
         rf"\1{_REDACTED}",

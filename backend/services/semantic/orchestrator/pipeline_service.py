@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import copy
+import inspect
 import logging
+import os
+import pickle
 from datetime import datetime, timezone
 from typing import Any, Callable
 from uuid import uuid4
@@ -19,6 +24,7 @@ from backend.services.semantic.export.record_assembler import PageRecordAndExpor
 from backend.services.semantic.orchestrator.executor import SemanticJobExecutor
 from backend.services.semantic.orchestrator.planner import SemanticJobPlanner
 from backend.services.semantic.registry.capabilities import evaluate_capabilities_from_db
+from backend.services.semantic.registry.stage_registry import get_stage_registry
 from backend.services.semantic.selection.page_set_service import PageSetError, PageSetService
 from backend.services.semantic.selection.resolver import SelectionResolver
 from backend.services.semantic.store.artifact_store import get_collection
@@ -34,8 +40,12 @@ FAST_CPU_PRESET_STAGES: tuple[str, ...] = (
     "cin.pacing",
     "cin.shot_angle",
 )
-VLM_STAGE_KEYS: frozenset[str] = frozenset({"vlm.page", "seq.coref", "seq.memory"})
+VLM_STAGE_KEYS: frozenset[str] = frozenset(
+    {"vlm.page", "qa.vlm_consistency", "qa.grounding", "seq.coref", "seq.memory"}
+)
 MAX_PIPELINE_LOGS = 400
+STALE_HEARTBEAT_SECONDS = 90
+STALE_QUEUED_SECONDS = 45
 PHASE_KEYS: tuple[str, ...] = ("curation", "page_set", "extract", "export")
 PHASE_WEIGHTS: dict[str, int] = {
     "curation": 20,
@@ -65,6 +75,39 @@ def _stage_attr(stage: Any, field: str, default: str = "") -> str:
     return str(getattr(stage, field, default) or default)
 
 
+def _stage_requires_ok(stage: Any) -> bool:
+    val = stage.get("requires_ok", True) if isinstance(stage, dict) else getattr(stage, "requires_ok", True)
+    return val is not False
+
+
+def _stage_requires_list(stage: Any) -> list[str]:
+    val = stage.get("requires", []) if isinstance(stage, dict) else getattr(stage, "requires", [])
+    return [str(x) for x in (val or []) if x]
+
+
+def _transitive_missing_deps(
+    stage_key: str,
+    status_map: dict[str, str],
+    explicit_requires: dict[str, list[str]] | None = None,
+) -> list[str]:
+    deps: set[str] = set()
+    with contextlib.suppress(Exception):
+        reg = get_stage_registry()
+        if reg.has(stage_key):
+            deps.update(reg.dependency_closure([stage_key], include_uses=False) - {stage_key})
+    if explicit_requires:
+        stack = list(explicit_requires.get(stage_key) or [])
+        seen: set[str] = set()
+        while stack:
+            cur = stack.pop()
+            if cur in seen or cur == stage_key:
+                continue
+            seen.add(cur)
+            deps.add(cur)
+            stack.extend(explicit_requires.get(cur) or [])
+    return sorted(d for d in deps if d in status_map and status_map[d] not in {"ready", "degraded"})
+
+
 def resolve_preset_stages(
     preset: str,
     capabilities_stages: list[Any],
@@ -74,15 +117,27 @@ def resolve_preset_stages(
 ) -> list[str]:
     """Resolve user-chosen pipeline preset into concrete extract stage keys."""
     all_keys: list[str] = []
-    runnable_set: set[str] = set()
+    status_map: dict[str, str] = {}
+    requires_ok_map: dict[str, bool] = {}
+    explicit_requires: dict[str, list[str]] = {}
     for st in capabilities_stages:
         k = _stage_attr(st, "key")
-        status = _stage_attr(st, "status")
         if not k:
             continue
         all_keys.append(k)
-        if status in {"ready", "degraded"}:
-            runnable_set.add(k)
+        status_map[k] = _stage_attr(st, "status")
+        requires_ok_map[k] = _stage_requires_ok(st)
+        explicit_requires[k] = _stage_requires_list(st)
+
+    runnable_set: set[str] = set()
+    for k in all_keys:
+        if status_map.get(k) not in {"ready", "degraded"}:
+            continue
+        if not requires_ok_map.get(k, True):
+            continue
+        if _transitive_missing_deps(k, status_map, explicit_requires):
+            continue
+        runnable_set.add(k)
 
     if preset == "bundle_only":
         return ["bun.assemble"] if (not all_keys or "bun.assemble" in runnable_set) else []
@@ -94,7 +149,7 @@ def resolve_preset_stages(
         base = [k for k in all_keys if k in runnable_set and not k.startswith("cur.") and k not in VLM_STAGE_KEYS]
         if vlm_backend != "off":
             all_set = set(all_keys)
-            for vk in ("vlm.page", "seq.coref", "seq.memory"):
+            for vk in ("vlm.page", "qa.vlm_consistency", "qa.grounding", "seq.coref", "seq.memory"):
                 if vk in all_set and vk not in base:
                     base.append(vk)
         return base
@@ -112,7 +167,8 @@ def resolve_preset_stages(
 
 def _serialize_value(val: Any) -> Any:
     if isinstance(val, datetime):
-        return val.isoformat()
+        dt = val if val.tzinfo is not None else val.replace(tzinfo=timezone.utc)
+        return dt.isoformat()
     if isinstance(val, ObjectId):
         return str(val)
     if isinstance(val, dict):
@@ -120,6 +176,55 @@ def _serialize_value(val: Any) -> Any:
     if isinstance(val, list):
         return [_serialize_value(v) for v in val]
     return val
+
+
+def _parse_utc(val: Any) -> datetime | None:
+    if isinstance(val, datetime):
+        return val if val.tzinfo is not None else val.replace(tzinfo=timezone.utc)
+    if isinstance(val, str) and val.strip():
+        s = val.strip()
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        try:
+            dt = datetime.fromisoformat(s)
+            return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+    return None
+
+
+def is_pid_alive(pid: int | None) -> bool:
+    if not pid or int(pid) <= 0:
+        return False
+    pid_i = int(pid)
+    if pid_i == os.getpid():
+        return True
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            k32 = ctypes.windll.kernel32
+            handle = k32.OpenProcess(0x1000, False, pid_i)
+            if not handle:
+                return False
+            try:
+                exit_code = ctypes.c_ulong()
+                if not k32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    return False
+                return int(exit_code.value) == 259
+            finally:
+                k32.CloseHandle(handle)
+        except Exception:
+            return False
+    try:
+        os.kill(pid_i, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
 
 
 def _clean_doc(doc: dict[str, Any]) -> dict[str, Any]:
@@ -310,10 +415,24 @@ class SemanticPipelineService:
         logs.append(entry)
         if len(logs) > MAX_PIPELINE_LOGS:
             logs = logs[-MAX_PIPELINE_LOGS:]
+        now = _now_utc()
         await col.update_one(
             {"pipeline_id": pipeline_id},
-            {"$set": {"log_seq": seq, "logs": logs, "updated_at": _now_utc()}},
+            {"$set": {"log_seq": seq, "logs": logs, "updated_at": now, "heartbeat_at": now}},
         )
+        try:
+            from backend.services.semantic.orchestrator.events import get_event_broker
+
+            await get_event_broker().emit_activity(
+                source="pipeline",
+                level=level,
+                message=message,
+                pipeline_id=pipeline_id,
+                phase=phase,
+                metrics=data,
+            )
+        except Exception:
+            pass
 
     async def _update_doc(self, pipeline_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
         col = get_collection(self.db, "sf_pipeline_runs")
@@ -396,6 +515,26 @@ class SemanticPipelineService:
                 "Không có stage khả dụng nào phù hợp với preset đã chọn.",
                 hint="Kiểm tra trạng thái model ở Tab 8 hoặc chọn preset Nhanh (CPU).",
             )
+        if preset == "custom":
+            status_map = {
+                _stage_attr(st, "key"): _stage_attr(st, "status") for st in caps.stages if _stage_attr(st, "key")
+            }
+            explicit_req = {
+                _stage_attr(st, "key"): _stage_requires_list(st) for st in caps.stages if _stage_attr(st, "key")
+            }
+            blocked: list[str] = []
+            for sk in resolved_stages:
+                if sk in status_map and status_map[sk] not in {"ready", "degraded"}:
+                    blocked.append(f"{sk} ({status_map[sk]})")
+                for dep in _transitive_missing_deps(sk, status_map, explicit_req):
+                    blocked.append(f"{sk} cần {dep} ({status_map.get(dep, 'unavailable')})")
+            if blocked:
+                raise PipelineError(
+                    412,
+                    "EXTRACT_PRECONDITION_FAILED",
+                    f"Một số stage đã chọn thiếu stage tiền đề hoặc model chưa sẵn sàng: {', '.join(blocked)}.",
+                    hint="Bật VLM / cài model còn thiếu hoặc bỏ các stage phụ thuộc tương ứng.",
+                )
 
         manga_title = (str(payload.get("manga_title") or "").strip()) or None
         if not manga_title and manga_id:
@@ -484,6 +623,7 @@ class SemanticPipelineService:
                 "page_set_name": None,
                 "job_ids": [],
                 "active_job_id": None,
+                "arq_job_id": None,
                 "export_id": None,
                 "export_files": [],
             },
@@ -491,6 +631,10 @@ class SemanticPipelineService:
             "overall_progress_pct": _compute_overall_pct(phases),
             "control_signal": None,
             "review_gate_acknowledged": False,
+            "worker_pid": None,
+            "heartbeat_at": now,
+            "current_step": None,
+            "current_step_label": "",
             "error": None,
             "log_seq": seq,
             "logs": initial_logs,
@@ -525,7 +669,38 @@ class SemanticPipelineService:
                 "Redis / hàng đợi arq:semantic không khả dụng; không thể xếp hàng pipeline.",
             )
 
+        await col.update_one({"pipeline_id": pipeline_id}, {"$set": {"refs.arq_job_id": str(arq_id)}})
+        doc["refs"]["arq_job_id"] = str(arq_id)
         return _clean_doc(doc)
+
+    @staticmethod
+    def _annotate_stall(out: dict[str, Any]) -> dict[str, Any]:
+        state = str(out.get("state") or "")
+        hb_dt = _parse_utc(
+            out.get("heartbeat_at") or out.get("updated_at") or out.get("started_at") or out.get("created_at")
+        )
+        secs = max(0, int((_now_utc() - hb_dt).total_seconds())) if hb_dt else None
+        out["seconds_since_heartbeat"] = secs
+        is_stalled = False
+        stall_reason: str | None = None
+        worker_pid = out.get("worker_pid")
+        if state == "running":
+            if isinstance(worker_pid, int) and worker_pid > 0 and not is_pid_alive(worker_pid):
+                is_stalled = True
+                stall_reason = (
+                    f"Worker PID {worker_pid} đã ngừng hoạt động giữa chừng (khóa ARQ có thể đang bị kẹt trong Redis)."
+                )
+            elif secs is not None and secs >= STALE_HEARTBEAT_SECONDS:
+                is_stalled = True
+                stall_reason = (
+                    f"Không có nhịp tim mới trong {secs}s — tiến trình có thể bị treo hoặc mất kết nối worker."
+                )
+        elif state == "queued" and secs is not None and secs >= STALE_QUEUED_SECONDS:
+            is_stalled = True
+            stall_reason = f"Pipeline chờ trong hàng đợi đã {secs}s nhưng worker chưa nhận chạy."
+        out["is_stalled"] = is_stalled
+        out["stall_reason"] = stall_reason
+        return out
 
     async def list_pipelines(
         self,
@@ -545,7 +720,7 @@ class SemanticPipelineService:
         docs = await col.find(q).sort([("created_at", -1)]).limit(limit).to_list(length=limit)
         items: list[dict[str, Any]] = []
         for raw in docs:
-            cleaned = _clean_doc(raw)
+            cleaned = self._annotate_stall(_clean_doc(raw))
             logs = cleaned.get("logs") or []
             cleaned["log_count"] = len(logs)
             cleaned["logs"] = logs[-5:]
@@ -560,7 +735,7 @@ class SemanticPipelineService:
         if doc is None:
             raise PipelineNotFoundError(pipeline_id)
 
-        out = _clean_doc(doc)
+        out = self._annotate_stall(_clean_doc(doc))
         out["log_count"] = len(out.get("logs") or [])
         state = str(out.get("state") or "")
         if state not in {"running", "paused"}:
@@ -578,12 +753,38 @@ class SemanticPipelineService:
                     counts = dict(cur_doc.get("counts") or {})
                     total = int(counts.get("total") or 0)
                     done = int(counts.get("processed") or 0) + int(counts.get("skipped_unchanged") or 0)
-                    pct = round((done / total) * 100) if total > 0 else 0
+                    raw_pct = cur_doc.get("progress_pct")
+                    pct = (
+                        int(raw_pct)
+                        if isinstance(raw_pct, (int, float))
+                        else (round((done / total) * 100) if total > 0 else 0)
+                    )
+                    cur_metrics = {
+                        **((phases.get("curation") or {}).get("metrics") or {}),
+                        **counts,
+                        "current_step": cur_doc.get("current_step"),
+                        "current_step_label": cur_doc.get("current_step_label"),
+                        "ms_per_page": cur_doc.get("ms_per_page"),
+                        "eta_seconds": cur_doc.get("eta_seconds"),
+                    }
                     phases["curation"] = {
                         **(phases.get("curation") or {}),
                         "progress_pct": min(99, max(0, pct)),
-                        "metrics": {**((phases.get("curation") or {}).get("metrics") or {}), **counts},
+                        "message": str(
+                            cur_doc.get("current_step_label") or (phases.get("curation") or {}).get("message") or ""
+                        ),
+                        "metrics": cur_metrics,
                     }
+                    if cur_doc.get("current_step"):
+                        out["current_step"] = cur_doc.get("current_step")
+                    if cur_doc.get("current_step_label"):
+                        out["current_step_label"] = cur_doc.get("current_step_label")
+                    if cur_doc.get("heartbeat_at"):
+                        hb_c = _parse_utc(cur_doc.get("heartbeat_at"))
+                        hb_p = _parse_utc(out.get("heartbeat_at"))
+                        if hb_c and (hb_p is None or hb_c > hb_p):
+                            out["heartbeat_at"] = hb_c.isoformat()
+                            self._annotate_stall(out)
 
         job_ids = list(refs.get("job_ids") or [])
         if job_ids and (phases.get("extract") or {}).get("state") in {"running", "paused"}:
@@ -616,6 +817,14 @@ class SemanticPipelineService:
                             "active_stage": jdoc.get("active_stage"),
                         }
                     )
+                    if jdoc.get("active_stage") and str(jdoc.get("state")) == "running":
+                        out["current_step"] = str(jdoc.get("active_stage"))
+                        active_p = jdoc.get("active_page_uid") or ""
+                        out["current_step_label"] = (
+                            f"Stage {jdoc.get('active_stage')} ({active_p})"
+                            if active_p
+                            else f"Đang chạy stage {jdoc.get('active_stage')}"
+                        )
                 if live_batches:
                     ext_pct = round((done_units / max(1, total_units)) * 100)
                     phases["extract"] = {
@@ -688,7 +897,16 @@ class SemanticPipelineService:
             return _clean_doc(doc)
 
         run_started_at = doc.get("started_at") or _now_utc()
-        await self._update_doc(pipeline_id, {"state": "running", "started_at": run_started_at, "error": None})
+        await self._update_doc(
+            pipeline_id,
+            {
+                "state": "running",
+                "started_at": run_started_at,
+                "worker_pid": os.getpid(),
+                "heartbeat_at": _now_utc(),
+                "error": None,
+            },
+        )
         doc = await col.find_one({"pipeline_id": pipeline_id}) or doc
         cfg = dict(doc.get("config") or {})
         refs = dict(doc.get("refs") or {})
@@ -706,6 +924,16 @@ class SemanticPipelineService:
         executor = self._executor_factory(db=self.db, minio_svc=self.minio)
         export_svc = self._export_factory(db=self.db, minio_svc=self.minio, sem_settings=effective_sem)
 
+        async def _heartbeat_loop() -> None:
+            while True:
+                await asyncio.sleep(5.0)
+                with contextlib.suppress(Exception):
+                    await col.update_one(
+                        {"pipeline_id": pipeline_id, "state": "running"},
+                        {"$set": {"heartbeat_at": _now_utc(), "worker_pid": os.getpid()}},
+                    )
+
+        hb_task = asyncio.create_task(_heartbeat_loop())
         current_phase = "curation"
         try:
             # ----------------------------------------------------------------
@@ -775,12 +1003,76 @@ class SemanticPipelineService:
                         f"Bắt đầu quét tinh tuyển ({cur_run_id})…",
                         {"curation_run_id": cur_run_id},
                     )
-                    scan_res = await curation_svc.scan_scope(
-                        curation_scope,
-                        force=bool(cfg.get("force_curation", False)),
-                        what_if=False,
-                        run_id=cur_run_id,
-                    )
+                    last_logged_step: str | None = None
+
+                    async def _on_curation_progress(prog_payload: dict[str, Any]) -> None:
+                        nonlocal last_logged_step
+                        step_k = str(prog_payload.get("step") or "")
+                        step_lbl = str(prog_payload.get("label") or "")
+                        cur_phase["progress_pct"] = int(prog_payload.get("progress_pct") or 0)
+                        cur_phase["message"] = step_lbl
+                        cur_phase["metrics"] = {
+                            **dict(cur_phase.get("metrics") or {}),
+                            "total": int(prog_payload.get("total") or cur_phase.get("metrics", {}).get("total") or 0),
+                            "processed": int(prog_payload.get("processed") or 0),
+                            "skipped_unchanged": int(prog_payload.get("skipped_unchanged") or 0),
+                            "failed": int(prog_payload.get("failed") or 0),
+                            "eligible": int(prog_payload.get("eligible") or 0),
+                            "review": int(prog_payload.get("review") or 0),
+                            "blocked": int(prog_payload.get("blocked") or 0),
+                            "current_step": step_k,
+                            "current_step_label": step_lbl,
+                            "ms_per_page": prog_payload.get("ms_per_page"),
+                            "eta_seconds": prog_payload.get("eta_seconds"),
+                        }
+                        phases["curation"] = cur_phase
+                        await self._update_doc(
+                            pipeline_id,
+                            {
+                                "phases": phases,
+                                "heartbeat_at": _now_utc(),
+                                "current_step": step_k,
+                                "current_step_label": step_lbl,
+                            },
+                        )
+                        if step_k and step_k != last_logged_step:
+                            last_logged_step = step_k
+                            await self._append_log(
+                                pipeline_id,
+                                "curation",
+                                "info",
+                                step_lbl,
+                                {
+                                    "step": step_k,
+                                    "progress_pct": cur_phase["progress_pct"],
+                                    "ms_per_page": prog_payload.get("ms_per_page"),
+                                },
+                            )
+
+                    async def _check_curation_cancel() -> bool:
+                        d_now = await col.find_one({"pipeline_id": pipeline_id}, {"control_signal": 1})
+                        return bool(d_now and d_now.get("control_signal") in {"pause", "cancel"})
+
+                    scan_kwargs: dict[str, Any] = {
+                        "force": bool(cfg.get("force_curation", False)),
+                        "what_if": False,
+                        "run_id": cur_run_id,
+                    }
+                    scan_sig = inspect.signature(curation_svc.scan_scope)
+                    if "progress_cb" in scan_sig.parameters:
+                        scan_kwargs["progress_cb"] = _on_curation_progress
+                    if "cancel_check" in scan_sig.parameters:
+                        scan_kwargs["cancel_check"] = _check_curation_cancel
+
+                    scan_res = await curation_svc.scan_scope(curation_scope, **scan_kwargs)
+                    if await self._check_control_stop(pipeline_id, "curation") is not None:
+                        return await self.get_pipeline(pipeline_id)
+                    if str((scan_res or {}).get("state") or "") == "cancelled":
+                        await self._update_doc(
+                            pipeline_id,
+                            {"state": "cancelled", "finished_at": _now_utc(), "control_signal": None},
+                        )
+                        return await self.get_pipeline(pipeline_id)
                     post_preview = await resolver.preview(spec_elig_check, use_cache=False)
                     post_tots = post_preview.get("totals") or {}
                     p1_end = _now_utc()
@@ -1081,6 +1373,13 @@ class SemanticPipelineService:
                                 {"job_id": jid},
                             )
                         else:
+                            await self._append_log(
+                                pipeline_id,
+                                "extract",
+                                "info",
+                                f"Chạy lô {idx + 1}/{len(uid_batches)} ({jid}) · {len(batch_uids)} trang…",
+                                {"job_id": jid, "pages_count": len(batch_uids)},
+                            )
                             res_job = await executor.run_job(jid)
                             job_state = str((res_job or {}).get("state") or (await executor.get_job(jid)).get("state"))
 
@@ -1287,6 +1586,10 @@ class SemanticPipelineService:
             )
             await self._append_log(pipeline_id, current_phase, "error", f"Lỗi ở pha {current_phase}: {err_msg}")
             return await self.get_pipeline(pipeline_id)
+        finally:
+            hb_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await hb_task
 
     async def pause_pipeline(self, pipeline_id: str) -> dict[str, Any]:
         col = get_collection(self.db, "sf_pipeline_runs")
@@ -1373,6 +1676,10 @@ class SemanticPipelineService:
         arq_id = await enqueue_fn("run_semantic_pipeline", pipeline_id)
         if arq_id is None:
             raise PipelineError(503, "QUEUE_UNAVAILABLE", "Redis / hàng đợi arq:semantic không khả dụng.")
+        await col.update_one(
+            {"pipeline_id": pipeline_id},
+            {"$set": {"refs.arq_job_id": str(arq_id), "heartbeat_at": _now_utc()}},
+        )
         return await self.get_pipeline(pipeline_id)
 
     async def cancel_pipeline(self, pipeline_id: str) -> dict[str, Any]:
@@ -1412,6 +1719,37 @@ class SemanticPipelineService:
         await self._append_log(pipeline_id, "system", "warn", "Đã yêu cầu hủy pipeline.")
         return await self.get_pipeline(pipeline_id)
 
+    async def _refresh_preset_stages(self, doc: dict[str, Any]) -> tuple[list[str], list[str]]:
+        """Re-resolve preset stages on retry/recover so stale VLM-dependent stages are pruned cleanly."""
+        preset = str(doc.get("preset") or "")
+        current = [str(s) for s in (doc.get("resolved_stages") or []) if str(s).strip()]
+        if not preset or preset == "custom":
+            return current, []
+
+        cfg = dict(doc.get("config") or {})
+        vlm_backend = str(cfg.get("vlm_backend") or "off")
+        refreshed: list[str] = []
+        try:
+            eff_sem = self._effective_sem_for_vlm(vlm_backend)
+            caps = await evaluate_capabilities_from_db(self.db, sem_settings=eff_sem)
+            if list(caps.stages):
+                refreshed = resolve_preset_stages(
+                    preset,
+                    list(caps.stages),
+                    [],
+                    vlm_backend=vlm_backend,
+                )
+        except Exception as exc:
+            logger.debug("Preset refresh skipped during retry/recover: %s", exc)
+
+        if not refreshed and preset == "full_local_gpu" and vlm_backend == "off" and current:
+            refreshed = [s for s in current if s not in VLM_STAGE_KEYS]
+
+        if not refreshed:
+            return current, []
+        removed = [s for s in current if s not in refreshed]
+        return refreshed, removed
+
     async def retry_pipeline(
         self,
         pipeline_id: str,
@@ -1440,16 +1778,26 @@ class SemanticPipelineService:
                 ph["finished_at"] = None
                 phases[pk] = ph
 
-        await self._update_doc(
-            pipeline_id,
-            {
-                "state": "queued",
-                "phases": phases,
-                "control_signal": None,
-                "error": None,
-                "finished_at": None,
-            },
-        )
+        refreshed_stages, removed_stages = await self._refresh_preset_stages(doc)
+        update_fields: dict[str, Any] = {
+            "state": "queued",
+            "phases": phases,
+            "control_signal": None,
+            "error": None,
+            "finished_at": None,
+        }
+        if refreshed_stages and refreshed_stages != list(doc.get("resolved_stages") or []):
+            update_fields["resolved_stages"] = refreshed_stages
+
+        await self._update_doc(pipeline_id, update_fields)
+        if removed_stages:
+            await self._append_log(
+                pipeline_id,
+                "system",
+                "info",
+                f"Đã tự loại bỏ {len(removed_stages)} stage không khả dụng theo preset ({', '.join(removed_stages)}) trước khi chạy lại.",
+                {"removed_stages": removed_stages},
+            )
         await self._append_log(pipeline_id, "system", "info", "Đang xếp hàng chạy lại pipeline từ pha chưa hoàn tất.")
 
         if enqueue_fn is None:
@@ -1459,4 +1807,222 @@ class SemanticPipelineService:
         arq_id = await enqueue_fn("run_semantic_pipeline", pipeline_id)
         if arq_id is None:
             raise PipelineError(503, "QUEUE_UNAVAILABLE", "Redis / hàng đợi arq:semantic không khả dụng.")
+        await col.update_one(
+            {"pipeline_id": pipeline_id},
+            {"$set": {"refs.arq_job_id": str(arq_id), "heartbeat_at": _now_utc()}},
+        )
+        return await self.get_pipeline(pipeline_id)
+
+    @staticmethod
+    async def clear_orphan_redis_locks(
+        pipeline_id: str,
+        arq_job_id: str | None = None,
+        *,
+        redis_client: Any | None = None,
+    ) -> int:
+        """Delete stale `arq:in-progress:*`, `arq:retry:*`, `arq:job:*`, and queued zset entries for `pipeline_id`."""
+        client = redis_client
+        if client is None:
+            try:
+                from backend.core.redis import get_redis_client
+
+                client = await get_redis_client()
+            except Exception:
+                client = None
+        if client is None:
+            return 0
+
+        cleared = 0
+        target_jids: set[str] = set()
+        if arq_job_id:
+            target_jids.add(str(arq_job_id))
+
+        try:
+            job_keys = await client.keys("arq:job:*")
+        except Exception:
+            job_keys = []
+
+        for jk in job_keys or []:
+            jk_str = jk.decode() if isinstance(jk, (bytes, bytearray)) else str(jk)
+            jid = jk_str.split("arq:job:", 1)[-1]
+            if not jid:
+                continue
+            try:
+                raw = await client.get(jk)
+            except Exception:
+                continue
+            matched = False
+            if isinstance(raw, (bytes, bytearray)):
+                try:
+                    decoded = pickle.loads(raw)
+                    if (
+                        isinstance(decoded, dict)
+                        and decoded.get("f") == "run_semantic_pipeline"
+                        and tuple(decoded.get("a") or ())[:1] == (pipeline_id,)
+                    ):
+                        matched = True
+                except Exception:
+                    matched = False
+            elif isinstance(raw, str) and pipeline_id in raw:
+                matched = True
+            if matched:
+                target_jids.add(jid)
+
+        for jid in target_jids:
+            try:
+                cleared += int(
+                    await client.delete(
+                        f"arq:in-progress:{jid}",
+                        f"arq:retry:{jid}",
+                        f"arq:job:{jid}",
+                    )
+                    or 0
+                )
+            except Exception:
+                pass
+            if callable(getattr(client, "zrem", None)):
+                with contextlib.suppress(Exception):
+                    cleared += int(await client.zrem("arq:semantic", jid) or 0)
+        return cleared
+
+    async def recover_pipeline(
+        self,
+        pipeline_id: str,
+        *,
+        restart: bool = True,
+        enqueue_fn: Callable[..., Any] | None = None,
+        redis_client: Any | None = None,
+    ) -> dict[str, Any]:
+        """Clear orphaned Redis/DB locks for a stalled or failed pipeline and optionally re-enqueue it."""
+        col = get_collection(self.db, "sf_pipeline_runs")
+        if col is None:
+            raise PipelineNotFoundError(pipeline_id)
+        doc = await col.find_one({"pipeline_id": pipeline_id})
+        if doc is None:
+            raise PipelineNotFoundError(pipeline_id)
+        state = str(doc.get("state") or "")
+        if state == "completed":
+            raise PipelineError(409, "INVALID_STATE", "Pipeline đã hoàn tất, không cần khôi phục.")
+
+        refs = dict(doc.get("refs") or {})
+        arq_jid = refs.get("arq_job_id")
+        cleared_locks = await self.clear_orphan_redis_locks(
+            pipeline_id,
+            str(arq_jid) if arq_jid else None,
+            redis_client=redis_client,
+        )
+
+        now = _now_utc()
+        cur_id = refs.get("curation_run_id")
+        if cur_id:
+            cur_col = get_collection(self.db, "sf_curation_runs")
+            if cur_col is not None:
+                await cur_col.update_one(
+                    {"run_id": str(cur_id), "state": {"$in": ["queued", "running"]}},
+                    {
+                        "$set": {
+                            "state": "failed",
+                            "current_step": "failed",
+                            "current_step_label": "Đã giải phóng từ tiến trình bị gián đoạn.",
+                            "error": "Recovered from interrupted worker",
+                            "finished_at": now,
+                            "heartbeat_at": now,
+                        }
+                    },
+                )
+
+        active_jid = refs.get("active_job_id")
+        if active_jid:
+            executor = self._executor_factory(db=self.db, minio_svc=self.minio)
+            with contextlib.suppress(Exception):
+                await executor.cancel_job(str(active_jid))
+            refs["active_job_id"] = None
+
+        phases = copy.deepcopy(doc.get("phases") or {})
+        for pk in PHASE_KEYS:
+            ph = dict(phases.get(pk) or _initial_phase_doc())
+            if ph.get("state") not in {"completed", "skipped"}:
+                ph["state"] = "pending"
+                ph["progress_pct"] = 0
+                ph["finished_at"] = None
+                ph["message"] = ""
+                phases[pk] = ph
+
+        if not restart:
+            await self._update_doc(
+                pipeline_id,
+                {
+                    "state": "failed",
+                    "phases": phases,
+                    "refs": refs,
+                    "worker_pid": None,
+                    "control_signal": None,
+                    "current_step": None,
+                    "current_step_label": "",
+                    "error": "Đã giải phóng tiến trình treo theo yêu cầu.",
+                    "finished_at": now,
+                },
+            )
+            await self._append_log(
+                pipeline_id,
+                "system",
+                "warn",
+                f"Đã giải phóng khóa treo (cleared_locks={cleared_locks}) và đặt trạng thái failed.",
+                {"cleared_locks": cleared_locks},
+            )
+            return await self.get_pipeline(pipeline_id)
+
+        if self.worker_manager is not None:
+            with contextlib.suppress(Exception):
+                st = await self.worker_manager.get_status(db=self.db, sem_settings=self.sem)
+                redis_ready = bool((st.get("services") or {}).get("redis", True))
+                if not st.get("effective_running") and redis_ready:
+                    self.worker_manager.start()
+
+        refs["arq_job_id"] = None
+        refreshed_stages, removed_stages = await self._refresh_preset_stages(doc)
+        recover_updates: dict[str, Any] = {
+            "state": "queued",
+            "phases": phases,
+            "refs": refs,
+            "worker_pid": None,
+            "heartbeat_at": now,
+            "control_signal": None,
+            "current_step": None,
+            "current_step_label": "",
+            "error": None,
+            "finished_at": None,
+        }
+        if refreshed_stages and refreshed_stages != list(doc.get("resolved_stages") or []):
+            recover_updates["resolved_stages"] = refreshed_stages
+
+        await self._update_doc(pipeline_id, recover_updates)
+        if removed_stages:
+            await self._append_log(
+                pipeline_id,
+                "system",
+                "info",
+                f"Đã tự loại bỏ {len(removed_stages)} stage không khả dụng theo preset ({', '.join(removed_stages)}) khi khôi phục.",
+                {"removed_stages": removed_stages},
+            )
+        await self._append_log(
+            pipeline_id,
+            "system",
+            "info",
+            f"Đã khôi phục tiến trình treo (dọn {cleared_locks} khóa Redis) và xếp hàng chạy lại.",
+            {"cleared_locks": cleared_locks},
+        )
+
+        if enqueue_fn is None:
+            from backend.tasks.semantic import enqueue_semantic_task
+
+            enqueue_fn = enqueue_semantic_task
+        new_arq_id = await enqueue_fn("run_semantic_pipeline", pipeline_id)
+        if new_arq_id is None:
+            raise PipelineError(503, "QUEUE_UNAVAILABLE", "Redis / hàng đợi arq:semantic không khả dụng.")
+
+        await col.update_one(
+            {"pipeline_id": pipeline_id},
+            {"$set": {"refs.arq_job_id": str(new_arq_id), "heartbeat_at": _now_utc()}},
+        )
         return await self.get_pipeline(pipeline_id)

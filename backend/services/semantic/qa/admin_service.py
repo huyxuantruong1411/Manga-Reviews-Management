@@ -15,12 +15,21 @@ from backend.services.semantic.store.vector_store import VectorStore
 class AdminService:
     """Safe administrative GC, head-pointer reconciliation, and single-stage backfill."""
 
-    def __init__(self, *, db: Any, vector_store: VectorStore | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        db: Any,
+        vector_store: VectorStore | None = None,
+        minio_svc: Any | None = None,
+    ) -> None:
         self.db = db
         self.vector_store = vector_store
+        self.minio_svc = minio_svc
 
     async def gc_orphaned(self, *, dry_run: bool = True) -> dict[str, Any]:
-        """Collect orphaned `sf_features`, dangling `sf_artifacts`, and `gc=True` vectors."""
+        """Collect orphaned `sf_features`, dangling `sf_artifacts`, expired `sf_exports`, and record last run (`P-02`/`P-06`)."""
+        from backend.services.semantic.export.record_assembler import PageRecordAndExportService
+
         features = get_collection(self.db, "sf_features")
         artifacts = get_collection(self.db, "sf_artifacts")
 
@@ -36,13 +45,27 @@ class AdminService:
                 res_a = await artifacts.delete_many({"refs": {"$size": 0}})
                 deleted_artifacts = int(getattr(res_a, "deleted_count", orphan_artifacts))
 
-        return {
+        exporter = PageRecordAndExportService(db=self.db, minio_svc=self.minio_svc)
+        expired_exports = await exporter.gc_expired_exports(dry_run=dry_run)
+
+        result: dict[str, Any] = {
             "dry_run": dry_run,
             "orphan_features_found": int(orphan_features),
             "orphan_artifacts_found": int(orphan_artifacts),
             "deleted_features": deleted_features,
             "deleted_artifacts": deleted_artifacts,
+            "expired_exports": expired_exports,
         }
+        if not dry_run:
+            settings_col = get_collection(self.db, "settings")
+            if settings_col is not None:
+                now = datetime.now(timezone.utc)
+                await settings_col.update_one(
+                    {"_id": "semantic_gc_last_run"},
+                    {"$set": {"last_run_at": now, "summary": result}},
+                    upsert=True,
+                )
+        return result
 
     async def reconcile(self, *, dry_run: bool = True, include_vectors: bool = True) -> dict[str, Any]:
         """Detect & optionally clean dangling `sf_feature_heads` and orphaned vector rows."""

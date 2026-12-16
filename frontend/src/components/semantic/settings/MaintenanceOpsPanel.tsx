@@ -25,6 +25,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { formatViDateTime } from "@/lib/semanticFormat";
 import type { AdminBackfillResponseDTO } from "@/types/semantic";
 
 interface MaintenanceOpsPanelProps {
@@ -53,6 +54,11 @@ export const MaintenanceOpsPanel: React.FC<MaintenanceOpsPanelProps> = ({
 		queryFn: semanticApi.getCapabilities,
 	});
 
+	const workerStatusQuery = useQuery({
+		queryKey: ["semantic", "worker-status"],
+		queryFn: semanticApi.getWorkerStatus,
+	});
+
 	const tasksQuery = useQuery({
 		queryKey: ["semantic", "ops-tasks"],
 		queryFn: () => semanticApi.listOpsTasks(20),
@@ -69,6 +75,9 @@ export const MaintenanceOpsPanel: React.FC<MaintenanceOpsPanelProps> = ({
 		onSuccess: (res) => {
 			setAdminError(null);
 			setLastAdminOutput(JSON.stringify(res, null, 2));
+			void queryClient.invalidateQueries({
+				queryKey: ["semantic", "worker-status"],
+			});
 		},
 		onError: (err) => setAdminError(apiErrorMessage(err, "Lỗi dọn rác GC.")),
 	});
@@ -135,6 +144,27 @@ export const MaintenanceOpsPanel: React.FC<MaintenanceOpsPanelProps> = ({
 			setAdminError(apiErrorMessage(err, "Không thể chạy tác vụ chẩn đoán.")),
 	});
 
+	const opsControlMutation = useMutation({
+		mutationFn: ({
+			action,
+			taskId,
+		}: {
+			action: "cancel" | "resume";
+			taskId: string;
+		}) =>
+			action === "cancel"
+				? semanticApi.cancelOpsTask(taskId)
+				: semanticApi.resumeOpsTask(taskId),
+		onSuccess: () => {
+			setAdminError(null);
+			void queryClient.invalidateQueries({
+				queryKey: ["semantic", "ops-tasks"],
+			});
+		},
+		onError: (err) =>
+			setAdminError(apiErrorMessage(err, "Không thể điều khiển tác vụ ops.")),
+	});
+
 	const stages = stagesQuery.data?.stages ?? [];
 	const opsTasks = tasksQuery.data?.items ?? [];
 
@@ -143,7 +173,7 @@ export const MaintenanceOpsPanel: React.FC<MaintenanceOpsPanelProps> = ({
 			{adminError && (
 				<div
 					role="alert"
-					className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-red-700 dark:text-red-300"
+					className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive-foreground"
 				>
 					{adminError}
 				</div>
@@ -159,26 +189,34 @@ export const MaintenanceOpsPanel: React.FC<MaintenanceOpsPanelProps> = ({
 						</CardTitle>
 					</CardHeader>
 					<CardContent className="space-y-3">
-						<div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-2.5">
-							<div className="flex items-center gap-2">
-								<Checkbox
-									id="ops-gc-dry"
-									checked={gcDryRun}
-									onCheckedChange={(c) => setGcDryRun(Boolean(c))}
-								/>
-								<label htmlFor="ops-gc-dry" className="cursor-pointer">
-									Chạy thử GC trước (dry-run)
-								</label>
+						<div className="space-y-2 rounded-md border border-border p-2.5">
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<div className="flex items-center gap-2">
+									<Checkbox
+										id="ops-gc-dry"
+										checked={gcDryRun}
+										onCheckedChange={(c) => setGcDryRun(Boolean(c))}
+									/>
+									<label htmlFor="ops-gc-dry" className="cursor-pointer">
+										Chạy thử GC trước (dry-run)
+									</label>
+								</div>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={gcMutation.isPending}
+									onClick={() => gcMutation.mutate()}
+								>
+									{gcDryRun ? "Xem trước dọn rác" : "Chạy dọn rác thật"}
+								</Button>
 							</div>
-							<Button
-								type="button"
-								size="sm"
-								variant="outline"
-								disabled={gcMutation.isPending}
-								onClick={() => gcMutation.mutate()}
-							>
-								{gcDryRun ? "Xem trước dọn rác" : "Chạy dọn rác thật"}
-							</Button>
+							<p className="text-xs text-muted-foreground">
+								Lần dọn GC gần nhất:{" "}
+								{workerStatusQuery.data?.last_gc_at
+									? formatViDateTime(workerStatusQuery.data.last_gc_at)
+									: "Chưa ghi nhận (cron hằng ngày 03:30 UTC)"}
+							</p>
 						</div>
 
 						<div className="space-y-2 rounded-md border border-border p-2.5">
@@ -408,10 +446,10 @@ export const MaintenanceOpsPanel: React.FC<MaintenanceOpsPanelProps> = ({
 
 					{lastAdminOutput && (
 						<div className="space-y-1">
-							<p className="text-[11px] font-medium text-muted-foreground">
+							<p className="text-xs font-medium text-muted-foreground">
 								Kết quả thao tác quản trị gần nhất
 							</p>
-							<pre className="whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-2.5 font-mono text-[11px]">
+							<pre className="whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-2.5 font-mono text-xs">
 								{lastAdminOutput.length > 4000
 									? `${lastAdminOutput.slice(0, 4000)}\n…`
 									: lastAdminOutput}
@@ -455,24 +493,62 @@ export const MaintenanceOpsPanel: React.FC<MaintenanceOpsPanelProps> = ({
 										{t.kind}{" "}
 										<span className="text-muted-foreground">({t.task_id})</span>
 									</div>
-									<Badge
-										variant="outline"
-										className={
-											t.state === "succeeded"
-												? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-												: t.state === "failed"
-													? "border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
-													: ""
-										}
-									>
-										{t.state}
-									</Badge>
+									<div className="flex flex-wrap items-center gap-2">
+										<Badge
+											variant="outline"
+											className={
+												t.state === "succeeded"
+													? "border-success-border bg-success-subtle text-success-foreground"
+													: t.state === "interrupted"
+														? "border-warning-border bg-warning-subtle text-warning-foreground"
+														: t.state === "failed" || t.state === "cancelled"
+															? "border-destructive/40 bg-destructive/10 text-destructive-foreground"
+															: ""
+											}
+										>
+											{t.state}
+										</Badge>
+										{(t.state === "queued" || t.state === "running") && (
+											<Button
+												type="button"
+												size="sm"
+												variant="outline"
+												disabled={opsControlMutation.isPending}
+												onClick={() =>
+													opsControlMutation.mutate({
+														action: "cancel",
+														taskId: t.task_id,
+													})
+												}
+											>
+												Hủy
+											</Button>
+										)}
+										{(t.state === "interrupted" ||
+											t.state === "failed" ||
+											t.state === "cancelled") && (
+											<Button
+												type="button"
+												size="sm"
+												variant="outline"
+												disabled={opsControlMutation.isPending}
+												onClick={() =>
+													opsControlMutation.mutate({
+														action: "resume",
+														taskId: t.task_id,
+													})
+												}
+											>
+												Tiếp tục
+											</Button>
+										)}
+									</div>
 								</div>
 								{t.error && (
-									<p className="text-red-700 dark:text-red-300">{t.error}</p>
+									<p className="text-destructive-foreground">{t.error}</p>
 								)}
 								{t.result && (
-									<pre className="whitespace-pre-wrap break-words rounded bg-muted/40 p-2 font-mono text-[11px]">
+									<pre className="whitespace-pre-wrap break-words rounded bg-muted/40 p-2 font-mono text-xs">
 										{(() => {
 											const raw = JSON.stringify(t.result, null, 2);
 											return raw.length > 2500

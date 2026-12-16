@@ -93,6 +93,56 @@ class _DWPoseOnnxSession:
         return kpts
 
 
+def _boxes_overlap(a: list[float], b: list[float]) -> bool:
+    if len(a) < 4 or len(b) < 4:
+        return False
+    return not (
+        float(a[2]) <= float(b[0])
+        or float(b[2]) <= float(a[0])
+        or float(a[3]) <= float(b[1])
+        or float(b[3]) <= float(a[1])
+    )
+
+
+def evaluate_hand_object_overlap(
+    *,
+    kpts: list[list[float]],
+    body_bbox: list[float],
+    object_boxes: list[list[float]],
+    min_conf: float = 0.30,
+) -> tuple[bool, bool]:
+    """Check overlap between confident hand/wrist keypoints and detected object boxes (`BF-04`)."""
+    norm_objs: list[list[float]] = []
+    for box in object_boxes:
+        if isinstance(box, (list, tuple)) and len(box) >= 4:
+            norm_objs.append([float(box[0]), float(box[1]), float(box[2]), float(box[3])])
+    if not norm_objs:
+        return False, False
+
+    bw = max(0.05, float(body_bbox[2]) - float(body_bbox[0])) if len(body_bbox) >= 4 else 0.5
+    bh = max(0.05, float(body_bbox[3]) - float(body_bbox[1])) if len(body_bbox) >= 4 else 0.5
+    rad = max(0.02, 0.08 * max(bw, bh))
+
+    hand_pts: list[list[float]] = []
+    if len(kpts) >= 133:
+        hand_pts.extend(kpts[91:133])
+    if len(kpts) > 9:
+        hand_pts.append(kpts[9])
+    if len(kpts) > 10:
+        hand_pts.append(kpts[10])
+
+    confident_pts = [pt for pt in hand_pts if len(pt) >= 3 and float(pt[2]) >= float(min_conf)]
+    if not confident_pts:
+        return False, False
+
+    for pt in confident_pts:
+        hx, hy = float(pt[0]), float(pt[1])
+        hand_box = [max(0.0, hx - rad), max(0.0, hy - rad), min(1.0, hx + rad), min(1.0, hy + rad)]
+        if any(_boxes_overlap(hand_box, ob) for ob in norm_objs):
+            return True, True
+    return True, False
+
+
 def compute_character_pose_entry(
     *,
     idx: int,
@@ -100,7 +150,7 @@ def compute_character_pose_entry(
     kpts: list[list[float]],
     tau_hand: float = 0.50,
 ) -> dict[str, Any]:
-    """Build normalized `chr.pose` character entry with threshold-gated `hands_free` (`07D §4`, AF-07)."""
+    """Build normalized `chr.pose` character entry with evidence-backed `hands_free` (`07D §4`, BF-04)."""
     bbox = entity.get("body_bbox") or entity.get("bbox") or [0.0, 0.0, 1.0, 1.0]
     hand_slice = kpts[91:133] if len(kpts) >= 133 else kpts[9:11]
     c_hand_mean = round(sum(float(p[2]) for p in hand_slice) / max(1, len(hand_slice)), 4)
@@ -109,13 +159,21 @@ def compute_character_pose_entry(
     hands_visible = c_hand_mean >= 0.35 or (
         (wrist_left is not None and wrist_left[2] >= 0.4) or (wrist_right is not None and wrist_right[2] >= 0.4)
     )
-    # Emit boolean `hands_free` ONLY when hand keypoint confidence reaches tau_hand; else None!
+    overlap_evaluated = bool(entity.get("hand_object_overlap_evaluated", False))
+    holding_overlap = bool(entity.get("holding_object_overlap", False))
+    # Emit `hands_free=True` ONLY when hand confidence >= tau_hand AND hand-object overlap was positively evaluated!
     hands_free: bool | None
     if c_hand_mean >= float(tau_hand):
-        hands_free = not bool(entity.get("holding_object_overlap", False))
+        if holding_overlap:
+            hands_free = False
+        elif overlap_evaluated:
+            hands_free = True
+        else:
+            hands_free = None
     else:
         hands_free = None
     p_chibi = estimate_chibi_probability(body_bbox=bbox, face_bbox=entity.get("face_bbox"))
+    overlap_val: bool | None = holding_overlap if overlap_evaluated else None
     return {
         "entity_id": str(entity.get("entity_id") or f"e{idx}"),
         "panel_id": entity.get("panel_id"),
@@ -126,9 +184,13 @@ def compute_character_pose_entry(
         "p_chibi": p_chibi,
         "hands_visible": hands_visible,
         "hands_free": hands_free,
+        "hand_object_overlap_evaluated": overlap_evaluated,
+        "holding_object_overlap": overlap_val,
         "pose_summary": {
             "hands_visible": hands_visible,
             "hands_free": hands_free,
+            "hand_object_overlap_evaluated": overlap_evaluated,
+            "holding_object_overlap": overlap_val,
             "wrist_left": wrist_left,
             "wrist_right": wrist_right,
             "torso_orientation": "upright",
@@ -178,7 +240,24 @@ def handle_chr_pose(
         emit({"type": "unit_started", "unit_id": u.unit_id})
 
         bundle = (u.inputs.get("bun.assemble") or {}).get("bundle") or u.inputs.get("bun.assemble") or {}
+        layout = u.inputs.get("bun.layout") or {}
         entities = bundle.get("entities") or []
+        raw_obj_sources = (
+            list(bundle.get("object_boxes") or [])
+            + list(bundle.get("objects") or [])
+            + list(bundle.get("props") or [])
+            + list(layout.get("object_boxes") or [])
+            + list(layout.get("objects") or [])
+            + list(layout.get("props") or [])
+        )
+        object_boxes: list[list[float]] = []
+        for ob in raw_obj_sources:
+            if isinstance(ob, dict):
+                b = ob.get("bbox") or ob.get("bbox_norm")
+                if isinstance(b, (list, tuple)) and len(b) >= 4:
+                    object_boxes.append([float(c) for c in b[:4]])
+            elif isinstance(ob, (list, tuple)) and len(ob) >= 4:
+                object_boxes.append([float(c) for c in ob[:4]])
         if not entities:
             emit(
                 {
@@ -219,7 +298,17 @@ def handle_chr_pose(
                 px2 = min(w, max(px1 + 1, int(round(x2 * w))))
                 py2 = min(h, max(py1 + 1, int(round(y2 * h))))
                 kpts = sess.estimate_crop(rgb[py1:py2, px1:px2], bbox, (h, w))
-                chars_out.append(compute_character_pose_entry(idx=idx, entity=ent, kpts=kpts, tau_hand=tau_hand))
+                ent_eval = dict(ent)
+                if "hand_object_overlap_evaluated" not in ent_eval:
+                    ev_done, ev_overlap = evaluate_hand_object_overlap(
+                        kpts=kpts,
+                        body_bbox=bbox,
+                        object_boxes=object_boxes,
+                    )
+                    if ev_done:
+                        ent_eval["hand_object_overlap_evaluated"] = True
+                        ent_eval["holding_object_overlap"] = ev_overlap
+                chars_out.append(compute_character_pose_entry(idx=idx, entity=ent_eval, kpts=kpts, tau_hand=tau_hand))
             emit(
                 {
                     "type": "unit_result",

@@ -87,6 +87,7 @@ class UnitFailure(BaseModel):
     code: str
     message: str
     retryable: bool = False
+    details: dict[str, Any] | None = None
 
 
 class ValidationIssue(BaseModel):

@@ -1,4 +1,5 @@
 import type {
+	ActivitySnapshotDTO,
 	AdminBackfillResponseDTO,
 	AdminReconcileResponseDTO,
 	CalibrationTableDTO,
@@ -28,6 +29,7 @@ import type {
 	PageSetDTO,
 	PageSetItemDTO,
 	PipelineCreatePayload,
+	PipelineRecoverPayload,
 	PipelineResumePayload,
 	PipelineRunDTO,
 	QaPolicyResponseDTO,
@@ -49,7 +51,7 @@ import type {
 	StageMetricsResponseDTO,
 	WhatIfReport,
 } from "../types/semantic";
-import client from "./client";
+import client, { apiUrl } from "./client";
 
 let cachedCapabilities: {
 	at: number;
@@ -635,6 +637,23 @@ export const semanticApi = {
 		return res.data;
 	},
 
+	bulkResolveHitl: async (body: {
+		reason: string;
+		decision: "accept" | "reject";
+		note?: string;
+		actor?: string;
+		limit?: number;
+	}): Promise<{
+		resolved_count: number;
+		failed_ids: string[];
+		drained_overflow_count: number;
+		open_count: number;
+		queue_overflow_count: number;
+	}> => {
+		const res = await client.post("/api/semantic/qa/hitl/bulk-resolve", body);
+		return res.data;
+	},
+
 	listCalibrationTables: async (): Promise<{
 		tables: CalibrationTableDTO[];
 		total: number;
@@ -748,6 +767,13 @@ export const semanticApi = {
 	}> => {
 		const res = await client.post<{ running: boolean; pid: number | null }>(
 			"/api/semantic/worker/restart",
+		);
+		return res.data;
+	},
+
+	releaseWarmGpu: async (): Promise<SemanticWorkerStatusDTO> => {
+		const res = await client.post<SemanticWorkerStatusDTO>(
+			"/api/semantic/worker/release-gpu",
 		);
 		return res.data;
 	},
@@ -981,6 +1007,20 @@ export const semanticApi = {
 		return res.data;
 	},
 
+	cancelOpsTask: async (taskId: string): Promise<SemanticOpsTaskDTO> => {
+		const res = await client.post<SemanticOpsTaskDTO>(
+			`/api/semantic/ops/tasks/${encodeURIComponent(taskId)}/cancel`,
+		);
+		return res.data;
+	},
+
+	resumeOpsTask: async (taskId: string): Promise<SemanticOpsTaskDTO> => {
+		const res = await client.post<SemanticOpsTaskDTO>(
+			`/api/semantic/ops/tasks/${encodeURIComponent(taskId)}/resume`,
+		);
+		return res.data;
+	},
+
 	// End-to-end Auto-Pipeline orchestrator
 	createPipeline: async (
 		body: PipelineCreatePayload,
@@ -1042,4 +1082,25 @@ export const semanticApi = {
 		);
 		return res.data;
 	},
+
+	recoverPipeline: async (
+		pipelineId: string,
+		body?: PipelineRecoverPayload,
+	): Promise<PipelineRunDTO> => {
+		const res = await client.post<PipelineRunDTO>(
+			`/api/semantic/pipelines/${encodeURIComponent(pipelineId)}/recover`,
+			body ?? { restart: true },
+		);
+		return res.data;
+	},
+
+	getActivitySnapshot: async (limit = 120): Promise<ActivitySnapshotDTO> => {
+		const res = await client.get<ActivitySnapshotDTO>(
+			"/api/semantic/activity/snapshot",
+			{ params: { limit } },
+		);
+		return res.data;
+	},
+
+	getActivityStreamUrl: (): string => apiUrl("/api/semantic/activity/stream"),
 };

@@ -94,11 +94,11 @@ export const SelectionBasket: React.FC<SelectionBasketProps> = ({
 				preview && (
 					<>
 						<div className="grid grid-cols-2 gap-2">
-							<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5">
+							<div className="rounded-lg border border-success-border bg-success-subtle p-2.5">
 								<div className="text-muted-foreground">Khả dụng trích xuất</div>
 								<div
 									data-testid="basket-selectable-count"
-									className="text-lg font-bold text-emerald-700 dark:text-emerald-300"
+									className="text-lg font-bold text-success-foreground"
 								>
 									{selectableCount.toLocaleString()}
 								</div>
@@ -118,11 +118,11 @@ export const SelectionBasket: React.FC<SelectionBasketProps> = ({
 									{blockedCount.toLocaleString()}
 								</div>
 							</div>
-							<div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
-								<div className="text-amber-800 dark:text-amber-300">
+							<div className="rounded-lg border border-warning-border bg-warning-subtle p-2.5">
+								<div className="text-warning-foreground">
 									Cần duyệt / Chưa quét
 								</div>
-								<div className="text-base font-semibold text-amber-800 dark:text-amber-300">
+								<div className="text-base font-semibold text-warning-foreground">
 									{(reviewCount + notCuratedCount).toLocaleString()}
 								</div>
 							</div>
@@ -131,7 +131,7 @@ export const SelectionBasket: React.FC<SelectionBasketProps> = ({
 						{hitsCap && (
 							<div
 								role="note"
-								className="flex items-start gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-2.5 text-amber-900 dark:text-amber-200"
+								className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-subtle p-2.5 text-warning-foreground"
 							>
 								<AlertTriangle
 									className="mt-0.5 h-4 w-4 shrink-0"

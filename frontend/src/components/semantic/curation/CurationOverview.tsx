@@ -248,7 +248,7 @@ export const CurationOverview: React.FC<CurationOverviewProps> = ({
 					{scanError && (
 						<div
 							role="alert"
-							className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+							className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive-foreground"
 						>
 							<AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
 							<span>{scanError}</span>
@@ -324,27 +324,27 @@ export const CurationOverview: React.FC<CurationOverviewProps> = ({
 										{(summary?.total ?? 0).toLocaleString()}
 									</div>
 								</div>
-								<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
-									<div className="text-xs text-emerald-700 dark:text-emerald-300">
+								<div className="rounded-lg border border-success-border bg-success-subtle p-3">
+									<div className="text-xs text-success-foreground">
 										Hợp lệ (ELIGIBLE)
 									</div>
-									<div className="text-xl font-bold text-emerald-700 dark:text-emerald-300">
+									<div className="text-xl font-bold text-success-foreground">
 										{eligibleCount.toLocaleString()}
 									</div>
 								</div>
-								<div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
-									<div className="text-xs text-amber-800 dark:text-amber-300">
+								<div className="rounded-lg border border-warning-border bg-warning-subtle p-3">
+									<div className="text-xs text-warning-foreground">
 										Cần duyệt (REVIEW)
 									</div>
-									<div className="text-xl font-bold text-amber-800 dark:text-amber-300">
+									<div className="text-xl font-bold text-warning-foreground">
 										{reviewCount.toLocaleString()}
 									</div>
 								</div>
 								<div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-									<div className="text-xs text-red-700 dark:text-red-300">
+									<div className="text-xs text-destructive-foreground">
 										Đã loại
 									</div>
-									<div className="text-xl font-bold text-red-700 dark:text-red-300">
+									<div className="text-xl font-bold text-destructive-foreground">
 										{excludedCount.toLocaleString()}
 									</div>
 								</div>

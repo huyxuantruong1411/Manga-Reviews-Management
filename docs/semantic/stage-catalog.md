@@ -63,3 +63,9 @@ Each panel vector (`slot = "panel:{idx}"`, `dim = 64`, `normalized = false`) use
 - **Status / Mode**: `experimental` (no canonical AnimeReID checkpoint; uses DINO/SigLIP entity vectors or bbox fallback).
 - **Algorithm**: **greedy cosine + hard same-panel cannot-link** (differs from the originally proposed `HDBSCAN`; remains `experimental` until human `L3` evaluation).
 - **Bank Anti-Poisoning Gate**: An exemplar joins an existing cluster centroid only when no same-panel co-occurrence conflicts, `best_sim >= merge_threshold`, and `best_sim - second_sim >= margin_threshold`. Ambiguous or outlier exemplars stay separated so cluster centroids are never corrupted.
+
+## Pose `hands_free` Evidence Contract (`chr.pose` ↔ `qa.vlm_consistency`, `BF-04`)
+
+- `chr.pose` computes `holding_object_overlap` via `evaluate_hand_object_overlap()` using normalized wrist/hand keypoint regions (`kpts[9]`, `kpts[10]`, `kpts[91:133]`) against object/prop bounding boxes when present (`bun.assemble` / `bun.layout` `object_boxes`/`objects`/`props`).
+- If no object box detector source ran (`hand_object_overlap_evaluated=False`), `chr.pose` sets `hands_free = None` (unknown) rather than guessing `True`.
+- `qa.vlm_consistency` NEVER issues a pose-based `EMPTY_HANDS_WEAPON_CONTRADICTION` unless `hand_object_overlap_evaluated is True`, `hands_free is True`, and `p_chibi < 0.5`; otherwise it flags `POSE_EVIDENCE_MISSING` without hard veto.

@@ -111,9 +111,9 @@ export const HelpPin: React.FC<HelpPinProps> = memo(
 										<Badge
 											key={sc.key}
 											variant="secondary"
-											className="gap-1 font-normal text-[11px]"
+											className="gap-1 font-normal text-xs"
 										>
-											<kbd className="rounded border border-border bg-background px-1 font-mono text-[10px]">
+											<kbd className="rounded border border-border bg-background px-1 font-mono text-xs">
 												{sc.key}
 											</kbd>
 											<span>{sc.label}</span>
@@ -129,7 +129,7 @@ export const HelpPin: React.FC<HelpPinProps> = memo(
 											type="button"
 											size="sm"
 											variant="outline"
-											className="h-7 text-[11px]"
+											className="h-7 text-xs"
 											onClick={() => {
 												setOpen(false);
 												onStartRelatedTour(
@@ -147,7 +147,7 @@ export const HelpPin: React.FC<HelpPinProps> = memo(
 											type="button"
 											size="sm"
 											variant="ghost"
-											className="h-7 text-[11px]"
+											className="h-7 text-xs"
 											onClick={() => {
 												const target = item.relatedTab;
 												if (!target) return;

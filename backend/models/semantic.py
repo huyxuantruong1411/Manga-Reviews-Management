@@ -382,6 +382,14 @@ class HitlUndoRequest(StrictRequestModel):
     actor: str = Field(default="reviewer", min_length=1, max_length=128)
 
 
+class HitlBulkResolveRequest(StrictRequestModel):
+    reason: str = Field(min_length=1, max_length=256)
+    decision: Literal["accept", "reject"]
+    note: str = Field(default="", max_length=1000)
+    actor: str = Field(default="reviewer", min_length=1, max_length=128)
+    limit: int = Field(default=50, ge=1, le=500)
+
+
 class AdminDryRunRequest(StrictRequestModel):
     dry_run: bool = True
     include_vectors: bool = True
@@ -540,3 +548,7 @@ class PipelineCreateRequest(StrictRequestModel):
 
 class PipelineResumeRequest(StrictRequestModel):
     include_review: bool | None = None
+
+
+class PipelineRecoverRequest(StrictRequestModel):
+    restart: bool = True

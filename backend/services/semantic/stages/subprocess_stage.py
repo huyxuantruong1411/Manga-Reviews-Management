@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,6 +24,7 @@ from uuid import uuid4
 import jsonschema
 import numpy as np
 
+from backend.core.log_redaction import redact as _redact_core_log
 from backend.services.semantic.config import REPO_ROOT, SCHEMAS_DIR, SemanticSettings, get_semantic_settings
 from backend.services.semantic.orchestrator.executor import OOMRetryError
 from backend.services.semantic.orchestrator.gpu_lock import (
@@ -41,10 +43,127 @@ from backend.services.semantic.stages.base import (
 logger = logging.getLogger("semantic_subprocess")
 
 RUNTIME_DIR = REPO_ROOT / "services" / "semantic-runtime"
+RUNTIME_LOGS_DIR = REPO_ROOT / "semantic_runtime_logs"
+RUNTIME_STDERR_TAIL_MAX_BYTES = 4096
+RUNTIME_LOG_ROTATE_BYTES = 1_048_576
+RUNTIME_LOG_BACKUPS = 2
 ENVELOPE_SCHEMA_PATH = SCHEMAS_DIR / "runtime_envelope.schema.json"
-_SECRET_RE = re.compile(r"(api[_-]?key|token|secret|password)\s*[:=]\s*\S+", re.IGNORECASE)
+_SECRET_RE = re.compile(
+    r"(api[_-]?key|token|secret|password|authorization)\s*[:=]\s*\S+",
+    re.IGNORECASE,
+)
+_SK_TOKEN_RE = re.compile(r"\bsk-[0-9A-Za-z_\-]{12,}\b")
+_PRESIGNED_EXTRA_RE = re.compile(r"([?&](?:sig|X-Amz-Security-Token)=)[^&\s\"']+", re.IGNORECASE)
+_SAFE_PATH_SEG_RE = re.compile(r"[^A-Za-z0-9._\-]+")
 _STREAM_LIMIT_BYTES = 16 * 1024 * 1024
 _TRACKED_WORKER_PIDS: set[int] = set()
+
+
+def redact_runtime_log(text: str) -> str:
+    """Redact API keys, bearer tokens, passwords, and MinIO presigned URLs from runtime logs (`BF-08`)."""
+    out = _redact_core_log(text)
+    out = _SECRET_RE.sub(r"\1=[REDACTED]", out)
+    out = _SK_TOKEN_RE.sub("[REDACTED]", out)
+    out = _PRESIGNED_EXTRA_RE.sub(r"\1[REDACTED]", out)
+    return out
+
+
+def _safe_log_segment(raw: str, fallback: str) -> str:
+    cleaned = _SAFE_PATH_SEG_RE.sub("_", str(raw or "").strip()).strip("._")
+    return cleaned[:96] or fallback
+
+
+class _RotatingRedactedLogSink:
+    """Rotating per-stage runtime log file with bounded redacted UTF-8 tail (`<= 4 KB`, `BF-08`)."""
+
+    def __init__(
+        self,
+        log_path: Path | None = None,
+        *,
+        max_bytes: int = RUNTIME_LOG_ROTATE_BYTES,
+        backups: int = RUNTIME_LOG_BACKUPS,
+        tail_max_bytes: int = RUNTIME_STDERR_TAIL_MAX_BYTES,
+    ) -> None:
+        self.log_path: Path | None = log_path
+        self.max_bytes = max(512, int(max_bytes))
+        self.backups = max(1, int(backups))
+        self.tail_max_bytes = max(256, int(tail_max_bytes))
+        self._tail_lines: deque[str] = deque()
+        self._tail_bytes = 0
+        if self.log_path is not None:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+
+    def set_target(self, log_path: Path) -> None:
+        self.log_path = log_path
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        self._tail_lines.clear()
+        self._tail_bytes = 0
+
+    def _rotate_if_needed(self, incoming_len: int) -> None:
+        if self.log_path is None or not self.log_path.is_file():
+            return
+        try:
+            cur_size = self.log_path.stat().st_size
+        except OSError:
+            return
+        if cur_size + incoming_len <= self.max_bytes:
+            return
+        for idx in range(self.backups - 1, 0, -1):
+            src = Path(f"{self.log_path}.{idx}")
+            dst = Path(f"{self.log_path}.{idx + 1}")
+            if src.is_file():
+                with contextlib.suppress(OSError):
+                    src.replace(dst)
+        backup_one = Path(f"{self.log_path}.1")
+        with contextlib.suppress(OSError):
+            self.log_path.replace(backup_one)
+
+    def write_line(self, raw_line: str) -> None:
+        clean_line = redact_runtime_log(raw_line.rstrip("\r\n"))
+        encoded_line = clean_line.encode("utf-8", errors="replace")
+        if len(encoded_line) > self.tail_max_bytes:
+            trimmed = encoded_line[-self.tail_max_bytes :]
+            clean_line = trimmed.decode("utf-8", errors="ignore")
+            encoded_line = clean_line.encode("utf-8", errors="replace")
+
+        self._tail_lines.append(clean_line)
+        self._tail_bytes += len(encoded_line) + 1
+        while len(self._tail_lines) > 1 and self._tail_bytes > self.tail_max_bytes:
+            removed = self._tail_lines.popleft()
+            self._tail_bytes -= len(removed.encode("utf-8", errors="replace")) + 1
+
+        if self.log_path is not None:
+            disk_bytes = (clean_line + "\n").encode("utf-8", errors="replace")
+            self._rotate_if_needed(len(disk_bytes))
+            with contextlib.suppress(OSError):
+                self.log_path.parent.mkdir(parents=True, exist_ok=True)
+                with self.log_path.open("ab") as fh:
+                    fh.write(disk_bytes)
+
+    def get_tail(self) -> str:
+        joined = "\n".join(self._tail_lines)
+        raw = joined.encode("utf-8", errors="replace")
+        if len(raw) <= self.tail_max_bytes:
+            return joined
+        return raw[-self.tail_max_bytes :].decode("utf-8", errors="ignore")
+
+
+async def _drain_stream_to_sink(stream: Any, sink: _RotatingRedactedLogSink) -> None:
+    try:
+        while True:
+            raw_line = await stream.readline()
+            if not raw_line:
+                break
+            txt = (
+                raw_line.decode("utf-8", errors="replace")
+                if isinstance(raw_line, (bytes, bytearray))
+                else str(raw_line)
+            )
+            sink.write_line(txt)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        pass
 
 
 class MissingRuntimeModelError(RuntimeError):
@@ -53,6 +172,11 @@ class MissingRuntimeModelError(RuntimeError):
 
 class RuntimeProtocolError(RuntimeError):
     """Raised when envelope validation fails or subprocess exits abnormally."""
+
+    def __init__(self, message: str = "", *, details: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.error_code = "RUNTIME_CRASH"
+        self.details = details
 
 
 class _WarmWorkerBrokenError(RuntimeError):
@@ -87,15 +211,27 @@ def _cleanup_tracked_workers() -> None:
 atexit.register(_cleanup_tracked_workers)
 
 
+def build_warm_session_config_signature(sem: SemanticSettings) -> tuple[str, bool, str]:
+    """Return runtime config fingerprint so GUI config changes invalidate old warm sessions (`P-09`)."""
+    return (str(sem.resolved_models_dir), bool(sem.allow_noncommercial_models), str(sem.profile))
+
+
 @dataclass
 class _WarmWorkerEntry:
     py_exe: str
-    session_key: tuple[str, tuple[str, ...]]
+    session_key: tuple[Any, ...]
     proc: asyncio.subprocess.Process
     loop: asyncio.AbstractEventLoop
     loop_id: int
     last_used: float
     io_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    stderr_sink: _RotatingRedactedLogSink | None = None
+    stderr_task: asyncio.Task[None] | None = None
+
+
+def _cancel_stderr_task(entry: _WarmWorkerEntry | None) -> None:
+    if entry is not None and entry.stderr_task is not None and not entry.stderr_task.done():
+        entry.stderr_task.cancel()
 
 
 def _close_proc_transports(proc: asyncio.subprocess.Process) -> None:
@@ -108,16 +244,64 @@ def _close_proc_transports(proc: asyncio.subprocess.Process) -> None:
             transport.close()
 
 
+def _query_pid_vram_mb(pid: int | None) -> int | None:
+    if not pid or pid <= 0:
+        return None
+    try:
+        res = subprocess.run(
+            ["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+            check=False,
+        )
+        if res.returncode != 0 or not res.stdout:
+            return None
+        total = 0
+        matched = False
+        for line in res.stdout.splitlines():
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) >= 2 and parts[0].isdigit() and int(parts[0]) == int(pid):
+                total += int(float(parts[1]))
+                matched = True
+        return total if matched else None
+    except Exception:
+        return None
+
+
+async def _publish_warm_state_safe(payload: dict[str, Any] | None) -> None:
+    """Best-effort mirror of active warm runtime session status to Redis (`BF-01`)."""
+    with contextlib.suppress(Exception):
+        from backend.core.redis import get_redis_client
+
+        client = await get_redis_client()
+        if client is None:
+            return
+        if payload is None or not payload.get("active_pid"):
+            await client.delete("semantic:warm:state")
+        else:
+            await client.set("semantic:warm:state", json.dumps(payload, ensure_ascii=False), ex=30)
+
+
 class WarmRuntimeSessionPool:
-    """Single-slot warm `sf-runtime/2` subprocess pool (`UP-06`: zero VRAM stacking)."""
+    """Single-slot warm `sf-runtime/2` subprocess pool with pool-level serialization & idle reaper (`BF-01`/`BF-02`)."""
 
     def __init__(self) -> None:
         self._entry: _WarmWorkerEntry | None = None
         self._last_worker_pid: int | None = None
+        self._pool_locks: dict[int, asyncio.Lock] = {}
+
+    def _get_pool_lock(self) -> asyncio.Lock:
+        loop_id = id(asyncio.get_running_loop())
+        lock = self._pool_locks.get(loop_id)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._pool_locks[loop_id] = lock
+        return lock
 
     @property
     def active_pid(self) -> int | None:
-        if self._entry is not None and self._entry.proc.returncode is None:
+        if self._entry is not None and getattr(self._entry.proc, "returncode", None) is None:
             return int(self._entry.proc.pid)
         return None
 
@@ -125,15 +309,29 @@ class WarmRuntimeSessionPool:
     def last_worker_pid(self) -> int | None:
         return self._last_worker_pid
 
+    def snapshot_status(self, *, include_vram: bool = False) -> dict[str, Any]:
+        entry = self._entry
+        if entry is None or getattr(entry.proc, "returncode", None) is not None:
+            return {"active_pid": None, "models": [], "idle_s": None, "vram_mb": None}
+        pid = int(entry.proc.pid)
+        idle_s = max(0.0, round(time.monotonic() - entry.last_used, 1))
+        return {
+            "active_pid": pid,
+            "models": list(entry.session_key[1]),
+            "idle_s": idle_s,
+            "in_use": entry.io_lock.locked(),
+            "vram_mb": _query_pid_vram_mb(pid) if include_vram else None,
+        }
+
     def _drop_entry_sync(self) -> None:
         entry = self._entry
         self._entry = None
         if entry is not None:
+            _cancel_stderr_task(entry)
             _kill_process_tree(int(entry.proc.pid))
             _close_proc_transports(entry.proc)
 
-    async def drop(self) -> None:
-        """Terminate and clear the active warm subprocess asynchronously."""
+    async def _drop_locked(self) -> None:
         entry = self._entry
         self._entry = None
         if entry is None:
@@ -142,7 +340,7 @@ class WarmRuntimeSessionPool:
             if (
                 not entry.loop.is_closed()
                 and id(asyncio.get_running_loop()) == entry.loop_id
-                and entry.proc.returncode is None
+                and getattr(entry.proc, "returncode", None) is None
                 and entry.proc.stdin is not None
             ):
                 entry.proc.stdin.write(b'{"command":"shutdown"}\n')
@@ -150,65 +348,145 @@ class WarmRuntimeSessionPool:
                 with contextlib.suppress(Exception):
                     entry.proc.stdin.close()
                 await asyncio.wait_for(entry.proc.wait(), timeout=2.0)
+                if entry.stderr_task is not None and not entry.stderr_task.done():
+                    with contextlib.suppress(asyncio.TimeoutError, asyncio.CancelledError, Exception):
+                        await asyncio.wait_for(entry.stderr_task, timeout=0.3)
                 _TRACKED_WORKER_PIDS.discard(int(entry.proc.pid))
                 _close_proc_transports(entry.proc)
                 return
         except Exception:
             pass
+        _cancel_stderr_task(entry)
         _kill_process_tree(int(entry.proc.pid))
         _close_proc_transports(entry.proc)
+
+    async def drop(self, *, force: bool = False) -> None:
+        """Terminate and clear the active warm subprocess asynchronously without killing an in-use chunk."""
+        pool_lock = self._get_pool_lock()
+        while True:
+            await pool_lock.acquire()
+            try:
+                entry = self._entry
+                if entry is None:
+                    return
+                same_loop = (not entry.loop.is_closed()) and (id(asyncio.get_running_loop()) == entry.loop_id)
+                if not force and same_loop and entry.io_lock.locked():
+                    wait_entry = entry
+                else:
+                    wait_entry = None
+                if wait_entry is None:
+                    if same_loop:
+                        await self._drop_locked()
+                    else:
+                        self._drop_entry_sync()
+                    await _publish_warm_state_safe(None)
+                    return
+            finally:
+                if pool_lock.locked():
+                    pool_lock.release()
+            # Wait outside pool_lock for active coroutine to finish its chunk
+            async with wait_entry.io_lock:
+                pass
+
+    async def reap_idle(self, *, idle_ttl_s: float) -> bool:
+        """Drop an idle warm runtime subprocess once `idle_ttl_s` elapses without waiting for next acquire."""
+        pool_lock = self._get_pool_lock()
+        async with pool_lock:
+            entry = self._entry
+            if entry is None:
+                return False
+            if entry.io_lock.locked():
+                return False
+            alive = getattr(entry.proc, "returncode", None) is None
+            now = time.monotonic()
+            expired = (now - entry.last_used) >= max(0.0, float(idle_ttl_s))
+            if not alive or expired:
+                same_loop = (not entry.loop.is_closed()) and (id(asyncio.get_running_loop()) == entry.loop_id)
+                if same_loop:
+                    await self._drop_locked()
+                else:
+                    self._drop_entry_sync()
+                await _publish_warm_state_safe(None)
+                return True
+            await _publish_warm_state_safe(self.snapshot_status())
+            return False
 
     async def acquire(
         self,
         *,
         py_exe: str,
-        session_key: tuple[str, tuple[str, ...]],
+        session_key: tuple[Any, ...],
         env_vars: dict[str, str],
         idle_ttl_s: float,
     ) -> _WarmWorkerEntry:
-        """Return the matching warm worker on the active event loop or respawn one cleanly."""
-        curr_loop = asyncio.get_running_loop()
-        curr_loop_id = id(curr_loop)
-        now = time.monotonic()
+        """Return matching warm worker serialized under pool lock; never evicts an entry while `io_lock` is held."""
+        pool_lock = self._get_pool_lock()
+        while True:
+            wait_entry: _WarmWorkerEntry | None = None
+            await pool_lock.acquire()
+            try:
+                curr_loop = asyncio.get_running_loop()
+                curr_loop_id = id(curr_loop)
+                now = time.monotonic()
 
-        entry = self._entry
-        if entry is not None:
-            stale = (now - entry.last_used) > max(1.0, float(idle_ttl_s))
-            same_loop = (not entry.loop.is_closed()) and (entry.loop_id == curr_loop_id)
-            alive = entry.proc.returncode is None
-            same_key = entry.session_key == session_key
-            if alive and same_loop and not stale and same_key:
-                entry.last_used = now
-                return entry
-            if same_loop:
-                await self.drop()
-            else:
-                self._drop_entry_sync()
+                entry = self._entry
+                if entry is not None:
+                    stale = (now - entry.last_used) > max(1.0, float(idle_ttl_s))
+                    same_loop = (not entry.loop.is_closed()) and (entry.loop_id == curr_loop_id)
+                    alive = getattr(entry.proc, "returncode", None) is None
+                    same_key = entry.session_key == session_key
+                    if alive and same_loop and not stale and same_key:
+                        entry.last_used = now
+                        await _publish_warm_state_safe(self.snapshot_status())
+                        return entry
+                    if same_loop and alive and entry.io_lock.locked():
+                        wait_entry = entry
+                    elif same_loop:
+                        await self._drop_locked()
+                    else:
+                        self._drop_entry_sync()
 
-        proc = await asyncio.create_subprocess_exec(
-            py_exe,
-            "-m",
-            "adapter.runner",
-            "--session-stdin",
-            cwd=str(RUNTIME_DIR),
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-            env=env_vars,
-            limit=_STREAM_LIMIT_BYTES,
-        )
-        _TRACKED_WORKER_PIDS.add(int(proc.pid))
-        self._last_worker_pid = int(proc.pid)
-        entry = _WarmWorkerEntry(
-            py_exe=py_exe,
-            session_key=session_key,
-            proc=proc,
-            loop=curr_loop,
-            loop_id=curr_loop_id,
-            last_used=now,
-        )
-        self._entry = entry
-        return entry
+                if wait_entry is None:
+                    proc = await asyncio.create_subprocess_exec(
+                        py_exe,
+                        "-m",
+                        "adapter.runner",
+                        "--session-stdin",
+                        cwd=str(RUNTIME_DIR),
+                        stdin=asyncio.subprocess.PIPE,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.PIPE,
+                        env=env_vars,
+                        limit=_STREAM_LIMIT_BYTES,
+                    )
+                    _TRACKED_WORKER_PIDS.add(int(proc.pid))
+                    self._last_worker_pid = int(proc.pid)
+                    sink = _RotatingRedactedLogSink()
+                    stderr_stream = getattr(proc, "stderr", None)
+                    stderr_task = (
+                        asyncio.create_task(_drain_stream_to_sink(stderr_stream, sink))
+                        if (stderr_stream is not None and stderr_stream is not proc.stdout)
+                        else None
+                    )
+                    entry = _WarmWorkerEntry(
+                        py_exe=py_exe,
+                        session_key=session_key,
+                        proc=proc,
+                        loop=curr_loop,
+                        loop_id=curr_loop_id,
+                        last_used=now,
+                        stderr_sink=sink,
+                        stderr_task=stderr_task,
+                    )
+                    self._entry = entry
+                    await _publish_warm_state_safe(self.snapshot_status())
+                    return entry
+            finally:
+                if pool_lock.locked():
+                    pool_lock.release()
+
+            async with wait_entry.io_lock:
+                pass
 
 
 _WARM_POOL = WarmRuntimeSessionPool()
@@ -219,9 +497,14 @@ def get_warm_runtime_pool() -> WarmRuntimeSessionPool:
     return _WARM_POOL
 
 
-async def close_warm_runtime_sessions() -> None:
+async def close_warm_runtime_sessions(*, force: bool = False) -> None:
     """Shut down any active warm semantic runtime subprocess cleanly."""
-    await _WARM_POOL.drop()
+    await _WARM_POOL.drop(force=force)
+
+
+def get_warm_runtime_status() -> dict[str, Any]:
+    """Return local warm runtime session PID/VRAM status."""
+    return _WARM_POOL.snapshot_status(include_vram=True)
 
 
 def _parse_unit_result_event(ev: dict[str, Any], *, default_mode: str) -> UnitResult:
@@ -464,9 +747,29 @@ class SubprocessStageRunner:
             env_vars = dict(os.environ)
             env_vars["PYTHONUTF8"] = "1"
 
+            job_seg = _safe_log_segment(str(ctx_dict.get("job_id") or "direct"), "direct")
+            stage_seg = _safe_log_segment(self.stage_key, "stage")
+            chunk_log_path = RUNTIME_LOGS_DIR / job_seg / f"{stage_seg}.log"
+            try:
+                chunk_log_rel = chunk_log_path.relative_to(REPO_ROOT).as_posix()
+            except ValueError:
+                chunk_log_rel = str(chunk_log_path)
+
             yielded_items: list[UnitResult | UnitFailure] = []
             oom_message: str | None = None
             missing_model_msg: str | None = None
+            last_err_details: dict[str, Any] | None = None
+
+            def _build_err_details(sink: _RotatingRedactedLogSink | None) -> dict[str, Any] | None:
+                if sink is None:
+                    return None
+                tail = sink.get_tail().strip()
+                if not tail and (sink.log_path is None or not sink.log_path.is_file()):
+                    return None
+                out: dict[str, Any] = {"log_file": chunk_log_rel}
+                if tail:
+                    out["stderr_tail"] = tail
+                return out
 
             async def _check_fence() -> bool:
                 if fence_check is None:
@@ -476,7 +779,11 @@ class SubprocessStageRunner:
                     fence_ok = await fence_ok
                 return bool(fence_ok)
 
-            def _handle_protocol_event(ev: dict[str, Any]) -> None:
+            def _handle_protocol_event(
+                ev: dict[str, Any],
+                *,
+                err_details: dict[str, Any] | None = None,
+            ) -> None:
                 nonlocal oom_message, missing_model_msg
                 ev_type = ev.get("type")
                 if ev_type == "unit_result":
@@ -491,6 +798,7 @@ class SubprocessStageRunner:
                                 code=str(ev.get("code", "RUNTIME_UNIT_ERROR")),
                                 message=str(ev.get("message", "")),
                                 retryable=bool(ev.get("retryable", False)),
+                                details=err_details,
                             )
                         )
                 elif ev_type == "error":
@@ -500,12 +808,14 @@ class SubprocessStageRunner:
                         oom_message = str(ev.get("message", "Insufficient memory"))
 
             async def _run_cold_v1() -> int:
-                nonlocal oom_message, missing_model_msg
+                nonlocal oom_message, missing_model_msg, last_err_details
                 yielded_items.clear()
                 oom_message = None
                 missing_model_msg = None
+                last_err_details = None
                 envelope_v1 = {**envelope, "protocol": "sf-runtime/1"}
                 v1_bytes = json.dumps(envelope_v1, ensure_ascii=False).encode("utf-8")
+                cold_sink = _RotatingRedactedLogSink(chunk_log_path)
                 proc = await asyncio.create_subprocess_exec(
                     py_exe,
                     "-m",
@@ -521,7 +831,12 @@ class SubprocessStageRunner:
 
                 assert proc.stdin is not None
                 assert proc.stdout is not None
-                assert proc.stderr is not None
+                stderr_stream = getattr(proc, "stderr", None)
+                stderr_task = (
+                    asyncio.create_task(_drain_stream_to_sink(stderr_stream, cold_sink))
+                    if (stderr_stream is not None and stderr_stream is not proc.stdout)
+                    else None
+                )
 
                 proc.stdin.write(v1_bytes)
                 await proc.stdin.drain()
@@ -540,34 +855,48 @@ class SubprocessStageRunner:
                         line = raw_line.decode("utf-8", errors="replace").strip()
                         if not line.startswith("EVENT:"):
                             continue
-                        _handle_protocol_event(json.loads(line[6:]))
+                        ev_parsed = json.loads(line[6:])
+                        if ev_parsed.get("type") == "unit_failed":
+                            await asyncio.sleep(0.02)
+                            _handle_protocol_event(ev_parsed, err_details=_build_err_details(cold_sink))
+                        else:
+                            _handle_protocol_event(ev_parsed)
 
-                    stderr_bytes = await proc.stderr.read()
-                    if stderr_bytes:
-                        redacted = _SECRET_RE.sub(
-                            r"\1=***REDACTED***",
-                            stderr_bytes.decode("utf-8", errors="replace").strip(),
-                        )
-                        if redacted:
-                            logger.debug("semantic-runtime stderr (%s): %s", self.stage_key, redacted)
+                    if stderr_task is not None:
+                        with contextlib.suppress(asyncio.TimeoutError, asyncio.CancelledError, Exception):
+                            await asyncio.wait_for(stderr_task, timeout=1.0)
+                    last_err_details = _build_err_details(cold_sink)
+                    tail = (last_err_details or {}).get("stderr_tail", "")
+                    if tail:
+                        logger.debug("semantic-runtime stderr (%s): %s", self.stage_key, tail)
 
-                    return await asyncio.wait_for(proc.wait(), timeout=10.0)
+                    rc = await asyncio.wait_for(proc.wait(), timeout=10.0)
+                    if yielded_items and last_err_details:
+                        for idx, yi in enumerate(yielded_items):
+                            if isinstance(yi, UnitFailure) and yi.details is None:
+                                yielded_items[idx] = yi.model_copy(update={"details": last_err_details})
+                    return rc
                 except asyncio.TimeoutError as exc:
                     cancel_token.write_text("timeout", encoding="utf-8")
+                    if stderr_task is not None and not stderr_task.done():
+                        stderr_task.cancel()
                     _kill_process_tree(proc.pid)
                     raise TimeoutError(f"Runtime timed out for stage '{self.stage_key}'") from exc
                 except BaseException:
                     cancel_token.write_text("cancelled", encoding="utf-8")
+                    if stderr_task is not None and not stderr_task.done():
+                        stderr_task.cancel()
                     _kill_process_tree(proc.pid)
                     raise
 
             async def _run_warm_v2() -> int:
-                nonlocal oom_message, missing_model_msg
+                nonlocal oom_message, missing_model_msg, last_err_details
                 yielded_items.clear()
                 oom_message = None
                 missing_model_msg = None
+                last_err_details = None
                 model_group = tuple(sorted(str(m.get("model_key") or "") for m in resolved_models)) or (self.stage_key,)
-                session_key = (py_exe, model_group)
+                session_key = (py_exe, model_group, build_warm_session_config_signature(sem))
                 entry = await _WARM_POOL.acquire(
                     py_exe=py_exe,
                     session_key=session_key,
@@ -586,23 +915,31 @@ class SubprocessStageRunner:
                 seen_any_for_req = False
                 chunk_exit_code = 0
                 async with entry.io_lock:
+                    if entry.stderr_sink is not None:
+                        entry.stderr_sink.set_target(chunk_log_path)
                     try:
                         entry.proc.stdin.write(req_bytes)
                         await entry.proc.stdin.drain()
                     except (BrokenPipeError, ConnectionResetError, OSError) as exc:
-                        await _WARM_POOL.drop()
+                        await asyncio.sleep(0.03)
+                        last_err_details = _build_err_details(entry.stderr_sink)
+                        await _WARM_POOL.drop(force=True)
                         raise _WarmWorkerBrokenError("Warm worker stdin closed before chunk write") from exc
 
                     try:
                         while True:
                             if not await _check_fence():
                                 cancel_token.write_text("stale_fence", encoding="utf-8")
-                                await _WARM_POOL.drop()
+                                await _WARM_POOL.drop(force=True)
                                 return 130
 
                             raw_line = await asyncio.wait_for(entry.proc.stdout.readline(), timeout=self.timeout_sec)
                             if not raw_line:
-                                await _WARM_POOL.drop()
+                                if entry.stderr_task is not None and not entry.stderr_task.done():
+                                    with contextlib.suppress(asyncio.TimeoutError, asyncio.CancelledError, Exception):
+                                        await asyncio.wait_for(asyncio.shield(entry.stderr_task), timeout=0.25)
+                                last_err_details = _build_err_details(entry.stderr_sink)
+                                await _WARM_POOL.drop(force=True)
                                 if (
                                     not seen_any_for_req
                                     and not yielded_items
@@ -611,7 +948,8 @@ class SubprocessStageRunner:
                                 ):
                                     raise _WarmWorkerBrokenError("Warm worker EOF before emitting events")
                                 raise RuntimeProtocolError(
-                                    f"Warm runtime exited unexpectedly during stage '{self.stage_key}'"
+                                    f"Warm runtime exited unexpectedly during stage '{self.stage_key}'",
+                                    details=last_err_details,
                                 )
 
                             line = raw_line.decode("utf-8", errors="replace").strip()
@@ -625,23 +963,34 @@ class SubprocessStageRunner:
                             if ev.get("type") == "session_chunk_done":
                                 chunk_exit_code = int(ev.get("exit_code", 0))
                                 break
-                            _handle_protocol_event(ev)
+                            if ev.get("type") == "unit_failed":
+                                await asyncio.sleep(0.02)
+                                _handle_protocol_event(ev, err_details=_build_err_details(entry.stderr_sink))
+                            else:
+                                _handle_protocol_event(ev)
 
+                        if chunk_exit_code != 0 or oom_message or yielded_items:
+                            await asyncio.sleep(0.02)
+                            last_err_details = _build_err_details(entry.stderr_sink)
+                            if yielded_items and last_err_details:
+                                for idx, yi in enumerate(yielded_items):
+                                    if isinstance(yi, UnitFailure) and yi.details is None:
+                                        yielded_items[idx] = yi.model_copy(update={"details": last_err_details})
                         entry.last_used = time.monotonic()
                         if chunk_exit_code == 4 or oom_message:
-                            await _WARM_POOL.drop()
+                            await _WARM_POOL.drop(force=True)
                         elif chunk_exit_code not in (0, 3, 130):
-                            await _WARM_POOL.drop()
+                            await _WARM_POOL.drop(force=True)
                         return chunk_exit_code
                     except asyncio.TimeoutError as exc:
                         cancel_token.write_text("timeout", encoding="utf-8")
-                        await _WARM_POOL.drop()
+                        await _WARM_POOL.drop(force=True)
                         raise TimeoutError(f"Runtime timed out for stage '{self.stage_key}'") from exc
                     except _WarmWorkerBrokenError:
                         raise
                     except BaseException:
                         cancel_token.write_text("cancelled", encoding="utf-8")
-                        await _WARM_POOL.drop()
+                        await _WARM_POOL.drop(force=True)
                         raise
 
             keep_warm_opt = ctx_dict.get("keep_warm")
@@ -659,9 +1008,15 @@ class SubprocessStageRunner:
             if return_code == 3 or missing_model_msg:
                 raise MissingRuntimeModelError(missing_model_msg or f"Missing model for '{self.stage_key}'")
             if return_code == 4 or oom_message:
-                raise OOMRetryError(oom_message or f"Insufficient memory in runtime for '{self.stage_key}'")
+                raise OOMRetryError(
+                    oom_message or f"Insufficient memory in runtime for '{self.stage_key}'",
+                    details=last_err_details,
+                )
             if return_code not in (0, 130):
-                raise RuntimeProtocolError(f"Runtime exited with code {return_code} for '{self.stage_key}'")
+                raise RuntimeProtocolError(
+                    f"Runtime exited with code {return_code} for '{self.stage_key}'",
+                    details=last_err_details,
+                )
 
             for item in yielded_items:
                 yield item

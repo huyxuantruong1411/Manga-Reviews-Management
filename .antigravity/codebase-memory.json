@@ -1,6 +1,6 @@
 {
-  "last_synced_commit": "dedc05c2633f527a5245e3ae7f8c1f0bf04f4571",
-  "last_synced_at": "2026-11-27T20:06:22.336099+00:00",
+  "last_synced_commit": "9d5c8aa0fd2ac09c2d7d3b96b2c52e29724ff5ca",
+  "last_synced_at": "2026-12-07T08:51:47.063136+00:00",
   "architectural_decisions": [
     {
       "id": "ADR-001",
@@ -46,6 +46,17 @@
     }
   ],
   "recent_modifications": [
+    {
+      "commit": "9d5c8aa0fd2ac09c2d7d3b96b2c52e29724ff5ca",
+      "short_hash": "9d5c8aa",
+      "subject": "test(semantic): update expected collection count to 21 for sf_pipeline_runs",
+      "author": "Huy1411",
+      "timestamp": "2026-12-07T15:51:43+07:00",
+      "files_count": 1,
+      "files": [
+        "backend/tests/semantic/unit/test_consistency_script.py"
+      ]
+    },
     {
       "commit": "dedc05c2633f527a5245e3ae7f8c1f0bf04f4571",
       "short_hash": "dedc05c",

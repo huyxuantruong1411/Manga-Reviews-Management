@@ -8,6 +8,7 @@ import {
 import { useEffect, useState } from "react";
 import { apiErrorMessage } from "@/api/client";
 import { semanticApi } from "@/api/semantic";
+import { ConfirmActionDialog } from "@/components/semantic/ConfirmActionDialog";
 import { ReviewQueue } from "@/components/semantic/curation/ReviewQueue";
 import { GoldenSetPanel } from "@/components/semantic/review/GoldenSetPanel";
 import { HitlEditor } from "@/components/semantic/review/HitlEditor";
@@ -66,6 +67,9 @@ export function ReviewTab({
 	const [qaActionErr, setQaActionErr] = useState<string | null>(null);
 	const [statusFilter, setStatusFilter] = useState("open");
 	const [reasonFilter, setReasonFilter] = useState("all");
+	const [pendingBulkDecision, setPendingBulkDecision] = useState<
+		"accept" | "reject" | null
+	>(null);
 	const {
 		summary,
 		hitlList,
@@ -78,6 +82,7 @@ export function ReviewTab({
 		resolveItem,
 		undoItem,
 		managePublishHold,
+		bulkResolveByReason,
 	} = useHitl(statusFilter, reasonFilter === "all" ? "" : reasonFilter);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -167,7 +172,10 @@ export function ReviewTab({
 	const isOverflow = Boolean(
 		hitlList?.queue_overflow || summary?.hitl.queue_overflow,
 	);
+	const staleHeldCount = hitlList?.stale_held_count ?? 0;
 	const reasonsAvailable = hitlList?.reasons_available ?? [];
+	const bulkTargetReason =
+		reasonFilter !== "all" ? reasonFilter : (reasonsAvailable[0]?.reason ?? "");
 
 	const handleFitCalibration = async (body: {
 		stage_key: string;
@@ -246,7 +254,7 @@ export function ReviewTab({
 				{qaActionMsg && (
 					<div
 						role="status"
-						className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-200"
+						className="rounded-lg border border-success-border bg-success-subtle p-3 text-xs text-success-foreground"
 					>
 						{qaActionMsg}
 					</div>
@@ -254,7 +262,7 @@ export function ReviewTab({
 				{qaActionErr && (
 					<div
 						role="alert"
-						className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-red-700 dark:text-red-300"
+						className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive-foreground"
 					>
 						{qaActionErr}
 					</div>
@@ -280,33 +288,108 @@ export function ReviewTab({
 				>
 					<CardContent className="p-3.5 space-y-2">
 						<div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-							<div className="flex items-center gap-2">
+							<div className="flex flex-wrap items-center gap-2">
 								<span className="font-medium">
 									Trần hàng đợi HITL: {openCount} / {maxOpen} ({capPct}%)
 								</span>
 								{isOverflow && (
 									<Badge
 										variant="outline"
-										className="gap-1 border-destructive/40 bg-destructive/10 text-red-700 dark:text-red-300"
+										className="gap-1 border-destructive/40 bg-destructive/10 text-destructive-foreground"
 									>
 										<AlertTriangle className="h-3 w-3" aria-hidden="true" />
 										Vượt ngưỡng hàng đợi
 									</Badge>
 								)}
+								{staleHeldCount > 0 && (
+									<Badge
+										variant="outline"
+										className="gap-1 border-warning-border bg-warning-subtle text-warning-foreground"
+									>
+										Quá hạn &gt;{hitlList?.stale_threshold_days ?? 30} ngày:{" "}
+										{staleHeldCount}
+									</Badge>
+								)}
 							</div>
-							{(hitlList?.queue_overflow_count ??
-								summary?.hitl.queue_overflow_count ??
-								0) > 0 && (
-								<span className="text-destructive font-medium">
-									Mục chờ tràn:{" "}
-									{hitlList?.queue_overflow_count ??
-										summary?.hitl.queue_overflow_count}
-								</span>
-							)}
+							<div className="flex flex-wrap items-center gap-2">
+								{(hitlList?.queue_overflow_count ??
+									summary?.hitl.queue_overflow_count ??
+									0) > 0 && (
+									<span className="text-destructive font-medium">
+										Mục chờ tràn:{" "}
+										{hitlList?.queue_overflow_count ??
+											summary?.hitl.queue_overflow_count}
+									</span>
+								)}
+								{bulkTargetReason &&
+									(isOverflow ||
+										staleHeldCount > 0 ||
+										reasonFilter !== "all") && (
+										<>
+											<Button
+												type="button"
+												size="sm"
+												variant="outline"
+												disabled={busy || loading}
+												onClick={() => setPendingBulkDecision("accept")}
+											>
+												Duyệt hàng loạt ({bulkTargetReason})
+											</Button>
+											<Button
+												type="button"
+												size="sm"
+												variant="destructive"
+												disabled={busy || loading}
+												onClick={() => setPendingBulkDecision("reject")}
+											>
+												Từ chối hàng loạt ({bulkTargetReason})
+											</Button>
+										</>
+									)}
+							</div>
 						</div>
 						<Progress value={capPct} aria-label="Tỷ lệ trần hàng đợi HITL" />
 					</CardContent>
 				</Card>
+
+				<ConfirmActionDialog
+					open={pendingBulkDecision !== null}
+					onOpenChange={(open) => {
+						if (!open) setPendingBulkDecision(null);
+					}}
+					title={
+						pendingBulkDecision === "reject"
+							? `Từ chối hàng loạt theo lý do "${bulkTargetReason}"?`
+							: `Duyệt hàng loạt theo lý do "${bulkTargetReason}"?`
+					}
+					description="Thao tác áp dụng cho tối đa 50 mục đang mở cùng lý do và tự động nạp tiếp các mục đang chờ tràn (nếu có)."
+					confirmLabel={
+						pendingBulkDecision === "reject"
+							? "Xác nhận từ chối hàng loạt"
+							: "Xác nhận duyệt hàng loạt"
+					}
+					destructive={pendingBulkDecision === "reject"}
+					isPending={busy}
+					onConfirm={async () => {
+						if (!pendingBulkDecision || !bulkTargetReason) return;
+						const decision = pendingBulkDecision;
+						setPendingBulkDecision(null);
+						try {
+							setQaActionErr(null);
+							const res = await bulkResolveByReason({
+								reason: bulkTargetReason,
+								decision,
+							});
+							setQaActionMsg(
+								`Đã xử lý ${res.resolved_count} mục (${bulkTargetReason}), nạp thêm ${res.drained_overflow_count} mục từ hàng đợi tràn.`,
+							);
+						} catch (err) {
+							setQaActionErr(
+								apiErrorMessage(err, "Xử lý hàng loạt HITL thất bại."),
+							);
+						}
+					}}
+				/>
 
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<div className="flex flex-wrap items-center gap-2">

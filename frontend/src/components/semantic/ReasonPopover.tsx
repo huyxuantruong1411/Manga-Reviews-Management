@@ -45,7 +45,7 @@ export const ReasonPopover: React.FC<ReasonPopoverProps> = ({
 								key={`${r.code}-${r.source}-${r.detail}`}
 								className="rounded border border-border bg-muted/40 p-2"
 							>
-								<div className="flex items-center justify-between gap-2 font-mono text-[11px] font-semibold">
+								<div className="flex items-center justify-between gap-2 font-mono text-xs font-semibold">
 									<span>{r.code}</span>
 									<span className="text-muted-foreground">{r.source}</span>
 								</div>
@@ -59,7 +59,7 @@ export const ReasonPopover: React.FC<ReasonPopoverProps> = ({
 				{flags.length > 0 && (
 					<div className="flex flex-wrap gap-1 pt-1">
 						{flags.map((fl) => (
-							<Badge key={fl} variant="outline" className="text-[10px]">
+							<Badge key={fl} variant="outline" className="text-xs">
 								{fl}
 							</Badge>
 						))}

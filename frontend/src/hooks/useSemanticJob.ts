@@ -30,10 +30,16 @@ export function useSemanticJob(jobId: string | null) {
 		},
 	});
 
+	const jobState = jobQuery.data?.state;
+
 	useEffect(() => {
 		setEvents([]);
 		setSseFallback(false);
-		if (!jobId || typeof EventSource === "undefined") {
+		if (
+			!jobId ||
+			(jobState && TERMINAL_STATES.has(jobState)) ||
+			typeof EventSource === "undefined"
+		) {
 			return;
 		}
 
@@ -71,7 +77,7 @@ export function useSemanticJob(jobId: string | null) {
 		return () => {
 			es?.close();
 		};
-	}, [jobId, queryClient]);
+	}, [jobId, jobState, queryClient]);
 
 	return {
 		job: jobQuery.data ?? null,

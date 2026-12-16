@@ -22,9 +22,9 @@ class TestVlmConsistencyFull07D(unittest.TestCase):
         pol, _ = load_effective_qa_policy()
         tau_hand = pol.consistency.tau_hand  # 0.50
 
-        # High confidence wrists/hands -> hands_free is boolean and readable by consistency
+        # High confidence wrists/hands WITHOUT overlap evidence -> hands_free MUST remain None!
         high_kpts = [[0.5, 0.5, 0.9]] * 133
-        ent_high = compute_character_pose_entry(
+        ent_no_ev = compute_character_pose_entry(
             idx=0,
             entity={
                 "entity_id": "ent-1",
@@ -35,9 +35,50 @@ class TestVlmConsistencyFull07D(unittest.TestCase):
             kpts=high_kpts,
             tau_hand=tau_hand,
         )
-        self.assertGreaterEqual(ent_high["c_hand_mean"], tau_hand)
-        self.assertTrue(ent_high["hands_visible"])
-        self.assertIsNotNone(ent_high["hands_free"])
+        self.assertGreaterEqual(ent_no_ev["c_hand_mean"], tau_hand)
+        self.assertTrue(ent_no_ev["hands_visible"])
+        self.assertIsNone(ent_no_ev["hands_free"])
+        self.assertFalse(ent_no_ev["hand_object_overlap_evaluated"])
+
+        # Positive evaluated empty-hands evidence -> hands_free is True
+        ent_high = compute_character_pose_entry(
+            idx=0,
+            entity={
+                "entity_id": "ent-1",
+                "panel_id": "pan-1",
+                "bbox": [0.1, 0.1, 0.4, 0.8],
+                "face_bbox": [0.18, 0.1, 0.32, 0.25],
+                "hand_object_overlap_evaluated": True,
+                "holding_object_overlap": False,
+            },
+            kpts=high_kpts,
+            tau_hand=tau_hand,
+        )
+        self.assertIs(ent_high["hands_free"], True)
+        self.assertTrue(ent_high["hand_object_overlap_evaluated"])
+
+        # Visible hands without overlap evidence must NOT hard-veto a weapon claim!
+        out_missing_ev = verify_vlm_consistency(
+            vlm_payload={
+                "claims": [
+                    {
+                        "id": "cl-no-ev",
+                        "type": "action",
+                        "subject_ref": "C1",
+                        "subject_id": "ent-1",
+                        "predicate": "holding",
+                        "object": "katana",
+                        "panel_id": "pan-1",
+                        "box_refs": ["C1"],
+                    }
+                ]
+            },
+            ctx_tags_payload={"top_tags": [{"tag": "standing", "score": 0.90}]},
+            chr_pose_payload={"characters": [ent_no_ev]},
+        )
+        self.assertFalse(out_missing_ev["hard_contradiction"])
+        self.assertIn("POSE_EVIDENCE_MISSING", out_missing_ev["flags"])
+        self.assertIn("POSE_EVIDENCE_MISSING", out_missing_ev["verified_claims"][0]["flags"])
 
         # Low confidence hand keypoints (< tau_hand) -> hands_free MUST be None, no hard contradiction on pose
         low_kpts = [[0.5, 0.5, 0.85]] * 133
@@ -170,7 +211,14 @@ class TestVlmConsistencyFull07D(unittest.TestCase):
             ctx_tags_payload={"top_tags": [{"tag": "empty_hands", "score": 0.90}]},
             chr_pose_payload={
                 "characters": [
-                    {"entity_id": "ent-1", "panel_id": "pan-1", "c_hand_mean": 0.90, "p_chibi": 0.0, "hands_free": True}
+                    {
+                        "entity_id": "ent-1",
+                        "panel_id": "pan-1",
+                        "c_hand_mean": 0.90,
+                        "p_chibi": 0.0,
+                        "hands_free": True,
+                        "hand_object_overlap_evaluated": True,
+                    }
                 ]
             },
             txt_ocr_payload={
@@ -217,6 +265,7 @@ class TestVlmConsistencyFull07D(unittest.TestCase):
                                 "c_hand_mean": 0.85,
                                 "p_chibi": 0.0,
                                 "hands_free": True,
+                                "hand_object_overlap_evaluated": True,
                             }
                         ]
                     },
@@ -289,3 +338,18 @@ class TestVlmConsistencyFull07D(unittest.TestCase):
         recall = detected / len(traps)
         self.assertGreaterEqual(recall, 0.90)
         _ = Path
+
+    def test_pose_to_consistency_key_contract_has_no_unproduced_keys(self) -> None:
+        rt_dir = str(Path(__file__).resolve().parents[4] / "services" / "semantic-runtime")
+        if rt_dir not in sys.path:
+            sys.path.insert(0, rt_dir)
+        from semantic_rt.stages.dwpose import compute_character_pose_entry
+
+        entry = compute_character_pose_entry(
+            idx=0,
+            entity={"entity_id": "e0", "bbox": [0.1, 0.1, 0.5, 0.8], "face_bbox": [0.2, 0.1, 0.35, 0.22]},
+            kpts=[[0.5, 0.5, 0.9]] * 133,
+            tau_hand=0.50,
+        )
+        required_keys = {"c_hand_mean", "p_chibi", "hands_visible", "hands_free", "hand_object_overlap_evaluated"}
+        self.assertTrue(required_keys.issubset(entry.keys()))

@@ -34,6 +34,8 @@ import { checkSemanticEnabled, semanticApi } from "../../api/semantic";
 import { useAlert } from "../../hooks/useAlert";
 import { type BlurSettings, useMangaBlur } from "../../hooks/useMangaBlur";
 import { requestDesktopNotificationPermission } from "../../services/notificationService";
+import { LiveActivityDrawer } from "../activity/LiveActivityDrawer";
+import { LiveActivityPill } from "../activity/LiveActivityPill";
 import { DefaultPageSkeleton } from "../loading/PageSkeletons";
 import {
 	readStoredHintsEnabled,
@@ -323,8 +325,8 @@ export const Layout: React.FC = () => {
 				className={`flex-1 min-w-0 flex flex-col transition-[margin] duration-200 ${sidebarCollapsed ? "md:ml-[72px]" : "md:ml-64"} min-h-screen`}
 			>
 				{/* Header */}
-				<header className="h-16 bg-[var(--bg-card)] border-b border-[var(--border-primary)] px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20">
-					<div className="flex items-center gap-2">
+				<header className="h-16 bg-[var(--bg-card)] border-b border-[var(--border-primary)] px-2.5 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-20">
+					<div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
 						<button
 							type="button"
 							aria-label="Mở menu"
@@ -358,11 +360,12 @@ export const Layout: React.FC = () => {
 								<PanelLeftClose size={20} />
 							)}
 						</button>
-						<h2 className="font-spartan text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+						<h2 className="font-spartan text-base sm:text-lg font-semibold tracking-tight text-[var(--text-primary)] truncate">
 							Dashboard
 						</h2>
 					</div>
-					<div className="flex items-center space-x-4">
+					<div className="flex items-center gap-1 sm:gap-3 shrink-0">
+						<LiveActivityPill />
 						<ThemeToggle />
 						<button
 							onClick={() => setIsSettingsOpen(true)}
@@ -371,7 +374,7 @@ export const Layout: React.FC = () => {
 						>
 							<Settings size={20} />
 						</button>
-						<div className="h-8 w-px bg-[var(--border-primary)]" />
+						<div className="hidden sm:block h-8 w-px bg-[var(--border-primary)]" />
 						<div className="flex items-center space-x-2">
 							<div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] flex items-center justify-center text-white font-bold text-sm">
 								ME
@@ -712,6 +715,9 @@ export const Layout: React.FC = () => {
 					</form>
 				</div>
 			</ModalMotion>
+
+			{/* Global live telemetry & activity console drawer */}
+			<LiveActivityDrawer sidebarCollapsed={sidebarCollapsed} />
 
 			{/* Global floating download widget */}
 			<DownloadWidget />

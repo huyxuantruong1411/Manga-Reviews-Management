@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -19,6 +19,18 @@ class HitlNotFoundError(LookupError):
 
 class HitlConflictError(ValueError):
     """Raised on invalid/duplicate state transitions for an HITL item."""
+
+
+def _as_utc(val: Any) -> datetime | None:
+    if isinstance(val, datetime):
+        return val if val.tzinfo is not None else val.replace(tzinfo=timezone.utc)
+    if isinstance(val, str):
+        try:
+            dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+            return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+    return None
 
 
 def _serialize_hitl(doc: dict[str, Any], *, feature_doc: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -85,6 +97,8 @@ class HitlService:
                 "max_open": self.sem.hitl_max_open,
                 "queue_overflow": overflow_count > 0,
                 "queue_overflow_count": int(overflow_count),
+                "stale_held_count": 0,
+                "stale_threshold_days": 30,
                 "reasons_available": [],
             }
 
@@ -126,6 +140,20 @@ class HitlService:
                 for fdoc in await features.find({"_id": {"$in": foids}}).to_list(len(foids)):
                     feature_map[str(fdoc["_id"])] = fdoc
 
+        stale_cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+        stale_held_count = 0
+        for hdoc in await col.find({"status": "open"}, {"created_at": 1}).to_list(2000):
+            cdt = _as_utc(hdoc.get("created_at"))
+            if cdt is not None and cdt < stale_cutoff:
+                stale_held_count += 1
+        if features is not None and overflow_count > 0:
+            for fdoc in await features.find(
+                {"publish_state": "held", "queue_overflow": True}, {"produced_at": 1, "created_at": 1}
+            ).to_list(2000):
+                fdt = _as_utc(fdoc.get("created_at") or fdoc.get("produced_at"))
+                if fdt is not None and fdt < stale_cutoff:
+                    stale_held_count += 1
+
         return {
             "items": [
                 _serialize_hitl(
@@ -139,6 +167,8 @@ class HitlService:
             "max_open": int(self.sem.hitl_max_open),
             "queue_overflow": bool(open_count >= self.sem.hitl_max_open or overflow_count > 0),
             "queue_overflow_count": int(overflow_count),
+            "stale_held_count": int(stale_held_count),
+            "stale_threshold_days": 30,
             "reasons_available": reasons_available,
         }
 
@@ -572,3 +602,108 @@ class HitlService:
             else None
         )
         return _serialize_hitl(updated or {**item, "status": "open"}, feature_doc=fdoc)
+
+    async def drain_overflow_items(self, *, limit: int | None = None) -> dict[str, Any]:
+        """Promote oldest `queue_overflow=True` held features into `sf_hitl_items` up to `hitl_max_open` (`P-03`)."""
+        col = get_collection(self.db, "sf_hitl_items")
+        features = get_collection(self.db, "sf_features")
+        if col is None or features is None:
+            return {"drained_count": 0, "open_count": 0, "queue_overflow_count": 0}
+
+        open_count = int(await col.count_documents({"status": "open"}))
+        slots = max(0, int(self.sem.hitl_max_open) - open_count)
+        if limit is not None:
+            slots = min(slots, max(0, int(limit)))
+
+        drained = 0
+        if slots > 0:
+            overflow_docs = await features.find({"publish_state": "held", "queue_overflow": True}).to_list(500)
+            overflow_docs.sort(
+                key=lambda d: (
+                    _as_utc(d.get("produced_at") or d.get("created_at")) or datetime.max.replace(tzinfo=timezone.utc)
+                )
+            )
+            for fdoc in overflow_docs[:slots]:
+                q = fdoc.get("quality") or {}
+                payload = fdoc.get("payload") or {}
+                res = await self.ensure_held_item(
+                    hold_feature_id=str(fdoc["_id"]),
+                    stage_key=str(fdoc.get("stage_key") or "vlm.page"),
+                    page_uid=str(fdoc.get("page_uid") or fdoc.get("subject_id") or ""),
+                    manga_id=str(fdoc.get("manga_id") or ""),
+                    chapter_id=str(fdoc.get("chapter_id") or ""),
+                    reasons=list(q.get("flags") or ["held_for_review"]),
+                    escalation_tier=str(q.get("qa_gate_tier") or "T2_HITL"),
+                    claims=list(payload.get("claims") or []),
+                    speaker_links=list(payload.get("speaker_links") or []),
+                    contradictions=list(q.get("contradictions") or []),
+                )
+                if res.get("enqueued"):
+                    await features.update_one(
+                        {"_id": fdoc["_id"]},
+                        {
+                            "$set": {"queue_overflow": False},
+                            "$pull": {"quality.flags": "HITL_QUEUE_OVERFLOW"},
+                        },
+                    )
+                    drained += 1
+                elif res.get("queue_overflow"):
+                    break
+
+        new_open = int(await col.count_documents({"status": "open"}))
+        new_overflow = int(await features.count_documents({"publish_state": "held", "queue_overflow": True}))
+        return {
+            "drained_count": drained,
+            "open_count": new_open,
+            "queue_overflow_count": new_overflow,
+        }
+
+    async def bulk_resolve(
+        self,
+        *,
+        reason: str,
+        decision: Literal["accept", "reject"],
+        note: str = "",
+        actor: str = "reviewer",
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        """Resolve multiple open HITL items matching a reason and drain overflow items into freed slots (`P-03`)."""
+        col = get_collection(self.db, "sf_hitl_items")
+        reason_clean = str(reason or "").strip()
+        if col is None or not reason_clean:
+            return {
+                "resolved_count": 0,
+                "failed_ids": [],
+                "drained_overflow_count": 0,
+                "open_count": 0,
+                "queue_overflow_count": 0,
+            }
+
+        cap = max(1, min(500, int(limit)))
+        filt = {"status": "open", "$or": [{"reason": reason_clean}, {"reasons": reason_clean}]}
+        docs = await col.find(filt).sort("created_at", 1).to_list(cap)
+
+        resolved_count = 0
+        failed_ids: list[str] = []
+        note_text = note.strip() or f"Bulk {decision} ({reason_clean})"
+        for d in docs[:cap]:
+            iid = str(d["_id"])
+            try:
+                await self.resolve_item(
+                    iid,
+                    decision=decision,
+                    note=note_text,
+                    actor=actor,
+                )
+                resolved_count += 1
+            except (HitlNotFoundError, HitlConflictError):
+                failed_ids.append(iid)
+
+        drain = await self.drain_overflow_items()
+        return {
+            "resolved_count": resolved_count,
+            "failed_ids": failed_ids,
+            "drained_overflow_count": drain["drained_count"],
+            "open_count": drain["open_count"],
+            "queue_overflow_count": drain["queue_overflow_count"],
+        }
