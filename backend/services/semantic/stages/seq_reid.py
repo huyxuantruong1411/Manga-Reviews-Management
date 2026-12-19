@@ -12,6 +12,7 @@ from backend.services.semantic.stages.base import (
     UnitFailure,
     UnitResult,
     ValidationIssue,
+    normalize_stage_page_map,
     register_stage,
 )
 
@@ -54,18 +55,35 @@ class SeqReidStage:
         margin_threshold = float(cfg.get("margin_threshold", 0.05))
 
         for unit in units:
-            bundles = dict(unit.inputs.get("bun.assemble") or {})
-            dino_map = dict(unit.inputs.get("vis.dino") or {})
-            siglip_map = dict(unit.inputs.get("vis.siglip2") or {})
+            fallback_uid = str(unit.page_uid or unit.unit_id)
+            bundles = normalize_stage_page_map(
+                unit.inputs.get("bun.assemble"),
+                fallback_uid,
+                ("bundle", "entities", "characters", "panels", "bundle_id", "panel_count"),
+            )
+            dino_map = normalize_stage_page_map(
+                unit.inputs.get("vis.dino"),
+                fallback_uid,
+                ("entity_vectors", "panels", "model", "preproc"),
+            )
+            siglip_map = normalize_stage_page_map(
+                unit.inputs.get("vis.siglip2"),
+                fallback_uid,
+                ("entity_vectors", "panels", "model", "preproc"),
+            )
             seq_pages = list((unit.context or {}).get("sequence_pages") or [])
             ordered_uids = [str(p["page_uid"]) for p in seq_pages] if seq_pages else sorted(bundles.keys())
 
             entities: list[dict[str, Any]] = []
             for p_idx, uid in enumerate(ordered_uids):
-                raw_b = bundles.get(uid) or {}
-                b = raw_b.get("bundle") if isinstance(raw_b.get("bundle"), dict) else raw_b
-                dino_ents = dict((dino_map.get(uid) or {}).get("entity_vectors") or {})
-                sig_ents = dict((siglip_map.get(uid) or {}).get("entity_vectors") or {})
+                raw_b = bundles.get(uid)
+                raw_b = raw_b if isinstance(raw_b, dict) else {}
+                nested_b = raw_b.get("bundle")
+                b = nested_b if isinstance(nested_b, dict) else raw_b
+                dino_doc = dino_map.get(uid)
+                sig_doc = siglip_map.get(uid)
+                dino_ents = dict(dino_doc.get("entity_vectors") or {}) if isinstance(dino_doc, dict) else {}
+                sig_ents = dict(sig_doc.get("entity_vectors") or {}) if isinstance(sig_doc, dict) else {}
 
                 for ent in b.get("entities") or b.get("characters") or []:
                     if not isinstance(ent, dict):

@@ -15,7 +15,8 @@ from semantic_rt.stages._common import get_cuda_vram_mb, get_or_load_session, is
 
 
 def _compute_depth_tiers(depth_arr: np.ndarray, *, panel_id: str) -> dict[str, Any]:
-    arr = np.asarray(depth_arr, dtype=np.float32)
+    raw = np.asarray(depth_arr, dtype=np.float32)
+    arr = raw[np.isfinite(raw)]
     if arr.size == 0:
         return {
             "panel_id": panel_id,
@@ -29,6 +30,8 @@ def _compute_depth_tiers(depth_arr: np.ndarray, *, panel_id: str) -> dict[str, A
     dmin = float(np.min(arr))
     dmax = float(np.max(arr))
     span = dmax - dmin
+    if not np.isfinite(span):
+        span = 0.0
     if span > 1e-6:
         norm = (arr - dmin) / span
     else:
@@ -105,16 +108,30 @@ class _DepthAnythingHfSession:
     def infer_crop(self, rgb_crop: np.ndarray) -> np.ndarray:
         torch = self.torch
         pil = self.Image.fromarray(rgb_crop).convert("RGB")
-        inputs = self.processor(images=pil, return_tensors="pt").to(self.device)
-        if "pixel_values" in inputs:
-            inputs["pixel_values"] = inputs["pixel_values"].to(dtype=self.dtype)
-        with torch.inference_mode():
-            out = self.model(**inputs)
-            pred = out.predicted_depth
-            if pred.ndim == 2:
-                pred = pred.unsqueeze(0)
-            arr = pred.float().cpu().numpy()
-        return np.squeeze(arr).astype(np.float32)
+        base_inputs = self.processor(images=pil, return_tensors="pt")
+
+        def _forward(run_dtype: Any) -> np.ndarray:
+            dev_inputs = base_inputs.to(self.device)
+            if "pixel_values" in dev_inputs:
+                dev_inputs["pixel_values"] = dev_inputs["pixel_values"].to(dtype=run_dtype)
+            with torch.inference_mode():
+                out = self.model(**dev_inputs)
+                pred = out.predicted_depth
+                if pred.ndim == 2:
+                    pred = pred.unsqueeze(0)
+                return np.squeeze(pred.float().cpu().numpy()).astype(np.float32)
+
+        arr = _forward(self.dtype)
+        # FP16 on Turing (GTX 1660 Ti) can overflow to NaN/Inf on extreme-contrast crops; retry in FP32.
+        if not np.all(np.isfinite(arr)) and self.dtype == torch.float16:
+            try:
+                self.model.to(dtype=torch.float32)
+                arr = _forward(torch.float32)
+            finally:
+                self.model.to(dtype=self.dtype)
+        if not np.all(np.isfinite(arr)):
+            arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
+        return arr
 
 
 def _open_depth_session(model_dir: str, *, device_pref: str = "auto") -> Any:

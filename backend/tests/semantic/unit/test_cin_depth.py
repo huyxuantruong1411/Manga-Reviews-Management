@@ -92,3 +92,44 @@ class TestCinDepth(unittest.IsolatedAsyncioTestCase):
         p0 = res.payload["panels"][0]
         total = p0["foreground_ratio"] + p0["midground_ratio"] + p0["background_ratio"]
         self.assertAlmostEqual(total, 1.0, delta=0.02)
+
+    def test_compute_panel_depth_tiers_sanitizes_non_finite_values(self) -> None:
+        import math
+
+        import numpy as np
+
+        from backend.services.semantic.stages.cin_depth import compute_panel_depth_tiers
+
+        mixed = np.array([[np.nan, 0.9], [np.inf, 0.1], [-np.inf, 0.5]], dtype=np.float32)
+        t_mixed = compute_panel_depth_tiers(depth_grid=mixed, panel_id="p-nan-mix")
+        for key in (
+            "foreground_ratio",
+            "midground_ratio",
+            "background_ratio",
+            "mean_depth",
+            "depth_range",
+            "layer_separation_score",
+        ):
+            self.assertTrue(math.isfinite(float(t_mixed[key])), f"{key} must be finite")
+        self.assertAlmostEqual(
+            t_mixed["foreground_ratio"] + t_mixed["midground_ratio"] + t_mixed["background_ratio"],
+            1.0,
+            places=3,
+        )
+
+        all_nan = np.full((3, 3), np.nan, dtype=np.float32)
+        t_all = compute_panel_depth_tiers(depth_grid=all_nan, panel_id="p-nan-all")
+        for key in (
+            "foreground_ratio",
+            "midground_ratio",
+            "background_ratio",
+            "mean_depth",
+            "depth_range",
+            "layer_separation_score",
+        ):
+            self.assertTrue(math.isfinite(float(t_all[key])), f"{key} must be finite on all-NaN grid")
+        self.assertAlmostEqual(
+            t_all["foreground_ratio"] + t_all["midground_ratio"] + t_all["background_ratio"],
+            1.0,
+            places=3,
+        )

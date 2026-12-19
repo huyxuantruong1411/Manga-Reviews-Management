@@ -1,20 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	AlertCircle,
-	Check,
-	Copy,
 	Download,
 	FileJson,
+	FilterX,
 	PackagePlus,
 	RefreshCw,
 } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { semanticApi } from "@/api/semantic";
 import { ActionFeedbackBanner } from "@/components/semantic/ActionFeedbackBanner";
-import { Badge } from "@/components/ui/badge";
+import { ExportCard } from "@/components/semantic/exports/ExportCard";
+import {
+	type ExportCoordFilter,
+	type ExportFormatFilter,
+	type ExportSortMode,
+	type ExportStatusFilter,
+	ExportToolbar,
+} from "@/components/semantic/exports/ExportToolbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
 	Select,
 	SelectContent,
@@ -24,7 +31,39 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useActionFeedback } from "@/hooks/useActionFeedback";
-import type { CoordMode, ExportFormat } from "@/types/semantic";
+import { formatViNumber } from "@/lib/semanticFormat";
+import type {
+	CoordMode,
+	ExportFormat,
+	SemanticExportItem,
+	SemanticExportState,
+} from "@/types/semantic";
+
+function resolveEffectiveState(exp: SemanticExportItem): SemanticExportState {
+	if (exp.effective_state) return exp.effective_state;
+	if (exp.is_expired) return "expired";
+	const ms = Date.parse(exp.expires_at);
+	if (
+		!Number.isNaN(ms) &&
+		ms < Date.now() &&
+		(exp.state === "completed" || exp.state === "partial")
+	) {
+		return "expired";
+	}
+	return exp.state;
+}
+
+function resolveTotalBytes(exp: SemanticExportItem): number {
+	if (typeof exp.total_bytes === "number" && exp.total_bytes >= 0) {
+		return exp.total_bytes;
+	}
+	return exp.files.reduce((sum, f) => sum + (f.bytes || 0), 0);
+}
+
+function getCreatedMs(exp: SemanticExportItem): number {
+	const ms = Date.parse(exp.created_at);
+	return Number.isNaN(ms) ? 0 : ms;
+}
 
 export const ExportsTab: React.FC = () => {
 	const queryClient = useQueryClient();
@@ -33,7 +72,16 @@ export const ExportsTab: React.FC = () => {
 	const [selectedJobId, setSelectedJobId] = useState("");
 	const [format, setFormat] = useState<ExportFormat>("jsonl");
 	const [coords, setCoords] = useState<CoordMode>("normalized");
+	const [createNote, setCreateNote] = useState("");
 	const [copiedExportId, setCopiedExportId] = useState<string | null>(null);
+	const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
+
+	const [searchQuery, setSearchQuery] = useState("");
+	const [statusFilter, setStatusFilter] = useState<ExportStatusFilter>("all");
+	const [formatFilter, setFormatFilter] = useState<ExportFormatFilter>("all");
+	const [coordFilter, setCoordFilter] = useState<ExportCoordFilter>("all");
+	const [sortMode, setSortMode] = useState<ExportSortMode>("newest");
+
 	const feedback = useActionFeedback();
 
 	const exportsQuery = useQuery({
@@ -56,16 +104,21 @@ export const ExportsTab: React.FC = () => {
 
 	const createMutation = useMutation({
 		mutationFn: async () => {
+			const trimmedNote = createNote.trim();
 			return semanticApi.createExport({
 				set_id: sourceType === "set" ? effSetId : undefined,
 				job_id: sourceType === "job" ? effJobId : undefined,
 				format,
 				coords,
+				note: trimmedNote || undefined,
 			});
 		},
-		onSuccess: () => {
+		onSuccess: (created) => {
+			setCreateNote("");
 			void queryClient.invalidateQueries({ queryKey: ["semantic", "exports"] });
-			feedback.notifySuccess("Đã đóng gói dữ liệu xuất bản thành công.");
+			feedback.notifySuccess(
+				`Đã tạo gói xuất bản ${created.export_id} (${formatViNumber(created.record_count)} bản ghi).`,
+			);
 		},
 		onError: (err) => {
 			feedback.notifyError(err, "Không thể tạo gói xuất bản dữ liệu.", () =>
@@ -74,17 +127,145 @@ export const ExportsTab: React.FC = () => {
 		},
 	});
 
-	const handleCopyManifest = async (
-		exportId: string,
-		manifest: Record<string, unknown>,
-	) => {
-		try {
-			await navigator.clipboard.writeText(JSON.stringify(manifest, null, 2));
-			setCopiedExportId(exportId);
-			setTimeout(() => setCopiedExportId(null), 1800);
-		} catch {
-			// Ignore clipboard permission failure
-		}
+	const updateNoteMutation = useMutation({
+		mutationFn: async (vars: { exportId: string; note: string | null }) => {
+			setSavingNoteId(vars.exportId);
+			return semanticApi.updateExportNote(vars.exportId, vars.note);
+		},
+		onSuccess: (updated) => {
+			void queryClient.invalidateQueries({ queryKey: ["semantic", "exports"] });
+			feedback.notifySuccess(
+				updated.note
+					? `Đã lưu ghi chú cho gói ${updated.export_id}.`
+					: `Đã xóa ghi chú của gói ${updated.export_id}.`,
+			);
+		},
+		onError: (err, vars) => {
+			feedback.notifyError(
+				err,
+				`Không thể lưu ghi chú cho gói ${vars.exportId}.`,
+				() => updateNoteMutation.mutateAsync(vars),
+			);
+		},
+		onSettled: () => {
+			setSavingNoteId(null);
+		},
+	});
+
+	const handleCopyManifest = useCallback(
+		async (exportId: string, manifest: Record<string, unknown>) => {
+			try {
+				await navigator.clipboard.writeText(JSON.stringify(manifest, null, 2));
+				setCopiedExportId(exportId);
+				setTimeout(() => setCopiedExportId(null), 1800);
+			} catch {
+				// Ignore clipboard permission failure
+			}
+		},
+		[],
+	);
+
+	const handleSaveNote = useCallback(
+		async (exportId: string, note: string | null) => {
+			await updateNoteMutation.mutateAsync({ exportId, note });
+		},
+		[updateNoteMutation],
+	);
+
+	const allExports = exportsQuery.data?.items ?? [];
+
+	const { latestExport, completedCount, issueCount, expiredCount } =
+		useMemo(() => {
+			let newest: SemanticExportItem | null = null;
+			let newestMs = -1;
+			let completed = 0;
+			let issues = 0;
+			let expired = 0;
+
+			for (const exp of allExports) {
+				const st = resolveEffectiveState(exp);
+				if (st === "completed") completed += 1;
+				else if (st === "partial" || st === "failed") issues += 1;
+				else if (st === "expired") expired += 1;
+
+				const ms = getCreatedMs(exp);
+				if (newest === null || ms > newestMs) {
+					newest = exp;
+					newestMs = ms;
+				}
+			}
+
+			return {
+				latestExport: newest,
+				completedCount: completed,
+				issueCount: issues,
+				expiredCount: expired,
+			};
+		}, [allExports]);
+
+	const filteredExports = useMemo(() => {
+		const q = searchQuery.trim().toLowerCase();
+		const list = allExports.filter((exp) => {
+			const st = resolveEffectiveState(exp);
+			if (statusFilter !== "all" && st !== statusFilter) return false;
+			if (formatFilter !== "all" && exp.format !== formatFilter) return false;
+			if (coordFilter !== "all" && exp.coords !== coordFilter) return false;
+			if (!q) return true;
+
+			const src = exp.source ?? {};
+			const haystack = [
+				exp.export_id,
+				exp.note ?? "",
+				exp.error ?? "",
+				exp.source_label ?? "",
+				typeof src.name === "string" ? src.name : "",
+				typeof src.set_id === "string" ? src.set_id : "",
+				typeof src.job_id === "string" ? src.job_id : "",
+				...(exp.manga_titles ?? []),
+				...exp.files.map((f) => f.name),
+			]
+				.join(" ")
+				.toLowerCase();
+			return haystack.includes(q);
+		});
+
+		const sorted = [...list];
+		sorted.sort((a, b) => {
+			if (sortMode === "oldest") return getCreatedMs(a) - getCreatedMs(b);
+			if (sortMode === "records_desc")
+				return (
+					b.record_count - a.record_count || getCreatedMs(b) - getCreatedMs(a)
+				);
+			if (sortMode === "size_desc")
+				return (
+					resolveTotalBytes(b) - resolveTotalBytes(a) ||
+					getCreatedMs(b) - getCreatedMs(a)
+				);
+			return getCreatedMs(b) - getCreatedMs(a);
+		});
+		return sorted;
+	}, [
+		allExports,
+		searchQuery,
+		statusFilter,
+		formatFilter,
+		coordFilter,
+		sortMode,
+	]);
+
+	const hasActiveFilters =
+		searchQuery.trim().length > 0 ||
+		statusFilter !== "all" ||
+		formatFilter !== "all" ||
+		coordFilter !== "all" ||
+		sortMode !== "newest";
+
+	const handleResetFilters = () => {
+		setSearchQuery("");
+		setStatusFilter("all");
+		setFormatFilter("all");
+		setCoordFilter("all");
+		setSortMode("newest");
 	};
 
 	const canCreate =
@@ -101,6 +282,7 @@ export const ExportsTab: React.FC = () => {
 				onTriggerUndo={() => void feedback.triggerUndo()}
 				onDismissUndo={feedback.dismissUndo}
 			/>
+
 			{/* Export Builder */}
 			<Card>
 				<CardHeader className="pb-3">
@@ -124,7 +306,7 @@ export const ExportsTab: React.FC = () => {
 							>
 								<SelectTrigger
 									aria-label="Loại nguồn xuất bản"
-									className="w-full min-w-0"
+									className="w-full min-w-0 cursor-pointer"
 								>
 									<SelectValue />
 								</SelectTrigger>
@@ -143,7 +325,7 @@ export const ExportsTab: React.FC = () => {
 								<Select value={effSetId} onValueChange={setSelectedSetId}>
 									<SelectTrigger
 										aria-label="Chọn tập trang để xuất"
-										className="w-full min-w-0"
+										className="w-full min-w-0 cursor-pointer"
 									>
 										<SelectValue placeholder="Chưa có tập trang" />
 									</SelectTrigger>
@@ -159,7 +341,7 @@ export const ExportsTab: React.FC = () => {
 								<Select value={effJobId} onValueChange={setSelectedJobId}>
 									<SelectTrigger
 										aria-label="Chọn job để xuất"
-										className="w-full min-w-0"
+										className="w-full min-w-0 cursor-pointer"
 									>
 										<SelectValue placeholder="Chưa có job" />
 									</SelectTrigger>
@@ -184,7 +366,7 @@ export const ExportsTab: React.FC = () => {
 							>
 								<SelectTrigger
 									aria-label="Định dạng gói xuất bản"
-									className="w-full min-w-0"
+									className="w-full min-w-0 cursor-pointer"
 								>
 									<SelectValue />
 								</SelectTrigger>
@@ -210,7 +392,7 @@ export const ExportsTab: React.FC = () => {
 							>
 								<SelectTrigger
 									aria-label="Hệ tọa độ xuất bản"
-									className="w-full min-w-0"
+									className="w-full min-w-0 cursor-pointer"
 								>
 									<SelectValue />
 								</SelectTrigger>
@@ -223,10 +405,28 @@ export const ExportsTab: React.FC = () => {
 						</div>
 					</div>
 
-					<div className="flex justify-end">
+					<div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+						<div className="space-y-1 flex-1 min-w-0">
+							<label
+								htmlFor="export-create-note"
+								className="text-xs font-medium text-muted-foreground"
+							>
+								Ghi chú (tùy chọn)
+							</label>
+							<Input
+								id="export-create-note"
+								aria-label="Ghi chú khi tạo gói xuất"
+								value={createNote}
+								onChange={(e) => setCreateNote(e.target.value)}
+								maxLength={500}
+								placeholder="VD: Đợt xuất sau khi sửa seq.reid, dùng để train..."
+								className="w-full min-w-0"
+							/>
+						</div>
 						<Button
 							type="button"
 							disabled={!canCreate}
+							className="cursor-pointer disabled:cursor-not-allowed shrink-0"
 							onClick={() => createMutation.mutate()}
 						>
 							<Download className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -258,13 +458,17 @@ export const ExportsTab: React.FC = () => {
 						<p className="text-sm text-muted-foreground">
 							Không tải được danh sách gói xuất bản.
 						</p>
-						<Button type="button" onClick={() => void exportsQuery.refetch()}>
+						<Button
+							type="button"
+							className="cursor-pointer"
+							onClick={() => void exportsQuery.refetch()}
+						>
 							<RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
 							Thử lại
 						</Button>
 					</CardContent>
 				</Card>
-			) : (exportsQuery.data?.items.length ?? 0) === 0 ? (
+			) : allExports.length === 0 ? (
 				<Card>
 					<CardContent className="py-10 text-center space-y-2">
 						<FileJson
@@ -279,79 +483,67 @@ export const ExportsTab: React.FC = () => {
 					</CardContent>
 				</Card>
 			) : (
-				<div className="space-y-3">
-					{exportsQuery.data?.items.map((exp) => (
-						<Card key={exp.export_id}>
-							<CardContent className="py-4 space-y-3">
-								<div className="flex flex-wrap items-center justify-between gap-2">
-									<div className="flex flex-wrap items-center gap-2">
-										<span className="font-mono text-sm font-semibold">
-											{exp.export_id}
-										</span>
-										<Badge variant="secondary">
-											{exp.record_count} bản ghi
-										</Badge>
-										<Badge variant="outline">Tọa độ: {exp.coords}</Badge>
-									</div>
-									<Button
-										type="button"
-										size="sm"
-										variant="outline"
-										onClick={() =>
-											void handleCopyManifest(exp.export_id, exp.manifest)
-										}
-									>
-										{copiedExportId === exp.export_id ? (
-											<>
-												<Check
-													className="mr-1.5 h-3.5 w-3.5 text-success"
-													aria-hidden="true"
-												/>
-												Đã sao chép
-											</>
-										) : (
-											<>
-												<Copy
-													className="mr-1.5 h-3.5 w-3.5"
-													aria-hidden="true"
-												/>
-												Sao chép manifest.json
-											</>
-										)}
-									</Button>
-								</div>
+				<div className="space-y-4">
+					<ExportToolbar
+						totalCount={allExports.length}
+						filteredCount={filteredExports.length}
+						completedCount={completedCount}
+						issueCount={issueCount}
+						expiredCount={expiredCount}
+						latestExport={latestExport}
+						searchQuery={searchQuery}
+						statusFilter={statusFilter}
+						formatFilter={formatFilter}
+						coordFilter={coordFilter}
+						sortMode={sortMode}
+						hasActiveFilters={hasActiveFilters}
+						isFetching={exportsQuery.isFetching}
+						onSearchChange={setSearchQuery}
+						onStatusChange={setStatusFilter}
+						onFormatChange={setFormatFilter}
+						onCoordChange={setCoordFilter}
+						onSortChange={setSortMode}
+						onResetFilters={handleResetFilters}
+						onRefresh={() => void exportsQuery.refetch()}
+					/>
 
-								<div className="flex flex-wrap gap-2">
-									{exp.files.map((file) => (
-										<Button
-											key={file.name}
-											type="button"
-											size="sm"
-											variant="secondary"
-											asChild
-										>
-											<a
-												href={semanticApi.getExportDownloadUrl(
-													exp.export_id,
-													file.name,
-												)}
-												download={file.name}
-											>
-												<Download
-													className="mr-1.5 h-3.5 w-3.5"
-													aria-hidden="true"
-												/>
-												<span>
-													{file.name} ({file.bytes} B •{" "}
-													{file.sha256.slice(0, 8)}…)
-												</span>
-											</a>
-										</Button>
-									))}
-								</div>
+					{filteredExports.length === 0 ? (
+						<Card>
+							<CardContent className="py-10 text-center space-y-3">
+								<FileJson
+									className="mx-auto h-8 w-8 text-muted-foreground"
+									aria-hidden="true"
+								/>
+								<p className="text-sm font-medium">
+									Không tìm thấy gói xuất phù hợp với bộ lọc
+								</p>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									className="cursor-pointer"
+									onClick={handleResetFilters}
+								>
+									<FilterX className="mr-1.5 h-3.5 w-3.5" aria-hidden={true} />
+									Xóa bộ lọc
+								</Button>
 							</CardContent>
 						</Card>
-					))}
+					) : (
+						<div className="space-y-3">
+							{filteredExports.map((exp) => (
+								<ExportCard
+									key={exp.export_id}
+									exp={exp}
+									isLatest={latestExport?.export_id === exp.export_id}
+									isCopied={copiedExportId === exp.export_id}
+									isSavingNote={savingNoteId === exp.export_id}
+									onCopyManifest={handleCopyManifest}
+									onSaveNote={handleSaveNote}
+								/>
+							))}
+						</div>
+					)}
 				</div>
 			)}
 		</div>

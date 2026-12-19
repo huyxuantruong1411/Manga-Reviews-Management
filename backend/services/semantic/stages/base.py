@@ -259,3 +259,22 @@ def validate_unit_result(result: UnitResult, *, enforce_payload_size: bool = Tru
                 )
 
     return issues
+
+
+def normalize_stage_page_map(
+    raw_input: Any,
+    page_uid: str | None,
+    single_page_keys: tuple[str, ...],
+) -> dict[str, dict[str, Any]]:
+    """Normalize upstream input into `{page_uid: payload_dict}` for both chapter maps and single-page executor inputs."""
+    if not isinstance(raw_input, dict) or not raw_input:
+        return {}
+    uid_key = str(page_uid or "page")
+    if uid_key in raw_input and isinstance(raw_input[uid_key], dict):
+        return {str(k): v for k, v in raw_input.items() if isinstance(v, dict)}
+    is_single = any(k in raw_input for k in single_page_keys) or any(
+        not isinstance(v, dict) for v in raw_input.values()
+    )
+    if is_single:
+        return {uid_key: raw_input}
+    return {str(k): v for k, v in raw_input.items() if isinstance(v, dict)}

@@ -778,6 +778,154 @@ class PageRecordAndExportService:
             "reason": reason,
         }
 
+    @staticmethod
+    def _normalize_export_note(note: str | None) -> str | None:
+        cleaned = (note or "").strip()[:500]
+        return cleaned or None
+
+    @staticmethod
+    def _derive_source_label(source_meta: Any) -> str | None:
+        if not isinstance(source_meta, dict):
+            return None
+        name = source_meta.get("name")
+        if isinstance(name, str) and name.strip():
+            return name.strip()
+        for key in ("set_id", "job_id"):
+            val = source_meta.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+        return None
+
+    @staticmethod
+    def _extract_source_manga_ids(source_meta: Any) -> list[str]:
+        if not isinstance(source_meta, dict):
+            return []
+        found: list[str] = []
+        seen: set[str] = set()
+
+        def _add(val: Any) -> None:
+            if isinstance(val, str):
+                s = val.strip()
+                if s and s not in seen:
+                    seen.add(s)
+                    found.append(s)
+
+        spec = source_meta.get("spec")
+        if isinstance(spec, dict):
+            includes = spec.get("includes")
+            if isinstance(includes, list):
+                for inc in includes:
+                    if isinstance(inc, dict) and isinstance(inc.get("manga_ids"), list):
+                        for mid in inc["manga_ids"]:
+                            _add(mid)
+        snapshot = source_meta.get("selection_snapshot")
+        if isinstance(snapshot, dict) and isinstance(snapshot.get("manga_ids"), list):
+            for mid in snapshot["manga_ids"]:
+                _add(mid)
+        return found
+
+    @staticmethod
+    def _parse_utc_datetime(value: Any) -> datetime | None:
+        if isinstance(value, datetime):
+            return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+        if isinstance(value, str) and value.strip():
+            try:
+                dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+                return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+            except ValueError:
+                return None
+        return None
+
+    async def _resolve_manga_titles(self, manga_ids: set[str]) -> dict[str, str]:
+        if not manga_ids:
+            return {}
+        mangas_col = get_collection(self.db, "mangas")
+        if mangas_col is None:
+            return {}
+        query_ids: list[Any] = []
+        for mid in manga_ids:
+            query_ids.append(mid)
+            if ObjectId.is_valid(mid):
+                query_ids.append(ObjectId(mid))
+        titles: dict[str, str] = {}
+        try:
+            docs = await mangas_col.find({"_id": {"$in": query_ids}}, {"title": 1}).to_list(length=len(query_ids) + 10)
+            for doc in docs:
+                title = doc.get("title")
+                if isinstance(title, str) and title.strip():
+                    titles[str(doc["_id"])] = title.strip()
+        except Exception:
+            return titles
+        return titles
+
+    async def _enrich_export_docs(self, docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not docs:
+            return []
+        now = datetime.now(timezone.utc)
+        cleaned_docs = [_clean_bson(d) for d in docs]
+
+        missing_manga_ids: set[str] = set()
+        for doc in cleaned_docs:
+            existing_titles = doc.get("manga_titles")
+            if not isinstance(existing_titles, list) or not existing_titles:
+                for mid in self._extract_source_manga_ids(doc.get("source")):
+                    missing_manga_ids.add(mid)
+        title_map = await self._resolve_manga_titles(missing_manga_ids) if missing_manga_ids else {}
+
+        enriched: list[dict[str, Any]] = []
+        for doc in cleaned_docs:
+            files = doc.get("files") if isinstance(doc.get("files"), list) else []
+            raw_total = doc.get("total_bytes")
+            if isinstance(raw_total, int) and raw_total >= 0:
+                total_bytes = raw_total
+            else:
+                total_bytes = sum(int(f.get("bytes") or 0) for f in files if isinstance(f, dict))
+
+            exp_dt = self._parse_utc_datetime(doc.get("expires_at"))
+            is_expired = bool(exp_dt is not None and exp_dt < now)
+            raw_state = doc.get("state")
+            state = raw_state if isinstance(raw_state, str) and raw_state.strip() else "completed"
+            effective_state = "expired" if is_expired and state in {"completed", "partial"} else state
+
+            raw_source_label = doc.get("source_label")
+            source_label = (
+                raw_source_label.strip()
+                if isinstance(raw_source_label, str) and raw_source_label.strip()
+                else self._derive_source_label(doc.get("source"))
+            )
+
+            existing_titles = doc.get("manga_titles")
+            if isinstance(existing_titles, list) and existing_titles:
+                manga_titles = [t for t in existing_titles if isinstance(t, str) and t.strip()]
+            else:
+                manga_titles = []
+                seen_titles: set[str] = set()
+                for mid in self._extract_source_manga_ids(doc.get("source")):
+                    t = title_map.get(mid)
+                    if t and t not in seen_titles:
+                        seen_titles.add(t)
+                        manga_titles.append(t)
+
+            rec_count = doc.get("record_count")
+            record_count = rec_count if isinstance(rec_count, int) else 0
+            req_raw = doc.get("requested_count")
+            requested_count = req_raw if isinstance(req_raw, int) else record_count
+            miss_raw = doc.get("missing_count")
+            missing_count = miss_raw if isinstance(miss_raw, int) else 0
+
+            doc["total_bytes"] = total_bytes
+            doc["is_expired"] = is_expired
+            doc["effective_state"] = effective_state
+            doc["source_label"] = source_label
+            doc["manga_titles"] = manga_titles
+            doc["note"] = doc.get("note") if isinstance(doc.get("note"), str) else None
+            doc["error"] = doc.get("error") if isinstance(doc.get("error"), str) else None
+            doc["requested_count"] = requested_count
+            doc["missing_count"] = missing_count
+            enriched.append(doc)
+
+        return enriched
+
     async def create_export(
         self,
         *,
@@ -787,6 +935,7 @@ class PageRecordAndExportService:
         stages: list[str] | None = None,
         coords: CoordMode = "normalized",
         include_vectors: bool = False,
+        note: str | None = None,
     ) -> dict[str, Any]:
         """Build JSONL (+ optional NPY) package & `manifest.json` in MinIO `semantic/exports/{id}/` (`09 §7`)."""
         if not set_id and not job_id:
@@ -802,6 +951,7 @@ class PageRecordAndExportService:
                 status_code=422,
             )
 
+        clean_note = self._normalize_export_note(note)
         page_uids: list[str] = []
         source_meta: dict[str, Any] = {}
         if set_id:
@@ -841,6 +991,8 @@ class PageRecordAndExportService:
 
         records: list[dict[str, Any]] = []
         jsonl_lines: list[str] = []
+        record_manga_ids: list[str] = []
+        seen_rec_mids: set[str] = set()
         for uid in page_uids:
             try:
                 rec = await self.assemble_page_record(
@@ -851,8 +1003,36 @@ class PageRecordAndExportService:
                 )
                 records.append(rec)
                 jsonl_lines.append(json.dumps(rec, ensure_ascii=False, separators=(",", ":")))
+                mid = (rec.get("page") or {}).get("manga_id")
+                if isinstance(mid, str) and mid.strip() and mid not in seen_rec_mids:
+                    seen_rec_mids.add(mid)
+                    record_manga_ids.append(mid)
             except SemanticRecordNotFoundError:
                 continue
+
+        requested_count = len(page_uids)
+        missing_count = max(0, requested_count - len(jsonl_lines))
+        if len(jsonl_lines) == 0:
+            export_state = "failed"
+            export_error: str | None = "Nguồn xuất không có trang hợp lệ nào để đóng gói."
+        elif missing_count > 0:
+            export_state = "partial"
+            export_error = f"Thiếu {missing_count}/{requested_count} trang khi đóng gói dữ liệu."
+        else:
+            export_state = "completed"
+            export_error = None
+
+        manga_id_candidates = set(record_manga_ids) or set(self._extract_source_manga_ids(source_meta))
+        title_map = await self._resolve_manga_titles(manga_id_candidates)
+        ordered_mids = record_manga_ids or self._extract_source_manga_ids(source_meta)
+        manga_titles: list[str] = []
+        seen_titles: set[str] = set()
+        for mid in ordered_mids:
+            title = title_map.get(mid)
+            if title and title not in seen_titles:
+                seen_titles.add(title)
+                manga_titles.append(title)
+        source_label = self._derive_source_label(source_meta)
 
         files_meta: list[dict[str, Any]] = []
         if export_format == "parquet":
@@ -915,6 +1095,10 @@ class PageRecordAndExportService:
             "coords": coords,
             "stages_filter": stages,
             "record_count": len(jsonl_lines),
+            "requested_count": requested_count,
+            "missing_count": missing_count,
+            "note": clean_note,
+            "manga_titles": manga_titles,
             "source": source_meta,
             "files": files_meta,
             "model_registry_snapshot": _clean_bson(model_records),
@@ -940,39 +1124,64 @@ class PageRecordAndExportService:
                 "content_type": "application/json",
             },
         ]
+        total_bytes = sum(int(f.get("bytes") or 0) for f in stored_files)
 
         export_doc = {
             "export_id": export_id,
             "source": source_meta,
+            "source_label": source_label,
+            "manga_titles": manga_titles,
             "format": export_format,
             "coords": coords,
             "record_count": len(jsonl_lines),
+            "requested_count": requested_count,
+            "missing_count": missing_count,
             "files": stored_files,
+            "total_bytes": total_bytes,
             "manifest": manifest,
-            "state": "completed",
+            "note": clean_note,
+            "error": export_error,
+            "state": export_state,
             "created_at": now,
+            "updated_at": now,
             "expires_at": expires_at,
         }
         exports_col = get_collection(self.db, "sf_exports")
         if exports_col is not None:
             await exports_col.insert_one(dict(export_doc))
 
-        return _clean_bson(export_doc)
+        return (await self._enrich_export_docs([export_doc]))[0]
 
     async def list_exports(self, *, limit: int = 50) -> dict[str, Any]:
         exports_col = get_collection(self.db, "sf_exports")
         if exports_col is None:
             return {"items": [], "total": 0}
         docs = await exports_col.find({}).sort("created_at", -1).limit(limit).to_list(length=limit)
-        cleaned = [_clean_bson(d) for d in docs]
-        return {"items": cleaned, "total": len(cleaned)}
+        enriched = await self._enrich_export_docs(docs)
+        return {"items": enriched, "total": len(enriched)}
 
     async def get_export(self, export_id: str) -> dict[str, Any]:
         exports_col = get_collection(self.db, "sf_exports")
         doc = await exports_col.find_one({"export_id": export_id}) if exports_col is not None else None
         if doc is None:
             raise SemanticRecordNotFoundError(f"Export '{export_id}' not found")
-        return _clean_bson(doc)
+        return (await self._enrich_export_docs([doc]))[0]
+
+    async def update_export_note(self, export_id: str, *, note: str | None) -> dict[str, Any]:
+        exports_col = get_collection(self.db, "sf_exports")
+        doc = await exports_col.find_one({"export_id": export_id}) if exports_col is not None else None
+        if doc is None or exports_col is None:
+            raise SemanticRecordNotFoundError(f"Export '{export_id}' not found")
+        clean_note = self._normalize_export_note(note)
+        now = datetime.now(timezone.utc)
+        await exports_col.update_one(
+            {"export_id": export_id},
+            {"$set": {"note": clean_note, "updated_at": now}},
+        )
+        updated = dict(doc)
+        updated["note"] = clean_note
+        updated["updated_at"] = now
+        return (await self._enrich_export_docs([updated]))[0]
 
     async def download_export_file(self, export_id: str, file_name: str) -> tuple[bytes, str, str]:
         safe_name = _validate_safe_export_filename(file_name)

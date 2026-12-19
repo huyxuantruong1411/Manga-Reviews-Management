@@ -221,3 +221,108 @@ class TestSeqReid(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.payload["cannot_link_violations"], 0)
         self.assertEqual(res.payload["entity_count"], 2)
         self.assertEqual(res.payload["entity_to_cluster"]["e1"], res.payload["entity_to_cluster"]["e2"])
+
+    async def test_sequence_stages_handle_single_page_executor_payloads(self) -> None:
+        """All 5 seq.* stages must accept single-page SemanticJobExecutor input payloads without crashing."""
+        from backend.services.semantic.stages import ensure_builtin_stages_registered
+        from backend.services.semantic.stages.base import get_stage_runner
+
+        ensure_builtin_stages_registered()
+        puid = "page-uid-single-1"
+        single_bundle = {
+            "bundle_id": "b1",
+            "panel_count": 1,
+            "balloon_count": 1,
+            "text_count": 1,
+            "bundle": {
+                "panels": [{"panel_id": "p0", "bbox": [0.1, 0.1, 0.9, 0.9]}],
+                "entities": [{"entity_id": "ent-1", "panel_id": "p0", "bbox": [0.2, 0.2, 0.5, 0.6]}],
+            },
+        }
+        single_dino = {"panels": [{"panel_id": "p0", "dim": 1024}], "model": {"model_key": "dinov2"}}
+        single_tags = {
+            "panels": [{"panel_id": "p0", "general": [{"tag": "solo", "p": 0.9}]}],
+            "tag_vocab_version": "v1",
+        }
+        single_ocr = {"texts": [{"text_id": "t0", "normalized": "I remember back when we trained."}]}
+        single_tone = {"gutter_darkness": 0.72, "dark_ink_ratio": 0.68}
+        single_vlm = {
+            "summary": "Hero remembers an old flashback.",
+            "claims": [{"claim_id": "c1", "subject_id": "ent-1", "predicate": "stands_in", "object": "dojo"}],
+            "speaker_links": [{"bubble_id": "b1", "speaker_entity_id": "PRO_DROP"}],
+        }
+
+        u_reid = ExecutionUnit(
+            unit_id=puid,
+            page_uid=puid,
+            manga_id="m1",
+            chapter_id="c1",
+            inputs={"bun.assemble": single_bundle, "vis.dino": single_dino, "vis.siglip2": {"panels": []}},
+        )
+        reid_runner = get_stage_runner("seq.reid")
+        assert reid_runner is not None
+        reid_res = [r async for r in reid_runner.run([u_reid], {})][0]
+        assert isinstance(reid_res, UnitResult)
+        self.assertEqual(reid_runner.validate(reid_res), [])
+        self.assertEqual(reid_res.payload["entity_count"], 1)
+
+        u_scene = ExecutionUnit(
+            unit_id=puid,
+            page_uid=puid,
+            manga_id="m1",
+            chapter_id="c1",
+            inputs={"ctx.tags": single_tags, "seq.reid": reid_res.payload, "txt.ocr": single_ocr},
+        )
+        scene_runner = get_stage_runner("seq.scene")
+        assert scene_runner is not None
+        scene_res = [r async for r in scene_runner.run([u_scene], {})][0]
+        assert isinstance(scene_res, UnitResult)
+        self.assertEqual(scene_runner.validate(scene_res), [])
+        self.assertGreaterEqual(scene_res.payload["scene_count"], 1)
+
+        u_fb = ExecutionUnit(
+            unit_id=puid,
+            page_uid=puid,
+            manga_id="m1",
+            chapter_id="c1",
+            inputs={
+                "seq.scene": scene_res.payload,
+                "vis.tone_motion": single_tone,
+                "txt.ocr": single_ocr,
+                "vlm.page": single_vlm,
+            },
+        )
+        fb_runner = get_stage_runner("seq.flashback")
+        assert fb_runner is not None
+        fb_res = [r async for r in fb_runner.run([u_fb], {})][0]
+        assert isinstance(fb_res, UnitResult)
+        self.assertEqual(fb_runner.validate(fb_res), [])
+        self.assertEqual(fb_res.payload["flashback_count"], 1)
+
+        u_mnkg = ExecutionUnit(
+            unit_id=puid,
+            page_uid=puid,
+            manga_id="m1",
+            chapter_id="c1",
+            inputs={"seq.reid": reid_res.payload, "seq.scene": scene_res.payload, "vlm.page": single_vlm},
+        )
+        mnkg_runner = get_stage_runner("seq.mnkg")
+        assert mnkg_runner is not None
+        mnkg_res = [r async for r in mnkg_runner.run([u_mnkg], {})][0]
+        assert isinstance(mnkg_res, UnitResult)
+        self.assertEqual(mnkg_runner.validate(mnkg_res), [])
+        self.assertGreaterEqual(mnkg_res.payload["node_count"], 1)
+
+        u_coref = ExecutionUnit(
+            unit_id=puid,
+            page_uid=puid,
+            manga_id="m1",
+            chapter_id="c1",
+            inputs={"vlm.page": single_vlm, "seq.reid": reid_res.payload, "chr.gaze": {"entities": []}},
+        )
+        coref_runner = get_stage_runner("seq.coref")
+        assert coref_runner is not None
+        coref_res = [r async for r in coref_runner.run([u_coref], {})][0]
+        assert isinstance(coref_res, UnitResult)
+        self.assertEqual(coref_runner.validate(coref_res), [])
+        self.assertGreaterEqual(coref_res.payload["resolved_count"], 1)

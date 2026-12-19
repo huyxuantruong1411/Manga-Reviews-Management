@@ -25,7 +25,7 @@ def _percentile(vals: list[float], pct: float) -> float:
     if not vals:
         return 0.0
     s = sorted(vals)
-    idx = min(len(s) - 1, max(0, int(round(pct * (len(s) - 1)))))
+    idx = min(len(s) - 1, max(0, round(pct * (len(s) - 1))))
     return round(float(s[idx]), 2)
 
 
@@ -36,7 +36,7 @@ async def _run_pilot(args: argparse.Namespace) -> dict[str, Any]:
     from backend.services.minio_service import minio_service
     from backend.services.semantic.config import SemanticSettings
     from backend.services.semantic.qa.vlm_consistency import QaVlmConsistencyStage
-    from backend.services.semantic.stages.base import ExecutionUnit
+    from backend.services.semantic.stages.base import ExecutionUnit, UnitResult
     from backend.services.semantic.store.artifact_store import ArtifactStore
     from backend.services.semantic.store.feature_store import FeatureStore
     from backend.services.semantic.vlm import create_vlm_backend
@@ -205,7 +205,7 @@ async def _run_pilot(args: argparse.Namespace) -> dict[str, Any]:
                 },
             )
         ]
-        if not v_res or not hasattr(v_res[0], "payload"):
+        if not v_res or not isinstance(v_res[0], UnitResult):
             continue
         vr = v_res[0]
         if not vlm_stage.validate(vr) and (args.backend != "fake" or bool(vr.payload.get("claims"))):
@@ -262,7 +262,7 @@ async def _run_pilot(args: argparse.Namespace) -> dict[str, Any]:
                 {"sem_settings": sem, "db": sim_db, "feature_store": fstore},
             )
         ]
-        if c_res and hasattr(c_res[0], "payload"):
+        if c_res and isinstance(c_res[0], UnitResult):
             cp = c_res[0].payload
             if is_trap and bool(cp.get("hard_contradiction")):
                 caught_with_cons += 1

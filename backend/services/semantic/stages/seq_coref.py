@@ -12,6 +12,7 @@ from backend.services.semantic.stages.base import (
     UnitFailure,
     UnitResult,
     ValidationIssue,
+    normalize_stage_page_map,
     register_stage,
 )
 
@@ -34,9 +35,18 @@ class SeqCorefStage:
         window = max(1, int(cfg.get("window", 2)))
 
         for unit in units:
-            vlm_map = dict(unit.inputs.get("vlm.page") or {})
+            fallback_uid = str(unit.page_uid or unit.unit_id)
+            vlm_map = normalize_stage_page_map(
+                unit.inputs.get("vlm.page"),
+                fallback_uid,
+                ("summary", "claims", "speaker_links", "_publish_state"),
+            )
             reid_payload = dict(unit.inputs.get("seq.reid") or {})
-            gaze_map = dict(unit.inputs.get("chr.gaze") or {})
+            gaze_map = normalize_stage_page_map(
+                unit.inputs.get("chr.gaze"),
+                fallback_uid,
+                ("entities", "characters", "targets"),
+            )
             e2c: dict[str, str] = dict(reid_payload.get("entity_to_cluster") or {})
             seq_pages = list((unit.context or {}).get("sequence_pages") or [])
             ordered_uids = [str(p["page_uid"]) for p in seq_pages] if seq_pages else sorted(vlm_map.keys())
@@ -44,7 +54,10 @@ class SeqCorefStage:
             # Collect active salient cluster mentions per page in reading order
             page_salient: dict[str, list[str]] = {}
             for uid in ordered_uids:
-                vdoc = vlm_map.get(uid) or {}
+                raw_v = vlm_map.get(uid)
+                vdoc = raw_v if isinstance(raw_v, dict) else {}
+                raw_g = gaze_map.get(uid)
+                gdoc = raw_g if isinstance(raw_g, dict) else {}
                 mentions: list[str] = []
                 for link in vdoc.get("speaker_links") or []:
                     if not isinstance(link, dict):
@@ -58,7 +71,7 @@ class SeqCorefStage:
                     sb = str(cl.get("subject_id") or cl.get("subject_mark") or "")
                     if sb.upper() not in _UNRESOLVED_TOKENS:
                         mentions.append(e2c.get(sb, sb))
-                for g_ent in (gaze_map.get(uid) or {}).get("entities") or []:
+                for g_ent in gdoc.get("entities") or []:
                     if isinstance(g_ent, dict) and g_ent.get("target_entity_id"):
                         tgt = str(g_ent["target_entity_id"])
                         mentions.append(e2c.get(tgt, tgt))
@@ -66,7 +79,8 @@ class SeqCorefStage:
 
             resolutions: list[dict[str, Any]] = []
             for idx, uid in enumerate(ordered_uids):
-                vdoc = vlm_map.get(uid) or {}
+                raw_v = vlm_map.get(uid)
+                vdoc = raw_v if isinstance(raw_v, dict) else {}
                 if vdoc.get("_publish_state") == "held":
                     continue
 

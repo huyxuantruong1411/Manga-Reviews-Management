@@ -12,6 +12,7 @@ from backend.services.semantic.stages.base import (
     UnitFailure,
     UnitResult,
     ValidationIssue,
+    normalize_stage_page_map,
     register_stage,
 )
 
@@ -32,9 +33,14 @@ class SeqMnkgStage:
         for unit in units:
             chap_id = str(unit.chapter_id or unit.unit_id)
             manga_id = str(unit.manga_id or "")
+            fallback_uid = str(unit.page_uid or unit.unit_id)
             reid_payload = dict(unit.inputs.get("seq.reid") or {})
             scene_payload = dict(unit.inputs.get("seq.scene") or {})
-            vlm_map = dict(unit.inputs.get("vlm.page") or {})
+            vlm_map = normalize_stage_page_map(
+                unit.inputs.get("vlm.page"),
+                fallback_uid,
+                ("summary", "claims", "speaker_links", "_publish_state"),
+            )
             seq_pages = list((unit.context or {}).get("sequence_pages") or [])
             ordered_uids = [str(p["page_uid"]) for p in seq_pages] if seq_pages else sorted(vlm_map.keys())
             page_rank = {u: idx for idx, u in enumerate(ordered_uids)}

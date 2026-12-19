@@ -17,7 +17,7 @@
 | Vi phạm `axe-core` `serious\|critical` / `color-contrast` | `0` / `0` | `1` / `1` (`select-1280-light`) | `0` / `0` (cả GuideTour mở = `0`) | **Pass** |
 | Animation duration tối đa khi `reducedMotion: reduce` | `<= 10ms` | `200ms` | `0ms` | **Pass** |
 | Cảnh báo Biome a11y phạm vi semantic | `0` | `2` (`CurationTab`, `PageGrid`) | `0` | **Pass** |
-| File TSX semantic `> 600` dòng | `0` | `10` (lớn nhất `GeneralSettingsPanel.tsx`: `1110` dòng) | `0` (trên `73` file) | **Pass** |
+| File TSX semantic `> 600` dòng | `0` | `10` (lớn nhất `GeneralSettingsPanel.tsx`: `1110` dòng) | `0` (trên `75` file) | **Pass** |
 | Request ban đầu khi mở Tab Cài đặt | `<= 3` | *(chưa tách lazy)* | `3` | **Pass** |
 | Hành động "im lặng" khi ép HTTP `500` | `0` | `8` mutation thiếu `onError` | `0` | **Pass** |
 
@@ -31,7 +31,7 @@
 | `UX-04` | Chuẩn hóa cỡ chữ tối thiểu `12px`, touch target header/tabs `>= 40px` & `@media (prefers-reduced-motion: reduce)` | **Verified** | `small_font=0`, `max_nodes_below_12px=0`, `reduced_motion_max_duration_ms=0` |
 | `UX-05` | Thanh 8 tab dính 1 hàng cuộn ngang, snap mượt & huy hiệu số đếm Tab 4 / Tab 6 | **Verified** | `tab_rows_375=1`, `tab_rows_768=1` |
 | `UX-06` | Gom thanh trạng thái 1 dòng + header gọn nhẹ giảm chiều cao chrome | **Verified** | `chrome_height_desktop_1280_px=152` (`<= 160`), `chrome_height_mobile_375_px=190` (`<= 220`) |
-| `UX-07` | Tách 10 file `.tsx` vượt 600 dòng thành các component con rõ trách nhiệm | **Verified** | `check_ux_static.py --strict`: `oversized_tsx=0` (`73` file) |
+| `UX-07` | Tách 10 file `.tsx` vượt 600 dòng thành các component con rõ trách nhiệm | **Verified** | `check_ux_static.py --strict`: `oversized_tsx=0` (`75` file) |
 | `UX-08` | Đủ 4 trạng thái Loading/Normal/Empty/Error kèm CTA + xử lý a11y Biome | **Verified** | `state_cta_counts={"empty": 5, "error": 3}`, Biome semantic `0` cảnh báo |
 | `UX-09` | Từ điển thuật ngữ `semanticGlossary.ts` + `<GlossaryTerm>` tooltip | **Verified** | Gắn tại `CapabilityBar`, `QaOverview`, cùng `<TooltipProvider>` gốc tại `SemanticLabPage` |
 | `UX-10` | `SemanticGuideTour` bẫy/khôi phục focus, `aria-live="polite"`, lưu bước `localStorage` | **Verified** | `tour_axe_serious_critical=0` khi hộp thoại Tour đang mở |

@@ -208,3 +208,39 @@ def test_stream_session_v2_loop_multi_chunk_ping_unload_shutdown(tmp_path: Path)
     assert len(r1_res) == 1 and r1_res[0]["payload"]["echo"]["n"] == 1
     assert len(r2_res) == 1 and r2_res[0]["payload"]["echo"]["n"] == 2
     assert sum(1 for ev in events if ev.get("type") == "session_chunk_done" and ev.get("exit_code") == 0) == 2
+
+
+def test_compute_depth_tiers_sanitizes_non_finite_arrays() -> None:
+    import math
+
+    import numpy as np
+    from semantic_rt.stages.depth import _compute_depth_tiers
+
+    mixed = np.array([[np.nan, 0.9], [np.inf, 0.1], [-np.inf, 0.5]], dtype=np.float32)
+    out_mixed = _compute_depth_tiers(mixed, panel_id="p-mix")
+    for key in (
+        "foreground_ratio",
+        "midground_ratio",
+        "background_ratio",
+        "mean_depth",
+        "depth_range",
+        "layer_separation_score",
+    ):
+        assert math.isfinite(float(out_mixed[key]))
+    assert (
+        abs((out_mixed["foreground_ratio"] + out_mixed["midground_ratio"] + out_mixed["background_ratio"]) - 1.0)
+        <= 0.01
+    )
+
+    all_nan = np.full((4, 4), np.nan, dtype=np.float32)
+    out_all = _compute_depth_tiers(all_nan, panel_id="p-all-nan")
+    for key in (
+        "foreground_ratio",
+        "midground_ratio",
+        "background_ratio",
+        "mean_depth",
+        "depth_range",
+        "layer_separation_score",
+    ):
+        assert math.isfinite(float(out_all[key]))
+    assert abs((out_all["foreground_ratio"] + out_all["midground_ratio"] + out_all["background_ratio"]) - 1.0) <= 0.01

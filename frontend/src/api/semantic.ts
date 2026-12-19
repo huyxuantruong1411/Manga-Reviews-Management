@@ -541,10 +541,22 @@ export const semanticApi = {
 		stages?: string[];
 		coords?: CoordMode;
 		include_vectors?: boolean;
+		note?: string;
 	}): Promise<SemanticExportItem> => {
 		const res = await client.post<SemanticExportItem>(
 			"/api/semantic/exports",
 			body,
+		);
+		return res.data;
+	},
+
+	updateExportNote: async (
+		exportId: string,
+		note: string | null,
+	): Promise<SemanticExportItem> => {
+		const res = await client.patch<SemanticExportItem>(
+			`/api/semantic/exports/${encodeURIComponent(exportId)}`,
+			{ note },
 		);
 		return res.data;
 	},

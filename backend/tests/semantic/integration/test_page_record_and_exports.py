@@ -393,3 +393,158 @@ class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
                 for attack in ("../secret.env", "..%2F..%2Fetc%2Fpasswd", "sub/records.jsonl", "nonexistent.jsonl"):
                     r_bad = await client.get(f"/api/semantic/exports/{export_id}/download/{attack}")
                     self.assertIn(r_bad.status_code, {400, 404})
+
+    async def test_export_metadata_enrichment_notes_partial_and_expired_status(self) -> None:
+        now = datetime.now(timezone.utc)
+        # Insert a legacy export document missing newer metadata fields & already expired
+        await self.db.sf_exports.insert_one(
+            {
+                "export_id": "exp-legacy-expired",
+                "source": {
+                    "type": "page_set",
+                    "set_id": "set-legacy-1",
+                    "name": "legacy-auto-set",
+                    "spec": {
+                        "version": 1,
+                        "includes": [{"type": "manga", "manga_ids": [self.manga_id]}],
+                    },
+                },
+                "format": "jsonl",
+                "coords": "normalized",
+                "record_count": 1,
+                "files": [
+                    {
+                        "name": "records.jsonl",
+                        "sha256": "0" * 64,
+                        "bytes": 2048,
+                        "content_type": "application/x-ndjson",
+                    },
+                    {
+                        "name": "manifest.json",
+                        "sha256": "1" * 64,
+                        "bytes": 512,
+                        "content_type": "application/json",
+                    },
+                ],
+                "manifest": {"schema": "sf-export-manifest/1"},
+                "state": "completed",
+                "created_at": datetime(2020, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
+                "expires_at": datetime(2020, 1, 15, 0, 0, 0, tzinfo=timezone.utc),
+            }
+        )
+
+        # Create a page set containing 1 valid page + 1 missing page for partial export test
+        partial_set_id = "set-partial-1"
+        await self.db.sf_page_sets.insert_one(
+            {
+                "set_id": partial_set_id,
+                "name": "Partial Export Set",
+                "kind": "static",
+                "frozen": True,
+                "counts": {"total": 2, "eligible": 2, "review": 0, "blocked": 0},
+                "created_at": now,
+                "updated_at": now,
+            }
+        )
+        await self.db.sf_page_set_items.insert_one(
+            {
+                "set_id": partial_set_id,
+                "order": 0,
+                "page_uid": self.page_uid,
+                "manga_id": self.manga_id,
+                "chapter_id": self.chap_id,
+                "page_number": 7,
+                "added_by": "manual",
+            }
+        )
+        await self.db.sf_page_set_items.insert_one(
+            {
+                "set_id": partial_set_id,
+                "order": 1,
+                "page_uid": "missing-uid-999",
+                "manga_id": self.manga_id,
+                "chapter_id": self.chap_id,
+                "page_number": 999,
+                "added_by": "manual",
+            }
+        )
+
+        with (
+            patch("backend.routers.semantic.get_db_safe", return_value=self.db),
+            patch("backend.routers.semantic.minio_service", self.minio),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8000") as client:
+                # 1. Create completed export with note
+                note_text = "Đợt xuất đầu tiên sau khi sửa seq.reid"
+                r_create = await client.post(
+                    "/api/semantic/exports",
+                    json={"set_id": self.set_id, "format": "jsonl", "coords": "normalized", "note": note_text},
+                )
+                self.assertEqual(r_create.status_code, 202)
+                created = r_create.json()
+                export_id = created["export_id"]
+                self.assertEqual(created["note"], note_text)
+                self.assertEqual(created["manifest"]["note"], note_text)
+                self.assertEqual(created["state"], "completed")
+                self.assertEqual(created["effective_state"], "completed")
+                self.assertFalse(created["is_expired"])
+                self.assertEqual(created["total_bytes"], sum(f["bytes"] for f in created["files"]))
+                self.assertGreater(created["total_bytes"], 0)
+                self.assertEqual(created["source_label"], "Export Set")
+                self.assertEqual(created["manga_titles"], ["Test Manga"])
+                self.assertEqual(created["requested_count"], 1)
+                self.assertEqual(created["missing_count"], 0)
+                self.assertIsNone(created["error"])
+
+                # 2. PATCH note update, clear, and 404
+                r_patch = await client.patch(
+                    f"/api/semantic/exports/{export_id}",
+                    json={"note": "Ghi chú mới"},
+                )
+                self.assertEqual(r_patch.status_code, 200)
+                patched = r_patch.json()
+                self.assertEqual(patched["note"], "Ghi chú mới")
+                self.assertIsNotNone(patched["updated_at"])
+
+                r_clear = await client.patch(
+                    f"/api/semantic/exports/{export_id}",
+                    json={"note": "   "},
+                )
+                self.assertEqual(r_clear.status_code, 200)
+                self.assertIsNone(r_clear.json()["note"])
+
+                r_missing = await client.patch(
+                    "/api/semantic/exports/exp-does-not-exist",
+                    json={"note": "Không tồn tại"},
+                )
+                self.assertEqual(r_missing.status_code, 404)
+
+                # 3. Partial export (1 valid + 1 missing)
+                r_partial = await client.post(
+                    "/api/semantic/exports",
+                    json={"set_id": partial_set_id, "format": "jsonl", "coords": "normalized"},
+                )
+                self.assertEqual(r_partial.status_code, 202)
+                partial = r_partial.json()
+                self.assertEqual(partial["state"], "partial")
+                self.assertEqual(partial["effective_state"], "partial")
+                self.assertEqual(partial["requested_count"], 2)
+                self.assertEqual(partial["record_count"], 1)
+                self.assertEqual(partial["missing_count"], 1)
+                self.assertTrue(partial["error"])
+
+                # 4. List returns newest-first and enriches legacy expired doc
+                r_list = await client.get("/api/semantic/exports")
+                self.assertEqual(r_list.status_code, 200)
+                items = r_list.json()["items"]
+                self.assertGreaterEqual(len(items), 3)
+                # Ensure strictly sorted newest-first
+                created_dates = [it["created_at"] for it in items]
+                self.assertEqual(created_dates, sorted(created_dates, reverse=True))
+
+                legacy = next(it for it in items if it["export_id"] == "exp-legacy-expired")
+                self.assertTrue(legacy["is_expired"])
+                self.assertEqual(legacy["effective_state"], "expired")
+                self.assertEqual(legacy["total_bytes"], 2560)
+                self.assertEqual(legacy["source_label"], "legacy-auto-set")
+                self.assertEqual(legacy["manga_titles"], ["Test Manga"])

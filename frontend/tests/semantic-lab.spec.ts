@@ -864,13 +864,25 @@ async function setupSemanticMockRoutes(
 					const body = (req.postDataJSON() ?? {}) as {
 						coords?: CoordMode;
 						format?: ExportFormat;
+						note?: string;
 					};
+					const now = new Date();
+					const expAt = new Date(now.getTime() + 14 * 86_400_000);
+					const cleanNote = (body.note ?? "").trim() || null;
 					const createdExp: SemanticExportItem = {
 						export_id: `exp-e2e-${exportsList.length + 1}`,
-						source: { type: "page_set", set_id: "set-init-1" },
+						source: {
+							type: "page_set",
+							set_id: "set-init-1",
+							name: "CSM Test Set",
+						},
+						source_label: "CSM Test Set",
+						manga_titles: ["Chainsaw Man"],
 						format: body.format ?? "jsonl",
 						coords: body.coords ?? "normalized",
 						record_count: 3,
+						requested_count: 3,
+						missing_count: 0,
 						files: [
 							{
 								name: "records.jsonl",
@@ -883,17 +895,51 @@ async function setupSemanticMockRoutes(
 								bytes: 512,
 							},
 						],
+						total_bytes: 2560,
 						manifest: {
 							schema: "sf-export-manifest/1",
 							git_commit: "deadbeef1234",
+							note: cleanNote,
 						},
+						note: cleanNote,
+						error: null,
 						state: "completed",
-						created_at: "2026-12-01T00:00:00Z",
-						expires_at: "2026-12-15T00:00:00Z",
+						effective_state: "completed",
+						is_expired: false,
+						created_at: now.toISOString(),
+						updated_at: now.toISOString(),
+						expires_at: expAt.toISOString(),
 					};
 					exportsList.unshift(createdExp);
 					return reply(route, createdExp, 202);
 				}
+			}
+
+			if (
+				path.startsWith("/api/semantic/exports/") &&
+				!path.includes("/download/") &&
+				req.method() === "PATCH"
+			) {
+				const exportId = decodeURIComponent(
+					path.slice("/api/semantic/exports/".length),
+				);
+				const found = exportsList.find((x) => x.export_id === exportId);
+				if (!found) {
+					return reply(
+						route,
+						{
+							error: {
+								code: "EXPORT_NOT_FOUND",
+								message: `Export '${exportId}' not found`,
+							},
+						},
+						404,
+					);
+				}
+				const body = (req.postDataJSON() ?? {}) as { note?: string | null };
+				found.note = (body.note ?? "").trim() || null;
+				found.updated_at = new Date().toISOString();
+				return reply(route, found);
 			}
 
 			if (path === "/api/semantic/qa/summary") {
@@ -1909,9 +1955,33 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		await expect(page.getByText("concept:katana")).toBeVisible();
 		await page.getByRole("tab", { name: "7. Xuất dữ liệu" }).click();
 		await assertNoHorizontalOverflowAndAccessibleControls(page);
+		await page
+			.getByLabel("Ghi chú khi tạo gói xuất")
+			.fill("Đợt xuất thử nghiệm E2E");
 		await page.getByRole("button", { name: "Tạo gói xuất bản" }).click();
-		await expect(page.getByText("exp-e2e-1")).toBeVisible();
+		await expect(page.getByText("exp-e2e-1", { exact: true })).toBeVisible();
+		await expect(page.getByText("Mới nhất", { exact: true })).toBeVisible();
+		await expect(page.getByText("Thành công", { exact: true })).toBeVisible();
+		await expect(page.getByText("Đợt xuất thử nghiệm E2E")).toBeVisible();
 		await expect(page.getByText(/records\.jsonl/)).toBeVisible();
+
+		// Inline note editing
+		await page
+			.getByRole("button", { name: "Sửa ghi chú cho exp-e2e-1" })
+			.click();
+		await page
+			.getByLabel("Chỉnh sửa ghi chú gói xuất")
+			.fill("Ghi chú đã cập nhật");
+		await page.getByRole("button", { name: "Lưu", exact: true }).click();
+		await expect(page.getByText("Ghi chú đã cập nhật")).toBeVisible();
+
+		// Search filter & reset
+		await page.getByLabel("Tìm kiếm gói xuất").fill("khong-ton-tai");
+		await expect(
+			page.getByText("Không tìm thấy gói xuất phù hợp với bộ lọc"),
+		).toBeVisible();
+		await page.getByRole("button", { name: "Xóa bộ lọc" }).first().click();
+		await expect(page.getByText("exp-e2e-1", { exact: true })).toBeVisible();
 		await assertNoHorizontalOverflowAndAccessibleControls(page);
 	});
 

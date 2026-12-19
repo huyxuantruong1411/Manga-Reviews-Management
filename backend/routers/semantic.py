@@ -32,6 +32,7 @@ from backend.models.semantic import (
     CurationThresholdsUpdateRequest,
     DriftCheckRequest,
     ExportCreateRequest,
+    ExportUpdateRequest,
     FeatureHeadDTO,
     FeatureInvalidateRequest,
     GoldenBuildRequest,
@@ -1042,6 +1043,7 @@ async def create_semantic_export(body: ExportCreateRequest) -> dict[str, Any]:
             stages=body.stages,
             coords=body.coords,
             include_vectors=body.include_vectors,
+            note=body.note,
         )
     except ExportValidationError as exc:
         raise semantic_error(exc.status_code, exc.code, exc.message) from exc
@@ -1060,6 +1062,15 @@ async def get_semantic_export(export_id: str) -> dict[str, Any]:
     """Fetch export status, file checksums, and `manifest.json` (`09 §7`)."""
     try:
         return await _record_export_svc().get_export(export_id)
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "EXPORT_NOT_FOUND", str(exc)) from exc
+
+
+@router.patch("/exports/{export_id}")
+async def update_semantic_export_note(export_id: str, body: ExportUpdateRequest) -> dict[str, Any]:
+    """Update or clear the user-facing note attached to an export package."""
+    try:
+        return await _record_export_svc().update_export_note(export_id, note=body.note)
     except SemanticRecordNotFoundError as exc:
         raise semantic_error(404, "EXPORT_NOT_FOUND", str(exc)) from exc
 

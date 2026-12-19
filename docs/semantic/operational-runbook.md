@@ -25,7 +25,7 @@ End users can launch, enable, configure, operate, and maintain **Phòng đặc t
 5. **In-App Toggleable Contextual Help & Guided Tour** (`/semantic-lab`):
    - Header controls **`Gợi ý`** (`HelpPin` arrow popovers + 1–8 mini workflow banner) and **`Tour hướng dẫn`** (14-step interactive arrow tour with free Back/Next/Jump/Esc, non-blocking spotlight, `localStorage` persistence, scrollable `<ScrollArea>` step body, and Global Settings toggle) — disabled by default so regular users are never interrupted.
 6. **End-to-End Auto-Pipeline (`Chạy tự động toàn pipeline`)**:
-   - Searchable `MangaSearchPicker` (search or paste MongoDB ID across full library) and 1-click entry shortcut from `MangaDetailPage` (`/manga/:id`). `AutoPipelineDialog` launches a 4-phase background ARQ orchestration run (`Curation -> Page Selection -> Feature Extraction -> Export`, tracked in `sf_pipeline_runs`, 21 `sf_*` collections total) with selectable presets/custom stage search, live per-phase logs & stepper in `PipelineRunsPanel` (Tab 4 `Runs`), cancel support, and optional `REVIEW` curation pause/resume gate.
+   - Searchable `MangaSearchPicker` (search or paste MongoDB ID across full library) and 1-click entry shortcut from `MangaDetailPage` (`/manga/:id`). `AutoPipelineDialog` launches a 4-phase background ARQ orchestration run (`Curation -> Page Selection -> Feature Extraction -> Export`, tracked in `sf_pipeline_runs`, 22 `sf_*` collections total) with selectable presets/custom stage search, live per-phase logs & stepper in `PipelineRunsPanel` (Tab 4 `Runs`), cancel support, and optional `REVIEW` curation pause/resume gate.
 7. **Ergonomic Workspace Controls & Selection UX**:
    - Collapsible desktop navigation sidebar (`localStorage` key `manga_sidebar_collapsed`), collapsible left/right panels in Tab 2 (`Select`) with responsive bottom-docked `SelectionBasket` below `xl`, dynamic column density (`To`/`Vừa`/`Gọn`), status filter pills (`Tất cả`, `Hợp lệ`, `Cần duyệt`, `Chờ quét`, `Đã loại`, `Đã chọn`), contextual quick-scan banner when pages are `PENDING`, and keyboard-navigable Zoom dialogs (`CurationList` & `PageGrid` Left/Right arrows).
 
@@ -79,6 +79,7 @@ uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
   - `hitl_queue_full` (`open >= 0.85 * max_open` warning / overflow critical): Clear pending `open` items in `/semantic-lab?tab=review` using `A/E/R/J/K` shortcuts or bulk-resolve before queuing large VLM runs.
   - `gpu_busy` (info): `semantic:gpu_lock` is held or an active translation job owns the GPU; semantic GPU stages wait cleanly up to `SEMANTIC_GPU_LOCK_TIMEOUT_S`.
   - **Warm Worker Pool (`sf-runtime/2`, `UP-06`, `P-09`)**: Managed automatically (`SEMANTIC_RUNTIME_KEEP_WARM=true`, `max_sessions=1`, `SEMANTIC_RUNTIME_IDLE_TTL_S=120`). `session_key` includes `(py_exe, model_group, (models_dir, allow_noncommercial_models, profile))` so GUI config changes cleanly recycle the warm worker instead of serving stale config.
+  - **Stage Payload & Numerical Hardening (`seq.*`, `cin.depth`)**: Sequence stages (`seq.reid`, `seq.scene`, `seq.flashback`, `seq.mnkg`, `seq.coref`) normalize single-page `SemanticJobExecutor` payloads alongside multi-page maps via `normalize_stage_page_map()`. `cin.depth` (`depth_anything_v2_small`) automatically retries in FP32 when FP16 produces `NaN`/`Inf` overflow and sanitizes non-finite values with `np.isfinite` in depth-tier scoring.
 
 ## 4. GC, Reconcile & Backfill Operations
 
@@ -93,7 +94,9 @@ uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
 - **Stage Backfill / Re-index**:
   - Use `POST /api/semantic/admin/backfill` with target `stage_keys` to mark outdated feature heads stale and enqueue incremental recomputation.
 - **Scale Optimization & Exports**:
-  - Export page records cleanly in `jsonl`, `jsonl+npy`, or Snappy `parquet` (`records.parquet` + `manifest.json` SHA-256) via `POST /api/semantic/exports` or Tab 7 (`Exports`).
+  - Export page records cleanly in `jsonl`, `jsonl+npy`, or Snappy `parquet` (`records.parquet` + `manifest.json` SHA-256) via `POST /api/semantic/exports` (optional `note`, max 500 chars) or Tab 7 (`Exports`).
+  - Update or clear export notes inline via `PATCH /api/semantic/exports/{export_id}` (`ExportUpdateRequest`); Auto-Pipeline Phase 4 auto-populates descriptive notes (including partial-extraction warnings).
+  - Every export record (including legacy `sf_exports` documents) is enriched with truthful status (`completed` / `partial` / `failed` / `expired` via `effective_state` and `is_expired`), `requested_count`/`missing_count`/`error`, human-readable `total_bytes`, `source_label`, and resolved `manga_titles`. Tab 7 highlights the newest export (`Mới nhất` badge) and provides search, status/format/coords filters, and sorting (newest-first default).
   - Optional linear heads trainer (`scripts/semantic/train_linear_heads.py`) enforces `>= 300` human labels (`INSUFFICIENT_HUMAN_LABELS` below 300).
 
 ## 5. Diagnostics, Index Verification & Real-Library Soak

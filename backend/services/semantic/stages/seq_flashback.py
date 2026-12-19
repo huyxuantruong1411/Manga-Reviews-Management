@@ -12,6 +12,7 @@ from backend.services.semantic.stages.base import (
     UnitFailure,
     UnitResult,
     ValidationIssue,
+    normalize_stage_page_map,
     register_stage,
 )
 
@@ -35,16 +36,33 @@ class SeqFlashbackStage:
     async def run(self, units: list[ExecutionUnit], ctx: dict[str, Any]) -> AsyncIterator[UnitResult | UnitFailure]:
         _ = ctx
         for unit in units:
+            fallback_uid = str(unit.page_uid or unit.unit_id)
             scene_payload = dict(unit.inputs.get("seq.scene") or {})
-            tone_map = dict(unit.inputs.get("vis.tone_motion") or {})
-            ocr_map = dict(unit.inputs.get("txt.ocr") or {})
-            vlm_map = dict(unit.inputs.get("vlm.page") or {})
+            tone_map = normalize_stage_page_map(
+                unit.inputs.get("vis.tone_motion"),
+                fallback_uid,
+                ("gutter_darkness", "dark_ink_ratio", "mean_luma", "motion_energy"),
+            )
+            ocr_map = normalize_stage_page_map(
+                unit.inputs.get("txt.ocr"),
+                fallback_uid,
+                ("lines", "texts", "balloons", "full_raw_text"),
+            )
+            vlm_map = normalize_stage_page_map(
+                unit.inputs.get("vlm.page"),
+                fallback_uid,
+                ("summary", "claims", "speaker_links", "_publish_state"),
+            )
 
             scenes = list(scene_payload.get("scenes") or [])
             baseline_dark = 0.0
             if tone_map:
                 vals = [
-                    float((t or {}).get("gutter_darkness", (t or {}).get("dark_ink_ratio", 0.0)))
+                    float(
+                        raw_v
+                        if (raw_v := t.get("gutter_darkness")) is not None
+                        else (t.get("dark_ink_ratio") if t.get("dark_ink_ratio") is not None else 0.0)
+                    )
                     for t in tone_map.values()
                     if isinstance(t, dict)
                 ]
@@ -63,18 +81,24 @@ class SeqFlashbackStage:
                 dark_vals = []
                 cue_hits: list[str] = []
                 for uid in p_uids:
-                    tdoc = tone_map.get(uid) or {}
+                    raw_t = tone_map.get(uid)
+                    tdoc = raw_t if isinstance(raw_t, dict) else {}
                     g_dark = float(tdoc.get("gutter_darkness", 0.0))
                     ink = float(tdoc.get("dark_ink_ratio", 0.0))
                     dark_vals.append(max(g_dark, ink))
 
-                    for line in (ocr_map.get(uid) or {}).get("lines") or []:
-                        txt = str((line or {}).get("text") or "")
+                    raw_o = ocr_map.get(uid)
+                    odoc = raw_o if isinstance(raw_o, dict) else {}
+                    for line in (odoc.get("lines") or []) + (odoc.get("texts") or []):
+                        if not isinstance(line, dict):
+                            continue
+                        txt = str(line.get("text") or line.get("normalized") or line.get("text_raw") or "")
                         m = _FLASHBACK_CUE_RE.search(txt)
                         if m:
                             cue_hits.append(m.group(0).lower())
 
-                    vdoc = vlm_map.get(uid) or {}
+                    raw_v = vlm_map.get(uid)
+                    vdoc = raw_v if isinstance(raw_v, dict) else {}
                     if vdoc.get("_publish_state") != "held":
                         summary = str(vdoc.get("summary") or "")
                         if re.search(r"\b(flashback|memory|dream|analepsis)\b", summary, flags=re.IGNORECASE):

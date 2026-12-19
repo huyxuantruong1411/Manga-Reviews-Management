@@ -44,3 +44,32 @@ export function formatRelativeVi(iso?: string | null): string {
 	const diffDays = Math.round(diffHours / 24);
 	return `${diffDays} ngày trước`;
 }
+
+export function formatBytes(bytes: number | null | undefined): string {
+	if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) {
+		return "0 B";
+	}
+	const val = Math.max(0, bytes);
+	if (val < 1024) return `${Math.round(val)} B`;
+	const kb = val / 1024;
+	if (kb < 1024) return `${kb.toFixed(1)} KB`;
+	const mb = kb / 1024;
+	if (mb < 1024) return `${mb.toFixed(2)} MB`;
+	return `${(mb / 1024).toFixed(2)} GB`;
+}
+
+export function formatExpiryVi(iso?: string | null): {
+	label: string;
+	expired: boolean;
+} {
+	if (!iso) return { label: "—", expired: false };
+	const ms = Date.parse(iso);
+	if (Number.isNaN(ms)) return { label: "—", expired: false };
+	const diffMs = ms - Date.now();
+	if (diffMs < 0) return { label: "Đã hết hạn", expired: true };
+	const diffHours = Math.floor(diffMs / 3_600_000);
+	if (diffHours < 1) return { label: "Còn <1 giờ", expired: false };
+	if (diffHours < 24) return { label: `Còn ${diffHours} giờ`, expired: false };
+	const diffDays = Math.floor(diffHours / 24);
+	return { label: `Còn ${diffDays} ngày`, expired: false };
+}

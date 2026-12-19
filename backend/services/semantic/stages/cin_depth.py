@@ -25,7 +25,8 @@ ALLOWED_DEPTH_VARIANTS = frozenset({"depth_anything_v2_small", *NC_DEPTH_VARIANT
 
 def compute_panel_depth_tiers(*, depth_grid: Any, panel_id: str) -> dict[str, Any]:
     """Stratify normalized depth map into foreground / midground / background ratios."""
-    arr = np.asarray(depth_grid, dtype=np.float32)
+    raw = np.asarray(depth_grid, dtype=np.float32)
+    arr = raw[np.isfinite(raw)]
     if arr.size == 0:
         return {
             "panel_id": panel_id,
@@ -40,6 +41,8 @@ def compute_panel_depth_tiers(*, depth_grid: Any, panel_id: str) -> dict[str, An
     dmin = float(np.min(arr))
     dmax = float(np.max(arr))
     span = dmax - dmin
+    if not np.isfinite(span):
+        span = 0.0
     if 0.0 <= dmin and dmax <= 1.0 and span > 1e-6:
         norm = arr
     elif span > 1e-6:

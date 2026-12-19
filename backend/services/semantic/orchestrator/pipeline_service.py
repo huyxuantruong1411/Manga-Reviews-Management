@@ -1502,12 +1502,21 @@ class SemanticPipelineService:
                 else:
                     export_coords = "normalized"
 
+                extract_partial = (phases.get("extract") or {}).get("state") == "partial"
+                auto_note = (
+                    f"Auto-Pipeline {pipeline_id} · {doc.get('name') or 'Không tên'} · "
+                    f"preset={doc.get('preset') or 'custom'}"
+                )
+                if extract_partial:
+                    auto_note = f"{auto_note} (trích xuất hoàn tất một phần)"
+
                 exp_res = await export_svc.create_export(
                     set_id=refs.get("page_set_id"),
                     job_id=None if refs.get("page_set_id") else ((refs.get("job_ids") or [None])[0]),
                     export_format=str(cfg.get("export_format") or "jsonl"),
                     coords=export_coords,
                     include_vectors=bool(cfg.get("include_vectors", False)),
+                    note=auto_note,
                 )
                 raw_files = exp_res.get("files") or []
                 file_names: list[str] = []

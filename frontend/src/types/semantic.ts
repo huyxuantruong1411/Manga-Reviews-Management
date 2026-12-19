@@ -702,16 +702,34 @@ export interface SemanticExportFileItem {
 	content_type?: string;
 }
 
+export type SemanticExportState =
+	| "queued"
+	| "running"
+	| "completed"
+	| "partial"
+	| "failed"
+	| "expired";
+
 export interface SemanticExportItem {
 	export_id: string;
 	source: Record<string, unknown>;
+	source_label?: string | null;
+	manga_titles?: string[];
 	format: ExportFormat;
 	coords: CoordMode;
 	record_count: number;
+	requested_count?: number;
+	missing_count?: number;
 	files: SemanticExportFileItem[];
+	total_bytes?: number;
 	manifest: Record<string, unknown>;
-	state: "queued" | "running" | "completed" | "failed";
+	note?: string | null;
+	error?: string | null;
+	state: SemanticExportState;
+	effective_state?: SemanticExportState;
+	is_expired?: boolean;
 	created_at: string;
+	updated_at?: string | null;
 	expires_at: string;
 }
 

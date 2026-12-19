@@ -1,0 +1,451 @@
+import {
+	AlertTriangle,
+	BookOpen,
+	CalendarClock,
+	Check,
+	CheckCircle2,
+	Clock,
+	Copy,
+	Download,
+	FolderKanban,
+	Loader2,
+	Pencil,
+	Save,
+	Sparkles,
+	StickyNote,
+	X,
+	XCircle,
+} from "lucide-react";
+import type React from "react";
+import { memo, useEffect, useState } from "react";
+import { semanticApi } from "@/api/semantic";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+	formatBytes,
+	formatExpiryVi,
+	formatRelativeVi,
+	formatViDateTime,
+	formatViNumber,
+} from "@/lib/semanticFormat";
+import type { SemanticExportItem, SemanticExportState } from "@/types/semantic";
+
+interface ExportCardProps {
+	exp: SemanticExportItem;
+	isLatest: boolean;
+	isCopied: boolean;
+	isSavingNote: boolean;
+	onCopyManifest: (exportId: string, manifest: Record<string, unknown>) => void;
+	onSaveNote: (exportId: string, note: string | null) => Promise<void>;
+}
+
+const FORMAT_LABELS: Record<string, string> = {
+	jsonl: "JSONL",
+	"jsonl+npy": "JSONL + NPY",
+	parquet: "PARQUET",
+};
+
+function getEffectiveState(exp: SemanticExportItem): SemanticExportState {
+	if (exp.effective_state) return exp.effective_state;
+	if (exp.is_expired) return "expired";
+	const expMs = Date.parse(exp.expires_at);
+	if (
+		!Number.isNaN(expMs) &&
+		expMs < Date.now() &&
+		(exp.state === "completed" || exp.state === "partial")
+	) {
+		return "expired";
+	}
+	return exp.state;
+}
+
+function getSourceLabel(exp: SemanticExportItem): {
+	prefix: string;
+	label: string;
+} | null {
+	const src = exp.source ?? {};
+	const isJob = src.type === "job";
+	const rawName =
+		(typeof exp.source_label === "string" && exp.source_label.trim()) ||
+		(typeof src.name === "string" && src.name.trim()) ||
+		(typeof src.set_id === "string" && src.set_id.trim()) ||
+		(typeof src.job_id === "string" && src.job_id.trim()) ||
+		"";
+	if (!rawName) return null;
+	return { prefix: isJob ? "Job" : "Tập trang", label: rawName };
+}
+
+const STATUS_META: Record<
+	SemanticExportState,
+	{
+		label: string;
+		className: string;
+		Icon: React.FC<{ className?: string; "aria-hidden"?: boolean }>;
+		spin?: boolean;
+	}
+> = {
+	completed: {
+		label: "Thành công",
+		className:
+			"bg-success-subtle text-success-foreground border-success-border",
+		Icon: CheckCircle2,
+	},
+	partial: {
+		label: "Một phần",
+		className:
+			"bg-warning-subtle text-warning-foreground border-warning-border",
+		Icon: AlertTriangle,
+	},
+	failed: {
+		label: "Thất bại",
+		className:
+			"bg-destructive-subtle text-destructive-foreground border-destructive-border",
+		Icon: XCircle,
+	},
+	expired: {
+		label: "Đã hết hạn",
+		className: "bg-muted text-muted-foreground border-border",
+		Icon: Clock,
+	},
+	running: {
+		label: "Đang xử lý",
+		className: "bg-info-subtle text-info-foreground border-info-border",
+		Icon: Loader2,
+		spin: true,
+	},
+	queued: {
+		label: "Đang chờ",
+		className: "bg-info-subtle text-info-foreground border-info-border",
+		Icon: Loader2,
+		spin: true,
+	},
+};
+
+export const ExportCard: React.FC<ExportCardProps> = memo(
+	({ exp, isLatest, isCopied, isSavingNote, onCopyManifest, onSaveNote }) => {
+		const [editingNote, setEditingNote] = useState(false);
+		const [noteDraft, setNoteDraft] = useState(exp.note ?? "");
+
+		useEffect(() => {
+			if (!editingNote) {
+				setNoteDraft(exp.note ?? "");
+			}
+		}, [exp.note, editingNote]);
+
+		const effectiveState = getEffectiveState(exp);
+		const statusMeta = STATUS_META[effectiveState] ?? STATUS_META.completed;
+		const StatusIcon = statusMeta.Icon;
+		const expiry = formatExpiryVi(exp.expires_at);
+		const sourceInfo = getSourceLabel(exp);
+		const mangaTitles = exp.manga_titles ?? [];
+		const totalBytes =
+			typeof exp.total_bytes === "number" && exp.total_bytes >= 0
+				? exp.total_bytes
+				: exp.files.reduce((sum, f) => sum + (f.bytes || 0), 0);
+		const hasMissing =
+			(exp.missing_count ?? 0) > 0 && (exp.requested_count ?? 0) > 0;
+		const recordBadgeText = hasMissing
+			? `${formatViNumber(exp.record_count)}/${formatViNumber(exp.requested_count)} bản ghi`
+			: `${formatViNumber(exp.record_count)} bản ghi`;
+		const canHighlightPrimary =
+			isLatest && effectiveState !== "expired" && effectiveState !== "failed";
+
+		const handleConfirmSave = async () => {
+			const normalized = noteDraft.trim() || null;
+			try {
+				await onSaveNote(exp.export_id, normalized);
+				setEditingNote(false);
+			} catch {
+				// Error surfaced by parent ActionFeedbackBanner; keep editor open
+			}
+		};
+
+		const handleCancelEdit = () => {
+			setNoteDraft(exp.note ?? "");
+			setEditingNote(false);
+		};
+
+		return (
+			<Card className={isLatest ? "border-primary/40" : undefined}>
+				<CardContent className="py-4 space-y-3">
+					{/* Top row: identity, status, key stats, manifest copy */}
+					<div className="flex flex-wrap items-start justify-between gap-2">
+						<div className="flex flex-wrap items-center gap-2 min-w-0">
+							{isLatest ? (
+								<Badge
+									variant="outline"
+									className="bg-info-subtle text-info-foreground border-info-border"
+								>
+									<Sparkles className="mr-1 h-3 w-3" aria-hidden={true} />
+									Mới nhất
+								</Badge>
+							) : null}
+							<span className="font-mono text-xs font-semibold text-foreground break-all">
+								{exp.export_id}
+							</span>
+							<Badge variant="outline" className={statusMeta.className}>
+								<StatusIcon
+									className={
+										statusMeta.spin
+											? "mr-1 h-3 w-3 animate-spin"
+											: "mr-1 h-3 w-3"
+									}
+									aria-hidden={true}
+								/>
+								{statusMeta.label}
+							</Badge>
+							<Badge variant="secondary">
+								{FORMAT_LABELS[exp.format] ?? exp.format.toUpperCase()}
+							</Badge>
+							<Badge variant="secondary">{recordBadgeText}</Badge>
+							<Badge variant="outline">Tọa độ: {exp.coords}</Badge>
+							<Badge variant="outline">{formatBytes(totalBytes)}</Badge>
+						</div>
+
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							className="cursor-pointer shrink-0"
+							onClick={() => onCopyManifest(exp.export_id, exp.manifest)}
+						>
+							{isCopied ? (
+								<>
+									<Check
+										className="mr-1.5 h-3.5 w-3.5 text-success"
+										aria-hidden={true}
+									/>
+									Đã sao chép
+								</>
+							) : (
+								<>
+									<Copy className="mr-1.5 h-3.5 w-3.5" aria-hidden={true} />
+									Sao chép manifest.json
+								</>
+							)}
+						</Button>
+					</div>
+
+					{/* Metadata row: timestamps, expiry, source, manga titles */}
+					<div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+						<span className="inline-flex items-center gap-1">
+							<CalendarClock
+								className="h-3.5 w-3.5 shrink-0"
+								aria-hidden={true}
+							/>
+							<span>
+								Tạo lúc: {formatViDateTime(exp.created_at)} (
+								{formatRelativeVi(exp.created_at)})
+							</span>
+						</span>
+						<span
+							className={
+								expiry.expired
+									? "inline-flex items-center gap-1 text-destructive-foreground"
+									: "inline-flex items-center gap-1"
+							}
+							title={formatViDateTime(exp.expires_at)}
+						>
+							<Clock className="h-3.5 w-3.5 shrink-0" aria-hidden={true} />
+							<span>Hạn lưu: {expiry.label}</span>
+						</span>
+						{sourceInfo ? (
+							<span className="inline-flex items-center gap-1 min-w-0">
+								<FolderKanban
+									className="h-3.5 w-3.5 shrink-0"
+									aria-hidden={true}
+								/>
+								<span className="truncate">
+									{sourceInfo.prefix}:{" "}
+									<span className="text-foreground font-medium">
+										{sourceInfo.label}
+									</span>
+								</span>
+							</span>
+						) : null}
+						{mangaTitles.length > 0 ? (
+							<span className="inline-flex items-center gap-1 min-w-0">
+								<BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden={true} />
+								<span className="truncate">
+									Truyện:{" "}
+									<span className="text-foreground font-medium">
+										{mangaTitles.join(", ")}
+									</span>
+								</span>
+							</span>
+						) : null}
+					</div>
+
+					{/* Error / Partial Warning */}
+					{exp.error ? (
+						<div
+							role="alert"
+							className={
+								effectiveState === "partial"
+									? "rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning-foreground flex items-start gap-2"
+									: "rounded-md border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs text-destructive-foreground flex items-start gap-2"
+							}
+						>
+							{effectiveState === "partial" ? (
+								<AlertTriangle
+									className="h-3.5 w-3.5 mt-0.5 shrink-0"
+									aria-hidden={true}
+								/>
+							) : (
+								<XCircle
+									className="h-3.5 w-3.5 mt-0.5 shrink-0"
+									aria-hidden={true}
+								/>
+							)}
+							<span>{exp.error}</span>
+						</div>
+					) : null}
+
+					{/* Note row: view / inline edit */}
+					<div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+						{editingNote ? (
+							<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+								<Input
+									value={noteDraft}
+									onChange={(e) => setNoteDraft(e.target.value)}
+									maxLength={500}
+									disabled={isSavingNote}
+									aria-label="Chỉnh sửa ghi chú gói xuất"
+									placeholder="Nhập ghi chú để phân biệt các đợt xuất..."
+									className="h-8 text-xs flex-1 min-w-0"
+									onKeyDown={(e) => {
+										if (e.key === "Enter") {
+											e.preventDefault();
+											void handleConfirmSave();
+										} else if (e.key === "Escape") {
+											e.preventDefault();
+											handleCancelEdit();
+										}
+									}}
+								/>
+								<div className="flex items-center gap-1.5 shrink-0">
+									<Button
+										type="button"
+										size="sm"
+										disabled={isSavingNote}
+										className="h-8 cursor-pointer disabled:cursor-not-allowed"
+										onClick={() => void handleConfirmSave()}
+									>
+										{isSavingNote ? (
+											<Loader2
+												className="mr-1 h-3.5 w-3.5 animate-spin"
+												aria-hidden={true}
+											/>
+										) : (
+											<Save className="mr-1 h-3.5 w-3.5" aria-hidden={true} />
+										)}
+										Lưu
+									</Button>
+									<Button
+										type="button"
+										size="sm"
+										variant="ghost"
+										disabled={isSavingNote}
+										className="h-8 cursor-pointer disabled:cursor-not-allowed"
+										onClick={handleCancelEdit}
+									>
+										<X className="mr-1 h-3.5 w-3.5" aria-hidden={true} />
+										Hủy
+									</Button>
+								</div>
+							</div>
+						) : (
+							<div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+								<div className="flex items-start gap-1.5 min-w-0 flex-1">
+									<StickyNote
+										className="h-3.5 w-3.5 mt-0.5 shrink-0 text-muted-foreground"
+										aria-hidden={true}
+									/>
+									{exp.note ? (
+										<span className="text-foreground break-words">
+											<span className="text-muted-foreground font-medium">
+												Ghi chú:{" "}
+											</span>
+											{exp.note}
+										</span>
+									) : (
+										<span className="text-muted-foreground italic">
+											Chưa có ghi chú
+										</span>
+									)}
+								</div>
+								<Button
+									type="button"
+									size="sm"
+									variant="ghost"
+									className="h-7 px-2 text-xs cursor-pointer shrink-0"
+									aria-label={
+										exp.note
+											? `Sửa ghi chú cho ${exp.export_id}`
+											: `Thêm ghi chú cho ${exp.export_id}`
+									}
+									onClick={() => {
+										setNoteDraft(exp.note ?? "");
+										setEditingNote(true);
+									}}
+								>
+									<Pencil className="mr-1 h-3 w-3" aria-hidden={true} />
+									{exp.note ? "Sửa ghi chú" : "Thêm ghi chú"}
+								</Button>
+							</div>
+						)}
+					</div>
+
+					{/* Files row */}
+					<div className="flex flex-wrap gap-2">
+						{exp.files.map((file) => {
+							const isPrimaryDataFile =
+								file.name === "records.jsonl" ||
+								file.name === "records.parquet";
+							const buttonClass =
+								canHighlightPrimary && isPrimaryDataFile
+									? "bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer"
+									: "bg-secondary text-secondary-foreground hover:bg-accent cursor-pointer";
+							return (
+								<Button
+									key={file.name}
+									type="button"
+									size="sm"
+									variant={
+										canHighlightPrimary && isPrimaryDataFile
+											? "default"
+											: "secondary"
+									}
+									className={buttonClass}
+									asChild
+								>
+									<a
+										href={semanticApi.getExportDownloadUrl(
+											exp.export_id,
+											file.name,
+										)}
+										download={file.name}
+										className="cursor-pointer"
+									>
+										<Download
+											className="mr-1.5 h-3.5 w-3.5 shrink-0"
+											aria-hidden={true}
+										/>
+										<span>
+											{file.name} ({formatBytes(file.bytes)} •{" "}
+											{file.sha256.slice(0, 8)}…)
+										</span>
+									</a>
+								</Button>
+							);
+						})}
+					</div>
+				</CardContent>
+			</Card>
+		);
+	},
+);
+
+ExportCard.displayName = "ExportCard";

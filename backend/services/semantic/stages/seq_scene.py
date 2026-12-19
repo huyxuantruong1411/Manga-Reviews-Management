@@ -13,8 +13,42 @@ from backend.services.semantic.stages.base import (
     UnitFailure,
     UnitResult,
     ValidationIssue,
+    normalize_stage_page_map,
     register_stage,
 )
+
+
+def _coerce_float(val: Any, default: float = 0.0) -> float:
+    return float(val) if isinstance(val, (int, float)) and not isinstance(val, bool) else default
+
+
+def _iter_tag_scores(t_doc: Any) -> list[tuple[str, float]]:
+    """Extract normalized `(tag_name, score)` pairs from either synthetic `top_tags`/`tags` or `ctx.tags` `panels`."""
+    if not isinstance(t_doc, dict):
+        return []
+    out: list[tuple[str, float]] = []
+    for item in t_doc.get("top_tags") or t_doc.get("tags") or []:
+        if isinstance(item, dict) and item.get("tag"):
+            name = str(item["tag"]).strip().lower()
+            if name:
+                raw_score = item.get("score")
+                if raw_score is None:
+                    raw_score = item.get("p")
+                out.append((name, _coerce_float(raw_score, 1.0)))
+        elif isinstance(item, str) and item.strip():
+            out.append((item.strip().lower(), 1.0))
+    for pan in t_doc.get("panels") or []:
+        if not isinstance(pan, dict):
+            continue
+        for item in pan.get("general") or []:
+            if isinstance(item, dict) and item.get("tag"):
+                name = str(item["tag"]).strip().lower()
+                if name:
+                    raw_score = item.get("p")
+                    if raw_score is None:
+                        raw_score = item.get("score")
+                    out.append((name, _coerce_float(raw_score, 1.0)))
+    return out
 
 
 def _extract_page_vector(
@@ -23,12 +57,9 @@ def _extract_page_vector(
     reid_payload: dict[str, Any],
 ) -> dict[str, float]:
     vec: dict[str, float] = {}
-    t_doc = tags_map.get(page_uid) or {}
-    for item in t_doc.get("top_tags") or t_doc.get("tags") or []:
-        if isinstance(item, dict) and item.get("tag"):
-            vec[f"tag:{str(item['tag']).lower()}"] = 0.65 * float(item.get("score", 1.0))
-        elif isinstance(item, str) and item.strip():
-            vec[f"tag:{item.strip().lower()}"] = 0.65
+    for tname, score in _iter_tag_scores(tags_map.get(page_uid)):
+        key = f"tag:{tname}"
+        vec[key] = max(vec.get(key, 0.0), 0.65 * score)
 
     for cl in reid_payload.get("clusters") or []:
         if isinstance(cl, dict) and page_uid in (cl.get("page_uids") or []):
@@ -111,11 +142,25 @@ class SeqSceneStage:
         split_penalty = float(cfg.get("split_penalty", 0.45))
 
         for unit in units:
-            tags_map = dict(unit.inputs.get("ctx.tags") or {})
+            fallback_uid = str(unit.page_uid or unit.unit_id)
+            tags_map = normalize_stage_page_map(
+                unit.inputs.get("ctx.tags"),
+                fallback_uid,
+                ("top_tags", "tags", "panels", "tag_vocab_version", "thresholds"),
+            )
             reid_payload = dict(unit.inputs.get("seq.reid") or {})
-            ocr_map = dict(unit.inputs.get("txt.ocr") or {})
+            ocr_map = normalize_stage_page_map(
+                unit.inputs.get("txt.ocr"),
+                fallback_uid,
+                ("lines", "texts", "balloons", "full_raw_text"),
+            )
             seq_pages = list((unit.context or {}).get("sequence_pages") or [])
-            ordered_uids = [str(p["page_uid"]) for p in seq_pages] if seq_pages else sorted(tags_map.keys())
+            if seq_pages:
+                ordered_uids = [str(p["page_uid"]) for p in seq_pages]
+            elif tags_map:
+                ordered_uids = sorted(tags_map.keys())
+            else:
+                ordered_uids = [fallback_uid]
 
             vecs = [_extract_page_vector(uid, tags_map, reid_payload) for uid in ordered_uids]
             bounds = segment_pages_dp(vecs, min_scene_len=min_len, split_penalty=split_penalty)
@@ -126,15 +171,17 @@ class SeqSceneStage:
                 tag_counts: dict[str, int] = defaultdict(int)
                 char_ids: set[str] = set()
                 for uid in sub_uids:
-                    for item in (tags_map.get(uid) or {}).get("top_tags") or []:
-                        tname = str(item.get("tag") if isinstance(item, dict) else item).strip()
-                        if tname:
-                            tag_counts[tname] += 1
+                    for tname, _ in _iter_tag_scores(tags_map.get(uid)):
+                        tag_counts[tname] += 1
                     for cl in reid_payload.get("clusters") or []:
                         if isinstance(cl, dict) and uid in (cl.get("page_uids") or []):
                             char_ids.add(str(cl["cluster_id"]))
                 top_tags = [t for t, _ in sorted(tag_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:8]]
-                line_cnt = sum(len((ocr_map.get(u) or {}).get("lines") or []) for u in sub_uids)
+                line_cnt = 0
+                for u in sub_uids:
+                    odoc = ocr_map.get(u)
+                    if isinstance(odoc, dict):
+                        line_cnt += len(odoc.get("lines") or odoc.get("texts") or [])
                 scenes.append(
                     {
                         "scene_id": f"{unit.chapter_id or unit.unit_id}:sc-{s_idx}",
