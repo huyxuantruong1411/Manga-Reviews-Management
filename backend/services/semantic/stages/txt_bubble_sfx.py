@@ -96,36 +96,77 @@ def cognitive_constraints_for_class(bubble_class: str) -> dict[str, Any]:
     }
 
 
-def _sample_contour_dashes(gray: np.ndarray | None, pts_px: np.ndarray) -> tuple[float, int]:
-    """Walk closed contour in 1px steps and return `(dash_gap_ratio, transition_count)`."""
+def _sample_contour_dashes(
+    gray: np.ndarray | None,
+    pts_px: np.ndarray,
+) -> tuple[float, int, int, int, float, float]:
+    """Walk closed contour in 1px steps and probe along the perpendicular normal (`±5px`).
+
+    Returns `(gap_ratio, transitions, short_gap_runs, short_ink_runs, short_gap_cov, short_ink_cov)`.
+    A genuine dashed `WHISPER` border exhibits periodic alternating short dashes (`3..32px`) and
+    short gaps (`3..28px`) covering most of the perimeter, distinguishing it from solid ovals with
+    coarse polygon chord offsets or open-sided speech bubbles (`RD-06`).
+    """
     if gray is None or pts_px.shape[0] < 3:
-        return 0.0, 0
+        return 0.0, 0, 0, 0, 0.0, 0.0
     h, w = gray.shape[:2]
     samples: list[int] = []
     n = pts_px.shape[0]
     for i in range(n):
         x1, y1 = float(pts_px[i, 0]), float(pts_px[i, 1])
         x2, y2 = float(pts_px[(i + 1) % n, 0]), float(pts_px[(i + 1) % n, 1])
-        seg_len = max(1, int(round(math.hypot(x2 - x1, y2 - y1))))
+        dx, dy = x2 - x1, y2 - y1
+        seg_len_f = math.hypot(dx, dy)
+        seg_len = max(1, round(seg_len_f))
+        if seg_len_f > 1e-6:
+            nx, ny = -dy / seg_len_f, dx / seg_len_f
+        else:
+            nx, ny = 0.0, 1.0
         for s in range(seg_len):
             t = s / float(seg_len)
-            sx = int(round(x1 + (x2 - x1) * t))
-            sy = int(round(y1 + (y2 - y1) * t))
-            y0, y_end = max(0, sy - 2), min(h, sy + 3)
-            x0, x_end = max(0, sx - 2), min(w, sx + 3)
-            patch = gray[y0:y_end, x0:x_end]
-            has_ink = 1 if (patch.size > 0 and int(np.min(patch)) < 175) else 0
+            cx = x1 + dx * t
+            cy = y1 + dy * t
+            has_ink = 0
+            for off in range(-5, 6):
+                px = round(cx + nx * off)
+                py = round(cy + ny * off)
+                if 0 <= px < w and 0 <= py < h and int(gray[py, px]) < 175:
+                    has_ink = 1
+                    break
             samples.append(has_ink)
 
     if len(samples) < 24:
-        return 0.0, 0
+        return 0.0, 0, 0, 0, 0.0, 0.0
     transitions = sum(1 for i in range(len(samples)) if samples[i] != samples[(i + 1) % len(samples)])
     ink_ratio = sum(samples) / float(len(samples))
     if ink_ratio <= 0.05:
-        # Unrendered/synthetic contour with no border drawn at all -> not a dashed border
-        return 0.0, 0
+        return 0.0, 0, 0, 0, 0.0, 0.0
+
+    # Extract circular ink/gap runs (merging wrap-around run at contour seam)
+    runs: list[list[int]] = []
+    cur_v, cur_len = samples[0], 1
+    for val in samples[1:]:
+        if val == cur_v:
+            cur_len += 1
+        else:
+            runs.append([cur_v, cur_len])
+            cur_v, cur_len = val, 1
+    runs.append([cur_v, cur_len])
+    if len(runs) > 1 and runs[0][0] == runs[-1][0]:
+        runs[0][1] += runs[-1][1]
+        runs.pop()
+
+    ink_runs = [length for val, length in runs if val == 1]
+    gap_runs = [length for val, length in runs if val == 0]
+    short_inks = [length for length in ink_runs if 3 <= length <= 32]
+    short_gaps = [length for length in gap_runs if 3 <= length <= 28]
+    tot_ink = max(1, sum(ink_runs))
+    tot_gap = max(1, sum(gap_runs))
+    short_ink_cov = round(sum(short_inks) / float(tot_ink), 4)
+    short_gap_cov = round(sum(short_gaps) / float(tot_gap), 4)
+
     gap_ratio = 1.0 - ink_ratio
-    return round(gap_ratio, 4), transitions
+    return round(gap_ratio, 4), transitions, len(short_gaps), len(short_inks), short_gap_cov, short_ink_cov
 
 
 def classify_single_balloon(
@@ -143,14 +184,40 @@ def classify_single_balloon(
         poly = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
 
     pts_f = np.array([[float(p[0]) * page_w, float(p[1]) * page_h] for p in poly], dtype=np.float32)
+    # If input polygon is a 4-point default rectangle and grayscale image is available,
+    # probe for an enclosed non-rectangular bright contour (e.g. oval speech bubble).
+    if len(pts_f) == 4 and gray is not None:
+        rx1 = max(0, round(bbox[0] * page_w))
+        ry1 = max(0, round(bbox[1] * page_h))
+        rx2 = min(page_w, round(bbox[2] * page_w))
+        ry2 = min(page_h, round(bbox[3] * page_h))
+        if rx2 - rx1 >= 16 and ry2 - ry1 >= 16:
+            rcrop = gray[ry1:ry2, rx1:rx2]
+            for rthresh in (240, 215):
+                _, rmask = cv2.threshold(rcrop, rthresh, 255, cv2.THRESH_BINARY)
+                rcnts, _ = cv2.findContours(rmask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                if not rcnts:
+                    continue
+                rb = max(rcnts, key=cv2.contourArea)
+                rc_area = cv2.contourArea(rb)
+                rfill = rc_area / max(1.0, float((rx2 - rx1) * (ry2 - ry1)))
+                rperim = cv2.arcLength(rb, True)
+                if 0.40 <= rfill < 0.88 and rperim >= 12.0:
+                    rapprox = cv2.approxPolyDP(rb, 0.008 * rperim, True)
+                    if len(rapprox) >= 5:
+                        shifted = rapprox.reshape(-1, 2).astype(np.float32)
+                        shifted[:, 0] += float(rx1)
+                        shifted[:, 1] += float(ry1)
+                        pts_f = shifted
+                        break
     pts_i = np.round(pts_f).astype(np.int32)
 
-    area = max(1.0, float(cv2.contourArea(pts_f)))
-    perim = max(1.0, float(cv2.arcLength(pts_f, True)))
+    area = max(1.0, cv2.contourArea(pts_f))
+    perim = max(1.0, cv2.arcLength(pts_f, True))
     spikiness = (perim * perim) / (4.0 * math.pi * area)
 
     hull = cv2.convexHull(pts_f)
-    hull_area = max(area, float(cv2.contourArea(hull)))
+    hull_area = max(area, cv2.contourArea(hull))
     convexity = area / max(1.0, hull_area)
 
     # Count distinct inward concavity clefts via convexityDefects
@@ -201,14 +268,16 @@ def classify_single_balloon(
     bh_px = max(1.0, (bbox[3] - bbox[1]) * page_h)
     rect_fill = area / (bw_px * bh_px)
 
-    dash_ratio, dash_transitions = _sample_contour_dashes(gray, pts_i)
+    dash_ratio, dash_transitions, short_gap_runs, short_ink_runs, short_gap_cov, short_ink_cov = _sample_contour_dashes(
+        gray, pts_i
+    )
 
     inverted_dark_fill = False
     if gray is not None:
-        ix1 = max(0, int(round((bbox[0] + 0.15 * (bbox[2] - bbox[0])) * page_w)))
-        iy1 = max(0, int(round((bbox[1] + 0.15 * (bbox[3] - bbox[1])) * page_h)))
-        ix2 = min(page_w, int(round((bbox[2] - 0.15 * (bbox[2] - bbox[0])) * page_w)))
-        iy2 = min(page_h, int(round((bbox[3] - 0.15 * (bbox[3] - bbox[1])) * page_h)))
+        ix1 = max(0, round((bbox[0] + 0.15 * (bbox[2] - bbox[0])) * page_w))
+        iy1 = max(0, round((bbox[1] + 0.15 * (bbox[3] - bbox[1])) * page_h))
+        ix2 = min(page_w, round((bbox[2] - 0.15 * (bbox[2] - bbox[0])) * page_w))
+        iy2 = min(page_h, round((bbox[3] - 0.15 * (bbox[3] - bbox[1])) * page_h))
         if ix2 > ix1 and iy2 > iy1:
             med_val = float(np.median(gray[iy1:iy2, ix1:ix2]))
             if med_val < 85.0:
@@ -217,21 +286,32 @@ def classify_single_balloon(
     scores = {c: 0.04 for c in BUBBLE_CLASSES}
     evidence: list[str] = []
 
+    is_periodic_dashed = (
+        dash_transitions >= 16
+        and short_gap_runs >= 8
+        and short_ink_runs >= 8
+        and short_gap_cov >= 0.55
+        and short_ink_cov >= 0.50
+        and 0.20 <= dash_ratio <= 0.72
+        and convexity >= 0.88
+        and spikiness < 2.10
+    )
+
     if inverted_dark_fill:
         scores["ELECTRONIC"] += 0.85
         evidence.append("inverted_dark_fill")
-    elif dash_transitions >= 8 and 0.18 <= dash_ratio <= 0.82:
-        scores["WHISPER"] += 0.82
-        evidence.append(f"dashed_border:{dash_ratio:.2f}")
-    elif spikiness >= 2.15 or (sharp_outward_count >= 5 and convexity < 0.86):
+    elif (spikiness >= 2.35 and convexity < 0.90) or (sharp_outward_count >= 6 and convexity < 0.84):
         scores["SHOUT"] += 0.84
         evidence.append(f"spikiness:{spikiness:.2f}")
-        if sharp_outward_count >= 5:
+        if sharp_outward_count >= 6:
             evidence.append(f"acute_spikes:{sharp_outward_count}")
+    elif is_periodic_dashed:
+        scores["WHISPER"] += 0.82
+        evidence.append(f"dashed_border:{dash_ratio:.2f}")
     elif len(approx) == 4 and rect_fill >= 0.90 and balloon.get("tail_tip") is None:
         scores["NARRATION_BOX"] += 0.82
         evidence.append(f"rect_4_vertices:fill={rect_fill:.2f}")
-    elif cleft_count >= 5 or (1.22 <= spikiness < 2.15 and convexity < 0.965 and sharp_outward_count <= 2):
+    elif cleft_count >= 5 or (1.28 <= spikiness < 2.35 and convexity < 0.955 and sharp_outward_count <= 2):
         scores["THOUGHT"] += 0.80
         evidence.append(f"cloud_scallops:{cleft_count}")
     else:
@@ -267,6 +347,35 @@ def classify_single_balloon(
     return out_doc
 
 
+def _balloon_has_verified_text(
+    balloon: dict[str, Any],
+    *,
+    linked_balloon_ids: set[str],
+    text_bboxes: list[list[float]],
+) -> bool:
+    bid = str(balloon.get("balloon_id") or "")
+    if bid and bid in linked_balloon_ids:
+        return True
+    bb = balloon.get("bbox")
+    if not isinstance(bb, (list, tuple)) or len(bb) < 4:
+        return False
+    bx1, by1, bx2, by2 = [float(c) for c in bb[:4]]
+    b_area = max(1e-9, (bx2 - bx1) * (by2 - by1))
+    for tb in text_bboxes:
+        tcx = (tb[0] + tb[2]) * 0.5
+        tcy = (tb[1] + tb[3]) * 0.5
+        if bx1 <= tcx <= bx2 and by1 <= tcy <= by2:
+            return True
+        ix1, iy1 = max(bx1, tb[0]), max(by1, tb[1])
+        ix2, iy2 = min(bx2, tb[2]), min(by2, tb[3])
+        if ix2 > ix1 and iy2 > iy1:
+            inter = (ix2 - ix1) * (iy2 - iy1)
+            t_area = max(1e-9, (tb[2] - tb[0]) * (tb[3] - tb[1]))
+            if inter / t_area >= 0.30 or inter / (b_area + t_area - inter) >= 0.04:
+                return True
+    return False
+
+
 @register_stage("txt.bubble_type")
 class TxtBubbleTypeStage:
     stage_key = "txt.bubble_type"
@@ -281,6 +390,22 @@ class TxtBubbleTypeStage:
                 asm = u.inputs.get("bun.assemble") or {}
                 bundle = asm.get("bundle") or asm
                 balloons = bundle.get("balloons") or []
+                text_elements = bundle.get("text_elements") or []
+                graph_edges = bundle.get("graph_edges") if isinstance(bundle.get("graph_edges"), dict) else {}
+                text_to_balloon = graph_edges.get("text_to_balloon") or []
+
+                has_text_context = "text_elements" in bundle or bool(text_to_balloon)
+                linked_bids = {
+                    str(te.get("balloon_id")) for te in text_elements if isinstance(te, dict) and te.get("balloon_id")
+                }
+                linked_bids.update(
+                    str(lk.get("balloon_id")) for lk in text_to_balloon if isinstance(lk, dict) and lk.get("balloon_id")
+                )
+                text_bboxes = [
+                    [float(c) for c in te["bbox"][:4]]
+                    for te in text_elements
+                    if isinstance(te, dict) and isinstance(te.get("bbox"), (list, tuple)) and len(te["bbox"]) >= 4
+                ]
 
                 gray: np.ndarray | None = None
                 page_w, page_h = 1000, 1000
@@ -294,11 +419,22 @@ class TxtBubbleTypeStage:
                         gray = np.asarray(im.convert("L"), dtype=np.uint8)
                         page_h, page_w = gray.shape[:2]
 
-                classified = [classify_single_balloon(b, gray=gray, page_w=page_w, page_h=page_h) for b in balloons]
+                classified: list[dict[str, Any]] = []
+                skipped_empty = 0
+                for b in balloons:
+                    if has_text_context and not _balloon_has_verified_text(
+                        b, linked_balloon_ids=linked_bids, text_bboxes=text_bboxes
+                    ):
+                        skipped_empty += 1
+                        continue
+                    item = classify_single_balloon(b, gray=gray, page_w=page_w, page_h=page_h)
+                    item["source"] = "verified_text_balloon" if has_text_context else "geometry_direct"
+                    classified.append(item)
+
                 ms = round((time.perf_counter() - t0) * 1000.0, 3)
                 yield UnitResult(
                     unit_id=u.unit_id,
-                    payload={"balloons": classified},
+                    payload={"balloons": classified, "skipped_empty_balloons": skipped_empty},
                     mode="heuristic",
                     quality={"raw_conf": 0.86, "conf_status": "heuristic"},
                     timings={"total_ms": ms},
@@ -499,8 +635,16 @@ class TxtSfxStage:
                     if not raw_text:
                         continue
                     norm_str, root_str, reps = normalize_sfx_root(raw_text)
+                    # Filter punctuation-only junk (e.g. "...") and full-page degenerate bboxes (e.g. [0,0,1,1])
+                    if not root_str or not re.search(
+                        r"[A-Za-z0-9\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF]",
+                        root_str,
+                    ):
+                        continue
                     bbox = [float(c) for c in (t.get("bbox") or [0.0, 0.0, 0.1, 0.1])]
                     area = max(0.0, (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]))
+                    if area >= 0.85:
+                        continue
 
                     # Monotonic intensity in [0, 1] from repetition, relative size, exclamation & stroke boldness
                     rep_term = min(1.0, (reps - 1) / 4.0)

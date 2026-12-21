@@ -78,6 +78,7 @@ class LayoutOcrHandlersContractTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
         ][0]
+        assert isinstance(out, UnitResult)
         self.assertEqual(out.payload["component_modes"]["faces"], "model")
         self.assertEqual(out.payload["component_modes"]["bodies"], "model")
         self.assertEqual(len(out.payload["faces"]), 1)
@@ -104,6 +105,7 @@ class LayoutOcrHandlersContractTests(unittest.IsolatedAsyncioTestCase):
             },
         )
         link_res = [r async for r in links_stage.run([u_links], {})][0]
+        assert isinstance(link_res, UnitResult)
         cands = link_res.payload["graph_edges"]["text_to_speaker"][0]["speaker_candidates"]
         self.assertTrue(any(c["target"] in {"face_0", "body_0"} for c in cands))
 
@@ -121,6 +123,7 @@ class LayoutOcrHandlersContractTests(unittest.IsolatedAsyncioTestCase):
             no_weights_out = [r async for r in plain_stage.run([u], {"sem_settings": sem_empty, "model_records": {}})][
                 0
             ]
+            assert isinstance(no_weights_out, UnitResult)
             self.assertEqual(no_weights_out.payload["component_modes"]["faces"], "unavailable")
             self.assertEqual(no_weights_out.payload["component_modes"]["bodies"], "unavailable")
             self.assertEqual(no_weights_out.payload["entities"], [])
@@ -175,6 +178,7 @@ class LayoutOcrHandlersContractTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
         ][0]
+        assert isinstance(res, UnitResult)
         self.assertEqual(res.payload["engines"]["ja"], "manga_ocr_base")
         self.assertTrue(res.payload["n_best_supported"])
         self.assertEqual(res.payload["texts"][0]["ocr_raw"], "ドドド")
@@ -248,3 +252,159 @@ class LayoutOcrHandlersContractTests(unittest.IsolatedAsyncioTestCase):
         assert isinstance(res, UnitResult)
         self.assertEqual(stage.validate(res), [])
         self.assertEqual(res.payload["engines"]["ja"], "manga_ocr_base")
+
+    @pytest.mark.stage("bun.layout", "txt.bubble_type")
+    async def test_bun_layout_prefers_yolo_frames_filters_noise_balloons_and_extracts_real_contour(self) -> None:
+        from PIL import ImageDraw
+
+        from backend.services.semantic.bundle.layout import BunLayoutStage
+        from backend.services.semantic.stages.txt_bubble_sfx import TxtBubbleTypeStage
+
+        w, h = 600, 800
+        img = Image.new("RGB", (w, h), (220, 220, 220))
+        draw = ImageDraw.Draw(img)
+        # Draw 1 real oval speech balloon enclosing the YOLO text region [0.22, 0.14, 0.78, 0.34]
+        draw.ellipse([120, 96, 480, 288], fill=(255, 255, 255), outline=(0, 0, 0), width=4)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        page_bytes = buf.getvalue()
+
+        class _FakeYolo3Frames:
+            def readiness_sync(self, sem: SemanticSettings) -> Readiness:
+                return Readiness(status="ready", mode="model")
+
+            async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult]:
+                _ = ctx
+                for u in units:
+                    yield UnitResult(
+                        unit_id=u.unit_id,
+                        mode="model",
+                        payload={
+                            "faces": [],
+                            "bodies": [],
+                            "frames": [
+                                {"bbox": [0.04, 0.04, 0.96, 0.42], "confidence": 0.94},
+                                {"bbox": [0.04, 0.45, 0.48, 0.95], "confidence": 0.91},
+                                {"bbox": [0.52, 0.45, 0.96, 0.95], "confidence": 0.90},
+                            ],
+                            "texts": [{"bbox": [0.26, 0.17, 0.74, 0.30], "confidence": 0.92}],
+                        },
+                    )
+
+        noise_balloons = [
+            {
+                "bbox": [
+                    round(0.05 + (i % 5) * 0.18, 3),
+                    round(0.50 + (i // 5) * 0.14, 3),
+                    round(0.18 + (i % 5) * 0.18, 3),
+                    round(0.60 + (i // 5) * 0.14, 3),
+                ],
+                "confidence": 0.85,
+            }
+            for i in range(14)
+        ]
+        # 1 real balloon matching the oval bbox
+        noise_balloons.append({"bbox": [0.20, 0.12, 0.80, 0.36], "confidence": 0.88})
+
+        u = ExecutionUnit(
+            unit_id="u-yolo-pref",
+            page_uid="u-yolo-pref",
+            image_bytes=page_bytes,
+            inputs={
+                "cur.t2_layout": {
+                    "layout_mode": "heuristic",
+                    "regions": {
+                        "frames": [{"bbox": [0.02, 0.02, 0.98, 0.98], "confidence": 0.75}],
+                        "balloons": noise_balloons,
+                        "texts": [],
+                    },
+                }
+            },
+        )
+        sem = SemanticSettings.from_app_settings(
+            Settings(_env_file=None, semantic_enabled=True, semantic_profile="gpu6")
+        )
+        stage = BunLayoutStage(layout_runner=_FakeYolo3Frames())
+        out = [
+            r
+            async for r in stage.run(
+                [u],
+                {
+                    "sem_settings": sem,
+                    "model_records": {"manga109_yolo": {"model_key": "manga109_yolo", "status": "verified"}},
+                },
+            )
+        ][0]
+        assert isinstance(out, UnitResult)
+        self.assertEqual(out.payload["component_modes"]["layout"], "model")
+        self.assertEqual(len(out.payload["panels"]), 3)
+        self.assertLessEqual(len(out.payload["balloons"]), 2)
+        kept = out.payload["balloons"][0]
+        self.assertGreaterEqual(len(kept["polygon"]), 5)
+
+        btype_stage = TxtBubbleTypeStage()
+        u_bt = ExecutionUnit(
+            unit_id="u-bt-oval",
+            page_uid="u-bt-oval",
+            image_bytes=page_bytes,
+            inputs={"bun.assemble": {"bundle": {"balloons": out.payload["balloons"]}}},
+        )
+        bt_res = [r async for r in btype_stage.run([u_bt], {})][0]
+        assert isinstance(bt_res, UnitResult)
+        self.assertEqual(bt_res.payload["balloons"][0]["bubble_class"], "NORMAL")
+
+    @pytest.mark.stage("bun.layout")
+    async def test_bun_layout_drops_empty_text_balloons_and_flags_under_segmented(self) -> None:
+        from backend.services.semantic.bundle.layout import BunLayoutStage
+
+        class _FakeYoloSilentSinglePanel:
+            def readiness_sync(self, sem: SemanticSettings) -> Readiness:
+                return Readiness(status="ready", mode="model")
+
+            async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult]:
+                _ = ctx
+                for u in units:
+                    yield UnitResult(
+                        unit_id=u.unit_id,
+                        mode="model",
+                        payload={
+                            "faces": [],
+                            "bodies": [],
+                            "frames": [{"bbox": [0.05, 0.05, 0.95, 0.95], "confidence": 0.91}],
+                            "texts": [],
+                        },
+                    )
+
+        u = ExecutionUnit(
+            unit_id="u-silent",
+            page_uid="u-silent",
+            image_bytes=_png_bytes(),
+            inputs={
+                "cur.t2_layout": {
+                    "layout_mode": "heuristic",
+                    "regions": {
+                        "frames": [{"bbox": [0.05, 0.05, 0.95, 0.95], "confidence": 0.75}],
+                        "balloons": [{"bbox": [0.1, 0.1, 0.3, 0.3], "confidence": 0.85} for _ in range(25)],
+                        "texts": [],
+                    },
+                }
+            },
+        )
+        sem = SemanticSettings.from_app_settings(
+            Settings(_env_file=None, semantic_enabled=True, semantic_profile="gpu6")
+        )
+        stage = BunLayoutStage(layout_runner=_FakeYoloSilentSinglePanel())
+        out = [
+            r
+            async for r in stage.run(
+                [u],
+                {
+                    "sem_settings": sem,
+                    "model_records": {"manga109_yolo": {"model_key": "manga109_yolo", "status": "verified"}},
+                },
+            )
+        ][0]
+        assert isinstance(out, UnitResult)
+        self.assertEqual(out.payload["balloons"], [], "Silent page with 0 YOLO texts must emit 0 balloons")
+        self.assertIn("UNDER_SEGMENTED", out.quality.get("warnings") or [])
+        self.assertEqual(out.payload["layout_source"]["panels"], "manga109_yolo")

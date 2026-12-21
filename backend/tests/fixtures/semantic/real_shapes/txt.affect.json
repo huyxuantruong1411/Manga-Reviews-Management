@@ -1,0 +1,233 @@
+{
+  "utterances": [
+    {
+      "text_id": "t0",
+      "balloon_id": "b0",
+      "bubble_class": "NORMAL",
+      "valence": -0.35,
+      "arousal": 0.4,
+      "speech_act": "statement",
+      "q": {
+        "raw_conf": 0.75,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t1",
+      "balloon_id": "b1",
+      "bubble_class": "SHOUT",
+      "valence": -0.1719,
+      "arousal": 0.6673,
+      "speech_act": "statement",
+      "q": {
+        "raw_conf": 0.75,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t2",
+      "balloon_id": "b2",
+      "bubble_class": "SHOUT",
+      "valence": 0.0,
+      "arousal": 0.65,
+      "speech_act": "statement",
+      "q": {
+        "raw_conf": 0.75,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t3",
+      "balloon_id": "b3",
+      "bubble_class": "THOUGHT",
+      "valence": 0.0,
+      "arousal": 0.34,
+      "speech_act": "monologue",
+      "q": {
+        "raw_conf": 0.75,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t4",
+      "balloon_id": "b4",
+      "bubble_class": "SHOUT",
+      "valence": -0.1709,
+      "arousal": 0.6963,
+      "speech_act": "question",
+      "q": {
+        "raw_conf": 0.75,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t5",
+      "balloon_id": "b5",
+      "bubble_class": "NORMAL",
+      "valence": -0.35,
+      "arousal": 0.4,
+      "speech_act": "question",
+      "q": {
+        "raw_conf": 0.75,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t6",
+      "balloon_id": "b6",
+      "bubble_class": "NORMAL",
+      "valence": -0.0652,
+      "arousal": 0.4301,
+      "speech_act": "question",
+      "q": {
+        "raw_conf": 0.75,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t7",
+      "balloon_id": "b7",
+      "bubble_class": "NARRATION_BOX",
+      "valence": -0.3102,
+      "arousal": 0.4301,
+      "speech_act": "statement",
+      "q": {
+        "raw_conf": 0.75,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t8",
+      "balloon_id": "b8",
+      "bubble_class": "NORMAL",
+      "valence": -0.35,
+      "arousal": 0.35,
+      "speech_act": "statement",
+      "q": {
+        "raw_conf": 0.75,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t9",
+      "balloon_id": "b9",
+      "bubble_class": "NARRATION_BOX",
+      "valence": -0.2043,
+      "arousal": 0.465,
+      "speech_act": "statement",
+      "q": {
+        "raw_conf": 0.75,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t10",
+      "balloon_id": "b10",
+      "bubble_class": "SHOUT",
+      "valence": 0.0,
+      "arousal": 0.7,
+      "speech_act": "statement",
+      "q": {
+        "raw_conf": 0.75,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t11",
+      "balloon_id": "b11",
+      "bubble_class": "ELECTRONIC",
+      "valence": 0.1504,
+      "arousal": 0.4535,
+      "speech_act": "statement",
+      "q": {
+        "raw_conf": 0.75,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    }
+  ],
+  "rule_version": "rules-v1"
+}

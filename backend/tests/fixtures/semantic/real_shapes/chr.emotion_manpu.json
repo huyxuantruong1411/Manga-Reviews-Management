@@ -1,0 +1,167 @@
+{
+  "characters": [
+    {
+      "entity_id": "face_0",
+      "panel_id": "p3",
+      "experimental": true,
+      "emotion": {
+        "top_class": "scared",
+        "probs": {
+          "neutral": 0.013521,
+          "happy": 0.006206,
+          "sad": 0.10452,
+          "angry": 0.030279,
+          "surprised": 0.150393,
+          "scared": 0.569732,
+          "disgusted": 0.032429,
+          "embarrassed": 0.09292
+        },
+        "valence": -0.5585,
+        "arousal": 0.7836,
+        "reason": null
+      },
+      "manpu": [],
+      "q": {
+        "raw_conf": 0.569732,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "entity_id": "face_1",
+      "panel_id": "p1",
+      "experimental": true,
+      "emotion": {
+        "top_class": "disgusted",
+        "probs": {
+          "neutral": 0.168031,
+          "happy": 0.006983,
+          "sad": 0.050526,
+          "angry": 0.048221,
+          "surprised": 0.007489,
+          "scared": 0.011626,
+          "disgusted": 0.549949,
+          "embarrassed": 0.157175
+        },
+        "valence": -0.4848,
+        "arousal": 0.5349,
+        "reason": null
+      },
+      "manpu": [],
+      "q": {
+        "raw_conf": 0.549949,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "entity_id": "face_2",
+      "panel_id": "p1",
+      "experimental": true,
+      "emotion": {
+        "top_class": "disgusted",
+        "probs": {
+          "neutral": 0.109812,
+          "happy": 0.022934,
+          "sad": 0.031949,
+          "angry": 0.325067,
+          "surprised": 0.034901,
+          "scared": 0.030804,
+          "disgusted": 0.421944,
+          "embarrassed": 0.022589
+        },
+        "valence": -0.5658,
+        "arousal": 0.6425,
+        "reason": null
+      },
+      "manpu": [],
+      "q": {
+        "raw_conf": 0.421944,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "entity_id": "face_3",
+      "panel_id": "p2",
+      "experimental": true,
+      "emotion": {
+        "top_class": "disgusted",
+        "probs": {
+          "neutral": 0.041398,
+          "happy": 0.010239,
+          "sad": 0.109887,
+          "angry": 0.140812,
+          "surprised": 0.024001,
+          "scared": 0.055949,
+          "disgusted": 0.426747,
+          "embarrassed": 0.190967
+        },
+        "valence": -0.5472,
+        "arousal": 0.6165,
+        "reason": null
+      },
+      "manpu": [],
+      "q": {
+        "raw_conf": 0.426747,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "entity_id": "face_4",
+      "panel_id": "p2",
+      "experimental": true,
+      "emotion": {
+        "top_class": "scared",
+        "probs": {
+          "neutral": 0.037017,
+          "happy": 0.00657,
+          "sad": 0.058127,
+          "angry": 0.125256,
+          "surprised": 0.191686,
+          "scared": 0.357742,
+          "disgusted": 0.163975,
+          "embarrassed": 0.059628
+        },
+        "valence": -0.5039,
+        "arousal": 0.7558,
+        "reason": null
+      },
+      "manpu": [],
+      "q": {
+        "raw_conf": 0.357742,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "entity_id": "face_5",
+      "panel_id": "p1",
+      "experimental": true,
+      "emotion": {
+        "top_class": "surprised",
+        "probs": {
+          "neutral": 0.12809,
+          "happy": 0.161309,
+          "sad": 0.084718,
+          "angry": 0.107226,
+          "surprised": 0.269767,
+          "scared": 0.066262,
+          "disgusted": 0.10137,
+          "embarrassed": 0.081256
+        },
+        "valence": -0.0971,
+        "arousal": 0.6432,
+        "reason": null
+      },
+      "manpu": [],
+      "q": {
+        "raw_conf": 0.269767,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    }
+  ],
+  "experimental": true
+}

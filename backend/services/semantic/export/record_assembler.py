@@ -20,12 +20,13 @@ from backend.models.semantic import CoordMode, FeatureHeadDTO
 from backend.services.semantic.config import SemanticSettings
 from backend.services.semantic.registry.capabilities import evaluate_capabilities_from_db
 from backend.services.semantic.registry.model_registry import load_model_records
-from backend.services.semantic.registry.stage_registry import get_stage_registry
+from backend.services.semantic.registry.stage_registry import StageRegistry, get_stage_registry
 from backend.services.semantic.stages.base import MAX_INLINE_PAYLOAD_BYTES
 from backend.services.semantic.store.artifact_store import get_collection
 from backend.services.semantic.store.idempotency import compute_sha256_bytes
 
 ALLOWED_LAYER_KINDS = {"text_mask", "clean_art_lite", "lineart", "screentone_map"}
+COMPACT_OMITTED_STAGES = frozenset({"bun.normalize", "bun.layout", "bun.order", "bun.links", "bun.assemble"})
 
 
 class SemanticRecordNotFoundError(LookupError):
@@ -164,10 +165,17 @@ def _validate_safe_export_filename(file_name: str) -> str:
 class PageRecordAndExportService:
     """Domain service for Page Records, Feature Heads, Bundles, Stale Invalidation & Exports (`SF-210`)."""
 
-    def __init__(self, db: Any, minio_svc: Any, *, sem_settings: SemanticSettings | None = None) -> None:
+    def __init__(
+        self,
+        db: Any,
+        minio_svc: Any,
+        *,
+        registry: StageRegistry | None = None,
+        sem_settings: SemanticSettings | None = None,
+    ) -> None:
         self.db = db
         self.minio = minio_svc
-        self.reg = get_stage_registry()
+        self.reg = registry or get_stage_registry()
         self.sem = sem_settings or SemanticSettings.from_app_settings(settings)
 
     async def _find_chapter_page_meta(self, page_uid: str) -> dict[str, Any] | None:
@@ -234,26 +242,49 @@ class PageRecordAndExportService:
         page_uid: str,
         *,
         current_sha: str,
+        chapter_id: str | None = None,
     ) -> list[tuple[dict[str, Any], dict[str, Any], bool, str | None]]:
-        """Load `(head_doc, feature_doc, is_stale, stale_reason)` for all published page heads in topo order."""
+        """Load `(head_doc, feature_doc, is_stale, stale_reason)` for all published page (+ sequence) heads in topo order."""
         heads_col = get_collection(self.db, "sf_feature_heads")
         features_col = get_collection(self.db, "sf_features")
         bundles_col = get_collection(self.db, "sf_page_bundles")
         if heads_col is None or features_col is None:
             return []
 
-        raw_heads = await heads_col.find({"subject_type": "page", "subject_id": page_uid}).to_list(length=200)
-        if not raw_heads:
+        raw_page_heads = await heads_col.find({"subject_type": "page", "subject_id": page_uid}).to_list(length=200)
+        raw_seq_heads = (
+            await heads_col.find({"subject_type": "sequence", "subject_id": chapter_id}).to_list(length=100)
+            if chapter_id
+            else []
+        )
+        if not raw_page_heads and not raw_seq_heads:
             return []
 
         model_records = await load_model_records(self.db)
         head_by_stage: dict[str, dict[str, Any]] = {}
         feat_by_stage: dict[str, dict[str, Any]] = {}
 
-        for h in raw_heads:
+        all_specs = {s.key: s for s in self.reg.list_stages()}
+
+        for h in raw_page_heads:
             sk = str(h.get("stage_key", ""))
             fid = h.get("feature_id")
             if not sk or fid is None:
+                continue
+            fdoc = await features_col.find_one({"_id": fid})
+            if fdoc is None:
+                continue
+            head_by_stage[sk] = h
+            feat_by_stage[sk] = fdoc
+
+        # Merge chapter-level sequence heads; prefer sequence head over stale per-page head for `scope == "sequence"`
+        for h in raw_seq_heads:
+            sk = str(h.get("stage_key", ""))
+            fid = h.get("feature_id")
+            if not sk or fid is None:
+                continue
+            spec = all_specs.get(sk)
+            if sk in head_by_stage and (spec is None or spec.scope != "sequence"):
                 continue
             fdoc = await features_col.find_one({"_id": fid})
             if fdoc is None:
@@ -269,7 +300,6 @@ class PageRecordAndExportService:
                 latest_bundle_idem = str(bdocs[0].get("idempotency_key", ""))
 
         # Evaluate direct & transitive staleness in topological stage order (`03 §7`)
-        all_specs = {s.key: s for s in self.reg.list_stages()}
         ordered_keys = sorted(
             head_by_stage.keys(),
             key=lambda k: (all_specs[k].phase if k in all_specs else 99, k),
@@ -291,7 +321,13 @@ class PageRecordAndExportService:
                     stale_map[sk] = (True, f"stage_version_changed:{fdoc.get('stage_version')}->{spec.version}")
                     continue
 
-                if current_sha and fdoc.get("subject_digest") and str(fdoc["subject_digest"]) != current_sha:
+                is_seq_head = h.get("subject_type") == "sequence"
+                if (
+                    not is_seq_head
+                    and current_sha
+                    and fdoc.get("subject_digest")
+                    and str(fdoc["subject_digest"]) != current_sha
+                ):
                     stale_map[sk] = (True, "content_sha256_changed")
                     continue
 
@@ -304,6 +340,12 @@ class PageRecordAndExportService:
                     recorded_weights = sorted(
                         str(w) for w in ((fdoc.get("provenance") or {}).get("weights_sha256") or []) if w
                     )
+                    if not recorded_weights and fdoc.get("models"):
+                        recorded_weights = sorted(
+                            str(m.get("weights_sha256", ""))
+                            for m in (fdoc.get("models") or [])
+                            if isinstance(m, dict) and m.get("weights_sha256")
+                        )
                     if cur_weights != recorded_weights:
                         stale_map[sk] = (True, "model_weights_changed")
                         continue
@@ -312,10 +354,11 @@ class PageRecordAndExportService:
                 up_stale: str | None = None
                 for up_sk, used_idem in up_used.items():
                     if up_sk in head_by_stage:
-                        cur_up_idem = str(head_by_stage[up_sk].get("idempotency_key", ""))
-                        if cur_up_idem != str(used_idem):
-                            up_stale = f"upstream_changed:{up_sk}"
-                            break
+                        if not (is_seq_head and head_by_stage[up_sk].get("subject_type") != "sequence"):
+                            cur_up_idem = str(head_by_stage[up_sk].get("idempotency_key", ""))
+                            if cur_up_idem != str(used_idem):
+                                up_stale = f"upstream_changed:{up_sk}"
+                                break
                         if stale_map.get(up_sk, (False, None))[0]:
                             up_stale = f"upstream_stale:{up_sk}"
                             break
@@ -395,7 +438,11 @@ class PageRecordAndExportService:
             if has_bundle is not None and b_flag != has_bundle:
                 continue
 
-            evaluated = await self._load_heads_with_staleness(uid, current_sha=meta["content_sha256"])
+            evaluated = await self._load_heads_with_staleness(
+                uid,
+                current_sha=meta["content_sha256"],
+                chapter_id=meta["chapter_id"] or None,
+            )
             stale_flag = any(st for _, _, st, _ in evaluated)
             if is_stale is not None and stale_flag != is_stale:
                 continue
@@ -436,7 +483,11 @@ class PageRecordAndExportService:
         if meta is None:
             raise SemanticRecordNotFoundError(f"Page '{page_uid}' not found")
 
-        evaluated = await self._load_heads_with_staleness(page_uid, current_sha=meta["content_sha256"])
+        evaluated = await self._load_heads_with_staleness(
+            page_uid,
+            current_sha=meta["content_sha256"],
+            chapter_id=meta["chapter_id"] or None,
+        )
         out: list[FeatureHeadDTO] = []
         for _h, fdoc, is_st, st_reason in evaluated:
             q = fdoc.get("quality") or {}
@@ -594,6 +645,7 @@ class PageRecordAndExportService:
         stages: list[str] | None = None,
         include_payload: bool = True,
         coords: CoordMode = "normalized",
+        compact: bool = False,
     ) -> dict[str, Any]:
         """Assemble canonical `sf-page-record/1` JSON (`03 §10`, `schemas/semantic_page_record_v1.example.json`)."""
         meta = await self._find_chapter_page_meta(page_uid)
@@ -618,24 +670,179 @@ class PageRecordAndExportService:
         except SemanticRecordNotFoundError:
             bundle_block = None
 
-        evaluated = await self._load_heads_with_staleness(page_uid, current_sha=meta["content_sha256"])
+        evaluated = await self._load_heads_with_staleness(
+            page_uid,
+            current_sha=meta["content_sha256"],
+            chapter_id=cid or None,
+        )
         wanted_set = set(stages) if stages else None
 
         features_out: dict[str, Any] = {}
         vectors_out: dict[str, list[dict[str, Any]]] = {}
         seen_models: dict[str, dict[str, Any]] = {}
         seen_jobs: set[str] = set()
+        stage_versions: dict[str, str] = {}
+        config_hashes: dict[str, str] = {}
+        prompt_hashes: dict[str, str] = {}
+        model_records = await load_model_records(self.db)
+        all_specs = {s.key: s for s in self.reg.list_stages()}
+        page_entity_ids = {
+            str(e.get("entity_id"))
+            for e in ((bundle_block or {}).get("entities") or [])
+            if isinstance(e, dict) and e.get("entity_id")
+        }
+
+        def _compact_payload(stage_k: str, raw_p: dict[str, Any]) -> dict[str, Any]:
+            if not compact:
+                return raw_p
+            if stage_k == "chr.pose":
+                chars_cmp: list[dict[str, Any]] = []
+                for ch in raw_p.get("characters") or []:
+                    if not isinstance(ch, dict):
+                        continue
+                    kpts = ch.get("keypoints") or []
+                    vis_cnt = sum(
+                        1 for kp in kpts if isinstance(kp, (list, tuple)) and len(kp) >= 3 and float(kp[2]) >= 0.30
+                    )
+                    c_out = {k: v for k, v in ch.items() if k != "keypoints"}
+                    c_out["pose_summary"] = {
+                        "keypoint_count": len(kpts),
+                        "visible_keypoints": vis_cnt,
+                        "c_hand_mean": ch.get("c_hand_mean"),
+                        "hands_free": ch.get("hands_free"),
+                        "hand_object_overlap_evaluated": ch.get("hand_object_overlap_evaluated"),
+                        "chibi_prob": ch.get("chibi_prob"),
+                    }
+                    chars_cmp.append(c_out)
+                return {**raw_p, "characters": chars_cmp, "compact_keypoints_omitted": True}
+            if stage_k == "seq.mnkg":
+                all_nodes = raw_p.get("nodes") or []
+                all_edges = raw_p.get("edges") or []
+                kept_nodes = [
+                    nd
+                    for nd in all_nodes
+                    if isinstance(nd, dict)
+                    and (
+                        str(nd.get("page_uid") or "") == page_uid
+                        or page_uid in (nd.get("page_uids") or [])
+                        or str(nd.get("entity_id") or "") in page_entity_ids
+                    )
+                ]
+                kept_ids = {str(nd.get("id")) for nd in kept_nodes if nd.get("id")}
+                kept_edges = [
+                    ed
+                    for ed in all_edges
+                    if isinstance(ed, dict)
+                    and (
+                        str(ed.get("page_uid") or "") == page_uid
+                        or str(ed.get("source") or "") in kept_ids
+                        or str(ed.get("target") or "") in kept_ids
+                    )
+                ]
+                return {
+                    "chapter_id": raw_p.get("chapter_id"),
+                    "scoped_to_page_uid": page_uid,
+                    "chapter_node_count": int(raw_p.get("node_count", len(all_nodes))),
+                    "chapter_edge_count": int(raw_p.get("edge_count", len(all_edges))),
+                    "node_count": len(kept_nodes),
+                    "edge_count": len(kept_edges),
+                    "nodes": kept_nodes,
+                    "edges": kept_edges,
+                }
+            if stage_k == "seq.reid":
+                all_clusters = raw_p.get("clusters") or []
+                kept_clusters = [
+                    cl for cl in all_clusters if isinstance(cl, dict) and page_uid in (cl.get("page_uids") or [])
+                ]
+                raw_e2c = raw_p.get("entity_to_cluster") or {}
+                uid_prefix = f"{page_uid}:"
+                kept_e2c = (
+                    {
+                        str(k): v
+                        for k, v in raw_e2c.items()
+                        if str(k).startswith(uid_prefix) or (":" not in str(k) and str(k) in page_entity_ids)
+                    }
+                    if isinstance(raw_e2c, dict)
+                    else {}
+                )
+                return {
+                    **raw_p,
+                    "scoped_to_page_uid": page_uid,
+                    "chapter_cluster_count": int(raw_p.get("cluster_count", len(all_clusters))),
+                    "chapter_entity_count": int(
+                        raw_p.get("entity_count", len(raw_e2c) if isinstance(raw_e2c, dict) else 0)
+                    ),
+                    "clusters": kept_clusters,
+                    "entity_to_cluster": kept_e2c,
+                }
+            if stage_k == "cur.t2_layout":
+                return {k: v for k, v in raw_p.items() if k != "regions"}
+            if stage_k == "vis.tone_motion":
+                panels_cmp = [
+                    {k: v for k, v in p.items() if k != "feat64"}
+                    for p in (raw_p.get("panels") or [])
+                    if isinstance(p, dict)
+                ]
+                return {**raw_p, "panels": panels_cmp, "compact_vectors_omitted": True}
+            if stage_k == "seq.scene":
+                all_scenes = raw_p.get("scenes") or []
+                kept_scenes = [
+                    sc for sc in all_scenes if isinstance(sc, dict) and page_uid in (sc.get("page_uids") or [])
+                ]
+                return {
+                    **raw_p,
+                    "scoped_to_page_uid": page_uid,
+                    "chapter_scene_count": int(raw_p.get("scene_count", len(all_scenes))),
+                    "scenes": kept_scenes,
+                }
+            return raw_p
 
         for _h, fdoc, is_st, st_reason in evaluated:
             sk = str(fdoc["stage_key"])
-            if wanted_set is not None and sk not in wanted_set:
+            sver = str(fdoc.get("stage_version", "1.0.0"))
+            stage_versions[sk] = sver
+            cfg_h = str(fdoc.get("config_hash") or "")
+            if cfg_h:
+                config_hashes[sk] = cfg_h
+            raw_payload = fdoc.get("payload") or {}
+            if isinstance(raw_payload, dict) and raw_payload.get("prompt_hash"):
+                prompt_hashes[sk] = str(raw_payload["prompt_hash"])
+
+            # Always collect model provenance from all stages that ran on this page (even if compact omits intermediate bun.*)
+            found_models_on_doc = False
+            for m in fdoc.get("models") or []:
+                if isinstance(m, dict) and m.get("model_key"):
+                    found_models_on_doc = True
+                    seen_models[str(m["model_key"])] = {
+                        "model_key": m["model_key"],
+                        "weights_sha256": m.get("weights_sha256", ""),
+                        "license_class": m.get("license_class", "permissive"),
+                    }
+            if not found_models_on_doc:
+                spec_m = all_specs.get(sk)
+                for mk in spec_m.model_keys if spec_m else []:
+                    mrec = model_records.get(mk)
+                    if isinstance(mrec, dict) and mrec.get("status") == "verified":
+                        seen_models[mk] = {
+                            "model_key": mk,
+                            "weights_sha256": str(mrec.get("weights_sha256") or ""),
+                            "license_class": str(mrec.get("license_class") or "permissive"),
+                        }
+            jid = (fdoc.get("run") or {}).get("job_id")
+            if jid:
+                seen_jobs.add(str(jid))
+
+            if wanted_set is not None:
+                if sk not in wanted_set:
+                    continue
+            elif compact and sk in COMPACT_OMITTED_STAGES:
                 continue
 
             q = fdoc.get("quality") or {}
             entry: dict[str, Any] = {
                 "feature_id": str(fdoc["_id"]),
                 "mode": str(fdoc.get("mode", "exact")),
-                "stage_version": str(fdoc.get("stage_version", "1.0.0")),
+                "stage_version": sver,
                 "is_stale": is_st,
                 "stale_reason": st_reason,
                 "q_summary": {
@@ -644,8 +851,10 @@ class PageRecordAndExportService:
                 },
             }
             if include_payload:
+                clean_p = _clean_bson(raw_payload)
+                compact_p = _compact_payload(sk, clean_p) if isinstance(clean_p, dict) else clean_p
                 entry["payload"] = transform_coordinates(
-                    _clean_bson(fdoc.get("payload") or {}),
+                    compact_p,
                     coords=coords,
                     width=w,
                     height=h,
@@ -664,17 +873,6 @@ class PageRecordAndExportService:
                     for vr in vrefs
                     if isinstance(vr, dict)
                 ]
-
-            for m in fdoc.get("models") or []:
-                if isinstance(m, dict) and m.get("model_key"):
-                    seen_models[str(m["model_key"])] = {
-                        "model_key": m["model_key"],
-                        "weights_sha256": m.get("weights_sha256", ""),
-                        "license_class": m.get("license_class", "permissive"),
-                    }
-            jid = (fdoc.get("run") or {}).get("job_id")
-            if jid:
-                seen_jobs.add(str(jid))
 
         # Report truthful capability status for explicitly requested stages that have no head on this page
         if wanted_set:
@@ -708,7 +906,10 @@ class PageRecordAndExportService:
             "features": features_out,
             "vectors": vectors_out,
             "provenance": {
-                "models": list(seen_models.values()),
+                "models": sorted(seen_models.values(), key=lambda m: str(m.get("model_key") or "")),
+                "stage_versions": stage_versions,
+                "config_hashes": config_hashes,
+                "prompt_hashes": prompt_hashes,
                 "jobs": sorted(seen_jobs),
                 "generated_at": now_iso,
                 "git_commit": _resolve_git_commit(),
@@ -882,7 +1083,7 @@ class PageRecordAndExportService:
                 total_bytes = sum(int(f.get("bytes") or 0) for f in files if isinstance(f, dict))
 
             exp_dt = self._parse_utc_datetime(doc.get("expires_at"))
-            is_expired = bool(exp_dt is not None and exp_dt < now)
+            is_expired = exp_dt is not None and exp_dt < now
             raw_state = doc.get("state")
             state = raw_state if isinstance(raw_state, str) and raw_state.strip() else "completed"
             effective_state = "expired" if is_expired and state in {"completed", "partial"} else state
@@ -922,6 +1123,8 @@ class PageRecordAndExportService:
             doc["error"] = doc.get("error") if isinstance(doc.get("error"), str) else None
             doc["requested_count"] = requested_count
             doc["missing_count"] = missing_count
+            doc["compact"] = bool(doc.get("compact", False))
+            doc["dq_report"] = _clean_bson(doc.get("dq_report")) if isinstance(doc.get("dq_report"), dict) else None
             enriched.append(doc)
 
         return enriched
@@ -935,6 +1138,7 @@ class PageRecordAndExportService:
         stages: list[str] | None = None,
         coords: CoordMode = "normalized",
         include_vectors: bool = False,
+        compact: bool = True,
         note: str | None = None,
     ) -> dict[str, Any]:
         """Build JSONL (+ optional NPY) package & `manifest.json` in MinIO `semantic/exports/{id}/` (`09 §7`)."""
@@ -986,7 +1190,7 @@ class PageRecordAndExportService:
 
         export_id = f"exp-{uuid4().hex[:12]}"
         now = datetime.now(timezone.utc)
-        expires_at = now + timedelta(days=int(self.sem.export_ttl_days))
+        expires_at = now + timedelta(days=self.sem.export_ttl_days)
         prefix = f"{self.sem.artifact_prefix.rstrip('/')}/exports/{export_id}"
 
         records: list[dict[str, Any]] = []
@@ -1000,6 +1204,7 @@ class PageRecordAndExportService:
                     stages=stages,
                     include_payload=True,
                     coords=coords,
+                    compact=compact,
                 )
                 records.append(rec)
                 jsonl_lines.append(json.dumps(rec, ensure_ascii=False, separators=(",", ":")))
@@ -1093,6 +1298,7 @@ class PageRecordAndExportService:
             "export_id": export_id,
             "format": export_format,
             "coords": coords,
+            "compact": compact,
             "stages_filter": stages,
             "record_count": len(jsonl_lines),
             "requested_count": requested_count,
@@ -1133,6 +1339,7 @@ class PageRecordAndExportService:
             "manga_titles": manga_titles,
             "format": export_format,
             "coords": coords,
+            "compact": compact,
             "record_count": len(jsonl_lines),
             "requested_count": requested_count,
             "missing_count": missing_count,
@@ -1182,6 +1389,72 @@ class PageRecordAndExportService:
         updated["note"] = clean_note
         updated["updated_at"] = now
         return (await self._enrich_export_docs([updated]))[0]
+
+    async def compute_export_dq_report(
+        self,
+        export_id: str,
+        *,
+        force: bool = True,
+    ) -> dict[str, Any]:
+        """Compute and persist real-data DQ gate report (`sf_exports.dq_report`, `RD-11`)."""
+        from backend.services.semantic.export.dq_report import evaluate_export_dq, parse_jsonl_records
+
+        exports_col = get_collection(self.db, "sf_exports")
+        doc = await exports_col.find_one({"export_id": export_id}) if exports_col is not None else None
+        if doc is None:
+            raise SemanticRecordNotFoundError(f"Export '{export_id}' not found")
+
+        existing = doc.get("dq_report")
+        if not force and isinstance(existing, dict) and existing.get("results"):
+            return _clean_bson(existing)
+
+        files = [f for f in (doc.get("files") or []) if isinstance(f, dict) and f.get("name")]
+        file_names = {str(f["name"]) for f in files}
+        records: list[dict[str, Any]] = []
+        if "records.jsonl" in file_names:
+            raw_bytes, _, _ = await self.download_export_file(export_id, "records.jsonl")
+            records = parse_jsonl_records(raw_bytes)
+        elif "records.parquet" in file_names:
+            raw_bytes, _, _ = await self.download_export_file(export_id, "records.parquet")
+            try:
+                import pyarrow.parquet as pq  # type: ignore[import-not-found]
+
+                table = pq.read_table(io.BytesIO(raw_bytes))
+                rows = table.to_pylist()
+                for row in rows:
+                    raw_rec = row.get("record_json") if isinstance(row, dict) else None
+                    if isinstance(raw_rec, str) and raw_rec.strip():
+                        records.append(json.loads(raw_rec))
+            except Exception as exc:
+                raise ExportValidationError(
+                    422,
+                    "DQ_PARQUET_UNSUPPORTED",
+                    f"Không thể đọc bản ghi từ records.parquet: {exc}",
+                ) from exc
+        else:
+            raise ExportValidationError(
+                422,
+                "DQ_MISSING_RECORDS_FILE",
+                "Gói xuất bản không có tệp records.jsonl để kiểm định chất lượng dữ liệu.",
+            )
+
+        if not records:
+            raise ExportValidationError(
+                422,
+                "DQ_EMPTY_EXPORT",
+                "Gói xuất bản không chứa bản ghi nào để đánh giá chất lượng dữ liệu.",
+            )
+
+        manifest = doc.get("manifest") if isinstance(doc.get("manifest"), dict) else None
+        report = evaluate_export_dq(records, manifest=manifest)
+        report["export_id"] = export_id
+        now = datetime.now(timezone.utc)
+        if exports_col is not None:
+            await exports_col.update_one(
+                {"export_id": export_id},
+                {"$set": {"dq_report": report, "updated_at": now}},
+            )
+        return report
 
     async def download_export_file(self, export_id: str, file_name: str) -> tuple[bytes, str, str]:
         safe_name = _validate_safe_export_filename(file_name)

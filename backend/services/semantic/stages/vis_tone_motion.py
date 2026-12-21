@@ -154,7 +154,7 @@ def _compute_action_line_geometry(gray_crop: np.ndarray) -> tuple[float, float, 
     c2 = float(np.sum(weights * np.cos(2.0 * theta_tan))) / max(1e-6, w_sum)
     s2 = float(np.sum(weights * np.sin(2.0 * theta_tan))) / max(1e-6, w_sum)
     parallelism = max(0.0, min(1.0, math.hypot(c2, s2)))
-    dom_angle = float((0.5 * math.atan2(s2, c2)) % math.pi)
+    dom_angle = (0.5 * math.atan2(s2, c2)) % math.pi
 
     # Vectorized perpendicular distance from candidate focal points to each tangent line: |(F - P) . n|
     d_perp = np.abs(
@@ -239,7 +239,7 @@ def compute_panel_tone_motion(
         local_contrast_p95,
     ]
     assert len(feat64_raw) == 64
-    feat64 = [round(max(0.0, min(1.0, float(v))), 6) for v in feat64_raw]
+    feat64 = [round(max(0.0, min(1.0, v)), 6) for v in feat64_raw]
 
     named = {
         "H_ang": round(h_ang, 6),
@@ -262,12 +262,21 @@ def _run_page_tone_motion_sync(
     bundle: dict[str, Any],
     *,
     force_color_flag: bool = False,
-) -> tuple[list[dict[str, Any]], list[VectorOut], bool]:
+) -> tuple[list[dict[str, Any]], list[VectorOut], bool, float, float]:
     with Image.open(io.BytesIO(image_bytes)) as im:
         rgb = np.asarray(im.convert("RGB"), dtype=np.uint8)
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     is_color = force_color_flag or (float(np.mean(hsv[:, :, 1])) > 38.0)
+
+    gh, gw = gray.shape[:2]
+    b_thick = max(2, int(round(min(gh, gw) * 0.03)))
+    top = gray[:b_thick, :]
+    bot = gray[gh - b_thick :, :]
+    left = gray[b_thick : gh - b_thick, :b_thick]
+    right = gray[b_thick : gh - b_thick, gw - b_thick :]
+    border_pixels = np.concatenate([top.reshape(-1), bot.reshape(-1), left.reshape(-1), right.reshape(-1)])
+    gutter_darkness = round(max(0.0, min(1.0, 1.0 - float(np.mean(border_pixels)) / 255.0)), 4)
 
     panels = bundle.get("panels") or [{"panel_id": "p0", "order": 0, "bbox": [0.0, 0.0, 1.0, 1.0]}]
     out_panels: list[dict[str, Any]] = []
@@ -288,7 +297,12 @@ def _run_page_tone_motion_sync(
         )
         vectors.append(VectorOut(slot=slot, data=feat64, dim=64, normalized=False))
 
-    return out_panels, vectors, is_color
+    dark_ink_ratio = (
+        round(sum(float((p.get("named") or {}).get("solid_ink_ratio", 0.0)) for p in out_panels) / len(out_panels), 4)
+        if out_panels
+        else 0.0
+    )
+    return out_panels, vectors, is_color, gutter_darkness, dark_ink_ratio
 
 
 @register_stage("vis.tone_motion")
@@ -317,7 +331,7 @@ class VisToneMotionStage:
 
                 sem = get_cpu_semaphore()
                 async with sem:
-                    out_panels, vectors, is_color = await asyncio.to_thread(
+                    out_panels, vectors, is_color, gutter_darkness, dark_ink_ratio = await asyncio.to_thread(
                         _run_page_tone_motion_sync,
                         u.image_bytes,
                         bundle,
@@ -331,7 +345,13 @@ class VisToneMotionStage:
 
                 yield UnitResult(
                     unit_id=u.unit_id,
-                    payload={"panels": out_panels, "dim": 64, "normalized": False},
+                    payload={
+                        "panels": out_panels,
+                        "dim": 64,
+                        "normalized": False,
+                        "gutter_darkness": gutter_darkness,
+                        "dark_ink_ratio": dark_ink_ratio,
+                    },
                     mode="exact",
                     quality=q_block,
                     vectors=vectors,

@@ -1043,6 +1043,7 @@ async def create_semantic_export(body: ExportCreateRequest) -> dict[str, Any]:
             stages=body.stages,
             coords=body.coords,
             include_vectors=body.include_vectors,
+            compact=body.compact,
             note=body.note,
         )
     except ExportValidationError as exc:
@@ -1071,6 +1072,28 @@ async def update_semantic_export_note(export_id: str, body: ExportUpdateRequest)
     """Update or clear the user-facing note attached to an export package."""
     try:
         return await _record_export_svc().update_export_note(export_id, note=body.note)
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "EXPORT_NOT_FOUND", str(exc)) from exc
+
+
+@router.post("/exports/{export_id}/dq-report")
+async def run_semantic_export_dq_report(export_id: str) -> dict[str, Any]:
+    """Run real-data quality gate (`DQ-01..DQ-15`) over an export and persist `sf_exports.dq_report` (`RD-11`)."""
+    try:
+        return await _record_export_svc().compute_export_dq_report(export_id, force=True)
+    except ExportValidationError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "EXPORT_NOT_FOUND", str(exc)) from exc
+
+
+@router.get("/exports/{export_id}/dq-report")
+async def get_semantic_export_dq_report(export_id: str) -> dict[str, Any]:
+    """Fetch cached DQ report for an export, or compute it on demand if absent (`RD-11`)."""
+    try:
+        return await _record_export_svc().compute_export_dq_report(export_id, force=False)
+    except ExportValidationError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
     except SemanticRecordNotFoundError as exc:
         raise semantic_error(404, "EXPORT_NOT_FOUND", str(exc)) from exc
 

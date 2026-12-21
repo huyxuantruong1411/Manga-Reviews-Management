@@ -864,6 +864,7 @@ async function setupSemanticMockRoutes(
 					const body = (req.postDataJSON() ?? {}) as {
 						coords?: CoordMode;
 						format?: ExportFormat;
+						compact?: boolean;
 						note?: string;
 					};
 					const now = new Date();
@@ -880,6 +881,7 @@ async function setupSemanticMockRoutes(
 						manga_titles: ["Chainsaw Man"],
 						format: body.format ?? "jsonl",
 						coords: body.coords ?? "normalized",
+						compact: Boolean(body.compact),
 						record_count: 3,
 						requested_count: 3,
 						missing_count: 0,
@@ -899,6 +901,7 @@ async function setupSemanticMockRoutes(
 						manifest: {
 							schema: "sf-export-manifest/1",
 							git_commit: "deadbeef1234",
+							compact: Boolean(body.compact),
 							note: cleanNote,
 						},
 						note: cleanNote,
@@ -913,6 +916,49 @@ async function setupSemanticMockRoutes(
 					exportsList.unshift(createdExp);
 					return reply(route, createdExp, 202);
 				}
+			}
+
+			if (
+				path.startsWith("/api/semantic/exports/") &&
+				path.endsWith("/dq-report") &&
+				(req.method() === "POST" || req.method() === "GET")
+			) {
+				const exportId = decodeURIComponent(
+					path.slice("/api/semantic/exports/".length, -"/dq-report".length),
+				);
+				const found = exportsList.find((x) => x.export_id === exportId);
+				if (!found) {
+					return reply(
+						route,
+						{ error: { code: "EXPORT_NOT_FOUND", message: "Not found" } },
+						404,
+					);
+				}
+				const report = {
+					schema: "sf-dq-report/1",
+					export_id: exportId,
+					generated_at: new Date().toISOString(),
+					record_count: found.record_count,
+					summary: {
+						pass: 15,
+						warn: 0,
+						fail: 0,
+						total: 15,
+						overall_status: "PASS" as const,
+					},
+					results: [
+						{
+							code: "DQ-01",
+							title: "Số khung/trang (median)",
+							value: 5.0,
+							status: "PASS" as const,
+							detail: "min=2 max=8; layout_backend=['manga109_yolo']",
+							remediation: null,
+						},
+					],
+				};
+				found.dq_report = report;
+				return reply(route, report);
 			}
 
 			if (
@@ -1958,12 +2004,24 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		await page
 			.getByLabel("Ghi chú khi tạo gói xuất")
 			.fill("Đợt xuất thử nghiệm E2E");
+		await expect(page.locator("#export-compact-checkbox")).toBeChecked();
 		await page.getByRole("button", { name: "Tạo gói xuất bản" }).click();
 		await expect(page.getByText("exp-e2e-1", { exact: true })).toBeVisible();
 		await expect(page.getByText("Mới nhất", { exact: true })).toBeVisible();
 		await expect(page.getByText("Thành công", { exact: true })).toBeVisible();
+		await expect(page.getByText("Gọn", { exact: true })).toBeVisible();
 		await expect(page.getByText("Đợt xuất thử nghiệm E2E")).toBeVisible();
 		await expect(page.getByText(/records\.jsonl/)).toBeVisible();
+
+		// Real-data quality gate panel (`RD-11`)
+		await page
+			.getByRole("button", { name: "Báo cáo chất lượng dữ liệu" })
+			.click();
+		await expect(
+			page.getByText("Báo cáo chất lượng dữ liệu (DQ-01…15)"),
+		).toBeVisible();
+		await expect(page.getByText("DQ-01", { exact: true })).toBeVisible();
+		await assertNoHorizontalOverflowAndAccessibleControls(page);
 
 		// Inline note editing
 		await page

@@ -1,0 +1,653 @@
+{
+  "panels": [
+    {
+      "panel_id": "p1",
+      "general": [
+        {
+          "tag": "military",
+          "p": 0.976065
+        },
+        {
+          "tag": "military_uniform",
+          "p": 0.974386
+        },
+        {
+          "tag": "uniform",
+          "p": 0.966632
+        },
+        {
+          "tag": "greyscale",
+          "p": 0.958615
+        },
+        {
+          "tag": "camouflage",
+          "p": 0.957758
+        },
+        {
+          "tag": "monochrome",
+          "p": 0.957743
+        },
+        {
+          "tag": "multiple_boys",
+          "p": 0.951927
+        },
+        {
+          "tag": "soldier",
+          "p": 0.943026
+        },
+        {
+          "tag": "glasses",
+          "p": 0.922734
+        },
+        {
+          "tag": "helmet",
+          "p": 0.848915
+        },
+        {
+          "tag": "6+boys",
+          "p": 0.59949
+        },
+        {
+          "tag": "white_background",
+          "p": 0.5363
+        }
+      ],
+      "character_tags": [],
+      "scene": {
+        "indoor_outdoor": "unknown",
+        "time_of_day": "unknown",
+        "weather": "unknown"
+      },
+      "rating": "general",
+      "q": {
+        "raw_conf": 0.675816,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "panel_id": "p0",
+      "general": [
+        {
+          "tag": "english_text",
+          "p": 0.965503
+        },
+        {
+          "tag": "monochrome",
+          "p": 0.941431
+        },
+        {
+          "tag": "greyscale",
+          "p": 0.941314
+        },
+        {
+          "tag": "comic",
+          "p": 0.836608
+        },
+        {
+          "tag": "speech_bubble",
+          "p": 0.674243
+        },
+        {
+          "tag": "multiple_boys",
+          "p": 0.639143
+        },
+        {
+          "tag": "open_mouth",
+          "p": 0.532025
+        },
+        {
+          "tag": "outdoors",
+          "p": 0.476215
+        },
+        {
+          "tag": "1girl",
+          "p": 0.456129
+        },
+        {
+          "tag": "holding",
+          "p": 0.423255
+        },
+        {
+          "tag": "smile",
+          "p": 0.420811
+        },
+        {
+          "tag": "hat",
+          "p": 0.354569
+        }
+      ],
+      "character_tags": [],
+      "scene": {
+        "indoor_outdoor": "outdoors",
+        "time_of_day": "unknown",
+        "weather": "unknown"
+      },
+      "rating": "general",
+      "q": {
+        "raw_conf": 0.705658,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "panel_id": "p3",
+      "general": [
+        {
+          "tag": "greyscale",
+          "p": 0.962383
+        },
+        {
+          "tag": "monochrome",
+          "p": 0.954678
+        },
+        {
+          "tag": "solo",
+          "p": 0.820563
+        },
+        {
+          "tag": "1boy",
+          "p": 0.741652
+        },
+        {
+          "tag": "male_focus",
+          "p": 0.737485
+        },
+        {
+          "tag": "open_mouth",
+          "p": 0.589525
+        },
+        {
+          "tag": "shirt",
+          "p": 0.470249
+        },
+        {
+          "tag": "comic",
+          "p": 0.420266
+        },
+        {
+          "tag": "looking_at_viewer",
+          "p": 0.407813
+        },
+        {
+          "tag": "collared_shirt",
+          "p": 0.40193
+        }
+      ],
+      "character_tags": [],
+      "scene": {
+        "indoor_outdoor": "unknown",
+        "time_of_day": "unknown",
+        "weather": "unknown"
+      },
+      "rating": "sensitive",
+      "q": {
+        "raw_conf": 0.757242,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "panel_id": "p4",
+      "general": [
+        {
+          "tag": "english_text",
+          "p": 0.968985
+        },
+        {
+          "tag": "greyscale",
+          "p": 0.958008
+        },
+        {
+          "tag": "monochrome",
+          "p": 0.95758
+        },
+        {
+          "tag": "1boy",
+          "p": 0.955968
+        },
+        {
+          "tag": "comic",
+          "p": 0.924374
+        },
+        {
+          "tag": "glasses",
+          "p": 0.890542
+        },
+        {
+          "tag": "hat",
+          "p": 0.810932
+        },
+        {
+          "tag": "segmented_comic",
+          "p": 0.776867
+        },
+        {
+          "tag": "speech_bubble",
+          "p": 0.730607
+        },
+        {
+          "tag": "male_focus",
+          "p": 0.672611
+        },
+        {
+          "tag": "uniform",
+          "p": 0.534245
+        },
+        {
+          "tag": "peaked_cap",
+          "p": 0.428959
+        }
+      ],
+      "character_tags": [],
+      "scene": {
+        "indoor_outdoor": "unknown",
+        "time_of_day": "unknown",
+        "weather": "unknown"
+      },
+      "rating": "general",
+      "q": {
+        "raw_conf": 0.710413,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "panel_id": "p2",
+      "general": [
+        {
+          "tag": "english_text",
+          "p": 0.946647
+        },
+        {
+          "tag": "monochrome",
+          "p": 0.931995
+        },
+        {
+          "tag": "greyscale",
+          "p": 0.931294
+        },
+        {
+          "tag": "soldier",
+          "p": 0.924902
+        },
+        {
+          "tag": "uniform",
+          "p": 0.919229
+        },
+        {
+          "tag": "military_uniform",
+          "p": 0.913849
+        },
+        {
+          "tag": "military",
+          "p": 0.897148
+        },
+        {
+          "tag": "helmet",
+          "p": 0.89395
+        },
+        {
+          "tag": "comic",
+          "p": 0.747869
+        },
+        {
+          "tag": "multiple_boys",
+          "p": 0.695591
+        },
+        {
+          "tag": "combat_helmet",
+          "p": 0.693716
+        },
+        {
+          "tag": "speech_bubble",
+          "p": 0.616986
+        }
+      ],
+      "character_tags": [],
+      "scene": {
+        "indoor_outdoor": "unknown",
+        "time_of_day": "unknown",
+        "weather": "unknown"
+      },
+      "rating": "general",
+      "q": {
+        "raw_conf": 0.686018,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    }
+  ],
+  "characters": [
+    {
+      "entity_id": "face_0",
+      "panel_id": "p3",
+      "tags": [
+        {
+          "tag": "freckles",
+          "p": 0.970445
+        },
+        {
+          "tag": "monochrome",
+          "p": 0.968492
+        },
+        {
+          "tag": "greyscale",
+          "p": 0.953872
+        },
+        {
+          "tag": "solo",
+          "p": 0.902877
+        },
+        {
+          "tag": "open_mouth",
+          "p": 0.782392
+        },
+        {
+          "tag": "tears",
+          "p": 0.613365
+        },
+        {
+          "tag": "1girl",
+          "p": 0.573334
+        },
+        {
+          "tag": "blush",
+          "p": 0.547294
+        },
+        {
+          "tag": "1boy",
+          "p": 0.408827
+        },
+        {
+          "tag": "male_focus",
+          "p": 0.389178
+        },
+        {
+          "tag": "portrait",
+          "p": 0.388269
+        }
+      ],
+      "character_tags": [],
+      "rating": "sensitive",
+      "crop_expand": 1.25,
+      "q": {
+        "raw_conf": 0.589578,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "entity_id": "face_1",
+      "panel_id": "p1",
+      "tags": [
+        {
+          "tag": "monochrome",
+          "p": 0.952625
+        },
+        {
+          "tag": "greyscale",
+          "p": 0.929135
+        },
+        {
+          "tag": "solo",
+          "p": 0.834174
+        },
+        {
+          "tag": "simple_background",
+          "p": 0.54768
+        },
+        {
+          "tag": "no_humans",
+          "p": 0.50605
+        },
+        {
+          "tag": "white_background",
+          "p": 0.470015
+        },
+        {
+          "tag": "blurry",
+          "p": 0.390441
+        },
+        {
+          "tag": "what",
+          "p": 0.38169
+        }
+      ],
+      "character_tags": [],
+      "rating": "general",
+      "crop_expand": 1.25,
+      "q": {
+        "raw_conf": 0.635357,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "entity_id": "face_2",
+      "panel_id": "p1",
+      "tags": [
+        {
+          "tag": "monochrome",
+          "p": 0.965709
+        },
+        {
+          "tag": "solo",
+          "p": 0.938758
+        },
+        {
+          "tag": "greyscale",
+          "p": 0.928838
+        },
+        {
+          "tag": "male_focus",
+          "p": 0.777925
+        },
+        {
+          "tag": "portrait",
+          "p": 0.729895
+        },
+        {
+          "tag": "1boy",
+          "p": 0.715132
+        },
+        {
+          "tag": "simple_background",
+          "p": 0.670245
+        },
+        {
+          "tag": "looking_at_viewer",
+          "p": 0.666409
+        },
+        {
+          "tag": "closed_mouth",
+          "p": 0.574302
+        },
+        {
+          "tag": "white_background",
+          "p": 0.551352
+        },
+        {
+          "tag": "parody",
+          "p": 0.412799
+        }
+      ],
+      "character_tags": [],
+      "rating": "general",
+      "crop_expand": 1.25,
+      "q": {
+        "raw_conf": 0.858195,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "entity_id": "face_3",
+      "panel_id": "p2",
+      "tags": [
+        {
+          "tag": "monochrome",
+          "p": 0.956185
+        },
+        {
+          "tag": "greyscale",
+          "p": 0.955899
+        },
+        {
+          "tag": "solo",
+          "p": 0.909296
+        },
+        {
+          "tag": "male_focus",
+          "p": 0.853821
+        },
+        {
+          "tag": "1boy",
+          "p": 0.809832
+        },
+        {
+          "tag": "hat",
+          "p": 0.577731
+        },
+        {
+          "tag": "parody",
+          "p": 0.516694
+        },
+        {
+          "tag": "portrait",
+          "p": 0.478446
+        },
+        {
+          "tag": "simple_background",
+          "p": 0.393189
+        },
+        {
+          "tag": ":3",
+          "p": 0.358841
+        }
+      ],
+      "character_tags": [],
+      "rating": "general",
+      "crop_expand": 1.25,
+      "q": {
+        "raw_conf": 0.711659,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "entity_id": "face_4",
+      "panel_id": "p2",
+      "tags": [
+        {
+          "tag": "monochrome",
+          "p": 0.969167
+        },
+        {
+          "tag": "greyscale",
+          "p": 0.948086
+        },
+        {
+          "tag": "solo",
+          "p": 0.947381
+        },
+        {
+          "tag": "1girl",
+          "p": 0.731244
+        },
+        {
+          "tag": "maid_headdress",
+          "p": 0.524214
+        },
+        {
+          "tag": "short_hair",
+          "p": 0.522127
+        },
+        {
+          "tag": "portrait",
+          "p": 0.479278
+        },
+        {
+          "tag": "simple_background",
+          "p": 0.397801
+        }
+      ],
+      "character_tags": [],
+      "rating": "general",
+      "crop_expand": 1.25,
+      "q": {
+        "raw_conf": 0.644178,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    },
+    {
+      "entity_id": "face_5",
+      "panel_id": "p1",
+      "tags": [
+        {
+          "tag": "monochrome",
+          "p": 0.976388
+        },
+        {
+          "tag": "solo",
+          "p": 0.959245
+        },
+        {
+          "tag": "glasses",
+          "p": 0.957779
+        },
+        {
+          "tag": "1girl",
+          "p": 0.940567
+        },
+        {
+          "tag": "greyscale",
+          "p": 0.91673
+        },
+        {
+          "tag": "expressionless",
+          "p": 0.767094
+        },
+        {
+          "tag": "jitome",
+          "p": 0.71616
+        },
+        {
+          "tag": "looking_at_viewer",
+          "p": 0.705476
+        },
+        {
+          "tag": "portrait",
+          "p": 0.702907
+        },
+        {
+          "tag": "simple_background",
+          "p": 0.674212
+        },
+        {
+          "tag": "short_hair",
+          "p": 0.672853
+        },
+        {
+          "tag": "semi-rimless_eyewear",
+          "p": 0.542696
+        }
+      ],
+      "character_tags": [],
+      "rating": "general",
+      "crop_expand": 1.25,
+      "q": {
+        "raw_conf": 0.836206,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated"
+      }
+    }
+  ],
+  "tag_vocab_version": "298633d94d00",
+  "thresholds": {
+    "general": 0.35,
+    "character": 0.85,
+    "top_k": 64
+  }
+}

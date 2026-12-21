@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from backend.services.semantic.stages.base import ExecutionUnit
+from backend.services.semantic.stages.base import ExecutionUnit, UnitResult
 
 
 class TestSeqFlashback(unittest.IsolatedAsyncioTestCase):
@@ -52,3 +52,34 @@ class TestSeqFlashback(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(fbs), 1)
         self.assertEqual(fbs[0]["scene_id"], "sc-2")
         self.assertIn("p3", fbs[0]["page_uids"])
+
+    async def test_derives_darkness_from_tone_motion_panels_named_or_feat64(self) -> None:
+        from backend.services.semantic.stages.seq_flashback import SeqFlashbackStage
+
+        unit = ExecutionUnit(
+            unit_id="chap-fb-legacy",
+            chapter_id="chap-fb-legacy",
+            inputs={
+                "seq.scene": {
+                    "scenes": [
+                        {"scene_id": "sc-1", "page_uids": ["p1"]},
+                        {"scene_id": "sc-2", "page_uids": ["p2"]},
+                    ]
+                },
+                "vis.tone_motion": {
+                    "p1": {"panels": [{"named": {"solid_ink_ratio": 0.08}}]},
+                    "p2": {"panels": [{"named": {"solid_ink_ratio": 0.62}}]},
+                },
+                "txt.ocr": {
+                    "p1": {"texts": []},
+                    "p2": {"texts": [{"normalized": "Three years ago..."}]},
+                },
+            },
+            context={"sequence_pages": [{"page_uid": "p1"}, {"page_uid": "p2"}]},
+        )
+        res = [r async for r in SeqFlashbackStage().run([unit], {})][0]
+        assert isinstance(res, UnitResult)
+        by_sc = {s["scene_id"]: s for s in res.payload["scenes"]}
+        self.assertGreater(by_sc["sc-1"]["mean_darkness"], 0.0)
+        self.assertGreaterEqual(by_sc["sc-2"]["mean_darkness"], 0.60)
+        self.assertTrue(by_sc["sc-2"]["is_flashback"])

@@ -195,15 +195,15 @@ class SemanticJobPlanner:
                 .limit(200)
                 .to_list(length=200)
             )
-            samples = [
-                float((d.get("timings") or {}).get("total_ms"))
-                for d in docs
-                if isinstance((d.get("timings") or {}).get("total_ms"), (int, float))
-            ]
+            samples: list[float] = []
+            for d in docs:
+                raw_ms = (d.get("timings") or {}).get("total_ms")
+                if isinstance(raw_ms, (int, float)):
+                    samples.append(float(raw_ms))
             if len(samples) >= 20:
-                return float(statistics.median(samples)), "high"
+                return statistics.median(samples), "high"
             if len(samples) >= 5:
-                return float(statistics.median(samples)), "medium"
+                return statistics.median(samples), "medium"
         return DEFAULT_STAGE_MS.get(stage_key, 100.0), "low"
 
     async def plan_job(
@@ -217,7 +217,7 @@ class SemanticJobPlanner:
         job_id: str | None = None,
     ) -> JobPlanResult:
         opts = dict(options or {})
-        req_keys = [str(s).strip() for s in stages_requested if str(s).strip()]
+        req_keys = [s.strip() for s in stages_requested if s.strip()]
         if not req_keys:
             raise PlanningError(422, "EMPTY_STAGES", "Phải chọn ít nhất một stage trích xuất.")
 
@@ -399,7 +399,7 @@ class SemanticJobPlanner:
                 if model_records.get(mk, {}).get("weights_sha256")
             )
             for m_dto in cap.models:
-                vram_peak_mb = max(vram_peak_mb, int(m_dto.vram_mb_fp16 or 0))
+                vram_peak_mb = max(vram_peak_mb, m_dto.vram_mb_fp16 or 0)
 
             target_uids = all_job_uids if (spec.scope == "sequence" or sk.startswith("bun.")) else selected_uids
             reused_cnt = 0
@@ -445,8 +445,10 @@ class SemanticJobPlanner:
                     else:
                         f_match = published_by_sha_stage_key.get((sha, sk, expected_idem))
                         if f_match is not None:
-                            reused_feature_oid = f_match["_id"]
-                            cross_uid_links_to_flip.append((uid, sk, reused_feature_oid, expected_idem))
+                            matched_oid = f_match.get("_id")
+                            if matched_oid is not None:
+                                reused_feature_oid = matched_oid
+                                cross_uid_links_to_flip.append((str(uid), sk, matched_oid, expected_idem))
 
                 if reused_feature_oid is not None:
                     reused_cnt += 1
@@ -561,6 +563,8 @@ class SemanticJobPlanner:
                         "expected_pages_revision": pctx["pages_revision"],
                         "object_key": pctx["object_key"],
                         "reading_direction": pctx["reading_direction"],
+                        "chapter_language": pctx.get("chapter_language", ""),
+                        "manga_original_language": pctx.get("manga_original_language", ""),
                         "eligibility_source": pctx["eligibility_source"],
                         "stages": per_page_stage_state[uid],
                         "updated_at": now,

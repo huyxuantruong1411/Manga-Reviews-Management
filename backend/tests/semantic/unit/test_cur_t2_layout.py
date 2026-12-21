@@ -64,11 +64,12 @@ class Tier2LayoutTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(0.0 <= x1 < x2 <= 1.0)
             self.assertTrue(0.0 <= y1 < y2 <= 1.0)
 
-        # story_splash has 1 large framed panel
+        # story_splash has 1 large framed panel -> bubbles_in_panel_ratio must be None (RD-01 #4)
         _, splash_bytes, _ = make_page("story_splash", seed=42)
         res_splash = await compute_tier2_layout(splash_bytes, page_number=8)
         self.assertEqual(res_splash["panel_count"], 1)
         self.assertGreaterEqual(res_splash["panel_area_ratio"], 0.8)
+        self.assertIsNone(res_splash["bubbles_in_panel_ratio"])
 
         # credit_page & tl_note_page have NO comic panels (panel_count == 0) and NO speech bubbles
         _, credit_bytes, _ = make_page("credit_page", seed=42)
@@ -122,3 +123,32 @@ class Tier2LayoutTests(unittest.IsolatedAsyncioTestCase):
         r_missing = evaluate_stage_readiness("cur.t2_layout", sem, model_records={})
         self.assertEqual(r_missing.status, "degraded")
         self.assertEqual(r_missing.mode, "heuristic")
+
+    async def test_cur_t2_layout_prefers_yolo_onnx_when_available(self) -> None:
+        from unittest.mock import patch
+
+        from backend.services.semantic.curation.tier2_layout import compute_tier2_layout
+
+        _, story_bytes, _ = make_page("story_5panel", seed=11)
+        fake_yolo = {
+            "frames": [
+                {"id": "f0", "kind": "frame", "bbox": [0.05, 0.05, 0.48, 0.48], "polygon": None, "confidence": 0.94},
+                {"id": "f1", "kind": "frame", "bbox": [0.52, 0.05, 0.95, 0.48], "polygon": None, "confidence": 0.93},
+                {"id": "f2", "kind": "frame", "bbox": [0.05, 0.52, 0.95, 0.95], "polygon": None, "confidence": 0.92},
+            ],
+            "texts": [
+                {"id": "t0", "kind": "text", "bbox": [0.12, 0.12, 0.35, 0.28], "polygon": None, "confidence": 0.90},
+            ],
+            "faces": [{"entity_id": "face_0", "kind": "face", "bbox": [0.6, 0.1, 0.8, 0.3], "conf": 0.88}],
+            "bodies": [],
+        }
+        with patch(
+            "backend.services.semantic.curation.tier2_layout.detect_manga109_yolo_onnx_sync",
+            return_value=fake_yolo,
+        ):
+            res = await compute_tier2_layout(story_bytes, page_number=2)
+        self.assertEqual(res["layout_mode"], "model")
+        self.assertEqual(res["layout_backend"], "manga109_yolo")
+        self.assertEqual(res["panel_count"], 3)
+        self.assertEqual(res["character_count"], 1)
+        self.assertLessEqual(res["bubble_count"], 3)

@@ -28,8 +28,8 @@ stages:
     modes: ["exact"]
     models: []
   - key: cur.t2_layout
-    version: 1.0.0
-    title: "Tier 2a: mật độ cấu trúc (panel/bubble) từ layout V3"
+    version: 1.1.0
+    title: "Tier 2a: mật độ cấu trúc (panel/bubble) từ YOLO ONNX / fallback OpenCV"
     scope: page
     phase: 1
     runtime: inline
@@ -100,7 +100,7 @@ stages:
     modes: ["exact"]
     models: []
   - key: bun.layout
-    version: 1.0.0
+    version: 1.1.0
     title: "Khung/bóng thoại/chữ + mặt/thân/đuôi thoại"
     scope: page
     phase: 2
@@ -131,12 +131,12 @@ stages:
     runtime: inline
     min_profile: cpu
     requires: ["bun.layout", "bun.normalize"]
-    uses: []
+    uses: ["cur.t1_stats", "txt.ocr"]
     license_class: permissive
     modes: ["lite"]
     models: ["OpenCV (inpaint Telea, morphology, FFT)"]
   - key: txt.ocr
-    version: 1.0.0
+    version: 1.1.0
     title: "OCR theo vùng + định tuyến ngôn ngữ/chữ viết"
     scope: page
     phase: 2
@@ -144,11 +144,12 @@ stages:
     min_profile: cpu
     requires: ["bun.layout", "bun.order"]
     uses: []
+    context_keys: ["chapter_language", "manga_original_language"]
     license_class: permissive
     modes: ["model"]
     models: ["RapidOCR PP-OCR (đã có)", "kha-white/manga-ocr-base (JA)", "OnnxTR/DocTR (tùy chọn)"]
   - key: bun.links
-    version: 1.0.0
+    version: 1.1.0
     title: "Liên kết text->balloon->panel, đuôi thoại->người nói (hình học)"
     scope: page
     phase: 2
@@ -179,12 +180,12 @@ stages:
     runtime: inline
     min_profile: cpu
     requires: ["bun.assemble"]
-    uses: []
+    uses: ["cur.t1_stats"]
     license_class: none
     modes: ["exact"]
     models: []
   - key: txt.bubble_type
-    version: 1.0.0
+    version: 1.2.0
     title: "Phân loại hình thái bong bóng 6 lớp + ràng buộc nhận thức"
     scope: page
     phase: 2
@@ -203,7 +204,7 @@ stages:
     runtime: subprocess
     min_profile: cpu
     requires: ["bun.assemble", "txt.ocr"]
-    uses: ["vlm.page"]
+    uses: ["bun.layout", "vlm.page"]
     license_class: verify
     modes: ["tier1_2", "tier3_vlm"]
     models: ["kha-white/manga-ocr-base", "The JADED Network (người dùng tự cấp, tuân thủ ToS)", "TRBA+2D/M4C-COO (tùy chọn, P6)"]
@@ -232,14 +233,14 @@ stages:
     modes: ["proposed_formula"]
     models: []
   - key: cin.shot_angle
-    version: 1.0.0
+    version: 1.1.0
     title: "Cỡ cảnh + góc máy + Dutch angle (+ ICS head khi có DINOv2)"
     scope: panel
     phase: 2
     runtime: subprocess
     min_profile: cpu
     requires: ["bun.assemble"]
-    uses: ["vis.dino", "chr.pose"]
+    uses: ["ctx.tags", "cin.depth", "vis.dino", "chr.pose"]
     license_class: permissive
     modes: ["heuristic", "model"]
     models: ["heuristic từ tỷ lệ face/body/panel", "DINOv2 + linear head (P3, cần nhãn tự gán)"]
@@ -292,14 +293,14 @@ stages:
     modes: ["model"]
     models: ["BAAI/bge-m3 (MIT)"]
   - key: txt.affect
-    version: 1.0.0
+    version: 1.1.0
     title: "Cảm xúc/ý định thoại (valence/arousal/speech act) đa phương thức"
     scope: page
     phase: 3
     runtime: inline
     min_profile: cpu
-    requires: ["txt.bubble_type"]
-    uses: ["txt.embed", "chr.emotion_manpu"]
+    requires: ["txt.ocr", "txt.bubble_type"]
+    uses: ["bun.assemble", "txt.embed", "chr.emotion_manpu"]
     license_class: none
     modes: ["rules"]
     models: []
@@ -323,7 +324,7 @@ stages:
     runtime: subprocess
     min_profile: gpu6
     requires: ["bun.assemble"]
-    uses: []
+    uses: ["bun.layout"]
     license_class: permissive
     modes: ["model"]
     models: ["DWPose (Apache-2.0) qua ONNX", "SDPose-Wholebody (MIT, P6)"]
@@ -340,7 +341,7 @@ stages:
     modes: ["model"]
     models: ["Gaze-LLE (xác minh giấy phép + checkpoint)"]
   - key: chr.emotion_manpu
-    version: 1.0.0
+    version: 1.1.0
     title: "Biểu cảm 8 lớp + VA + manpu (zero-shot/thẻ, KHÔNG dùng EmoNet)"
     scope: character
     phase: 3
@@ -352,14 +353,14 @@ stages:
     modes: ["zero_shot", "tag_mapped"]
     models: ["SigLIP 2 zero-shot trên crop mặt", "WD tags ánh xạ manpu"]
   - key: rag.page_doc
-    version: 1.0.0
+    version: 1.1.0
     title: "Tài liệu trang chuẩn hóa cho RAG (+ embed BGE-M3)"
     scope: page
     phase: 4
     runtime: inline
     min_profile: cpu
-    requires: ["txt.embed", "ctx.tags"]
-    uses: ["vlm.page", "txt.sfx"]
+    requires: ["txt.embed", "ctx.tags", "txt.ocr"]
+    uses: ["bun.order", "bun.links", "vlm.page", "txt.sfx"]
     license_class: none
     modes: ["compose"]
     models: []
@@ -395,7 +396,7 @@ stages:
     runtime: inline
     min_profile: cpu
     requires: ["bun.assemble"]
-    uses: ["vis.siglip2", "chr.pose", "txt.ocr", "vlm.page"]
+    uses: ["vis.siglip2", "chr.pose", "cin.action_lines", "txt.ocr", "vlm.page"]
     license_class: none
     modes: ["heuristic", "vlm_assisted"]
     models: []
@@ -436,7 +437,7 @@ stages:
     modes: ["vlm_assisted"]
     models: ["cùng backend với vlm.page"]
   - key: seq.reid
-    version: 1.0.0
+    version: 1.1.0
     title: "Tái định danh nhân vật toàn chương (HDBSCAN + cannot-link)"
     scope: sequence
     phase: 5
@@ -467,7 +468,7 @@ stages:
     runtime: inline
     min_profile: cpu
     requires: ["seq.scene", "seq.reid"]
-    uses: ["vlm.page"]
+    uses: ["vis.tone_motion", "txt.ocr", "vlm.page"]
     license_class: none
     modes: ["heuristic"]
     models: []

@@ -1,0 +1,59 @@
+{
+  "sfx": [
+    {
+      "text_id": "t0",
+      "bbox": [
+        0.078199,
+        0.742742,
+        0.337678,
+        0.941129
+      ],
+      "text": "SAMPLE TEXT 0",
+      "normalized": "SAMPLE TEXT 1",
+      "root": "SAMPLE TEXT 2",
+      "intensity": 0.3202,
+      "sfx_type": null,
+      "gloss": null,
+      "confidence": 0.979,
+      "q": {
+        "raw_conf": 0.979,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t1",
+      "bbox": [
+        0.659953,
+        0.745161,
+        0.944313,
+        0.944355
+      ],
+      "text": "SAMPLE TEXT 3",
+      "normalized": "SAMPLE TEXT 4",
+      "root": "SAMPLE TEXT 5",
+      "intensity": 0.3285,
+      "sfx_type": null,
+      "gloss": null,
+      "confidence": 0.9715,
+      "q": {
+        "raw_conf": 0.9715,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    }
+  ],
+  "dictionary_loaded": false
+}

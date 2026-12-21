@@ -93,15 +93,19 @@ uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
   Or via API `POST /api/semantic/admin/reconcile` to detect or prune orphaned `sf_vec__*` rows whose page/feature head was deleted.
 - **Stage Backfill / Re-index**:
   - Use `POST /api/semantic/admin/backfill` with target `stage_keys` to mark outdated feature heads stale and enqueue incremental recomputation.
-- **Scale Optimization & Exports**:
-  - Export page records cleanly in `jsonl`, `jsonl+npy`, or Snappy `parquet` (`records.parquet` + `manifest.json` SHA-256) via `POST /api/semantic/exports` (optional `note`, max 500 chars) or Tab 7 (`Exports`).
+- **Scale Optimization, Compact Exports & Real-Data DQ Gate (`RD-09`, `RD-11`)**:
+  - Export page records cleanly in `jsonl`, `jsonl+npy`, or Snappy `parquet` (`records.parquet` + `manifest.json` SHA-256) via `POST /api/semantic/exports` (`compact=true` default, cutting payload size ~72% by omitting redundant `bun.*`/raw keypoints and page-scoping `seq.*` while preserving full `provenance.models/stage_versions/config_hashes`; optional `note`, max 500 chars) or Tab 7 (`Exports`).
+  - Run the 15-check real-data quality gate (`DQ-01..DQ-15`) on any export via CLI (`uv run --project backend python scripts/semantic/data_quality_report.py <records.jsonl> --manifest <manifest.json>`), API (`POST/GET /api/semantic/exports/{export_id}/dq-report`), or Tab 7 (`Báo cáo chất lượng` → `ExportDqReportPanel`); baseline tracked in [Real-Data Quality Baseline](data-quality-baseline.md).
   - Update or clear export notes inline via `PATCH /api/semantic/exports/{export_id}` (`ExportUpdateRequest`); Auto-Pipeline Phase 4 auto-populates descriptive notes (including partial-extraction warnings).
-  - Every export record (including legacy `sf_exports` documents) is enriched with truthful status (`completed` / `partial` / `failed` / `expired` via `effective_state` and `is_expired`), `requested_count`/`missing_count`/`error`, human-readable `total_bytes`, `source_label`, and resolved `manga_titles`. Tab 7 highlights the newest export (`Mới nhất` badge) and provides search, status/format/coords filters, and sorting (newest-first default).
+  - Every export record (including legacy `sf_exports` documents) is enriched with truthful status (`completed` / `partial` / `failed` / `expired` via `effective_state` and `is_expired`), `requested_count`/`missing_count`/`error`, human-readable `total_bytes`, `source_label`, `dq_report`, and resolved `manga_titles`. Tab 7 highlights the newest export (`Mới nhất` badge) and provides search, status/format/coords filters, and sorting (newest-first default).
   - Optional linear heads trainer (`scripts/semantic/train_linear_heads.py`) enforces `>= 300` human labels (`INSUFFICIENT_HUMAN_LABELS` below 300).
 
 ## 5. Diagnostics, Index Verification & Real-Library Soak
 
 - Hardware / service probe: `uv run --project backend python scripts/semantic/probe_env.py`
+- Real-data export DQ gate (`DQ-01..DQ-15`): `uv run --project backend python scripts/semantic/data_quality_report.py <records.jsonl> --manifest <manifest.json>`
+- Scrubbed real-shape fixture refresh (`RD-10`): `uv run --project backend python scripts/semantic/extract_real_shapes.py <records_full.jsonl>`
+- Local OCR CER/WER benchmark (`RD-04`): `uv run --project backend python scripts/semantic/benchmark_ocr.py --crops <dir> --labels <labels.jsonl>`
 - Verify mandatory MongoDB indexes: `uv run --project backend python .antigravity/skills/verify_indexes.py`
 - Non-destructive Phase 2 multi-stage reuse check: `uv run --project backend python scripts/semantic/smoke_phase2.py --pages-per-manga 3`
 - Non-destructive `>= 1,000`-page release soak: `uv run --project backend python scripts/semantic/soak_release.py`

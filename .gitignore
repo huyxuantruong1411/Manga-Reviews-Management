@@ -85,10 +85,9 @@ tools/goodbyedpi/bin/
 *.exe
 *.dll
 
-# Manga Analytics private local artifacts & reference archives
+# Manga Analytics & Semantic private local artifacts & reference archives
 .pytest_cache/
-.local/analytics/
-.local/ux-audit/
+.local/
 analytics/.venv/
 analytics/dbt_project/target/
 analytics/dbt_project/logs/

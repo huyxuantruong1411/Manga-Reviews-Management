@@ -66,6 +66,30 @@ EMOTION_TO_VA: dict[str, tuple[float, float]] = {
 }
 
 
+def _filter_pose_entities(entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for e in entities:
+        if not isinstance(e, dict):
+            continue
+        kind = str(e.get("kind") or "").strip().lower()
+        if kind == "face" and not e.get("body_bbox"):
+            continue
+        out.append(e)
+    return out
+
+
+def _filter_emotion_entities(entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for e in entities:
+        if not isinstance(e, dict):
+            continue
+        kind = str(e.get("kind") or "").strip().lower()
+        if kind == "body" and not e.get("face_bbox"):
+            continue
+        out.append(e)
+    return out
+
+
 def estimate_chibi_probability(
     *,
     body_bbox: list[float] | None,
@@ -74,8 +98,8 @@ def estimate_chibi_probability(
     """Estimate chibi proportion score in [0, 1] from head/body height ratio (`07B §3`)."""
     if not body_bbox or not face_bbox:
         return 0.0
-    bh = max(1e-5, float(body_bbox[3]) - float(body_bbox[1]))
-    fh = max(0.0, float(face_bbox[3]) - float(face_bbox[1]))
+    bh = max(1e-5, body_bbox[3] - body_bbox[1])
+    fh = max(0.0, face_bbox[3] - face_bbox[1])
     return round(max(0.0, min(1.0, ((fh / bh) - 0.20) / 0.22)), 4)
 
 
@@ -111,10 +135,10 @@ class ChrPoseStage:
         non_empty_units: list[ExecutionUnit] = []
         for u in units:
             bundle = (u.inputs.get("bun.assemble") or {}).get("bundle") or u.inputs.get("bun.assemble") or {}
-            entities = bundle.get("entities") or []
+            entities = _filter_pose_entities(bundle.get("entities") or [])
             if not entities:
                 q_empty = build_quality_block(raw_conf=1.0, conf_status="uncalibrated")
-                q_empty["warnings"] = ["NO_ENTITIES_IN_BUNDLE"]
+                q_empty["warnings"] = ["NO_BODY_ENTITIES_IN_BUNDLE"]
                 yield UnitResult(
                     unit_id=u.unit_id,
                     payload={"characters": []},
@@ -243,7 +267,7 @@ class ChrEmotionManpuStage:
     def __init__(self, *, runner: SubprocessStageRunner | None = None) -> None:
         self._siglip_runner = runner or SubprocessStageRunner(
             stage_key="chr.emotion_manpu",
-            stage_version="1.0.0",
+            stage_version="1.1.0",
             mode="zero_shot",
             model_key_candidates=[["siglip2_so400m_naflex"], ["siglip2_base_naflex"]],
         )
@@ -268,7 +292,7 @@ class ChrEmotionManpuStage:
         for u in units:
             t0 = time.perf_counter()
             bundle = (u.inputs.get("bun.assemble") or {}).get("bundle") or u.inputs.get("bun.assemble") or {}
-            entities = bundle.get("entities") or []
+            entities = _filter_emotion_entities(bundle.get("entities") or [])
             tags_doc = u.inputs.get("ctx.tags") or {}
             char_tags_by_id = {
                 str(c.get("entity_id")): list(c.get("tags") or [])
@@ -292,6 +316,7 @@ class ChrEmotionManpuStage:
                     {
                         "entity_id": eid,
                         "panel_id": ent.get("panel_id"),
+                        "experimental": True,
                         "emotion": emo,
                         "manpu": manpu,
                         "q": build_quality_block(raw_conf=top_p, conf_status="uncalibrated"),
@@ -302,7 +327,11 @@ class ChrEmotionManpuStage:
             q_tag["warnings"] = ["TAG_MAPPED_NOT_SPECIALIZED_EMOTION_MODEL"]
             yield UnitResult(
                 unit_id=u.unit_id,
-                payload={"characters": chars_out, "disclaimer": "tag_mapped_not_specialized_emotion_model"},
+                payload={
+                    "characters": chars_out,
+                    "experimental": True,
+                    "disclaimer": "tag_mapped_not_specialized_emotion_model",
+                },
                 mode="tag_mapped",
                 quality=q_tag,
                 timings={"total_ms": round((time.perf_counter() - t0) * 1000.0, 3)},

@@ -172,6 +172,41 @@ class CinStagesTests(unittest.IsolatedAsyncioTestCase):
         # Strict honesty: p_empty has neither entities nor ctx.tags -> unavailable, never guessed!
         self.assertEqual(by_pid["p_empty"]["status"], "unavailable")
         self.assertIsNone(by_pid["p_empty"]["shot_scale"])
+        self.assertIsNone(by_pid["p_empty"]["camera_angle"])
+
+    @pytest.mark.stage("cin.shot_angle")
+    async def test_shot_angle_uses_tags_and_returns_none_instead_of_default_eye_level(self) -> None:
+        from backend.services.semantic.stages.cin_stages import CinShotAngleStage
+
+        stage = CinShotAngleStage()
+        bundle = {
+            "schema": "sf-page-bundle/1",
+            "panels": [
+                {"panel_id": "p_hi", "order": 0, "bbox": [0.0, 0.0, 0.5, 0.5]},
+                {"panel_id": "p_lo", "order": 1, "bbox": [0.5, 0.0, 1.0, 0.5]},
+                {"panel_id": "p_unk", "order": 2, "bbox": [0.0, 0.5, 1.0, 1.0]},
+            ],
+            "entities": [],
+        }
+        tags_doc = {
+            "panels": [
+                {"panel_id": "p_hi", "general": [{"tag": "from_above", "p": 0.45}, {"tag": "full_body", "p": 0.6}]},
+                {"panel_id": "p_lo", "general": [{"tag": "from_below", "p": 0.80}, {"tag": "upper_body", "p": 0.6}]},
+                {"panel_id": "p_unk", "general": [{"tag": "scenery", "p": 0.70}]},
+            ]
+        }
+        unit = ExecutionUnit(
+            unit_id="u-shot-tags",
+            page_uid="u-shot-tags",
+            inputs={"bun.assemble": {"bundle": bundle}, "ctx.tags": tags_doc},
+        )
+        res = [r async for r in stage.run([unit], {})][0]
+        by_pid = {p["panel_id"]: p for p in res.payload["panels"]}
+        self.assertEqual(by_pid["p_hi"]["camera_angle"], "high")
+        self.assertEqual(by_pid["p_lo"]["camera_angle"], "worms_eye")
+        self.assertIsNone(by_pid["p_unk"]["camera_angle"])
+        self.assertEqual(by_pid["p_unk"]["camera_angle_reason"], "INSUFFICIENT_EVIDENCE")
+        self.assertEqual(by_pid["p_unk"]["shot_scale"], "LS")
 
     @pytest.mark.stage("cin.pacing")
     @settings(suppress_health_check=[HealthCheck.too_slow], max_examples=50, deadline=None)

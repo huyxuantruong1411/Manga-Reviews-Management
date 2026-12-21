@@ -109,7 +109,9 @@ def handle_txt_embed(
             clean_items = [
                 t
                 for t in ocr_texts
-                if isinstance(t, dict) and str(t.get("normalized") or t.get("ocr_raw") or "").strip()
+                if isinstance(t, dict)
+                and str(t.get("text_validity") or "valid") not in {"rejected_noise", "low_plausibility"}
+                and str(t.get("normalized") or t.get("ocr_raw") or "").strip()
             ]
             utts_str = [str(t.get("normalized") or t.get("ocr_raw") or "").strip() for t in clean_items]
             if not utts_str:

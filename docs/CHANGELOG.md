@@ -1,9 +1,9 @@
 # 📜 Changelog — Manga Reviews Management & AI Vision Lexis System
 
-> **Phiên bản tài liệu**: 1.2.0  
-> **Cập nhật lần cuối**: 19/12/2026  
-> **Tổng số commit**: 370+ (single contributor: **Huy1411**)  
-> **Giai đoạn**: 24/05/2026 → 19/12/2026  
+> **Phiên bản tài liệu**: 1.3.0  
+> **Cập nhật lần cuối**: 21/12/2026  
+> **Tổng số commit**: 375+ (single contributor: **Huy1411**)  
+> **Giai đoạn**: 24/05/2026 → 21/12/2026  
 > **Nhánh chính**: `main` (trước đó: `master`)
 
 ---
@@ -28,6 +28,8 @@
 
 | Phiên bản (Version) | Ngày cập nhật | Hạng mục / Tính năng | Loại thay đổi | Mô tả chi tiết công việc | Người thực hiện | Trạng thái |
 |---|---|---|---|---|---|---|
+| **v0.19.0** | 21/12/2026 | Semantic Audit v3 Real-Data Quality Overhaul (`RD-01..RD-12`) & DQ Gate | 🚀 Release | Nâng cấp toàn diện chất lượng trích xuất dữ liệu thật (`15/15 PASS`, `0 WARN`, `0 FAIL` trên 30 trang *"Mushroom Bamboo Shoot"* `exp-1d77f43f5ca8` vs `9 FAIL / 5 WARN` trước đó): ưu tiên `manga109_yolo` ONNX ở `cur.t2_layout`/`bun.layout` (`v1.1.0`, bóng thoại xác thực theo chữ, `SPLASH_PAGE` `27% -> 0%`), nối `rag.page_doc` (`v1.1.0`) với `txt.ocr`/`ctx.tags`/`txt.sfx`, định tuyến OCR 2 pha theo từng vùng + tách từ Latin `wordninja` + cổng `plausibility` + `benchmark_ocr.py`, softmax hiệu chỉnh `bun.links` (`OFFPANEL`/`NARRATION`, nhãn trung thực `proximity_v1`), nhận diện nét đứt pháp tuyến tuần hoàn ở `txt.bubble_type` (`v1.2.0`), trừ nền SigLIP2 & `unknown` ở `chr.emotion_manpu`, suy luận góc máy từ `ctx.tags`/depth ở `cin.shot_angle`, export `compact=true` mặc định (`87.7 KB` median, `-72.5%`) + đủ `provenance.models`, sửa `seq.reid` trùng ID cục bộ & `sequence_executor` provenance (`0` stale), hợp đồng I/O kiểm AST cho toàn bộ 41 stage (`io_contracts.py` + 30 fixture hình dạng thật đã tẩy bản quyền), và cổng kiểm định chất lượng dữ liệu CLI/API/UI (`data_quality_report.py`, `POST/GET /api/semantic/exports/{export_id}/dq-report`, `ExportDqReportPanel.tsx`, `docs/semantic/data-quality-baseline.md`). | Huy1411 | ✅ Đã hoàn thành |
+| **v0.19.0** | 21/12/2026 | UI Shell v2, Design System v2 & CI UI Debt Ratchet Guard | 🎨 Style | Tái cấu trúc app shell và Design System v2: `Layout.tsx` + `navigation.ts`, `CommandPalette` (`Ctrl+K`), `GlobalSettingsDialog`, trang `/settings` (`SettingsPage.tsx`), `/design-system` (`DesignSystemPage.tsx`), `NotFoundPage`, mở rộng thư viện `shadcn/ui` primitives (`accordion`, `alert`, `breadcrumb`, `command`, `dropdown-menu`, `hover-card`, `input-group`, `kbd`, `label`, `radio-group`, `sheet`, `slider`, `sonner`, `switch`, `table`, `textarea`, `toggle`, `toggle-group`) và `components/patterns/`; tích hợp cổng khóa nợ UI tự động trong CI (`scripts/ci/check_ui_debt.py`, `frontend/ui-debt-baseline.json`, `test_ui_debt_guard.py`, `app-shell-v2.spec.ts`). | Huy1411 | ✅ Đã hoàn thành |
 | **v0.18.3** | 19/12/2026 | Semantic Tab 7 Exports UX/Notes Overhaul & `seq.*`/`cin.depth` Hardening | 🔧 Changed | Nâng cấp toàn diện Tab 7 (`7. Xuất dữ liệu`, tách `ExportCard.tsx` và `ExportToolbar.tsx`): thêm badge `Mới nhất`, trạng thái thực tế (`Thành công` / `Một phần` / `Thất bại` / `Đã hết hạn`), thời gian tạo/hạn lưu chuẩn `vi-VN`, dung lượng dễ đọc (`formatBytes`), nguồn & tên truyện tự làm giàu cho cả bản ghi cũ (`_enrich_export_docs`), ghi chú tùy chọn khi tạo (`POST /api/semantic/exports`), sửa/xóa ghi chú inline (`PATCH /api/semantic/exports/{export_id}`), ghi chú tự động từ Auto-Pipeline Phase 4, tìm kiếm/lọc/sắp xếp (mặc định mới nhất trước); sửa lỗi thực thi `seq.reid`/`seq.*` với single-page payload (`normalize_stage_page_map`); bổ sung retry FP32 & lọc `np.isfinite` cho `cin.depth` (`depth_anything_v2_small`) khi tràn số FP16; sửa 7 chẩn đoán Pyrefly trong `scripts/semantic/pilot_vlm.py`. | Huy1411 | ✅ Đã hoàn thành |
 | **v0.18.2** | 14/12/2026 | Semantic Audit v2 (`BF-01..BF-08`, `UX-01..UX-14`, `P-01..P-11`) & Live Telemetry | 🔧 Changed | Hoàn thiện kiểm toán v2 (bộ sưu tập `sf_*` lên 22 collections gồm `sf_ops_tasks`): lưu trữ secret tách khỏi MongoDB (`adr-secret-storage.md`), drawer theo dõi tiến trình trực tiếp (`LiveActivityPill`), ngân sách UX tĩnh (`ux_budget.json`, `check_ux_static.py --strict`, `semantic-ux-audit.spec.ts`), GC định kỳ cho `sf_exports` hết hạn, bulk HITL resolve, và script `start_app.sh`/`stop_app.sh` cho Linux/WSL2. | Huy1411 | ✅ Đã hoàn thành |
 | **v0.18.1** | 07/12/2026 | UX/UI Overhaul, Cursor Affordances & Automated Geometry Audit | 🎨 Style | Chuẩn hóa cursor tương tác (`pointer` / `not-allowed` / `default`) toàn hệ thống; sửa containment cho `ScrollArea` (hết tràn đè footer ở `MangaSearchPicker`), `Popover`, `Dialog`, `Select`; bổ sung nút thu gọn sidebar desktop (`Layout.tsx`); cải tổ bố cục `Semantic Lab` (lưới `PageGrid` tính cột động kèm mật độ `To`/`Vừa`/`Gọn`, filter chip trạng thái, banner quét nhanh `PENDING`, Zoom Trước/Sau, ẩn/hiện panel hai bên ở Tab 2, mở rộng log/search ở Auto-Pipeline, Extract, Runs, Library, zoom ảnh `CurationList`, scroll `SemanticGuideTour`); sửa tràn ngang mobile `375px` & guard `entity_id` ở `AuditLogsPage.tsx`; bật scroll ngang bảng rộng (`ChapterStorageManager`, `MetadataComparisonDrawer`); xây dựng bộ test bất biến hình học Playwright (`uxInvariants.ts`, `ux-audit-semantic.spec.ts`, `ux-audit-pages.spec.ts`, `pnpm --dir frontend run test:ux-audit`) và nâng cấp `scripts/visual_responsive_check.py` (`--all-routes`, `1024x768`, `1440x900`, `--html-report`). | Huy1411 | ✅ Đã hoàn thành |
@@ -96,6 +98,21 @@
 ---
 
 ## Chi tiết từng phiên bản (Detailed Version History)
+
+### v0.19.0 — Semantic Real-Data Quality Overhaul (`RD-01..RD-12`) & UI Shell v2 *(21/12/2026)*
+
+**Tổng quan**: Khắc phục toàn diện khoảng trống chất lượng trên dữ liệu truyện thật (từ `9 FAIL / 5 WARN / 1 PASS` lên **`15 PASS / 0 WARN / 0 FAIL`** trên 30 trang thật), đưa cổng kiểm định chất lượng `DQ-01..DQ-15` và hợp đồng I/O 41 stage vào pipeline, đồng thời chuẩn hóa UI Shell v2 + Design System v2 kèm cổng khóa nợ UI trên CI.
+
+| Thay đổi | Chi tiết |
+|---|---|
+| 🚀 Real-Data Layout & Curation (`RD-01`, `RD-12`) | `yolo_onnx.py`, `cur.t2_layout` (`v1.1.0`) & `bun.layout` (`v1.1.0`) ưu tiên `manga109_yolo`, lọc bóng thoại xác thực theo chữ (`DQ-01=5.0`, `DQ-02 p95=10`, `DQ-03=1.0`, `DQ-04 SPLASH 27% -> 0%`) |
+| 🔧 `rag.page_doc` & OCR Routing (`RD-02..RD-04`) | `rag.page_doc` (`v1.1.0`) đọc đúng `txt.ocr`/`ctx.tags`/`txt.sfx` (`DQ-08=1.0`); `txt.ocr` (`v1.1.0`) định tuyến 2 pha theo từng vùng, tách từ Latin `wordninja`, phóng đại chữ nhỏ 2× + `compute_ocr_plausibility()` (`DQ-05=1.0`, `DQ-06=0.0`, `DQ-07=0.03`), bổ sung `benchmark_ocr.py` |
+| 🔧 Feature Quality (`RD-05..RD-08`) | `bun.links` (`v1.1.0`) calibrated softmax + `OFFPANEL`/`NARRATION` (`DQ-15=0.09`); `txt.bubble_type` (`v1.2.0`) periodic normal-sampled dash detector (`DQ-10 NORMAL=0.42`); `chr.emotion_manpu` (`v1.1.0`) blank+batch prior subtraction (`DQ-09=0.28`, `unknown=33`); `cin.shot_angle` (`v1.1.0`) `ctx.tags`/depth inference (`DQ-11` 3 góc) |
+| ⚡ Compact Export, Provenance & Re-ID (`RD-09`, `DQ-14`) | Mặc định `compact=true` (`DQ-12=87.7 KB` median, `-72.5%`), đầy đủ `provenance.models` (`DQ-13=0/28`), sửa `sequence_executor.py` provenance và phân tách ID cục bộ liên trang ở `seq.reid` (`v1.1.0`, `DQ-14=0` stale) |
+| 🆕 Machine-Checked I/O & DQ Gate (`RD-10`, `RD-11`) | `io_contracts.py` kiểm AST 41 stage + 30 fixture hình dạng thật tẩy bản quyền (`extract_real_shapes.py`); CLI `data_quality_report.py`, API `POST/GET /api/semantic/exports/{export_id}/dq-report`, UI `ExportDqReportPanel.tsx`, báo cáo `docs/semantic/data-quality-baseline.md` |
+| 🎨 UI Shell v2 & Debt Ratchet Guard | `Layout.tsx`, `CommandPalette`, `GlobalSettingsDialog`, `/settings`, `/design-system`, `NotFoundPage`, `components/patterns/`, 18 primitives `shadcn/ui` mới, `scripts/ci/check_ui_debt.py` + `frontend/ui-debt-baseline.json` + CI gate |
+
+---
 
 ### v0.18.1 — UX/UI Overhaul, Cursor Affordances & Automated Geometry Audit *(07/12/2026)*
 

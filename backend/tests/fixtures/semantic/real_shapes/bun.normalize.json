@@ -1,0 +1,24 @@
+{
+  "reading_direction": "rtl",
+  "is_double_spread": false,
+  "geometry": {
+    "orig_w": 844,
+    "orig_h": 1240,
+    "canonical_target": [
+      1024,
+      1024
+    ],
+    "affine_letterbox": {
+      "scale": 0.825806,
+      "pad_x": 163.5097,
+      "pad_y": 0.0,
+      "pad_gray": 255
+    },
+    "histogram_calibration": {
+      "p_low": 0.0,
+      "p_high": 255.0,
+      "applied": false
+    },
+    "median_stroke_width_px": 2.7386
+  }
+}

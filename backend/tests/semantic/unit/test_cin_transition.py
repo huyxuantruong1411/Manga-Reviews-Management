@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from backend.services.semantic.stages.base import ExecutionUnit
+from backend.services.semantic.stages.base import ExecutionUnit, UnitResult
 
 
 class TestCinTransition(unittest.IsolatedAsyncioTestCase):
@@ -106,3 +106,71 @@ class TestCinTransition(unittest.IsolatedAsyncioTestCase):
         for tr in payload["transitions"]:
             self.assertIn(tr["transition_type"], MCCLOUD_CLASSES)
         self.assertEqual(runner.validate(results[0]), [])
+
+    async def test_cin_transition_loads_siglip2_vectors_from_vector_store_and_reads_text_elements(self) -> None:
+        from backend.services.semantic.stages.cin_transition import CinTransitionStage
+        from backend.services.semantic.store.vector_store import InMemoryVectorStore, VectorRow
+
+        vstore = InMemoryVectorStore()
+        await vstore.upsert(
+            "sf_vec__vis_siglip2__v1",
+            [
+                VectorRow(
+                    vector_id="vid-sig-0",
+                    subject_type="page",
+                    page_uid="pg-tr-vs",
+                    manga_id="m1",
+                    chapter_id="c1",
+                    content_sha256="a" * 64,
+                    slot="panel:0",
+                    idempotency_key="ik0",
+                    vector=[1.0, 0.0, 0.0],
+                ),
+                VectorRow(
+                    vector_id="vid-sig-1",
+                    subject_type="page",
+                    page_uid="pg-tr-vs",
+                    manga_id="m1",
+                    chapter_id="c1",
+                    content_sha256="a" * 64,
+                    slot="panel:1",
+                    idempotency_key="ik1",
+                    vector=[0.25, 0.9682458, 0.0],
+                ),
+            ],
+        )
+
+        unit = ExecutionUnit(
+            unit_id="pg-tr-vs",
+            page_uid="pg-tr-vs",
+            inputs={
+                "bun.assemble": {
+                    "bundle": {
+                        "panels": [
+                            {"panel_id": "p0", "bbox": [0.05, 0.05, 0.95, 0.45], "reading_order": 0},
+                            {"panel_id": "p1", "bbox": [0.05, 0.55, 0.95, 0.95], "reading_order": 1},
+                        ],
+                        "entities": [],
+                        "text_elements": [
+                            {"text_id": "t0", "panel_id": "p0", "normalized": "Hey!"},
+                        ],
+                    }
+                },
+                "vis.siglip2": {
+                    "panels": [
+                        {"panel_id": "p0", "slot": "panel:0", "dim": 3},
+                        {"panel_id": "p1", "slot": "panel:1", "dim": 3},
+                    ],
+                    "_vector_refs": [
+                        {"table": "sf_vec__vis_siglip2__v1", "vector_id": "vid-sig-0", "slot": "panel:0"},
+                        {"table": "sf_vec__vis_siglip2__v1", "vector_id": "vid-sig-1", "slot": "panel:1"},
+                    ],
+                },
+            },
+        )
+        res = [r async for r in CinTransitionStage().run([unit], {"vector_store": vstore})][0]
+        assert isinstance(res, UnitResult)
+        tr = res.payload["transitions"][0]
+        self.assertAlmostEqual(tr["siglip_similarity"], 0.25, places=3)
+        # Because text_elements has 1 item on p0, it must NOT fall into aspect_to_aspect!
+        self.assertEqual(tr["transition_type"], "scene_to_scene")

@@ -241,7 +241,12 @@ def handle_chr_pose(
 
         bundle = (u.inputs.get("bun.assemble") or {}).get("bundle") or u.inputs.get("bun.assemble") or {}
         layout = u.inputs.get("bun.layout") or {}
-        entities = bundle.get("entities") or []
+        entities = [
+            e
+            for e in (bundle.get("entities") or [])
+            if isinstance(e, dict)
+            and not (str(e.get("kind") or "").strip().lower() == "face" and not e.get("body_bbox"))
+        ]
         raw_obj_sources = (
             list(bundle.get("object_boxes") or [])
             + list(bundle.get("objects") or [])

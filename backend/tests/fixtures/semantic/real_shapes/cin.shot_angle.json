@@ -1,0 +1,140 @@
+{
+  "panels": [
+    {
+      "panel_id": "p1",
+      "status": "ok",
+      "source_mode": "heuristic",
+      "shot_scale": "CU",
+      "camera_angle": "eye_level",
+      "camera_angle_reason": "face_vertical_geometry",
+      "horizon_tilt_deg": 0.0,
+      "is_dutch": false,
+      "face_to_panel_ratio": 0.2255,
+      "body_to_panel_ratio": 0.8274,
+      "q": {
+        "raw_conf": 0.8,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "panel_id": "p5",
+      "status": "ok",
+      "source_mode": "heuristic",
+      "shot_scale": "MCU",
+      "camera_angle": "eye_level",
+      "camera_angle_reason": "face_vertical_geometry",
+      "horizon_tilt_deg": -14.036,
+      "is_dutch": true,
+      "face_to_panel_ratio": 0.1366,
+      "body_to_panel_ratio": 0.7541,
+      "q": {
+        "raw_conf": 0.8,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "panel_id": "p0",
+      "status": "ok",
+      "source_mode": "tag_mapped",
+      "shot_scale": "MS",
+      "camera_angle": null,
+      "camera_angle_reason": "INSUFFICIENT_EVIDENCE",
+      "horizon_tilt_deg": -10.62,
+      "is_dutch": true,
+      "q": {
+        "raw_conf": 0.72,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "panel_id": "p4",
+      "status": "ok",
+      "source_mode": "heuristic",
+      "shot_scale": "MCU",
+      "camera_angle": "eye_level",
+      "camera_angle_reason": "face_vertical_geometry",
+      "horizon_tilt_deg": 0.0,
+      "is_dutch": false,
+      "face_to_panel_ratio": 0.1028,
+      "body_to_panel_ratio": 0.4631,
+      "q": {
+        "raw_conf": 0.8,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "panel_id": "p6",
+      "status": "ok",
+      "source_mode": "heuristic",
+      "shot_scale": "CU",
+      "camera_angle": "eye_level",
+      "camera_angle_reason": "wd_tag_eye_level",
+      "horizon_tilt_deg": -8.13,
+      "is_dutch": false,
+      "face_to_panel_ratio": 0.3664,
+      "body_to_panel_ratio": 0.6498,
+      "q": {
+        "raw_conf": 0.8,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "panel_id": "p7",
+      "status": "ok",
+      "source_mode": "heuristic",
+      "shot_scale": "CU",
+      "camera_angle": "eye_level",
+      "camera_angle_reason": "wd_tag_eye_level",
+      "horizon_tilt_deg": -16.074,
+      "is_dutch": true,
+      "face_to_panel_ratio": 0.3627,
+      "body_to_panel_ratio": 0.952,
+      "q": {
+        "raw_conf": 0.8,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    }
+  ]
+}

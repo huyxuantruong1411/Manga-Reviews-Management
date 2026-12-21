@@ -492,6 +492,7 @@ async function openThemeLab(page: Page, tab: string, dark: boolean) {
 	await expect(
 		page.getByRole("heading", { name: "Phòng đặc trưng ngữ nghĩa" }),
 	).toBeVisible({ timeout: 15000 });
+	await page.waitForTimeout(260);
 }
 
 async function switchTab(page: Page, tab: string) {
@@ -503,7 +504,7 @@ async function switchTab(page: Page, tab: string) {
 			waitUntil: "domcontentloaded",
 		});
 	}
-	await page.waitForTimeout(180);
+	await page.waitForTimeout(320);
 }
 
 test.describe("Semantic Lab UX Audit (§1 Protocol)", () => {
@@ -538,6 +539,7 @@ test.describe("Semantic Lab UX Audit (§1 Protocol)", () => {
 				label: string;
 				id: string;
 				targets: string[];
+				summary?: string;
 			}>,
 		};
 
@@ -715,6 +717,26 @@ test.describe("Semantic Lab UX Audit (§1 Protocol)", () => {
 
 					// Run axe-core on 1280 (light & dark) and 375 (dark) for every tab
 					if (vp.name === "1280" || (vp.name === "375" && dark)) {
+						// Wait for finite CSS/Web/Motion entrance animations (TabsContent fade-in-0,
+						// Button transitions, AnimatedTabPanel) to settle at steady-state opacity=1
+						// before measuring WCAG contrast.
+						await page.evaluate(async () => {
+							const root = document.querySelector("main") ?? document.body;
+							const anims = root
+								.getAnimations({ subtree: true })
+								.filter((a) => {
+									const timing = a.effect?.getTiming();
+									return (
+										a.playState === "running" &&
+										timing != null &&
+										timing.iterations !== Number.POSITIVE_INFINITY
+									);
+								});
+							await Promise.race([
+								Promise.all(anims.map((a) => a.finished.catch(() => {}))),
+								new Promise((resolve) => setTimeout(resolve, 800)),
+							]);
+						});
 						const hasAxe = await page.evaluate(
 							() =>
 								typeof (window as unknown as { axe?: unknown }).axe ===
@@ -733,7 +755,10 @@ test.describe("Semantic Lab UX Audit (§1 Protocol)", () => {
 										violations: Array<{
 											id: string;
 											impact?: string;
-											nodes: Array<{ target: string[] }>;
+											nodes: Array<{
+												target: string[];
+												failureSummary?: string;
+											}>;
 										}>;
 									}>;
 								};
@@ -752,6 +777,7 @@ test.describe("Semantic Lab UX Audit (§1 Protocol)", () => {
 								.map((v) => ({
 									id: v.id,
 									targets: v.nodes.slice(0, 3).map((n) => n.target.join(" ")),
+									summary: v.nodes[0]?.failureSummary ?? "",
 								}));
 						});
 						metrics.axe_serious_critical += axeViol.length;
@@ -762,6 +788,7 @@ test.describe("Semantic Lab UX Audit (§1 Protocol)", () => {
 									label: `${tab}-${vp.name}-${themeName}`,
 									id: v.id,
 									targets: v.targets,
+									summary: v.summary,
 								});
 							}
 						}

@@ -75,7 +75,7 @@ async def expand_sequence_context_pages(
 
     expanded: list[dict[str, Any]] = []
     seen_out: set[str] = set()
-    w_steps = max(0, int(window))
+    w_steps = max(0, window)
 
     # Sort chapters deterministically
     chap_docs.sort(
@@ -98,7 +98,7 @@ async def expand_sequence_context_pages(
             uid = str(ordered_pages[idx].get("page_uid") or f"{cid}:{ordered_pages[idx].get('page_number', idx + 1)}")
             roles_by_uid[uid] = "selected"
 
-        if policy == "full_chapter":
+        if policy in {"full_chapter", "chapter"}:
             for idx, p in enumerate(ordered_pages):
                 uid = str(p.get("page_uid") or f"{cid}:{p.get('page_number', idx + 1)}")
                 if uid in eligible_set and uid not in roles_by_uid:

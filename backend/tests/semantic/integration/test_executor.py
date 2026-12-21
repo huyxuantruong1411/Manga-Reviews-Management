@@ -320,7 +320,7 @@ class ExecutorAndFailureInjectionTests(unittest.IsolatedAsyncioTestCase):
 
         # --- FI #4: DB failure mid-WAP -> head never points to missing/uncommitted doc ---
         prev_head = await self.db.sf_feature_heads.find_one({"subject_id": "u-ex-3", "stage_key": "test.fi"})
-        self.assertIsNotNone(prev_head)
+        assert prev_head is not None
         with patch.object(self.db.sf_features, "insert_one", side_effect=ConnectionError("Mongo network blip")):
             with self.assertRaises(ConnectionError):
                 await fstore.commit_feature(
@@ -336,6 +336,7 @@ class ExecutorAndFailureInjectionTests(unittest.IsolatedAsyncioTestCase):
                     result=UnitResult(payload={"bad": 1}, mode="exact"),
                 )
         after_head = await self.db.sf_feature_heads.find_one({"subject_id": "u-ex-3", "stage_key": "test.fi"})
+        assert after_head is not None
         self.assertEqual(after_head["feature_id"], prev_head["feature_id"])
 
         # --- FI #5 & #6: Redis pub/sub down mid-job + OOM batch halving (8 -> 4 -> 2) ---
@@ -421,6 +422,7 @@ class ExecutorAndFailureInjectionTests(unittest.IsolatedAsyncioTestCase):
             r9 = await exec2.run_job(plan9.job_id)
         self.assertEqual(r9["state"], "failed")
         jp9 = await self.db.sf_job_pages.find_one({"job_id": plan9.job_id, "page_uid": "u-ex-1"})
+        assert jp9 is not None
         self.assertEqual(jp9["stages"]["test.fi"]["error_code"], "DISK_FULL")
 
         # --- FI #7 & #10: Page deleted mid-job + pages_revision bumped / ineligible mid-job ---
@@ -431,6 +433,7 @@ class ExecutorAndFailureInjectionTests(unittest.IsolatedAsyncioTestCase):
         )
         # Delete u-ex-3 from chapters.pages AND bump pages_revision to 2 for u-ex-4
         ch_doc = await self.db.chapters.find_one({"_id": "c-ex"})
+        assert ch_doc is not None
         kept_pages = [p for p in ch_doc["pages"] if p["page_uid"] != "u-ex-3"]
         await self.db.chapters.update_one(
             {"_id": "c-ex"},
@@ -440,6 +443,7 @@ class ExecutorAndFailureInjectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(r710["state"], {"completed", "partial"})
         jp_del = await self.db.sf_job_pages.find_one({"job_id": plan710.job_id, "page_uid": "u-ex-3"})
         jp_rev = await self.db.sf_job_pages.find_one({"job_id": plan710.job_id, "page_uid": "u-ex-4"})
+        assert jp_del is not None and jp_rev is not None
         self.assertEqual(jp_del["stages"]["test.fi"]["state"], "skipped")
         self.assertEqual(jp_del["stages"]["test.fi"]["skip_reason"], "page_deleted")
         self.assertEqual(jp_rev["stages"]["test.fi"]["state"], "skipped")
@@ -505,3 +509,105 @@ class ExecutorAndFailureInjectionTests(unittest.IsolatedAsyncioTestCase):
                 r_sse = await client.get(f"/api/semantic/jobs/{jid}/events?once=true")
                 self.assertEqual(r_sse.status_code, 200)
                 self.assertIn("data:", r_sse.text)
+
+    async def test_executor_dispatches_sequence_stages_per_chapter_and_records_model_provenance(self) -> None:
+        from backend.services.semantic.export.record_assembler import PageRecordAndExportService
+        from backend.services.semantic.orchestrator.executor import SemanticJobExecutor
+        from backend.services.semantic.orchestrator.planner import SemanticJobPlanner
+        from backend.services.semantic.registry.stage_registry import StageRegistry
+
+        await self.db.sf_model_registry.insert_one(
+            {
+                "model_key": "fake_encoder",
+                "weights_sha256": "f" * 64,
+                "license_class": "permissive",
+                "status": "verified",
+            }
+        )
+        reg = StageRegistry(
+            [
+                StageSpec(
+                    key="test.bun",
+                    version="1.0.0",
+                    title="Mock Bundle",
+                    scope="page",
+                    phase=2,
+                    runtime="inline",
+                    min_profile="cpu",
+                    model_keys=("fake_encoder",),
+                ),
+                StageSpec(
+                    key="seq.test_chap",
+                    version="1.0.0",
+                    title="Mock Sequence",
+                    scope="sequence",
+                    phase=5,
+                    runtime="inline",
+                    min_profile="cpu",
+                    requires=("test.bun",),
+                ),
+            ]
+        )
+
+        seq_calls: list[list[str]] = []
+
+        @register_stage("test.bun")
+        class _MockBun:
+            async def readiness(self, ctx: Any) -> Readiness:
+                return Readiness(status="ready", mode="model")
+
+            async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult]:
+                for u in units:
+                    yield UnitResult(
+                        unit_id=u.unit_id,
+                        mode="model",
+                        payload={"entities": [{"entity_id": f"e_{u.page_uid}", "kind": "face"}]},
+                    )
+
+        @register_stage("seq.test_chap")
+        class _MockSeq:
+            async def readiness(self, ctx: Any) -> Readiness:
+                return Readiness(status="ready", mode="graph")
+
+            async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult]:
+                for u in units:
+                    sp = [str(p["page_uid"]) for p in (u.context.get("sequence_pages") or [])]
+                    seq_calls.append(sp)
+                    yield UnitResult(unit_id=u.unit_id, mode="graph", payload={"page_uids": sp, "count": len(sp)})
+
+        sem = SemanticSettings(enabled=True, profile="cpu")
+        planner = SemanticJobPlanner(
+            self.db,
+            minio_svc=self.minio,
+            registry=reg,
+            registered_stages={"test.bun", "seq.test_chap"},
+            sem_settings=sem,
+        )
+        plan = await planner.plan_job(
+            selection_spec={"version": 1, "includes": [{"type": "page_uids", "ids": ["u-ex-1", "u-ex-2"]}]},
+            stages_requested=["seq.test_chap"],
+            dry_run=False,
+        )
+        self.assertTrue(plan.ok)
+
+        executor = SemanticJobExecutor(self.db, minio_svc=self.minio, registry=reg, sem_settings=sem)
+        out = await executor.run_job(plan.job_id)
+        self.assertEqual(out["state"], "completed")
+
+        # Must run ONCE for the chapter spanning all 4 eligible pages expanded by default context_window=2
+        self.assertEqual(len(seq_calls), 1)
+        self.assertEqual(set(seq_calls[0]), {"u-ex-1", "u-ex-2", "u-ex-3", "u-ex-4"})
+
+        seq_head = await self.db.sf_feature_heads.find_one(
+            {"subject_type": "sequence", "subject_id": "c-ex", "stage_key": "seq.test_chap"}
+        )
+        self.assertIsNotNone(seq_head)
+
+        # Page record assembly must include the chapter-level sequence head (non-stale!) AND model provenance
+        rec_svc = PageRecordAndExportService(db=self.db, minio_svc=self.minio, registry=reg, sem_settings=sem)
+        rec = await rec_svc.assemble_page_record("u-ex-1")
+        self.assertIn("seq.test_chap", rec["features"])
+        self.assertEqual(rec["features"]["seq.test_chap"]["payload"]["count"], 4)
+        self.assertFalse(rec["features"]["seq.test_chap"]["is_stale"])
+        model_keys = [m["model_key"] for m in rec["provenance"]["models"]]
+        self.assertIn("fake_encoder", model_keys)

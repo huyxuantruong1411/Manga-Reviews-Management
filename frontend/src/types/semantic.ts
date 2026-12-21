@@ -710,6 +710,32 @@ export type SemanticExportState =
 	| "failed"
 	| "expired";
 
+export interface ExportDqCheckItem {
+	code: string;
+	title: string;
+	value: string | number | boolean | null;
+	status: "PASS" | "WARN" | "FAIL";
+	detail: string;
+	remediation?: string | null;
+}
+
+export interface ExportDqReportDTO {
+	schema: string;
+	export_id?: string;
+	record_count: number;
+	manifest_record_count?: number | null;
+	summary: {
+		pass: number;
+		warn: number;
+		fail: number;
+		total: number;
+		overall_status: "PASS" | "WARN" | "FAIL";
+	};
+	thresholds?: Record<string, number>;
+	results: ExportDqCheckItem[];
+	generated_at: string;
+}
+
 export interface SemanticExportItem {
 	export_id: string;
 	source: Record<string, unknown>;
@@ -717,12 +743,14 @@ export interface SemanticExportItem {
 	manga_titles?: string[];
 	format: ExportFormat;
 	coords: CoordMode;
+	compact?: boolean;
 	record_count: number;
 	requested_count?: number;
 	missing_count?: number;
 	files: SemanticExportFileItem[];
 	total_bytes?: number;
 	manifest: Record<string, unknown>;
+	dq_report?: ExportDqReportDTO | null;
 	note?: string | null;
 	error?: string | null;
 	state: SemanticExportState;

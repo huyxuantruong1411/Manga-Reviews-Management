@@ -28,12 +28,12 @@
 | `vis.dino` | 3 | `panel` | `subprocess` | `gpu6` | `permissive` | `bun.assemble` |
 | `vis.fused` | 3 | `panel` | `inline` | `cpu` | `none` | `vis.siglip2`, `vis.dino`, `vis.tone_motion` |
 | `txt.embed` | 3 | `page` | `subprocess` | `gpu6` | `permissive` | `txt.ocr`, `txt.bubble_type` |
-| `txt.affect` | 3 | `page` | `inline` | `cpu` | `none` | `txt.bubble_type` |
+| `txt.affect` | 3 | `page` | `inline` | `cpu` | `none` | `txt.ocr`, `txt.bubble_type` |
 | `ctx.tags` | 3 | `panel` | `subprocess` | `gpu6` | `permissive` | `bun.assemble` |
 | `chr.pose` | 3 | `character` | `subprocess` | `gpu6` | `permissive` | `bun.assemble` |
 | `chr.gaze` | 3 | `character` | `subprocess` | `gpu6` | `verify` | `bun.assemble` |
 | `chr.emotion_manpu` | 3 | `character` | `subprocess` | `gpu6` | `permissive` | `bun.assemble` |
-| `rag.page_doc` | 4 | `page` | `inline` | `cpu` | `none` | `txt.embed`, `ctx.tags` |
+| `rag.page_doc` | 4 | `page` | `inline` | `cpu` | `none` | `txt.embed`, `ctx.tags`, `txt.ocr` |
 | `vlm.page` | 4 | `page` | `remote` | `external_or_gpu24` | `verify` | `bun.assemble`, `txt.ocr`, `txt.bubble_type` |
 | `qa.vlm_consistency` | 4 | `page` | `inline` | `cpu` | `none` | `vlm.page`, `ctx.tags` |
 | `seq.reid` | 5 | `sequence` | `subprocess` | `gpu6` | `permissive` | `bun.assemble` |
@@ -63,9 +63,16 @@ Each panel vector (`slot = "panel:{idx}"`, `dim = 64`, `normalized = false`) use
 - **Status / Mode**: `experimental` (no canonical AnimeReID checkpoint; uses DINO/SigLIP entity vectors or bbox fallback).
 - **Algorithm**: **greedy cosine + hard same-panel cannot-link** (differs from the originally proposed `HDBSCAN`; remains `experimental` until human `L3` evaluation).
 - **Bank Anti-Poisoning Gate**: An exemplar joins an existing cluster centroid only when no same-panel co-occurrence conflicts, `best_sim >= merge_threshold`, and `best_sim - second_sim >= margin_threshold`. Ambiguous or outlier exemplars stay separated so cluster centroids are never corrupted.
+- **Cross-Page Entity Disambiguation (`v1.1.0`)**: Page-local entity IDs (e.g. `face_0` colliding across multiple pages in a chapter) are disambiguated internally as `{page_uid}:{raw_entity_id}` so cannot-link audits track exact per-page entity instances without false violations.
 
 ## Pose `hands_free` Evidence Contract (`chr.pose` ↔ `qa.vlm_consistency`, `BF-04`)
 
 - `chr.pose` computes `holding_object_overlap` via `evaluate_hand_object_overlap()` using normalized wrist/hand keypoint regions (`kpts[9]`, `kpts[10]`, `kpts[91:133]`) against object/prop bounding boxes when present (`bun.assemble` / `bun.layout` `object_boxes`/`objects`/`props`).
 - If no object box detector source ran (`hand_object_overlap_evaluated=False`), `chr.pose` sets `hands_free = None` (unknown) rather than guessing `True`.
 - `qa.vlm_consistency` NEVER issues a pose-based `EMPTY_HANDS_WEAPON_CONTRADICTION` unless `hand_object_overlap_evaluated is True`, `hands_free is True`, and `p_chibi < 0.5`; otherwise it flags `POSE_EVIDENCE_MISSING` without hard veto.
+
+## Machine-Checked Stage I/O Contracts & Real-Data Quality Gate (`RD-10`, `RD-11`)
+
+- **I/O Contracts (`backend/services/semantic/stages/io_contracts.py`)**: Declares `STAGE_OUTPUT_SCHEMAS` and `STAGE_INPUT_READS` for all 41 stages and runs an AST scan (`test_stage_io_contracts.py`) verifying every `u.inputs.get("<upstream>")` read is declared in `requires`/`uses` and exists in the producer's schema.
+- **Scrubbed Real-Shape Fixtures**: 30 copyright-scrubbed stage payload fixtures in `backend/tests/fixtures/semantic/real_shapes/` (extracted via `scripts/semantic/extract_real_shapes.py` with `<20`-char leak assertions).
+- **Real-Data DQ Gate (`DQ-01..DQ-15`)**: Enforced via `scripts/semantic/data_quality_report.py`, `POST/GET /api/semantic/exports/{export_id}/dq-report`, and `ExportDqReportPanel.tsx`; baseline measurements recorded in [`data-quality-baseline.md`](data-quality-baseline.md).

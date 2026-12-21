@@ -47,8 +47,8 @@ flowchart TD
 | `secrets` | Unconditional | `gitleaks/gitleaks-action@v2` | Scans commit range for credential and secret leakage. |
 | `docs` | After `secrets` | `python scripts/check_docs.py`<br>`python scripts/generate_api_routes.py --check` | Prevents documentation broken links and API route reference drift. |
 | `backend-quality` | `backend_required == 'true'` | `uv sync --only-group lint`<br>`python scripts/ci/check_python.py` | Locked Ruff lint and format check across all tracked Python files. |
-| `backend-tests` | `backend_required == 'true'` | `uv sync --group test`<br>`python -m pytest backend/tests services/translator-runtime/tests services/semantic-runtime/tests` | Runs backend, translator, and semantic runtime regression tests; includes the readiness boundaries. |
-| `frontend` | `frontend_required == 'true'` | `pnpm --dir frontend run check`<br>`pnpm --dir frontend run typecheck`<br>`pnpm --dir frontend run build` | Biome lint/format, TypeScript project reference typecheck (`tsc -b`), and Vite production bundle. |
+| `backend-tests` | `backend_required == 'true'` | `uv sync --group test`<br>`python scripts/semantic/check_consistency.py`<br>`python -m pytest backend/tests services/translator-runtime/tests services/semantic-runtime/tests --junitxml=...`<br>`python -m pytest backend/tests/semantic -m real_mongo -q`<br>`python scripts/semantic/report_readiness.py` | Runs consistency guard, backend/translator/semantic tests, live MongoDB 7 invariants, and uploads JUnit-driven readiness report. |
+| `frontend` | `frontend_required == 'true'` | `pnpm --dir frontend run check`<br>`python3 scripts/ci/check_ui_debt.py`<br>`pnpm --dir frontend run typecheck`<br>`pnpm --dir frontend run build` | Biome lint/format, UI debt ratchet guard (`frontend/ui-debt-baseline.json`), TypeScript project reference typecheck (`tsc -b`), and Vite production bundle. |
 | `ui-smoke` | `ui_required == 'true'` | `playwright install --with-deps chromium`<br>`pnpm --dir frontend run test:e2e` | Runs Playwright E2E, `ui-ux-overhaul.spec.ts`, and automated UX geometry invariants (`ux-audit-semantic.spec.ts`, `ux-audit-pages.spec.ts`) across Desktop (1440px) and Mobile (375px). |
 | `ci-gate` | `always()` after all jobs | `python scripts/ci/assert_gate.py` | Evaluates results against change requirements. Ensures required jobs succeeded and skips were intentional. |
 
@@ -63,14 +63,22 @@ To verify changes locally before pushing:
 # Lint and format check
 uv run --project backend python scripts/ci/check_python.py
 
-# Test suite execution
+# Semantic registry & route consistency guard
+uv run --project backend python scripts/semantic/check_consistency.py
+
+# Test suite execution (non-model + live MongoDB lane)
 uv run --project backend python -m pytest backend/tests services/translator-runtime/tests services/semantic-runtime/tests
+uv run --project backend python -m pytest backend/tests/semantic -m real_mongo -q
+
+# Real-data quality gate on exported records (DQ-01..DQ-15)
+uv run --project backend python scripts/semantic/data_quality_report.py <records.jsonl> --manifest <manifest.json>
 ```
 
 ### Frontend (React / TypeScript)
 ```bash
-# Biome code quality check
+# Biome code quality check & UI debt ratchet guard
 pnpm --dir frontend run check
+python scripts/ci/check_ui_debt.py
 
 # TypeScript project references typecheck
 pnpm --dir frontend run typecheck

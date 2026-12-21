@@ -180,6 +180,83 @@ class BunLinksAndAssembleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sp_entry["speaker_id"], "e_hero")
         self.assertEqual(len(sp_entry["speaker_candidates"]), 3)
         self.assertEqual(sp_entry["speaker_candidates"][0]["target"], "e_hero")
+        self.assertFalse(sp_entry["ambiguous"])
+
+    @pytest.mark.stage("bun.links")
+    async def test_bun_links_honest_proximity_method_when_tails_unavailable_and_ambiguity_flag(self) -> None:
+        from backend.services.semantic.bundle.links import BunLinksStage
+
+        stage = BunLinksStage()
+        # Smooth 4-point rectangle balloon (no tail!) -> method MUST be proximity_v1, NEVER tail_geometry_v1!
+        unit = ExecutionUnit(
+            unit_id="u-links-prox",
+            page_uid="u-links-prox",
+            content_sha256="a" * 64,
+            inputs={
+                "bun.layout": {
+                    "panels": [{"panel_id": "p0", "bbox": [0.05, 0.05, 0.95, 0.95]}],
+                    "balloons": [{"balloon_id": "b0", "bbox": [0.40, 0.10, 0.60, 0.25]}],
+                    "faces": [
+                        {"entity_id": "f_near", "panel_id": "p0", "bbox": [0.45, 0.28, 0.58, 0.42]},
+                        {"entity_id": "f_far", "panel_id": "p0", "bbox": [0.06, 0.70, 0.18, 0.85]},
+                    ],
+                    "bodies": [],
+                    "component_modes": {"layout": "model", "faces": "model", "bodies": "unavailable"},
+                },
+                "bun.order": {
+                    "reading_direction": "rtl",
+                    "panels": [{"panel_id": "p0", "order": 0, "bbox": [0.05, 0.05, 0.95, 0.95]}],
+                    "balloons": [
+                        {"balloon_id": "b0", "panel_id": "p0", "intra_order": 0, "bbox": [0.40, 0.10, 0.60, 0.25]}
+                    ],
+                },
+                "txt.ocr": {
+                    "texts": [
+                        {"text_id": "t0", "bbox": [0.42, 0.12, 0.58, 0.22], "role": "speech", "normalized": "Hey!"}
+                    ]
+                },
+            },
+        )
+        res = [r async for r in stage.run([unit], {})][0]
+        sp = res.payload["graph_edges"]["text_to_speaker"][0]
+        self.assertEqual(sp["method"], "proximity_v1")
+        self.assertEqual(sp["speaker_id"], "f_near")
+        self.assertFalse(sp["ambiguous"])
+        self.assertGreater(sp["speaker_candidates"][0]["score"] - sp["speaker_candidates"][1]["score"], 0.05)
+
+        # Symmetrical equidistant faces -> ambiguous=True and speaker_id=None
+        unit_tie = ExecutionUnit(
+            unit_id="u-links-tie",
+            page_uid="u-links-tie",
+            content_sha256="b" * 64,
+            inputs={
+                "bun.layout": {
+                    "panels": [{"panel_id": "p0", "bbox": [0.05, 0.05, 0.95, 0.95]}],
+                    "balloons": [{"balloon_id": "b0", "bbox": [0.40, 0.10, 0.60, 0.25]}],
+                    "faces": [
+                        {"entity_id": "f_a", "panel_id": "p0", "bbox": [0.45, 0.35, 0.55, 0.45]},
+                        {"entity_id": "f_b", "panel_id": "p0", "bbox": [0.45, 0.35, 0.55, 0.45]},
+                    ],
+                    "bodies": [],
+                },
+                "bun.order": {
+                    "reading_direction": "rtl",
+                    "panels": [{"panel_id": "p0", "order": 0, "bbox": [0.05, 0.05, 0.95, 0.95]}],
+                    "balloons": [
+                        {"balloon_id": "b0", "panel_id": "p0", "intra_order": 0, "bbox": [0.40, 0.10, 0.60, 0.25]}
+                    ],
+                },
+                "txt.ocr": {
+                    "texts": [
+                        {"text_id": "t0", "bbox": [0.42, 0.12, 0.58, 0.22], "role": "speech", "normalized": "Who?"}
+                    ]
+                },
+            },
+        )
+        res_tie = [r async for r in stage.run([unit_tie], {})][0]
+        sp_tie = res_tie.payload["graph_edges"]["text_to_speaker"][0]
+        self.assertTrue(sp_tie["ambiguous"])
+        self.assertIsNone(sp_tie["speaker_id"])
 
     @pytest.mark.stage("bun.assemble")
     async def test_bun_assemble_persists_bundle_and_enforces_all_5_invariants(self) -> None:

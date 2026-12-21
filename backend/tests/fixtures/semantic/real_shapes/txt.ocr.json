@@ -1,0 +1,235 @@
+{
+  "texts": [
+    {
+      "text_id": "t0",
+      "bbox": [
+        0.099533,
+        0.22197,
+        0.266539,
+        0.408812
+      ],
+      "panel_id": "p0",
+      "balloon_id": "b0",
+      "role": "speech",
+      "script": "latin",
+      "lang": "en",
+      "engine": "rapidocr_ppocr",
+      "ocr_raw": "SAMPLE TEXT 0",
+      "normalized": "SAMPLE TEXT 1",
+      "n_best": [
+        {
+          "text": "SAMPLE TEXT 2_0",
+          "score": 0.9804
+        }
+      ],
+      "is_essential_text": true,
+      "plausibility": 0.8886,
+      "text_validity": "valid",
+      "q": {
+        "raw_conf": 0.9804,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t1",
+      "bbox": [
+        0.556325,
+        0.316559,
+        0.659046,
+        0.407497
+      ],
+      "panel_id": "p5",
+      "balloon_id": "b1",
+      "role": "speech",
+      "script": "latin",
+      "lang": "en",
+      "engine": "rapidocr_ppocr",
+      "ocr_raw": "SAMPLE TEXT 3",
+      "normalized": "SAMPLE TEXT 4",
+      "n_best": [
+        {
+          "text": "SAMPLE TEXT 5_0",
+          "score": 0.9662
+        }
+      ],
+      "is_essential_text": true,
+      "plausibility": 0.6904,
+      "text_validity": "valid",
+      "q": {
+        "raw_conf": 0.9662,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t2",
+      "bbox": [
+        0.810914,
+        0.453338,
+        0.91462,
+        0.568535
+      ],
+      "panel_id": "p4",
+      "balloon_id": "b2",
+      "role": "speech",
+      "script": "latin",
+      "lang": "en",
+      "engine": "rapidocr_ppocr",
+      "ocr_raw": "SAMPLE TEXT 6",
+      "normalized": "SAMPLE TEXT 7",
+      "n_best": [
+        {
+          "text": "SAMPLE TEXT 8_0",
+          "score": 0.984
+        }
+      ],
+      "is_essential_text": true,
+      "plausibility": 0.8492,
+      "text_validity": "valid",
+      "q": {
+        "raw_conf": 0.984,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t3",
+      "bbox": [
+        0.558575,
+        0.126708,
+        0.667672,
+        0.20435
+      ],
+      "panel_id": "p1",
+      "balloon_id": "b3",
+      "role": "speech",
+      "script": "latin",
+      "lang": "en",
+      "engine": "rapidocr_ppocr",
+      "ocr_raw": "SAMPLE TEXT 9",
+      "normalized": "SAMPLE TEXT 10",
+      "n_best": [
+        {
+          "text": "SAMPLE TEXT 11_0",
+          "score": 0.9934
+        }
+      ],
+      "is_essential_text": true,
+      "plausibility": 0.9491,
+      "text_validity": "valid",
+      "q": {
+        "raw_conf": 0.9934,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t4",
+      "bbox": [
+        0.459355,
+        0.522132,
+        0.561303,
+        0.612314
+      ],
+      "panel_id": "p4",
+      "balloon_id": "b4",
+      "role": "speech",
+      "script": "latin",
+      "lang": "en",
+      "engine": "rapidocr_ppocr",
+      "ocr_raw": "SAMPLE TEXT 12",
+      "normalized": "SAMPLE TEXT 13",
+      "n_best": [
+        {
+          "text": "SAMPLE TEXT 14_0",
+          "score": 0.9881
+        }
+      ],
+      "is_essential_text": true,
+      "plausibility": 0.8132,
+      "text_validity": "valid",
+      "q": {
+        "raw_conf": 0.9881,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t5",
+      "bbox": [
+        0.825859,
+        0.255149,
+        0.914608,
+        0.331297
+      ],
+      "panel_id": "p5",
+      "balloon_id": "b5",
+      "role": "speech",
+      "script": "latin",
+      "lang": "en",
+      "engine": "rapidocr_ppocr",
+      "ocr_raw": "SAMPLE TEXT 15",
+      "normalized": "SAMPLE TEXT 16",
+      "n_best": [
+        {
+          "text": "SAMPLE TEXT 17_0",
+          "score": 0.9799
+        }
+      ],
+      "is_essential_text": true,
+      "plausibility": 0.8214,
+      "text_validity": "valid",
+      "q": {
+        "raw_conf": 0.9799,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    }
+  ],
+  "engines": {
+    "latin_vi": "rapidocr_ppocr",
+    "ja": "unavailable"
+  },
+  "routed_language": "en",
+  "reused_v3": false,
+  "n_best_supported": false,
+  "rejected_noise_count": 0,
+  "low_plausibility_count": 0
+}

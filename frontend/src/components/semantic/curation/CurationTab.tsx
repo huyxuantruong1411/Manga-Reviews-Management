@@ -155,7 +155,7 @@ export const CurationTab: React.FC<CurationTabProps> = ({
 					onClick={() => startTransition(() => setViewMode("list"))}
 					className={`relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
 						viewMode === "list"
-							? "text-primary-foreground"
+							? "bg-primary text-primary-foreground"
 							: "text-muted-foreground hover:text-foreground"
 					}`}
 				>
@@ -174,7 +174,7 @@ export const CurationTab: React.FC<CurationTabProps> = ({
 					onClick={() => startTransition(() => setViewMode("review"))}
 					className={`relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
 						viewMode === "review"
-							? "text-primary-foreground"
+							? "bg-primary text-primary-foreground"
 							: "text-muted-foreground hover:text-foreground"
 					}`}
 				>

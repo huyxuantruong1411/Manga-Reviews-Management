@@ -1,0 +1,45 @@
+{
+  "page": {
+    "slot": "page",
+    "dim": 1152
+  },
+  "panels": [
+    {
+      "panel_id": "p5",
+      "slot": "panel:0",
+      "dim": 1152
+    },
+    {
+      "panel_id": "p0",
+      "slot": "panel:1",
+      "dim": 1152
+    },
+    {
+      "panel_id": "p3",
+      "slot": "panel:2",
+      "dim": 1152
+    },
+    {
+      "panel_id": "p1",
+      "slot": "panel:3",
+      "dim": 1152
+    },
+    {
+      "panel_id": "p7",
+      "slot": "panel:4",
+      "dim": 1152
+    },
+    {
+      "panel_id": "p6",
+      "slot": "panel:5",
+      "dim": 1152
+    }
+  ],
+  "model": {
+    "model_key": "siglip2_so400m_naflex",
+    "dim": 1152
+  },
+  "preproc": {
+    "max_num_patches": 256
+  }
+}

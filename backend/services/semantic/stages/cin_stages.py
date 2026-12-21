@@ -410,6 +410,12 @@ class CinShotAngleStage:
                     }
                     for p in (tags_doc.get("panels") or [])
                 }
+                depth_doc = u.inputs.get("cin.depth") or {}
+                depth_by_pid = {
+                    str(p.get("panel_id")): p
+                    for p in (depth_doc.get("panels") or [])
+                    if isinstance(p, dict) and p.get("panel_id")
+                }
 
                 gray: np.ndarray | None = None
                 if u.image_bytes is not None:
@@ -428,19 +434,70 @@ class CinShotAngleStage:
                     pid = str(p.get("panel_id") or f"p{idx}")
                     pbbox = [float(c) for c in (p.get("bbox") or [0.0, 0.0, 1.0, 1.0])]
                     p_area = max(1e-6, _bbox_area(pbbox))
+                    p_h = max(1e-5, pbbox[3] - pbbox[1])
                     tilt_deg = _estimate_horizon_tilt_deg(gray, pbbox)
                     p_ents = ents_by_pid.get(pid, [])
                     p_tags = tags_by_pid.get(pid, {})
+                    p_depth = depth_by_pid.get(pid, {})
 
-                    is_dutch = bool(abs(tilt_deg) > dutch_tau or p_tags.get("dutch angle", 0.0) >= 0.35)
+                    is_dutch = bool(abs(tilt_deg) > dutch_tau or p_tags.get("dutch angle", 0.0) >= 0.30)
 
-                    # Camera angle from tags if available, else neutral eye_level when horizon is known
-                    if p_tags.get("from above", 0.0) >= 0.55:
-                        cam_angle = "birds_eye" if p_tags.get("from above", 0.0) >= 0.85 else "high"
-                    elif p_tags.get("from below", 0.0) >= 0.55:
-                        cam_angle = "worms_eye" if p_tags.get("from below", 0.0) >= 0.85 else "low"
-                    else:
+                    # RD-08: Infer camera_angle from WD tags + geometry; return None + reason if insufficient evidence
+                    above_p = max(
+                        p_tags.get("from above", 0.0),
+                        p_tags.get("high angle", 0.0),
+                        p_tags.get("bird's eye", 0.0),
+                        p_tags.get("aerial", 0.0),
+                        p_tags.get("looking down", 0.0) * 0.85,
+                    )
+                    below_p = max(
+                        p_tags.get("from below", 0.0),
+                        p_tags.get("low angle", 0.0),
+                        p_tags.get("worm's eye", 0.0),
+                        p_tags.get("looking up", 0.0) * 0.85,
+                    )
+                    eye_tag_p = max(
+                        p_tags.get("straight-on", 0.0),
+                        p_tags.get("facing viewer", 0.0),
+                        p_tags.get("looking at viewer", 0.0),
+                        p_tags.get("portrait", 0.0),
+                        p_tags.get("profile", 0.0),
+                    )
+                    cam_angle: str | None = None
+                    cam_reason: str | None = None
+                    if above_p >= 0.30 and above_p >= below_p:
+                        cam_angle = (
+                            "birds_eye" if (above_p >= 0.72 or p_tags.get("bird's eye", 0.0) >= 0.35) else "high"
+                        )
+                        cam_reason = "wd_tag_above"
+                    elif below_p >= 0.30 and below_p > above_p:
+                        cam_angle = "worms_eye" if (below_p >= 0.72 or p_tags.get("worm's eye", 0.0) >= 0.35) else "low"
+                        cam_reason = "wd_tag_below"
+                    elif eye_tag_p >= 0.35:
                         cam_angle = "eye_level"
+                        cam_reason = "wd_tag_eye_level"
+                    else:
+                        # Geometry signal: vertical placement of detected face inside panel or depth vertical gradient
+                        face_ents = [e for e in p_ents if e.get("kind") == "face"]
+                        vgrad = p_depth.get("vertical_gradient")
+                        if face_ents:
+                            main_face = max(face_ents, key=lambda e: _bbox_area(e["bbox"]))
+                            fc_y = ((float(main_face["bbox"][1]) + float(main_face["bbox"][3])) * 0.5 - pbbox[1]) / p_h
+                            if fc_y <= 0.22:
+                                cam_angle = "low"
+                                cam_reason = "face_vertical_geometry"
+                            elif fc_y >= 0.74:
+                                cam_angle = "high"
+                                cam_reason = "face_vertical_geometry"
+                            else:
+                                cam_angle = "eye_level"
+                                cam_reason = "face_vertical_geometry"
+                        elif isinstance(vgrad, (int, float)) and abs(float(vgrad)) >= 0.25:
+                            cam_angle = "high" if float(vgrad) > 0 else "low"
+                            cam_reason = "depth_vertical_gradient"
+                        else:
+                            cam_angle = None
+                            cam_reason = "INSUFFICIENT_EVIDENCE"
 
                     if p_ents:
                         any_available = True
@@ -474,6 +531,7 @@ class CinShotAngleStage:
                                 "source_mode": "heuristic",
                                 "shot_scale": scale,
                                 "camera_angle": cam_angle,
+                                "camera_angle_reason": cam_reason,
                                 "horizon_tilt_deg": tilt_deg,
                                 "is_dutch": is_dutch,
                                 "face_to_panel_ratio": round(face_ratio, 4),
@@ -483,13 +541,22 @@ class CinShotAngleStage:
                         )
                     elif p_tags:
                         any_available = True
-                        if p_tags.get("close-up", 0.0) >= 0.35:
+                        if p_tags.get("close-up", 0.0) >= 0.30 or p_tags.get("face", 0.0) >= 0.55:
                             scale = "CU"
-                        elif p_tags.get("upper body", 0.0) >= 0.35 or p_tags.get("cowboy shot", 0.0) >= 0.35:
+                        elif (
+                            p_tags.get("upper body", 0.0) >= 0.30
+                            or p_tags.get("cowboy shot", 0.0) >= 0.30
+                            or p_tags.get("portrait", 0.0) >= 0.35
+                        ):
                             scale = "MS"
-                        elif p_tags.get("full body", 0.0) >= 0.35:
+                        elif p_tags.get("full body", 0.0) >= 0.30:
                             scale = "MLS"
-                        elif p_tags.get("wide shot", 0.0) >= 0.35 or p_tags.get("scenery", 0.0) >= 0.50:
+                        elif (
+                            p_tags.get("wide shot", 0.0) >= 0.30
+                            or p_tags.get("scenery", 0.0) >= 0.40
+                            or p_tags.get("landscape", 0.0) >= 0.35
+                            or p_tags.get("outdoors", 0.0) >= 0.50
+                        ):
                             scale = "LS"
                         else:
                             scale = "MS"
@@ -500,6 +567,7 @@ class CinShotAngleStage:
                                 "source_mode": "tag_mapped",
                                 "shot_scale": scale,
                                 "camera_angle": cam_angle,
+                                "camera_angle_reason": cam_reason,
                                 "horizon_tilt_deg": tilt_deg,
                                 "is_dutch": is_dutch,
                                 "q": build_quality_block(raw_conf=0.72, conf_status="heuristic"),
@@ -514,6 +582,7 @@ class CinShotAngleStage:
                                 "source_mode": "unavailable",
                                 "shot_scale": None,
                                 "camera_angle": None,
+                                "camera_angle_reason": "MISSING_ENTITIES_AND_TAGS",
                                 "horizon_tilt_deg": tilt_deg,
                                 "is_dutch": is_dutch,
                                 "reasons": ["MISSING_ENTITIES_AND_TAGS"],

@@ -16,6 +16,7 @@ from backend.services.semantic.stages.base import (
     ValidationIssue,
     register_stage,
 )
+from backend.services.semantic.stages.vis_encoders import _load_vectors_by_slot
 
 MCCLOUD_CLASSES: tuple[str, ...] = (
     "moment_to_moment",
@@ -31,11 +32,11 @@ VALID_MCCLOUD_SET = frozenset(MCCLOUD_CLASSES)
 def _cosine_sim(a: list[float] | None, b: list[float] | None) -> float | None:
     if not a or not b or len(a) != len(b):
         return None
-    na = math.sqrt(sum(float(x) * float(x) for x in a))
-    nb = math.sqrt(sum(float(x) * float(x) for x in b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(x * x for x in b))
     if na <= 1e-8 or nb <= 1e-8:
         return None
-    dot = sum(float(x) * float(y) for x, y in zip(a, b, strict=True))
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
     return max(-1.0, min(1.0, dot / (na * nb)))
 
 
@@ -58,7 +59,10 @@ def classify_panel_transition(
     curr_scene = curr_panel.get("scene_id")
     scene_changed = bool(prev_scene and curr_scene and str(prev_scene) != str(curr_scene))
 
-    pose_delta = float(prev_panel.get("pose_delta", curr_panel.get("pose_delta", 0.0)))
+    raw_pose_delta = prev_panel.get("pose_delta")
+    if raw_pose_delta is None:
+        raw_pose_delta = curr_panel.get("pose_delta")
+    pose_delta = float(raw_pose_delta) if raw_pose_delta is not None else 0.0
     action_score = max(
         float(prev_panel.get("action_score", 0.0)),
         float(curr_panel.get("action_score", 0.0)),
@@ -132,7 +136,8 @@ class CinTransitionStage:
         return Readiness(status="ready", mode="heuristic", reason="Heuristic McCloud classifier ready")
 
     async def run(self, units: list[ExecutionUnit], ctx: Any) -> AsyncIterator[UnitResult | UnitFailure]:
-        _ = ctx
+        ctx_dict = ctx if isinstance(ctx, dict) else {}
+        vector_store = ctx_dict.get("vector_store")
         for u in units:
             t0 = time.perf_counter()
             bundle = (u.inputs.get("bun.assemble") or {}).get("bundle") or u.inputs.get("bun.assemble") or {}
@@ -141,13 +146,29 @@ class CinTransitionStage:
                 key=lambda p: (int(p.get("reading_order", 0)), str(p.get("panel_id") or "")),
             )
             entities = bundle.get("entities") or []
-            text_regions = bundle.get("text_regions") or []
+            text_regions = bundle.get("text_elements") or []
 
-            siglip_panels = {
-                str(sp.get("panel_id")): sp.get("embedding")
-                for sp in ((u.inputs.get("vis.siglip2") or {}).get("panels") or [])
-                if sp.get("panel_id")
-            }
+            siglip_doc = u.inputs.get("vis.siglip2") or {}
+            siglip_slots = (
+                await _load_vectors_by_slot(siglip_doc, vector_store)
+                if isinstance(siglip_doc, dict) and vector_store is not None
+                else {}
+            )
+            siglip_panels: dict[str, Any] = {}
+            for s_idx, sp in enumerate(siglip_doc.get("panels") or []):
+                if not isinstance(sp, dict) or not sp.get("panel_id"):
+                    continue
+                slot = str(sp.get("slot") or f"panel:{s_idx}")
+                siglip_panels[str(sp["panel_id"])] = sp.get("embedding") or siglip_slots.get(slot)
+
+            action_by_panel: dict[str, float] = {}
+            for ap in (u.inputs.get("cin.action_lines") or {}).get("panels") or []:
+                if isinstance(ap, dict) and ap.get("panel_id"):
+                    action_by_panel[str(ap["panel_id"])] = float(
+                        ap.get("kinetic_energy")
+                        if ap.get("kinetic_energy") is not None
+                        else ap.get("speedline_score", 0.0)
+                    )
             pose_chars = (u.inputs.get("chr.pose") or {}).get("characters") or []
             pose_by_panel_ent: dict[tuple[str, str], tuple[float, float]] = {}
             for ch in pose_chars:
@@ -180,6 +201,7 @@ class CinTransitionStage:
                         "embedding": siglip_panels.get(pid),
                         "text_count": text_count_by_panel.get(pid, 0),
                         "scene_id": p.get("scene_id"),
+                        "action_score": action_by_panel.get(pid, 0.0),
                     }
                 )
 

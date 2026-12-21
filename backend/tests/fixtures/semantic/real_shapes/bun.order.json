@@ -1,0 +1,696 @@
+{
+  "reading_direction": "rtl",
+  "order_method": "xy_cut_rtl",
+  "order_confidence": 0.6214,
+  "order_edge_margin": 0.1587,
+  "panels": [
+    {
+      "panel_id": "p1",
+      "bbox": [
+        0.53671,
+        1.7e-05,
+        0.928192,
+        0.221271
+      ],
+      "polygon": [
+        [
+          0.53671,
+          1.7e-05
+        ],
+        [
+          0.928192,
+          1.7e-05
+        ],
+        [
+          0.928192,
+          0.221271
+        ],
+        [
+          0.53671,
+          0.221271
+        ]
+      ],
+      "flags": {
+        "bleed": true,
+        "borderless": false,
+        "frame_broken": false
+      },
+      "q": {
+        "raw_conf": 0.9721,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "order": 0
+    },
+    {
+      "panel_id": "p5",
+      "bbox": [
+        0.537648,
+        0.236037,
+        0.928331,
+        0.425918
+      ],
+      "polygon": [
+        [
+          0.537648,
+          0.236037
+        ],
+        [
+          0.928331,
+          0.236037
+        ],
+        [
+          0.928331,
+          0.425918
+        ],
+        [
+          0.537648,
+          0.425918
+        ]
+      ],
+      "flags": {
+        "bleed": false,
+        "borderless": false,
+        "frame_broken": false
+      },
+      "q": {
+        "raw_conf": 0.9653,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "order": 1
+    },
+    {
+      "panel_id": "p0",
+      "bbox": [
+        0.073663,
+        0.000308,
+        0.531877,
+        0.428071
+      ],
+      "polygon": [
+        [
+          0.073663,
+          0.000308
+        ],
+        [
+          0.531877,
+          0.000308
+        ],
+        [
+          0.531877,
+          0.428071
+        ],
+        [
+          0.073663,
+          0.428071
+        ]
+      ],
+      "flags": {
+        "bleed": true,
+        "borderless": false,
+        "frame_broken": false
+      },
+      "q": {
+        "raw_conf": 0.9745,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "order": 2
+    },
+    {
+      "panel_id": "p4",
+      "bbox": [
+        0.441527,
+        0.441197,
+        0.928793,
+        0.620918
+      ],
+      "polygon": [
+        [
+          0.441527,
+          0.441197
+        ],
+        [
+          0.928793,
+          0.441197
+        ],
+        [
+          0.928793,
+          0.620918
+        ],
+        [
+          0.441527,
+          0.620918
+        ]
+      ],
+      "flags": {
+        "bleed": false,
+        "borderless": false,
+        "frame_broken": false
+      },
+      "q": {
+        "raw_conf": 0.9657,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "order": 3
+    },
+    {
+      "panel_id": "p6",
+      "bbox": [
+        0.619176,
+        0.634374,
+        0.929127,
+        0.812129
+      ],
+      "polygon": [
+        [
+          0.619176,
+          0.634374
+        ],
+        [
+          0.929127,
+          0.634374
+        ],
+        [
+          0.929127,
+          0.812129
+        ],
+        [
+          0.619176,
+          0.812129
+        ]
+      ],
+      "flags": {
+        "bleed": false,
+        "borderless": false,
+        "frame_broken": false
+      },
+      "q": {
+        "raw_conf": 0.9593,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "order": 4
+    },
+    {
+      "panel_id": "p7",
+      "bbox": [
+        0.44259,
+        0.634959,
+        0.612797,
+        0.813077
+      ],
+      "polygon": [
+        [
+          0.44259,
+          0.634959
+        ],
+        [
+          0.612797,
+          0.634959
+        ],
+        [
+          0.612797,
+          0.813077
+        ],
+        [
+          0.44259,
+          0.813077
+        ]
+      ],
+      "flags": {
+        "bleed": false,
+        "borderless": false,
+        "frame_broken": false
+      },
+      "q": {
+        "raw_conf": 0.9524,
+        "calibrated_conf": null,
+        "conf_status": "uncalibrated",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "order": 5
+    }
+  ],
+  "balloons": [
+    {
+      "balloon_id": "b8",
+      "bbox": [
+        0.337678,
+        0.034677,
+        0.520142,
+        0.155645
+      ],
+      "polygon": [
+        [
+          0.351896,
+          0.029839
+        ],
+        [
+          0.330569,
+          0.087097
+        ],
+        [
+          0.330569,
+          0.159677
+        ],
+        [
+          0.390995,
+          0.159677
+        ],
+        [
+          0.39455,
+          0.153226
+        ],
+        [
+          0.5,
+          0.159677
+        ],
+        [
+          0.484597,
+          0.147581
+        ],
+        [
+          0.491706,
+          0.13871
+        ],
+        [
+          0.511848,
+          0.144355
+        ],
+        [
+          0.526066,
+          0.159677
+        ],
+        [
+          0.526066,
+          0.029839
+        ]
+      ],
+      "q": {
+        "raw_conf": 0.82,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "intra_order": 0
+    },
+    {
+      "balloon_id": "b12",
+      "bbox": [
+        0.738152,
+        0.0,
+        0.975118,
+        0.208871
+      ],
+      "polygon": [
+        [
+          0.728673,
+          0.01129
+        ],
+        [
+          0.744076,
+          0.022581
+        ],
+        [
+          0.728673,
+          0.025
+        ],
+        [
+          0.728673,
+          0.216129
+        ],
+        [
+          0.811611,
+          0.216129
+        ],
+        [
+          0.829384,
+          0.165323
+        ],
+        [
+          0.876777,
+          0.167742
+        ],
+        [
+          0.882701,
+          0.151613
+        ],
+        [
+          0.890995,
+          0.179032
+        ],
+        [
+          0.927725,
+          0.18629
+        ],
+        [
+          0.922986,
+          0.216129
+        ],
+        [
+          0.983412,
+          0.216129
+        ]
+      ],
+      "q": {
+        "raw_conf": 0.82,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "intra_order": 1
+    },
+    {
+      "balloon_id": "b3",
+      "bbox": [
+        0.509479,
+        0.091935,
+        0.716825,
+        0.239516
+      ],
+      "polygon": [
+        [
+          0.501185,
+          0.08629
+        ],
+        [
+          0.501185,
+          0.141129
+        ],
+        [
+          0.531991,
+          0.16129
+        ],
+        [
+          0.531991,
+          0.205645
+        ],
+        [
+          0.501185,
+          0.244355
+        ],
+        [
+          0.556872,
+          0.244355
+        ],
+        [
+          0.555687,
+          0.235484
+        ],
+        [
+          0.584123,
+          0.235484
+        ],
+        [
+          0.586493,
+          0.244355
+        ],
+        [
+          0.587678,
+          0.235484
+        ],
+        [
+          0.618483,
+          0.235484
+        ],
+        [
+          0.620853,
+          0.244355
+        ]
+      ],
+      "q": {
+        "raw_conf": 0.82,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "intra_order": 2
+    },
+    {
+      "balloon_id": "b5",
+      "bbox": [
+        0.785545,
+        0.220968,
+        0.954976,
+        0.365323
+      ],
+      "polygon": [
+        [
+          0.778436,
+          0.215323
+        ],
+        [
+          0.778436,
+          0.235484
+        ],
+        [
+          0.795024,
+          0.23629
+        ],
+        [
+          0.809242,
+          0.257258
+        ],
+        [
+          0.802133,
+          0.299194
+        ],
+        [
+          0.778436,
+          0.28871
+        ],
+        [
+          0.778436,
+          0.370161
+        ],
+        [
+          0.802133,
+          0.370161
+        ],
+        [
+          0.800948,
+          0.36371
+        ],
+        [
+          0.816351,
+          0.370161
+        ],
+        [
+          0.9609,
+          0.370161
+        ],
+        [
+          0.9609,
+          0.215323
+        ]
+      ],
+      "q": {
+        "raw_conf": 0.82,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "intra_order": 3
+    },
+    {
+      "balloon_id": "b1",
+      "bbox": [
+        0.510664,
+        0.275806,
+        0.704976,
+        0.448387
+      ],
+      "polygon": [
+        [
+          0.50237,
+          0.268548
+        ],
+        [
+          0.50237,
+          0.320161
+        ],
+        [
+          0.518957,
+          0.324194
+        ],
+        [
+          0.50237,
+          0.351613
+        ],
+        [
+          0.531991,
+          0.352419
+        ],
+        [
+          0.531991,
+          0.428226
+        ],
+        [
+          0.50237,
+          0.429032
+        ],
+        [
+          0.50237,
+          0.454839
+        ],
+        [
+          0.514218,
+          0.440323
+        ],
+        [
+          0.712085,
+          0.454839
+        ],
+        [
+          0.712085,
+          0.427419
+        ],
+        [
+          0.643365,
+          0.427419
+        ]
+      ],
+      "q": {
+        "raw_conf": 0.82,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "intra_order": 4
+    },
+    {
+      "balloon_id": "b0",
+      "bbox": [
+        0.024882,
+        0.137903,
+        0.341232,
+        0.492742
+      ],
+      "polygon": [
+        [
+          0.011848,
+          0.123387
+        ],
+        [
+          0.011848,
+          0.506452
+        ],
+        [
+          0.353081,
+          0.506452
+        ],
+        [
+          0.353081,
+          0.370161
+        ],
+        [
+          0.344787,
+          0.429032
+        ],
+        [
+          0.290284,
+          0.428226
+        ],
+        [
+          0.28436,
+          0.377419
+        ],
+        [
+          0.353081,
+          0.362903
+        ],
+        [
+          0.353081,
+          0.171774
+        ],
+        [
+          0.308057,
+          0.2
+        ],
+        [
+          0.353081,
+          0.123387
+        ],
+        [
+          0.304502,
+          0.123387
+        ]
+      ],
+      "q": {
+        "raw_conf": 0.82,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "intra_order": 5
+    }
+  ]
+}

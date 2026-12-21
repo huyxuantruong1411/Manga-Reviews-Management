@@ -21,6 +21,7 @@ import {
 } from "@/components/semantic/exports/ExportToolbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
 	Select,
@@ -72,9 +73,11 @@ export const ExportsTab: React.FC = () => {
 	const [selectedJobId, setSelectedJobId] = useState("");
 	const [format, setFormat] = useState<ExportFormat>("jsonl");
 	const [coords, setCoords] = useState<CoordMode>("normalized");
+	const [compact, setCompact] = useState(true);
 	const [createNote, setCreateNote] = useState("");
 	const [copiedExportId, setCopiedExportId] = useState<string | null>(null);
 	const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
+	const [runningDqId, setRunningDqId] = useState<string | null>(null);
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<ExportStatusFilter>("all");
@@ -110,6 +113,7 @@ export const ExportsTab: React.FC = () => {
 				job_id: sourceType === "job" ? effJobId : undefined,
 				format,
 				coords,
+				compact,
 				note: trimmedNote || undefined,
 			});
 		},
@@ -163,6 +167,36 @@ export const ExportsTab: React.FC = () => {
 			}
 		},
 		[],
+	);
+
+	const runDqMutation = useMutation({
+		mutationFn: async (exportId: string) => {
+			setRunningDqId(exportId);
+			return semanticApi.runExportDqReport(exportId);
+		},
+		onSuccess: (report, exportId) => {
+			void queryClient.invalidateQueries({ queryKey: ["semantic", "exports"] });
+			feedback.notifySuccess(
+				`Kiểm định chất lượng ${exportId}: ${report.summary.pass} PASS · ${report.summary.warn} WARN · ${report.summary.fail} FAIL.`,
+			);
+		},
+		onError: (err, exportId) => {
+			feedback.notifyError(
+				err,
+				`Không thể chạy báo cáo chất lượng dữ liệu cho gói ${exportId}.`,
+				() => runDqMutation.mutateAsync(exportId),
+			);
+		},
+		onSettled: () => {
+			setRunningDqId(null);
+		},
+	});
+
+	const handleRunDqReport = useCallback(
+		async (exportId: string) => {
+			await runDqMutation.mutateAsync(exportId);
+		},
+		[runDqMutation],
 	);
 
 	const handleSaveNote = useCallback(
@@ -435,6 +469,22 @@ export const ExportsTab: React.FC = () => {
 								: "Tạo gói xuất bản"}
 						</Button>
 					</div>
+
+					<label
+						htmlFor="export-compact-checkbox"
+						className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none"
+					>
+						<Checkbox
+							id="export-compact-checkbox"
+							checked={compact}
+							onCheckedChange={(v) => setCompact(Boolean(v))}
+							className="cursor-pointer"
+						/>
+						<span>
+							Xuất gọn (mặc định: bỏ bun.* trùng lặp, keypoints thô và đồ thị
+							toàn chương; bỏ chọn để xuất đầy đủ)
+						</span>
+					</label>
 				</CardContent>
 			</Card>
 
@@ -538,8 +588,10 @@ export const ExportsTab: React.FC = () => {
 									isLatest={latestExport?.export_id === exp.export_id}
 									isCopied={copiedExportId === exp.export_id}
 									isSavingNote={savingNoteId === exp.export_id}
+									isRunningDq={runningDqId === exp.export_id}
 									onCopyManifest={handleCopyManifest}
 									onSaveNote={handleSaveNote}
+									onRunDqReport={handleRunDqReport}
 								/>
 							))}
 						</div>

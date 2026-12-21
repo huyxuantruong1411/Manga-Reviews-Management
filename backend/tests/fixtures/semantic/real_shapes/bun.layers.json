@@ -1,0 +1,113 @@
+{
+  "reading_direction": "rtl",
+  "is_double_spread": false,
+  "geometry": {
+    "orig_w": 844,
+    "orig_h": 1240,
+    "canonical_target": [
+      1024,
+      1024
+    ],
+    "affine_letterbox": {
+      "scale": 0.825806,
+      "pad_x": 163.5097,
+      "pad_y": 0.0,
+      "pad_gray": 255
+    },
+    "histogram_calibration": {
+      "p_low": 0.0,
+      "p_high": 255.0,
+      "applied": false
+    },
+    "median_stroke_width_px": 1.91
+  },
+  "assets": {
+    "text_mask": {
+      "key": "sample_key",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "clean_art_lite": {
+      "key": "sample_key",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "lineart": {
+      "key": "sample_key",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "screentone_map": {
+      "key": "sample_key",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "panel_artistic_signals": {
+    "p0": {
+      "dark_ink_ratio": 0.032327,
+      "screentone_coverage_ratio": 0.008686,
+      "screentone_mean_density": 0.151935,
+      "line_complexity_density": 0.052302,
+      "white_space_ratio": 0.459846
+    },
+    "p1": {
+      "dark_ink_ratio": 0.028589,
+      "screentone_coverage_ratio": 0.010628,
+      "screentone_mean_density": 0.181305,
+      "line_complexity_density": 0.030071,
+      "white_space_ratio": 0.529341
+    },
+    "p2": {
+      "dark_ink_ratio": 0.016127,
+      "screentone_coverage_ratio": 0.013335,
+      "screentone_mean_density": 0.178459,
+      "line_complexity_density": 0.071427,
+      "white_space_ratio": 0.360303
+    },
+    "p3": {
+      "dark_ink_ratio": 0.073389,
+      "screentone_coverage_ratio": 0.021123,
+      "screentone_mean_density": 0.145853,
+      "line_complexity_density": 0.075737,
+      "white_space_ratio": 0.437053
+    },
+    "p4": {
+      "dark_ink_ratio": 0.055514,
+      "screentone_coverage_ratio": 0.005805,
+      "screentone_mean_density": 0.169144,
+      "line_complexity_density": 0.037893,
+      "white_space_ratio": 0.457748
+    },
+    "p5": {
+      "dark_ink_ratio": 0.096725,
+      "screentone_coverage_ratio": 0.006396,
+      "screentone_mean_density": 0.173167,
+      "line_complexity_density": 0.031593,
+      "white_space_ratio": 0.518027
+    },
+    "p6": {
+      "dark_ink_ratio": 0.037426,
+      "screentone_coverage_ratio": 0.009509,
+      "screentone_mean_density": 0.188473,
+      "line_complexity_density": 0.035092,
+      "white_space_ratio": 0.695176
+    },
+    "p7": {
+      "dark_ink_ratio": 0.192925,
+      "screentone_coverage_ratio": 0.029206,
+      "screentone_mean_density": 0.211911,
+      "line_complexity_density": 0.061703,
+      "white_space_ratio": 0.413125
+    }
+  },
+  "clean_art_patch_bbox_px": [
+    52,
+    0,
+    795,
+    1240
+  ],
+  "is_color_page": false,
+  "layer_modes": {
+    "text_mask": "exact",
+    "clean_art_lite": "lite",
+    "lineart": "morph",
+    "screentone_map": "fft_local"
+  }
+}

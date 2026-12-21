@@ -203,3 +203,61 @@ class ChrStagesTests(unittest.IsolatedAsyncioTestCase):
             probs = ch["emotion"]["probs"]
             self.assertEqual(len(probs), 8)
             self.assertAlmostEqual(sum(probs.values()), 1.0, delta=0.02)
+
+    @pytest.mark.stage("chr.pose", "chr.emotion_manpu")
+    async def test_chr_pose_filters_faces_and_chr_emotion_filters_bodies(self) -> None:
+        from backend.services.semantic.stages.chr_stages import ChrEmotionManpuStage, ChrPoseStage
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sem = SemanticSettings.from_app_settings(
+                Settings(_env_file=None, semantic_enabled=True, semantic_profile="gpu6", semantic_models_dir=tmp)
+            )
+            # Face-only entity list -> ChrPoseStage skips running DWPose and returns []
+            u_face_only = ExecutionUnit(
+                unit_id="u-face-only",
+                page_uid="p-face-only",
+                inputs={
+                    "bun.assemble": {
+                        "bundle": {
+                            "panels": [{"panel_id": "p0", "bbox": [0.0, 0.0, 1.0, 1.0]}],
+                            "entities": [
+                                {"entity_id": "face_0", "kind": "face", "panel_id": "p0", "bbox": [0.2, 0.2, 0.4, 0.4]}
+                            ],
+                        }
+                    }
+                },
+            )
+            res_pose = [r async for r in ChrPoseStage().run([u_face_only], {"sem_settings": sem})][0]
+            assert isinstance(res_pose, UnitResult)
+            self.assertEqual(res_pose.payload["characters"], [])
+
+            # Mixed face + body -> ChrEmotionManpuStage keeps ONLY face_0, preserves panel_id, attaches manpu
+            u_mixed = ExecutionUnit(
+                unit_id="u-emo-mixed",
+                page_uid="p-emo-mixed",
+                inputs={
+                    "bun.assemble": {
+                        "bundle": {
+                            "panels": [{"panel_id": "p0", "bbox": [0.0, 0.0, 1.0, 1.0]}],
+                            "entities": [
+                                {"entity_id": "face_0", "kind": "face", "panel_id": "p0", "bbox": [0.2, 0.2, 0.4, 0.4]},
+                                {"entity_id": "body_0", "kind": "body", "panel_id": "p0", "bbox": [0.1, 0.2, 0.5, 0.9]},
+                            ],
+                        }
+                    },
+                    "ctx.tags": {
+                        "panels": [
+                            {
+                                "panel_id": "p0",
+                                "general": [{"tag": "sweatdrop", "p": 0.80}, {"tag": "smile", "p": 0.75}],
+                            }
+                        ]
+                    },
+                },
+            )
+            res_emo = [r async for r in ChrEmotionManpuStage().run([u_mixed], {"sem_settings": sem})][0]
+            assert isinstance(res_emo, UnitResult)
+            chars = res_emo.payload["characters"]
+            self.assertEqual([c["entity_id"] for c in chars], ["face_0"])
+            self.assertEqual(chars[0]["panel_id"], "p0")
+            self.assertTrue(any(m["symbol"] == "sweat_drop" for m in chars[0]["manpu"]))

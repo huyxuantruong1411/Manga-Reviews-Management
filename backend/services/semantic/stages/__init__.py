@@ -55,5 +55,8 @@ def ensure_builtin_stages_registered(*, force_reload: bool = False) -> None:
         return
     for mod_path in _BUILTIN_STAGE_MODULES:
         importlib.import_module(mod_path)
+    from backend.services.semantic.stages.io_contracts import attach_io_contracts
+
+    attach_io_contracts(_STAGE_RUNNERS)
     _INITIAL_RUNNERS.update(_STAGE_RUNNERS)
     _LOADED = True

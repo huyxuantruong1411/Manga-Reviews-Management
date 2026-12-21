@@ -1,0 +1,26 @@
+{
+  "doc_text": "[DIALOGUE]\nSAMPLE LINE 0\n\n[TAGS]\nmonochrome",
+  "doc_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "sections": {
+    "dialogue": "SAMPLE LINE 1",
+    "sfx": [],
+    "tags": [
+      "1boy",
+      "1girl",
+      "2boys",
+      "2girls",
+      "arms_at_sides",
+      "bag",
+      "blunt_bangs",
+      "blurry",
+      "blush",
+      "bob_cut",
+      "boots",
+      "border"
+    ],
+    "vlm_summary": ""
+  },
+  "included_claims": [],
+  "excluded_claim_count": 0,
+  "vlm_included": false
+}

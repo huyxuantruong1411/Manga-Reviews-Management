@@ -1,0 +1,30 @@
+{
+  "pps": 0.576598,
+  "predicted_view_seconds": 18.312,
+  "time_dilation_proxy": 4.6359,
+  "components": {
+    "z_panels": 0.625,
+    "z_action": 0.9194,
+    "z_speech": 0.5602,
+    "z_sfx": 0.0,
+    "z_detail": 0.5231
+  },
+  "formula_version": "pps-proposed-1.0.0",
+  "normalization_snapshot": {
+    "version": "default-v1",
+    "p95_panels": 8.0,
+    "p95_speech": 10.0,
+    "p95_sfx": 4.0
+  },
+  "q": {
+    "raw_conf": 0.85,
+    "calibrated_conf": null,
+    "conf_status": "heuristic",
+    "calibration_table": null,
+    "u_aleatoric": 0.0,
+    "u_epistemic": null,
+    "qa_gate_tier": "T0_UNCALIBRATED",
+    "cross_modal_flags": [],
+    "human_verified": false
+  }
+}

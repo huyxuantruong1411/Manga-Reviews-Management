@@ -87,7 +87,17 @@ class _LocalMangaOcrSession:
                 score = round(max(0.05, min(0.99, math.exp(raw_lp))), 4)
             else:
                 score = round(max(0.1, 0.90 - 0.12 * idx), 4)
+            # Avoid emitting overconfident ~0.99 score on punctuation-only/1-char degenerate hallucinations (`RD-03`)
+            has_alnum = any(ch.isalnum() or ("\u3040" <= ch <= "\u9faf") for ch in txt)
+            if not has_alnum:
+                score = min(score, 0.35)
             candidates.append({"text": txt, "score": score})
+
+        # Drop degenerate uniform-score duplicates (`RD-03` #4): keep diverse beams only
+        if len(candidates) > 1:
+            scores = [c["score"] for c in candidates]
+            if max(scores) - min(scores) < 1e-4:
+                candidates = [candidates[0]]
         return candidates
 
 

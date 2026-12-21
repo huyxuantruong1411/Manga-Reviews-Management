@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from backend.services.semantic.stages.base import ExecutionUnit
+from backend.services.semantic.stages.base import ExecutionUnit, UnitResult
 
 
 class TestRagPageDoc(unittest.IsolatedAsyncioTestCase):
@@ -56,7 +56,7 @@ class TestRagPageDoc(unittest.IsolatedAsyncioTestCase):
         async for item in runner.run([unit_clean], {}):
             out2 = item
 
-        self.assertIsNotNone(out1)
+        assert isinstance(out1, UnitResult) and isinstance(out2, UnitResult)
         self.assertEqual(out1.payload["doc_hash"], out2.payload["doc_hash"])
         self.assertEqual(out1.payload["doc_text"], out2.payload["doc_text"])
         self.assertIn("katana", out1.payload["doc_text"])
@@ -86,6 +86,38 @@ class TestRagPageDoc(unittest.IsolatedAsyncioTestCase):
         out_held = None
         async for item in runner.run([unit_held], {}):
             out_held = item
+        assert isinstance(out_held, UnitResult)
         self.assertNotIn("SECRET HELD SUMMARY", out_held.payload["doc_text"])
         self.assertNotIn("secret_sword", out_held.payload["doc_text"])
         self.assertEqual(out_held.payload["included_claims"], [])
+
+    async def test_rag_page_doc_reads_real_pipeline_schemas_from_ocr_tags_and_sfx(self) -> None:
+        from backend.services.semantic.stages.rag_page_doc import compose_rag_page_document
+
+        doc = compose_rag_page_document(
+            {
+                "txt.ocr": {"texts": [{"text_id": "t0", "normalized": "Look out!", "ocr_raw": "Look out!"}]},
+                "txt.embed": {"utterances": [{"text_id": "t0", "slot": "utterance:0"}]},
+                "ctx.tags": {
+                    "panels": [
+                        {
+                            "panel_id": "p0",
+                            "general": [
+                                {"tag": "monochrome", "p": 0.95},
+                                {"tag": "school_uniform", "p": 0.72},
+                                {"tag": "tiny_noise", "p": 0.10},
+                            ],
+                        }
+                    ]
+                },
+                "txt.sfx": {"sfx": [{"text_id": "t1", "text": "BOOM", "normalized": "BOOM", "gloss": None}]},
+            }
+        )
+        self.assertTrue(doc["doc_text"])
+        self.assertEqual(doc["sections"]["dialogue"], "Look out!")
+        self.assertIn("monochrome", doc["sections"]["tags"])
+        self.assertIn("school_uniform", doc["sections"]["tags"])
+        self.assertNotIn("tiny_noise", doc["sections"]["tags"])
+        self.assertIn("BOOM", doc["sections"]["sfx"])
+        self.assertIn("Look out!", doc["doc_text"])
+        self.assertIn("BOOM", doc["doc_text"])

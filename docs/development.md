@@ -1,7 +1,7 @@
 # Development Setup & Verification Guide
 
 > **Source Reference**: [`docs/ai-context.md`](./ai-context.md)  
-> **Source Commit Verified**: `2026-12-07` (`main`)
+> **Source Commit Verified**: `2026-12-21` (`main`)
 
 ---
 
@@ -144,8 +144,11 @@ uv run --project backend python -m pytest backend/tests/test_log_*.py backend/te
 uv run --project backend python -m pytest backend/tests/test_analytics_lab.py
 uv run --project analytics python -m pytest analytics/tests/
 
-# Semantic Feature Extraction Lab (unit/integration/soak + isolated runtime)
+# Semantic Feature Extraction Lab (consistency guard, unit/integration/soak + isolated runtime + real-data DQ gate)
+uv run --project backend python scripts/semantic/check_consistency.py
 uv run --project backend python -m pytest backend/tests/semantic services/semantic-runtime/tests
+uv run --project backend python -m pytest backend/tests/semantic -m real_mongo -q
+uv run --project backend python scripts/semantic/data_quality_report.py <records.jsonl> --manifest <manifest.json>
 ```
 
 Semantic GPU Lock (`semantic:gpu_lock`): all GPU subprocess stages (`min_profile >= gpu6`) acquire `semantic:gpu_lock` via `SemanticGpuLock.hold` with heartbeat (`lease_seconds_gpu / 3`), honoring `SEMANTIC_GPU_CONCURRENCY`, `SEMANTIC_GPU_LOCK_TIMEOUT_S`, and `SEMANTIC_RESPECT_TRANSLATION_GPU` (active `translation_jobs` trigger `GPU_BUSY`); CPU stages skip the lock.
@@ -156,8 +159,9 @@ To refresh offline Medallion Parquet/DuckDB/Arrow snapshots locally, see [`analy
 
 ### B. Frontend TypeScript, Linting & Production Build
 ```bash
-# Biome lint & format check
+# Biome lint & format check + UI debt ratchet guard
 pnpm --dir frontend run check
+python scripts/ci/check_ui_debt.py
 
 # Typecheck
 pnpm --dir frontend run typecheck

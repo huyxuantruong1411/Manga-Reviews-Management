@@ -1,0 +1,278 @@
+{
+  "panels": [
+    {
+      "panel_id": "p1",
+      "slot": "panel:0",
+      "feat64": [
+        0.010628,
+        0.181305,
+        0.028589,
+        0.529341,
+        0.973668,
+        0.111879,
+        0.398648,
+        0.193031,
+        0.1491,
+        0.112715,
+        0.071335,
+        0.038827
+      ],
+      "named": {
+        "H_ang": 3.489158,
+        "RCI": 0.266479,
+        "parallelism": 0.296316,
+        "dominant_angle_deg": 5.274,
+        "focus_center": [
+          0.6,
+          0.15
+        ],
+        "top16_ratio": 0.111879,
+        "solid_ink_ratio": 0.028589,
+        "tone_coverage": 0.010628,
+        "tone_mean_density": 0.181305,
+        "edge_density": 0.202648,
+        "local_contrast_p95": 0.929412
+      },
+      "q": {
+        "raw_conf": 1.0,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "panel_id": "p5",
+      "slot": "panel:1",
+      "feat64": [
+        0.006396,
+        0.173167,
+        0.096725,
+        0.518027,
+        0.958411,
+        0.266663,
+        0.573552,
+        0.151526,
+        0.103538,
+        0.065207,
+        0.047339,
+        0.027355
+      ],
+      "named": {
+        "H_ang": 3.434484,
+        "RCI": 0.197575,
+        "parallelism": 0.474833,
+        "dominant_angle_deg": 9.259,
+        "focus_center": [
+          0.2,
+          0.25
+        ],
+        "top16_ratio": 0.266663,
+        "solid_ink_ratio": 0.096725,
+        "tone_coverage": 0.006396,
+        "tone_mean_density": 0.173167,
+        "edge_density": 0.163569,
+        "local_contrast_p95": 0.921569
+      },
+      "q": {
+        "raw_conf": 1.0,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "panel_id": "p0",
+      "slot": "panel:2",
+      "feat64": [
+        0.008686,
+        0.151935,
+        0.032327,
+        0.459846,
+        0.954942,
+        0.199011,
+        0.486311,
+        0.196637,
+        0.102381,
+        0.065636,
+        0.04417,
+        0.034246
+      ],
+      "named": {
+        "H_ang": 3.422053,
+        "RCI": 0.239921,
+        "parallelism": 0.678793,
+        "dominant_angle_deg": 177.946,
+        "focus_center": [
+          0.55,
+          0.25
+        ],
+        "top16_ratio": 0.199011,
+        "solid_ink_ratio": 0.032327,
+        "tone_coverage": 0.008686,
+        "tone_mean_density": 0.151935,
+        "edge_density": 0.24647,
+        "local_contrast_p95": 0.956863
+      },
+      "q": {
+        "raw_conf": 1.0,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "panel_id": "p4",
+      "slot": "panel:3",
+      "feat64": [
+        0.005805,
+        0.169144,
+        0.055514,
+        0.457748,
+        0.962423,
+        0.224485,
+        0.601337,
+        0.15342,
+        0.085672,
+        0.058346,
+        0.035435,
+        0.02726
+      ],
+      "named": {
+        "H_ang": 3.44886,
+        "RCI": 0.159,
+        "parallelism": 0.756802,
+        "dominant_angle_deg": 177.077,
+        "focus_center": [
+          0.7,
+          0.65
+        ],
+        "top16_ratio": 0.224485,
+        "solid_ink_ratio": 0.055514,
+        "tone_coverage": 0.005805,
+        "tone_mean_density": 0.169144,
+        "edge_density": 0.223696,
+        "local_contrast_p95": 0.933333
+      },
+      "q": {
+        "raw_conf": 1.0,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "panel_id": "p6",
+      "slot": "panel:4",
+      "feat64": [
+        0.009509,
+        0.188473,
+        0.037426,
+        0.695176,
+        0.975138,
+        0.139059,
+        0.411409,
+        0.232535,
+        0.145558,
+        0.113828,
+        0.052205,
+        0.026178
+      ],
+      "named": {
+        "H_ang": 3.494425,
+        "RCI": 0.23861,
+        "parallelism": 0.383139,
+        "dominant_angle_deg": 9.612,
+        "focus_center": [
+          0.65,
+          0.25
+        ],
+        "top16_ratio": 0.139059,
+        "solid_ink_ratio": 0.037426,
+        "tone_coverage": 0.009509,
+        "tone_mean_density": 0.188473,
+        "edge_density": 0.116681,
+        "local_contrast_p95": 0.941176
+      },
+      "q": {
+        "raw_conf": 1.0,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "panel_id": "p7",
+      "slot": "panel:5",
+      "feat64": [
+        0.029206,
+        0.211911,
+        0.192925,
+        0.413125,
+        0.940495,
+        0.307335,
+        0.581704,
+        0.191545,
+        0.087602,
+        0.05504,
+        0.032239,
+        0.020241
+      ],
+      "named": {
+        "H_ang": 3.37028,
+        "RCI": 0.230255,
+        "parallelism": 0.142169,
+        "dominant_angle_deg": 26.196,
+        "focus_center": [
+          0.15,
+          0.55
+        ],
+        "top16_ratio": 0.307335,
+        "solid_ink_ratio": 0.192925,
+        "tone_coverage": 0.029206,
+        "tone_mean_density": 0.211911,
+        "edge_density": 0.137519,
+        "local_contrast_p95": 1.0
+      },
+      "q": {
+        "raw_conf": 1.0,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    }
+  ],
+  "dim": 64,
+  "normalized": false,
+  "gutter_darkness": 0.1561,
+  "dark_ink_ratio": 0.0666
+}

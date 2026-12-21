@@ -36,12 +36,12 @@ class SeqFlashbackStage:
     async def run(self, units: list[ExecutionUnit], ctx: dict[str, Any]) -> AsyncIterator[UnitResult | UnitFailure]:
         _ = ctx
         for unit in units:
-            fallback_uid = str(unit.page_uid or unit.unit_id)
+            fallback_uid = unit.page_uid or unit.unit_id
             scene_payload = dict(unit.inputs.get("seq.scene") or {})
             tone_map = normalize_stage_page_map(
                 unit.inputs.get("vis.tone_motion"),
                 fallback_uid,
-                ("gutter_darkness", "dark_ink_ratio", "mean_luma", "motion_energy"),
+                ("panels", "gutter_darkness", "dark_ink_ratio", "mean_luma", "motion_energy"),
             )
             ocr_map = normalize_stage_page_map(
                 unit.inputs.get("txt.ocr"),
@@ -54,18 +54,28 @@ class SeqFlashbackStage:
                 ("summary", "claims", "speaker_links", "_publish_state"),
             )
 
+            def _extract_darkness(tdoc: dict[str, Any]) -> tuple[float, float]:
+                g_val = tdoc.get("gutter_darkness")
+                i_val = tdoc.get("dark_ink_ratio")
+                if g_val is None and i_val is None:
+                    panels = tdoc.get("panels") or []
+                    ink_samples: list[float] = []
+                    for p in panels:
+                        if not isinstance(p, dict):
+                            continue
+                        named = p.get("named")
+                        if isinstance(named, dict) and named.get("solid_ink_ratio") is not None:
+                            ink_samples.append(float(named["solid_ink_ratio"]))
+                        elif isinstance(p.get("feat64"), list) and len(p["feat64"]) > 2:
+                            ink_samples.append(float(p["feat64"][2]))
+                    if ink_samples:
+                        i_val = sum(ink_samples) / len(ink_samples)
+                return float(g_val if g_val is not None else 0.0), float(i_val if i_val is not None else 0.0)
+
             scenes = list(scene_payload.get("scenes") or [])
             baseline_dark = 0.0
             if tone_map:
-                vals = [
-                    float(
-                        raw_v
-                        if (raw_v := t.get("gutter_darkness")) is not None
-                        else (t.get("dark_ink_ratio") if t.get("dark_ink_ratio") is not None else 0.0)
-                    )
-                    for t in tone_map.values()
-                    if isinstance(t, dict)
-                ]
+                vals = [max(*_extract_darkness(t)) for t in tone_map.values() if isinstance(t, dict)]
                 baseline_dark = sum(vals) / max(1, len(vals))
 
             flashback_scenes: list[dict[str, Any]] = []
@@ -83,8 +93,7 @@ class SeqFlashbackStage:
                 for uid in p_uids:
                     raw_t = tone_map.get(uid)
                     tdoc = raw_t if isinstance(raw_t, dict) else {}
-                    g_dark = float(tdoc.get("gutter_darkness", 0.0))
-                    ink = float(tdoc.get("dark_ink_ratio", 0.0))
+                    g_dark, ink = _extract_darkness(tdoc)
                     dark_vals.append(max(g_dark, ink))
 
                     raw_o = ocr_map.get(uid)

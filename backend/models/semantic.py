@@ -324,6 +324,7 @@ class ExportCreateRequest(StrictRequestModel):
     stages: list[str] | None = Field(default=None, max_length=64)
     coords: CoordMode = "normalized"
     include_vectors: bool = False
+    compact: bool = True
     note: str | None = Field(default=None, max_length=500)
 
 

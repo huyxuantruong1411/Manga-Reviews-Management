@@ -98,7 +98,7 @@ class SemanticJobExecutor:
     @staticmethod
     def check_fence_sync(chunk_id: str, expected_token: int, *, current_token: int) -> bool:
         _ = chunk_id
-        return int(expected_token) == int(current_token)
+        return expected_token == current_token
 
     async def claim_next_chunk(
         self,
@@ -177,7 +177,7 @@ class SemanticJobExecutor:
         doc = await chunks_col.find_one({"job_id": job_id, "chunk_id": chunk_id})
         if doc is None:
             return False
-        return doc.get("state") == "running" and int(doc.get("fencing_token", -1)) == int(fencing_token)
+        return doc.get("state") == "running" and int(doc.get("fencing_token", -1)) == fencing_token
 
     async def recover_stuck_chunks(self, *, now: datetime | None = None) -> int:
         """Worker `on_startup` recovery (`08 §3.6`): reset expired `running` chunks to `queued` & clean staged TTL."""
@@ -398,7 +398,12 @@ class SemanticJobExecutor:
             for mk in spec.model_keys
             if model_records.get(mk, {}).get("weights_sha256")
         )
-        ctx_vals = {"reading_direction": jp_doc.get("reading_direction", "rtl")}
+        ctx_vals: dict[str, Any] = {
+            "reading_direction": jp_doc.get("reading_direction", "rtl"),
+        }
+        for ck in spec.context_keys:
+            if ck in jp_doc:
+                ctx_vals[ck] = jp_doc[ck]
         cfg_hash = compute_config_hash(stage_cfg or {}, ctx_vals)
         sha = str(jp_doc["expected_sha256"])
         idem_key = compute_idempotency_key(
@@ -553,7 +558,7 @@ class SemanticJobExecutor:
         )
 
         # OOM batch halving loop (`08 §3.5`, FI #6)
-        eff_batch = max(1, int(batch_size))
+        eff_batch = max(1, batch_size)
         halvings = 0
         t_start = time.perf_counter()
         stage_item: UnitResult | UnitFailure | None = None
@@ -733,11 +738,34 @@ class SemanticJobExecutor:
 
         def _combined_validator(res: UnitResult):
             issues = list(validate_quality_contract(res.payload))
-            if hasattr(runner, "validate") and callable(runner.validate):
-                issues.extend(runner.validate(res))
+            validate_fn = getattr(runner, "validate", None)
+            if callable(validate_fn):
+                extra = validate_fn(res)
+                if isinstance(extra, list):
+                    issues.extend(extra)
             return issues
 
         vector_table = f"sf_vec__{stage_key.replace('.', '_')}__v1" if stage_item.vectors else None
+        used_models: list[dict[str, Any]] = []
+        seen_mkeys: set[str] = set()
+        candidate_mkeys: list[str] = list(spec.model_keys)
+        payload_model = stage_item.payload.get("model") if isinstance(stage_item.payload, dict) else None
+        payload_mkey = payload_model.get("model_key") if isinstance(payload_model, dict) else None
+        if isinstance(payload_mkey, str) and payload_mkey.strip():
+            candidate_mkeys.append(payload_mkey.strip())
+        for mk in candidate_mkeys:
+            if mk in seen_mkeys:
+                continue
+            mrec = model_records.get(mk)
+            if isinstance(mrec, dict):
+                seen_mkeys.add(mk)
+                used_models.append(
+                    {
+                        "model_key": mk,
+                        "weights_sha256": str(mrec.get("weights_sha256") or ""),
+                        "license_class": str(mrec.get("license_class") or "permissive"),
+                    }
+                )
         try:
             saved_doc = await self.feature_store.commit_feature(
                 unit_type="page",
@@ -753,6 +781,7 @@ class SemanticJobExecutor:
                 config=stage_cfg or {},
                 config_hash=cfg_hash,
                 upstream=up_idems,
+                models=used_models,
                 provenance=prov,
                 run_meta={
                     "job_id": job_id,
@@ -1023,6 +1052,38 @@ class SemanticJobExecutor:
             await self.events.emit(job_id, "stage_started", stage_key=sk)
             is_forced = (force_opt is True) or (isinstance(force_opt, list) and sk in force_opt)
             stage_cfg = dict(cfg_overrides.get(sk) or {})
+            is_sequence_stage = self.reg.has(sk) and self.reg.get(sk).scope == "sequence"
+            seq_ctx_policy = str(opts.get("context_policy", "window"))
+            seq_ctx_window = int(opts.get("context_window", 2) or 2)
+            seq_exec: Any | None = None
+            all_ch_pages: dict[tuple[str, str], list[str]] = {}
+            selected_ch_pages: dict[tuple[str, str], list[str]] = {}
+            uid_to_chapter: dict[str, tuple[str, str]] = {}
+            chapter_outcomes: dict[tuple[str, str], dict[str, Any]] = {}
+            chapter_errors: dict[tuple[str, str], str] = {}
+            if is_sequence_stage:
+                from backend.services.semantic.orchestrator.sequence_executor import SequenceExecutor
+
+                seq_exec = SequenceExecutor(
+                    db=self.db,
+                    feature_store=self.feature_store,
+                    registry=self.reg,
+                    sem_settings=self.sem,
+                    vlm_backend=self.vlm_backend,
+                    vector_store=self.vector_store,
+                )
+                jp_col = get_collection(self.db, "sf_job_pages")
+                if jp_col is not None:
+                    async for jp in jp_col.find({"job_id": job_id}):
+                        p_uid = str(jp.get("page_uid") or "")
+                        m_id = str(jp.get("manga_id") or "")
+                        c_id = str(jp.get("chapter_id") or "")
+                        if p_uid and c_id:
+                            key = (m_id, c_id)
+                            all_ch_pages.setdefault(key, []).append(p_uid)
+                            if jp.get("role", "selected") == "selected":
+                                selected_ch_pages.setdefault(key, []).append(p_uid)
+                            uid_to_chapter[p_uid] = key
 
             while True:
                 latest_job = await jobs_col.find_one({"job_id": job_id})
@@ -1036,46 +1097,145 @@ class SemanticJobExecutor:
                     break
 
                 chunk_failed = False
-                for uid in chunk.get("page_uids") or []:
-                    # Cooperative check at unit boundary (`08 §3.6`)
-                    check_job = await jobs_col.find_one({"job_id": job_id})
-                    if check_job and (
-                        check_job.get("cancel_requested") or check_job.get("state") in {"cancelled", "paused"}
-                    ):
-                        break
-
-                    await jobs_col.update_one(
-                        {"job_id": job_id},
-                        {
-                            "$set": {
-                                "active_stage": sk,
-                                "active_page_uid": str(uid),
-                                "heartbeat_at": datetime.now(timezone.utc),
-                            }
-                        },
-                    )
-                    await self.renew_chunk_lease(
-                        job_id,
-                        chunk["chunk_id"],
-                        int(chunk["fencing_token"]),
-                        stage_key=sk,
-                    )
-                    try:
-                        u_state = await self.execute_single_unit_in_chunk(
-                            job_id,
-                            chunk,
-                            str(uid),
-                            include_review=include_review,
-                            force=is_forced,
-                            stage_cfg=stage_cfg,
-                            batch_size=batch_size,
+                if is_sequence_stage:
+                    chunk_uids = [str(u) for u in (chunk.get("page_uids") or [])]
+                    chunk_chapters: list[tuple[str, str]] = []
+                    for uid in chunk_uids:
+                        ch_key = uid_to_chapter.get(uid)
+                        if ch_key is not None and ch_key not in chunk_chapters:
+                            chunk_chapters.append(ch_key)
+                    for ch_key in chunk_chapters:
+                        check_job = await jobs_col.find_one({"job_id": job_id})
+                        if check_job and (
+                            check_job.get("cancel_requested") or check_job.get("state") in {"cancelled", "paused"}
+                        ):
+                            break
+                        if ch_key in chapter_outcomes or ch_key in chapter_errors:
+                            continue
+                        manga_id, chapter_id = ch_key
+                        await jobs_col.update_one(
+                            {"job_id": job_id},
+                            {
+                                "$set": {
+                                    "active_stage": sk,
+                                    "active_page_uid": f"chapter:{chapter_id}",
+                                    "heartbeat_at": datetime.now(timezone.utc),
+                                }
+                            },
                         )
-                        if u_state == "failed":
+                        await self.renew_chunk_lease(
+                            job_id,
+                            chunk["chunk_id"],
+                            int(chunk["fencing_token"]),
+                            stage_key=sk,
+                        )
+                        try:
+                            assert seq_exec is not None
+                            seq_res = await seq_exec.run_sequence_stage(
+                                stage_key=sk,
+                                manga_id=manga_id,
+                                chapter_id=chapter_id,
+                                selected_page_uids=selected_ch_pages.get(ch_key) or all_ch_pages.get(ch_key) or [],
+                                context_policy=seq_ctx_policy,
+                                context_window=seq_ctx_window,
+                                include_review=include_review,
+                                config=stage_cfg,
+                                job_id=job_id,
+                                force=is_forced,
+                            )
+                            chapter_outcomes[ch_key] = seq_res
+                        except Exception as exc:
+                            logger.warning(
+                                "Sequence stage %s failed for chapter %s: %s",
+                                sk,
+                                chapter_id,
+                                exc,
+                            )
+                            chapter_errors[ch_key] = str(exc)
+
+                    for uid in chunk_uids:
+                        ch_key = uid_to_chapter.get(uid)
+                        if ch_key is None:
+                            await self._mark_job_page_stage(
+                                job_id,
+                                uid,
+                                sk,
+                                {
+                                    "state": "failed",
+                                    "error_code": "MISSING_CHAPTER_ID",
+                                    "error_message": "Page is missing chapter_id for sequence stage execution",
+                                },
+                            )
                             chunk_failed = True
-                    except StaleFenceError:
-                        logger.warning("Chunk %s lost lease fence mid-run; stopping worker loop.", chunk["chunk_id"])
-                        chunk_failed = True
-                        break
+                            continue
+                        if ch_key in chapter_outcomes:
+                            seq_res = chapter_outcomes[ch_key]
+                            u_state = "reused" if seq_res.get("reused") else "done"
+                            fields: dict[str, Any] = {
+                                "state": u_state,
+                                "idempotency_key": seq_res.get("idempotency_key"),
+                            }
+                            if seq_res.get("feature_id"):
+                                fid_raw = str(seq_res["feature_id"])
+                                fields["feature_id"] = ObjectId(fid_raw) if ObjectId.is_valid(fid_raw) else fid_raw
+                            await self._mark_job_page_stage(job_id, uid, sk, fields)
+                        else:
+                            err_msg = chapter_errors.get(ch_key, "Sequence stage execution interrupted")
+                            if ch_key in chapter_errors:
+                                await self._mark_job_page_stage(
+                                    job_id,
+                                    uid,
+                                    sk,
+                                    {
+                                        "state": "failed",
+                                        "error_code": "SEQUENCE_STAGE_FAILED",
+                                        "error_message": err_msg,
+                                    },
+                                )
+                                chunk_failed = True
+                else:
+                    for uid in chunk.get("page_uids") or []:
+                        # Cooperative check at unit boundary (`08 §3.6`)
+                        check_job = await jobs_col.find_one({"job_id": job_id})
+                        if check_job and (
+                            check_job.get("cancel_requested") or check_job.get("state") in {"cancelled", "paused"}
+                        ):
+                            break
+
+                        await jobs_col.update_one(
+                            {"job_id": job_id},
+                            {
+                                "$set": {
+                                    "active_stage": sk,
+                                    "active_page_uid": str(uid),
+                                    "heartbeat_at": datetime.now(timezone.utc),
+                                }
+                            },
+                        )
+                        await self.renew_chunk_lease(
+                            job_id,
+                            chunk["chunk_id"],
+                            int(chunk["fencing_token"]),
+                            stage_key=sk,
+                        )
+                        try:
+                            u_state = await self.execute_single_unit_in_chunk(
+                                job_id,
+                                chunk,
+                                str(uid),
+                                include_review=include_review,
+                                force=is_forced,
+                                stage_cfg=stage_cfg,
+                                batch_size=batch_size,
+                            )
+                            if u_state == "failed":
+                                chunk_failed = True
+                        except StaleFenceError:
+                            logger.warning(
+                                "Chunk %s lost lease fence mid-run; stopping worker loop.", chunk["chunk_id"]
+                            )
+                            chunk_failed = True
+                            break
 
                 if chunks_col is not None:
                     post_job = await jobs_col.find_one({"job_id": job_id})
@@ -1371,7 +1531,7 @@ class SemanticJobExecutor:
             redis_client=resolve_redis_client(),
             db=self.db,
             concurrency=self.sem.gpu_concurrency,
-            respect_translation_gpu=bool(self.sem.respect_translation_gpu),
+            respect_translation_gpu=self.sem.respect_translation_gpu,
         )
 
         max_psi = 0.0
@@ -1380,7 +1540,7 @@ class SemanticJobExecutor:
             max_psi = max((float(d.get("psi", 0.0)) for d in drift_docs), default=0.0)
         publish_locked = await is_publish_locked(self.db, sem_settings=self.sem)
         if not publish_locked and get_collection(self.db, "sf_publish_locks") is None:
-            publish_locked = bool(self.sem.psi_lock_enabled and max_psi >= 0.25)
+            publish_locked = self.sem.psi_lock_enabled and max_psi >= 0.25
 
         open_hitl = await hitl_col.count_documents({"status": "open"}) if hitl_col is not None else 0
         overflow_count = (

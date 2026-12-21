@@ -83,7 +83,7 @@ def filter_non_empty_utterances(texts: list[dict[str, Any]]) -> list[dict[str, A
     for t in texts:
         if not isinstance(t, dict):
             continue
-        if t.get("text_validity") == "rejected_noise":
+        if t.get("text_validity") in {"rejected_noise", "low_plausibility"}:
             continue
         raw = str(t.get("normalized") or t.get("ocr_raw") or "").strip()
         if raw:
@@ -170,11 +170,12 @@ class TxtAffectStage:
             ocr = u.inputs.get("txt.ocr") or {}
             btype = u.inputs.get("txt.bubble_type") or {}
             emo_map_raw = (u.inputs.get("chr.emotion_manpu") or {}).get("characters") or []
-            links = ((u.inputs.get("bun.assemble") or {}).get("bundle") or {}).get("links") or {}
+            bundle_doc = (u.inputs.get("bun.assemble") or {}).get("bundle") or {}
+            graph_edges = bundle_doc.get("graph_edges") or {}
             text_to_speaker = {
                 str(lk.get("text_id")): lk.get("speaker_id")
-                for lk in (links.get("text_to_speaker") or [])
-                if lk.get("text_id")
+                for lk in (graph_edges.get("text_to_speaker") or [])
+                if lk.get("text_id") and not lk.get("ambiguous")
             }
             emo_by_entity = {
                 str(c.get("entity_id")): c.get("emotion")
@@ -258,6 +259,17 @@ class TxtEmbedStage:
         ctx_dict.setdefault("sem_settings", get_semantic_settings())
         try:
             async for item in self._runner.run(units, ctx_dict):
+                if isinstance(item, UnitResult):
+                    u_match = next((u for u in units if u.unit_id == item.unit_id), None)
+                    if u_match is not None and not item.payload.get("page_text"):
+                        ocr_texts = (u_match.inputs.get("txt.ocr") or {}).get("texts") or []
+                        lines = [
+                            str(t.get("normalized") or t.get("ocr_raw") or "").strip()
+                            for t in filter_non_empty_utterances(ocr_texts)
+                        ]
+                        page_text = "\n".join(ln for ln in lines if ln)
+                        if page_text:
+                            item.payload = {**item.payload, "page_text": page_text}
                 yield item
         except MissingRuntimeModelError as exc:
             for u in units:

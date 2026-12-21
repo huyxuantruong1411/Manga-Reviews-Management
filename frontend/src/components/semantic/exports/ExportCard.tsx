@@ -4,6 +4,7 @@ import {
 	CalendarClock,
 	Check,
 	CheckCircle2,
+	ClipboardCheck,
 	Clock,
 	Copy,
 	Download,
@@ -19,10 +20,12 @@ import {
 import type React from "react";
 import { memo, useEffect, useState } from "react";
 import { semanticApi } from "@/api/semantic";
+import { ExportDqReportPanel } from "@/components/semantic/exports/ExportDqReportPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
 	formatBytes,
 	formatExpiryVi,
@@ -37,8 +40,10 @@ interface ExportCardProps {
 	isLatest: boolean;
 	isCopied: boolean;
 	isSavingNote: boolean;
+	isRunningDq: boolean;
 	onCopyManifest: (exportId: string, manifest: Record<string, unknown>) => void;
 	onSaveNote: (exportId: string, note: string | null) => Promise<void>;
+	onRunDqReport: (exportId: string) => Promise<void>;
 }
 
 const FORMAT_LABELS: Record<string, string> = {
@@ -124,9 +129,19 @@ const STATUS_META: Record<
 };
 
 export const ExportCard: React.FC<ExportCardProps> = memo(
-	({ exp, isLatest, isCopied, isSavingNote, onCopyManifest, onSaveNote }) => {
+	({
+		exp,
+		isLatest,
+		isCopied,
+		isSavingNote,
+		isRunningDq,
+		onCopyManifest,
+		onSaveNote,
+		onRunDqReport,
+	}) => {
 		const [editingNote, setEditingNote] = useState(false);
 		const [noteDraft, setNoteDraft] = useState(exp.note ?? "");
+		const [showDqReport, setShowDqReport] = useState(false);
 
 		useEffect(() => {
 			if (!editingNote) {
@@ -201,31 +216,85 @@ export const ExportCard: React.FC<ExportCardProps> = memo(
 							</Badge>
 							<Badge variant="secondary">{recordBadgeText}</Badge>
 							<Badge variant="outline">Tọa độ: {exp.coords}</Badge>
+							{exp.compact ? <Badge variant="outline">Gọn</Badge> : null}
 							<Badge variant="outline">{formatBytes(totalBytes)}</Badge>
 						</div>
 
-						<Button
-							type="button"
-							size="sm"
-							variant="outline"
-							className="cursor-pointer shrink-0"
-							onClick={() => onCopyManifest(exp.export_id, exp.manifest)}
-						>
-							{isCopied ? (
-								<>
-									<Check
-										className="mr-1.5 h-3.5 w-3.5 text-success"
-										aria-hidden={true}
-									/>
-									Đã sao chép
-								</>
-							) : (
-								<>
-									<Copy className="mr-1.5 h-3.5 w-3.5" aria-hidden={true} />
-									Sao chép manifest.json
-								</>
-							)}
-						</Button>
+						<div className="flex flex-wrap items-center gap-2 shrink-0">
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								disabled={isRunningDq || effectiveState === "expired"}
+								className="cursor-pointer disabled:cursor-not-allowed shrink-0"
+								onClick={() => {
+									if (exp.dq_report && showDqReport) {
+										setShowDqReport(false);
+										return;
+									}
+									setShowDqReport(true);
+									if (!exp.dq_report) {
+										void onRunDqReport(exp.export_id);
+									}
+								}}
+							>
+								{isRunningDq ? (
+									<>
+										<ClipboardCheck
+											className="mr-1.5 h-3.5 w-3.5"
+											aria-hidden={true}
+										/>
+										Đang kiểm định...
+									</>
+								) : (
+									<>
+										<ClipboardCheck
+											className="mr-1.5 h-3.5 w-3.5"
+											aria-hidden={true}
+										/>
+										{exp.dq_report
+											? showDqReport
+												? "Ẩn báo cáo DQ"
+												: `Báo cáo chất lượng (${exp.dq_report.summary.fail} FAIL)`
+											: "Báo cáo chất lượng dữ liệu"}
+									</>
+								)}
+							</Button>
+							{exp.dq_report && showDqReport ? (
+								<Button
+									type="button"
+									size="sm"
+									variant="ghost"
+									disabled={isRunningDq}
+									className="cursor-pointer disabled:cursor-not-allowed shrink-0"
+									onClick={() => void onRunDqReport(exp.export_id)}
+								>
+									Chạy lại DQ
+								</Button>
+							) : null}
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								className="cursor-pointer shrink-0"
+								onClick={() => onCopyManifest(exp.export_id, exp.manifest)}
+							>
+								{isCopied ? (
+									<>
+										<Check
+											className="mr-1.5 h-3.5 w-3.5 text-success"
+											aria-hidden={true}
+										/>
+										Đã sao chép
+									</>
+								) : (
+									<>
+										<Copy className="mr-1.5 h-3.5 w-3.5" aria-hidden={true} />
+										Sao chép manifest.json
+									</>
+								)}
+							</Button>
+						</div>
 					</div>
 
 					{/* Metadata row: timestamps, expiry, source, manga titles */}
@@ -397,6 +466,16 @@ export const ExportCard: React.FC<ExportCardProps> = memo(
 							</div>
 						)}
 					</div>
+
+					{/* DQ Report Panel */}
+					{showDqReport && isRunningDq && !exp.dq_report ? (
+						<div className="rounded-md border border-border/70 bg-muted/20 p-3 space-y-2">
+							<Skeleton className="h-5 w-56" />
+							<Skeleton className="h-24 w-full" />
+						</div>
+					) : showDqReport && exp.dq_report ? (
+						<ExportDqReportPanel report={exp.dq_report} />
+					) : null}
 
 					{/* Files row */}
 					<div className="flex flex-wrap gap-2">

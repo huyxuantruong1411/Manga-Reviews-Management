@@ -119,6 +119,17 @@ def detect_balloon_tail_tip(balloon: dict[str, Any]) -> list[float] | None:
     return [round(bx, 6), round(by, 6)]
 
 
+def _softmax_temperature(scores: list[float], temperature: float = 0.14) -> list[float]:
+    if not scores:
+        return []
+    t = max(1e-4, float(temperature))
+    scaled = [s / t for s in scores]
+    m = max(scaled)
+    exps = [math.exp(x - m) for x in scaled]
+    z = max(1e-9, sum(exps))
+    return [e / z for e in exps]
+
+
 def _assign_panel_speakers(
     panel_texts: list[dict[str, Any]],
     panel_entities: list[dict[str, Any]],
@@ -128,46 +139,59 @@ def _assign_panel_speakers(
     max_speeches_per_entity: int = 2,
     score_tau: float = 0.42,
 ) -> dict[str, dict[str, Any]]:
-    """Score `(text, entity)` pairs in a panel, assign via exact minimum-cost matching, and keep Top-K=3 (`06 §2.5`)."""
+    """Score `(text, entity)` pairs with temperature-calibrated softmax, honest method & ambiguity flag (`RD-05`)."""
     out: dict[str, dict[str, Any]] = {}
     if not panel_texts:
         return out
 
-    # Precompute pair scores
+    # Precompute pair raw scores & whether each text's balloon has a detected tail
     pair_scores: dict[tuple[str, str], float] = {}
+    text_has_tail: dict[str, bool] = {}
     for t in panel_texts:
         tid = str(t["text_id"])
         bid = t.get("balloon_id")
         balloon = balloons_by_id.get(str(bid)) if bid else None
         bcx, bcy = _bbox_center(balloon["bbox"] if balloon else t["bbox"])
         tail = balloon.get("tail_tip") if balloon else None
+        has_tail = isinstance(tail, list) and len(tail) == 2
+        text_has_tail[tid] = has_tail
 
         for ent in panel_entities:
             eid = str(ent["entity_id"])
             ecx, ecy = _bbox_center(ent["bbox"])
+            kind_bonus = 0.06 if str(ent.get("kind") or "").lower() == "face" else 0.0
 
-            if isinstance(tail, list) and len(tail) == 2:
+            if has_tail and isinstance(tail, list):
                 vt = (float(tail[0]) - bcx, float(tail[1]) - bcy)
                 ve = (ecx - bcx, ecy - bcy)
                 lt = math.hypot(*vt)
                 le = math.hypot(*ve)
                 cos_dir = max(0.0, (vt[0] * ve[0] + vt[1] * ve[1]) / (lt * le)) if lt > 1e-6 and le > 1e-6 else 0.5
                 anchor = (float(tail[0]), float(tail[1]))
-            else:
-                cos_dir = 0.5
-                anchor = (bcx, bcy)
-
-            dist = math.hypot(ecx - anchor[0], ecy - anchor[1])
-            dist_term = math.exp(-dist / 0.28)
-            align = (
-                0.85
-                if (
-                    (reading_direction == "rtl" and ecx >= bcx - 0.15)
-                    or (reading_direction == "ltr" and ecx <= bcx + 0.15)
+                dist = math.hypot(ecx - anchor[0], ecy - anchor[1])
+                dist_term = math.exp(-dist / 0.28)
+                align = (
+                    0.85
+                    if (
+                        (reading_direction == "rtl" and ecx >= bcx - 0.15)
+                        or (reading_direction == "ltr" and ecx <= bcx + 0.15)
+                    )
+                    else 0.65
                 )
-                else 0.65
-            )
-            sc = 0.50 * cos_dir + 0.35 * dist_term + 0.15 * align
+                sc = 0.50 * cos_dir + 0.35 * dist_term + 0.15 * align + kind_bonus
+            else:
+                anchor = (bcx, bcy)
+                dist = math.hypot(ecx - anchor[0], ecy - anchor[1])
+                dist_term = math.exp(-dist / 0.24)
+                align = (
+                    0.85
+                    if (
+                        (reading_direction == "rtl" and ecx >= bcx - 0.12)
+                        or (reading_direction == "ltr" and ecx <= bcx + 0.12)
+                    )
+                    else 0.55
+                )
+                sc = 0.72 * dist_term + 0.28 * align + kind_bonus
             pair_scores[(tid, eid)] = round(float(sc), 4)
 
     # Exact optimal assignment with capacity <= max_speeches_per_entity per entity
@@ -197,7 +221,6 @@ def _assign_panel_speakers(
                 best_map = cur_map
         assigned_entity = best_map
     else:
-        # Greedy fallback for unusually crowded panels (>6 speech bubbles in 1 panel)
         used_counts: dict[str, int] = {}
         ranked = sorted(pair_scores.items(), key=lambda kv: kv[1], reverse=True)
         for (tid, eid), sc in ranked:
@@ -212,27 +235,37 @@ def _assign_panel_speakers(
         tid = str(t["text_id"])
         bid = t.get("balloon_id")
         layer_type = str(t.get("layer_type", "speech_balloon"))
-        narration_score = 0.78 if (bid is None or layer_type == "narration_box") else 0.12
-        offpanel_score = 0.36 if panel_entities else 0.72
+        has_tail = text_has_tail.get(tid, False)
+        narration_raw = 0.84 if (bid is None or layer_type == "narration_box") else 0.14
+        offpanel_raw = 0.34 if panel_entities else 0.78
 
-        cands: list[dict[str, Any]] = [
-            {"target": str(ent["entity_id"]), "score": pair_scores[(tid, str(ent["entity_id"]))]}
-            for ent in panel_entities
+        raw_targets: list[tuple[str, float]] = [
+            (str(ent["entity_id"]), pair_scores[(tid, str(ent["entity_id"]))]) for ent in panel_entities
         ]
-        cands.append({"target": "OFFPANEL", "score": round(offpanel_score, 4)})
-        cands.append({"target": "NARRATION", "score": round(narration_score, 4)})
+        raw_targets.append(("OFFPANEL", offpanel_raw))
+        raw_targets.append(("NARRATION", narration_raw))
+
+        probs = _softmax_temperature([sc for _, sc in raw_targets], temperature=0.14)
+        cands = [{"target": tgt, "score": round(prob, 4)} for (tgt, _), prob in zip(raw_targets, probs, strict=True)]
         cands.sort(key=lambda c: float(c["score"]), reverse=True)
         top3 = cands[:3]
+
+        margin = float(top3[0]["score"]) - float(top3[1]["score"]) if len(top3) >= 2 else 1.0
+        ambiguous = margin < 0.05
 
         winner = assigned_entity.get(tid)
         if layer_type == "narration_box" and bid is None:
             winner = None
+        if ambiguous:
+            winner = None
 
+        method = "tail_geometry_v1" if has_tail else "proximity_v1"
         out[tid] = {
             "text_id": tid,
             "speaker_id": winner,
             "speaker_candidates": top3,
-            "method": "tail_geometry_v1",
+            "method": method,
+            "ambiguous": ambiguous,
         }
     return out
 
@@ -400,6 +433,7 @@ def compute_bundle_links(
                     "speaker_id": None,
                     "speaker_candidates": [],
                     "method": "unavailable_no_entities",
+                    "ambiguous": False,
                 }
             )
     else:

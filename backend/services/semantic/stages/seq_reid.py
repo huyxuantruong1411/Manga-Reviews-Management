@@ -15,6 +15,7 @@ from backend.services.semantic.stages.base import (
     normalize_stage_page_map,
     register_stage,
 )
+from backend.services.semantic.stages.vis_encoders import _load_vectors_by_slot
 
 
 def _l2_normalize(vec: list[float]) -> list[float]:
@@ -51,11 +52,12 @@ class SeqReidStage:
 
     async def run(self, units: list[ExecutionUnit], ctx: dict[str, Any]) -> AsyncIterator[UnitResult | UnitFailure]:
         cfg = dict((ctx or {}).get("config") or {})
+        vector_store = (ctx or {}).get("vector_store")
         merge_threshold = float(cfg.get("merge_threshold", 0.80))
         margin_threshold = float(cfg.get("margin_threshold", 0.05))
 
         for unit in units:
-            fallback_uid = str(unit.page_uid or unit.unit_id)
+            fallback_uid = unit.page_uid or unit.unit_id
             bundles = normalize_stage_page_map(
                 unit.inputs.get("bun.assemble"),
                 fallback_uid,
@@ -75,6 +77,7 @@ class SeqReidStage:
             ordered_uids = [str(p["page_uid"]) for p in seq_pages] if seq_pages else sorted(bundles.keys())
 
             entities: list[dict[str, Any]] = []
+            raw_eid_counts: dict[str, int] = {}
             for p_idx, uid in enumerate(ordered_uids):
                 raw_b = bundles.get(uid)
                 raw_b = raw_b if isinstance(raw_b, dict) else {}
@@ -84,15 +87,25 @@ class SeqReidStage:
                 sig_doc = siglip_map.get(uid)
                 dino_ents = dict(dino_doc.get("entity_vectors") or {}) if isinstance(dino_doc, dict) else {}
                 sig_ents = dict(sig_doc.get("entity_vectors") or {}) if isinstance(sig_doc, dict) else {}
+                dino_slots = await _load_vectors_by_slot(dino_doc, vector_store) if isinstance(dino_doc, dict) else {}
+                sig_slots = await _load_vectors_by_slot(sig_doc, vector_store) if isinstance(sig_doc, dict) else {}
 
                 for ent in b.get("entities") or b.get("characters") or []:
                     if not isinstance(ent, dict):
                         continue
                     eid = str(ent.get("entity_id") or ent.get("id") or "")
                     pid = str(ent.get("panel_id") or "")
+                    ekind = str(ent.get("kind") or "").strip().lower()
                     if not eid:
                         continue
-                    vec_raw = ent.get("embedding") or dino_ents.get(eid) or sig_ents.get(eid)
+                    raw_eid_counts[eid] = raw_eid_counts.get(eid, 0) + 1
+                    vec_raw = (
+                        ent.get("embedding")
+                        or dino_ents.get(eid)
+                        or dino_slots.get(f"entity:{eid}")
+                        or sig_ents.get(eid)
+                        or sig_slots.get(f"entity:{eid}")
+                    )
                     vec = (
                         _l2_normalize([float(x) for x in vec_raw])
                         if isinstance(vec_raw, list) and vec_raw
@@ -100,7 +113,9 @@ class SeqReidStage:
                     )
                     entities.append(
                         {
+                            "raw_entity_id": eid,
                             "entity_id": eid,
+                            "kind": ekind,
                             "page_uid": uid,
                             "page_order": p_idx,
                             "panel_id": pid,
@@ -109,16 +124,25 @@ class SeqReidStage:
                         }
                     )
 
+            # Disambiguate per-page local entity IDs (e.g., `face_0` appearing on multiple pages)
+            for ent in entities:
+                raw_eid = str(ent["raw_entity_id"])
+                if raw_eid_counts.get(raw_eid, 0) > 1:
+                    ent["entity_id"] = f"{ent['page_uid']}:{raw_eid}"
+
             clusters: list[dict[str, Any]] = []
             entity_to_cluster: dict[str, str] = {}
 
             for ent in entities:
                 pkey = ent["panel_key"]
+                ekind = str(ent.get("kind") or "")
                 evec = ent["vec"]
                 candidates: list[tuple[float, int]] = []
                 for idx, cl in enumerate(clusters):
                     if pkey in cl["panel_keys"]:
                         continue  # Hard same-panel cannot-link guard
+                    if ekind and cl.get("kind") and cl["kind"] != ekind:
+                        continue  # Keep face and body clusters separate
                     sim = _cosine(evec, cl["centroid"])
                     candidates.append((sim, idx))
                 candidates.sort(key=lambda t: t[0], reverse=True)
@@ -135,6 +159,7 @@ class SeqReidStage:
                     clusters.append(
                         {
                             "cluster_id": cid,
+                            "kind": ekind,
                             "members": [ent["entity_id"]],
                             "panel_keys": {pkey},
                             "page_uids": [ent["page_uid"]],
@@ -142,6 +167,7 @@ class SeqReidStage:
                         }
                     )
                     entity_to_cluster[ent["entity_id"]] = cid
+                    ent["assigned_cluster"] = cid
                 else:
                     cl = clusters[assigned_idx]
                     cl["members"].append(ent["entity_id"])
@@ -153,16 +179,18 @@ class SeqReidStage:
                         blended = [((cl["centroid"][i] * (n_m - 1.0)) + evec[i]) / n_m for i in range(len(evec))]
                         cl["centroid"] = _l2_normalize(blended)
                     entity_to_cluster[ent["entity_id"]] = cl["cluster_id"]
+                    ent["assigned_cluster"] = cl["cluster_id"]
 
-            # Audit cannot-link invariant (must strictly equal 0)
+            # Audit cannot-link invariant per entity instance (must strictly equal 0)
             by_panel: dict[str, list[str]] = {}
             for ent in entities:
-                by_panel.setdefault(ent["panel_key"], []).append(entity_to_cluster[ent["entity_id"]])
+                by_panel.setdefault(ent["panel_key"], []).append(str(ent["assigned_cluster"]))
             violations = sum(len(cids) - len(set(cids)) for cids in by_panel.values())
 
             public_clusters = [
                 {
                     "cluster_id": c["cluster_id"],
+                    "kind": c.get("kind") or "",
                     "members": list(c["members"]),
                     "page_uids": list(c["page_uids"]),
                     "size": len(c["members"]),

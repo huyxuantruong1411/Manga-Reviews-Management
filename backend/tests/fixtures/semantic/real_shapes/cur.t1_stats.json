@@ -1,0 +1,61 @@
+{
+  "integrity": {
+    "ok": true,
+    "decoder": "pillow+opencv"
+  },
+  "image": {
+    "width": 844,
+    "height": 1240,
+    "aspect": 0.680645,
+    "file_size": 225196,
+    "format": "PNG",
+    "color_mode": "GRAY",
+    "channels": 3
+  },
+  "hash": {
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "md5": "00000000000000000000000000000000",
+    "phash64": "be4721b51b279931",
+    "pdq_hex": null,
+    "pdq_quality": null
+  },
+  "stats": {
+    "entropy": 4.897962,
+    "lum_mean": 162.074552,
+    "lum_std": 105.320774,
+    "white_ratio": 0.453798,
+    "black_ratio": 0.185945,
+    "lap_var_1024": 106576.394272,
+    "canny_density": 0.194015,
+    "ink_ratio": 0.283734,
+    "colorfulness": 0.0
+  },
+  "flags": [],
+  "rule_hits": [
+    {
+      "rule": "R_CORRUPT",
+      "fired": false
+    },
+    {
+      "rule": "R_TOO_SMALL",
+      "fired": false
+    },
+    {
+      "rule": "R_BLANK",
+      "fired": false
+    },
+    {
+      "rule": "R_LOW_INFO",
+      "fired": false
+    },
+    {
+      "rule": "R_BLURRY",
+      "fired": false
+    },
+    {
+      "rule": "R_ASPECT",
+      "fired": false
+    }
+  ],
+  "mode": "exact"
+}

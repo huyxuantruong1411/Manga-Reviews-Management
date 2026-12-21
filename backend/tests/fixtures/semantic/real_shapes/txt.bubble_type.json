@@ -1,0 +1,227 @@
+{
+  "balloons": [
+    {
+      "balloon_id": "b8",
+      "bubble_class": "NORMAL",
+      "taxonomy_alias": "normal_speech",
+      "probs": {
+        "NORMAL": 0.8077,
+        "SHOUT": 0.0385,
+        "THOUGHT": 0.0385,
+        "WHISPER": 0.0385,
+        "NARRATION_BOX": 0.0385,
+        "ELECTRONIC": 0.0385
+      },
+      "spikiness": 1.5282,
+      "convexity": 0.9657,
+      "dash_ratio": 0.2179,
+      "audible": true,
+      "volume": "normal",
+      "visible_to_other_characters": true,
+      "channel": "acoustic",
+      "remote_speaker": false,
+      "evidence": [
+        "smooth_oval"
+      ],
+      "top1_top2_margin": 0.7692,
+      "q": {
+        "raw_conf": 0.8077,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": 0.2308,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "source": "verified_text_balloon"
+    },
+    {
+      "balloon_id": "b12",
+      "bubble_class": "NORMAL",
+      "taxonomy_alias": "normal_speech",
+      "probs": {
+        "NORMAL": 0.8077,
+        "SHOUT": 0.0385,
+        "THOUGHT": 0.0385,
+        "WHISPER": 0.0385,
+        "NARRATION_BOX": 0.0385,
+        "ELECTRONIC": 0.0385
+      },
+      "spikiness": 2.3392,
+      "convexity": 0.8741,
+      "dash_ratio": 0.4868,
+      "audible": true,
+      "volume": "normal",
+      "visible_to_other_characters": true,
+      "channel": "acoustic",
+      "remote_speaker": false,
+      "evidence": [
+        "smooth_oval"
+      ],
+      "top1_top2_margin": 0.7692,
+      "q": {
+        "raw_conf": 0.8077,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": 0.2308,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "source": "verified_text_balloon"
+    },
+    {
+      "balloon_id": "b3",
+      "bubble_class": "THOUGHT",
+      "taxonomy_alias": "thought_cloud",
+      "probs": {
+        "NORMAL": 0.0385,
+        "SHOUT": 0.0385,
+        "THOUGHT": 0.8077,
+        "WHISPER": 0.0385,
+        "NARRATION_BOX": 0.0385,
+        "ELECTRONIC": 0.0385
+      },
+      "spikiness": 2.039,
+      "convexity": 0.8935,
+      "dash_ratio": 0.3319,
+      "audible": false,
+      "volume": "silent",
+      "visible_to_other_characters": false,
+      "channel": "thought",
+      "remote_speaker": false,
+      "evidence": [
+        "cloud_scallops:5"
+      ],
+      "top1_top2_margin": 0.7692,
+      "q": {
+        "raw_conf": 0.8077,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": 0.2308,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "source": "verified_text_balloon"
+    },
+    {
+      "balloon_id": "b5",
+      "bubble_class": "NORMAL",
+      "taxonomy_alias": "normal_speech",
+      "probs": {
+        "NORMAL": 0.8077,
+        "SHOUT": 0.0385,
+        "THOUGHT": 0.0385,
+        "WHISPER": 0.0385,
+        "NARRATION_BOX": 0.0385,
+        "ELECTRONIC": 0.0385
+      },
+      "spikiness": 1.7887,
+      "convexity": 0.9181,
+      "dash_ratio": 0.5147,
+      "audible": true,
+      "volume": "normal",
+      "visible_to_other_characters": true,
+      "channel": "acoustic",
+      "remote_speaker": false,
+      "evidence": [
+        "smooth_oval"
+      ],
+      "top1_top2_margin": 0.7692,
+      "q": {
+        "raw_conf": 0.8077,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": 0.2308,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "source": "verified_text_balloon"
+    },
+    {
+      "balloon_id": "b1",
+      "bubble_class": "SHOUT",
+      "taxonomy_alias": "shout_burst",
+      "probs": {
+        "NORMAL": 0.037,
+        "SHOUT": 0.8148,
+        "THOUGHT": 0.037,
+        "WHISPER": 0.037,
+        "NARRATION_BOX": 0.037,
+        "ELECTRONIC": 0.037
+      },
+      "spikiness": 3.1835,
+      "convexity": 0.7448,
+      "dash_ratio": 0.184,
+      "audible": true,
+      "volume": "high",
+      "visible_to_other_characters": true,
+      "channel": "acoustic",
+      "remote_speaker": false,
+      "evidence": [
+        "spikiness:3.18"
+      ],
+      "top1_top2_margin": 0.7778,
+      "q": {
+        "raw_conf": 0.8148,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": 0.2222,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "source": "verified_text_balloon"
+    },
+    {
+      "balloon_id": "b0",
+      "bubble_class": "NORMAL",
+      "taxonomy_alias": "normal_speech",
+      "probs": {
+        "NORMAL": 0.8077,
+        "SHOUT": 0.0385,
+        "THOUGHT": 0.0385,
+        "WHISPER": 0.0385,
+        "NARRATION_BOX": 0.0385,
+        "ELECTRONIC": 0.0385
+      },
+      "spikiness": 3.7627,
+      "convexity": 0.9213,
+      "dash_ratio": 0.3497,
+      "audible": true,
+      "volume": "normal",
+      "visible_to_other_characters": true,
+      "channel": "acoustic",
+      "remote_speaker": false,
+      "evidence": [
+        "smooth_oval"
+      ],
+      "top1_top2_margin": 0.7692,
+      "q": {
+        "raw_conf": 0.8077,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": 0.2308,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      },
+      "source": "verified_text_balloon"
+    }
+  ],
+  "skipped_empty_balloons": 0
+}

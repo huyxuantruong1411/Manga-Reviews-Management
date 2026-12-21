@@ -14,6 +14,7 @@ import type {
 	CurationThresholdsConfig,
 	CurationThresholdsResponse,
 	DriftListResponseDTO,
+	ExportDqReportDTO,
 	ExportFormat,
 	ExtractedPageListItem,
 	FeatureHeadItem,
@@ -541,6 +542,7 @@ export const semanticApi = {
 		stages?: string[];
 		coords?: CoordMode;
 		include_vectors?: boolean;
+		compact?: boolean;
 		note?: string;
 	}): Promise<SemanticExportItem> => {
 		const res = await client.post<SemanticExportItem>(
@@ -575,6 +577,20 @@ export const semanticApi = {
 	getExport: async (exportId: string): Promise<SemanticExportItem> => {
 		const res = await client.get<SemanticExportItem>(
 			`/api/semantic/exports/${encodeURIComponent(exportId)}`,
+		);
+		return res.data;
+	},
+
+	runExportDqReport: async (exportId: string): Promise<ExportDqReportDTO> => {
+		const res = await client.post<ExportDqReportDTO>(
+			`/api/semantic/exports/${encodeURIComponent(exportId)}/dq-report`,
+		);
+		return res.data;
+	},
+
+	getExportDqReport: async (exportId: string): Promise<ExportDqReportDTO> => {
+		const res = await client.get<ExportDqReportDTO>(
+			`/api/semantic/exports/${encodeURIComponent(exportId)}/dq-report`,
 		);
 		return res.data;
 	},

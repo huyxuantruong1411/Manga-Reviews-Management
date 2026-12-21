@@ -154,6 +154,31 @@ def handle_vis_dino(
                     {"panel_id": str(p.get("panel_id") or f"p{idx}"), "slot": slot, "dim": int(feats.shape[1])}
                 )
 
+            raw_entities = [
+                e
+                for e in (bundle.get("entities") or [])
+                if isinstance(e, dict) and e.get("entity_id") and isinstance(e.get("bbox"), (list, tuple))
+            ][:32]
+            ent_recs: list[dict[str, Any]] = []
+            if raw_entities:
+                ent_imgs = [_crop_and_pad_518(rgb, list(e["bbox"][:4])) for e in raw_entities]
+                ent_feats, ent_warns = sess.encode_images(ent_imgs, batch_size=env.batch_size)
+                warns.extend(w for w in ent_warns if w not in warns)
+                for e_idx, ent in enumerate(raw_entities):
+                    eid = str(ent["entity_id"])
+                    ek = f"ent_{e_idx}"
+                    eslot = f"entity:{eid}"
+                    arrays[ek] = ent_feats[e_idx]
+                    vector_slots.append({"slot": eslot, "key": ek, "normalized": True})
+                    ent_recs.append(
+                        {
+                            "entity_id": eid,
+                            "kind": str(ent.get("kind") or ""),
+                            "slot": eslot,
+                            "dim": int(ent_feats.shape[1]),
+                        }
+                    )
+
             vec_path = save_npz_vectors(env.paths.results_dir, u.unit_id, arrays)
             emit(
                 {
@@ -161,6 +186,7 @@ def handle_vis_dino(
                     "unit_id": u.unit_id,
                     "payload": {
                         "panels": panel_recs,
+                        "entities": ent_recs,
                         "model": {"model_key": env.models[0].model_key, "dim": int(feats.shape[1])},
                         "preproc": {
                             "size": 518,

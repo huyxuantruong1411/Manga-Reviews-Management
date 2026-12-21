@@ -1,0 +1,58 @@
+{
+  "panels": [
+    {
+      "panel_id": "p1",
+      "foreground_ratio": 0.564,
+      "midground_ratio": 0.3021,
+      "background_ratio": 0.1339,
+      "mean_depth": 0.642,
+      "depth_range": 4.4736,
+      "layer_separation_score": 0.6208
+    },
+    {
+      "panel_id": "p5",
+      "foreground_ratio": 0.686,
+      "midground_ratio": 0.2579,
+      "background_ratio": 0.0561,
+      "mean_depth": 0.7331,
+      "depth_range": 4.5508,
+      "layer_separation_score": 0.5597
+    },
+    {
+      "panel_id": "p0",
+      "foreground_ratio": 0.3601,
+      "midground_ratio": 0.3335,
+      "background_ratio": 0.3064,
+      "mean_depth": 0.5236,
+      "depth_range": 5.4849,
+      "layer_separation_score": 0.787
+    },
+    {
+      "panel_id": "p4",
+      "foreground_ratio": 0.5278,
+      "midground_ratio": 0.3496,
+      "background_ratio": 0.1226,
+      "mean_depth": 0.6436,
+      "depth_range": 4.6702,
+      "layer_separation_score": 0.6061
+    },
+    {
+      "panel_id": "p6",
+      "foreground_ratio": 0.5829,
+      "midground_ratio": 0.287,
+      "background_ratio": 0.1301,
+      "mean_depth": 0.6616,
+      "depth_range": 3.2598,
+      "layer_separation_score": 0.6382
+    },
+    {
+      "panel_id": "p7",
+      "foreground_ratio": 0.1524,
+      "midground_ratio": 0.5549,
+      "background_ratio": 0.2927,
+      "mean_depth": 0.437,
+      "depth_range": 3.8638,
+      "layer_separation_score": 0.5845
+    }
+  ]
+}

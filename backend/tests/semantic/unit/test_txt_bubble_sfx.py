@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from backend.services.semantic.stages.base import ExecutionUnit
+from backend.services.semantic.stages.base import ExecutionUnit, UnitResult
 
 
 def _make_ellipse_poly(cx: float, cy: float, rx: float, ry: float, n: int = 48) -> list[list[float]]:
@@ -121,6 +121,7 @@ class TxtBubbleAndSfxTests(unittest.IsolatedAsyncioTestCase):
             inputs={"bun.assemble": {"bundle": {"schema": "sf-page-bundle/1", "balloons": balloons}}},
         )
         res = [r async for r in stage.run([unit], {})][0]
+        assert isinstance(res, UnitResult)
         self.assertEqual(stage.validate(res), [])
 
         by_id = {b["balloon_id"]: b for b in res.payload["balloons"]}
@@ -142,6 +143,76 @@ class TxtBubbleAndSfxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(by_id["b_shout"]["volume"], "high")
         self.assertFalse(by_id["b_narration"]["audible"])
         self.assertIsNone(by_id["b_narration"]["speaker_override"])
+
+    @pytest.mark.stage("txt.bubble_type")
+    async def test_bubble_type_skips_unverified_empty_balloons_when_text_elements_present(self) -> None:
+        from backend.services.semantic.stages.txt_bubble_sfx import TxtBubbleTypeStage
+
+        poly_real = _make_ellipse_poly(0.25, 0.25, 0.10, 0.08)
+        poly_ghost = _make_ellipse_poly(0.75, 0.75, 0.10, 0.08)
+        balloons = [
+            {"balloon_id": "b_real", "bbox": _bbox_of_poly(poly_real), "polygon": poly_real},
+            {"balloon_id": "b_ghost", "bbox": _bbox_of_poly(poly_ghost), "polygon": poly_ghost},
+        ]
+        stage = TxtBubbleTypeStage()
+        u = ExecutionUnit(
+            unit_id="u-bub-verify",
+            page_uid="u-bub-verify",
+            inputs={
+                "bun.assemble": {
+                    "bundle": {
+                        "balloons": balloons,
+                        "text_elements": [{"text_id": "t0", "balloon_id": "b_real", "bbox": [0.20, 0.22, 0.30, 0.28]}],
+                        "graph_edges": {"text_to_balloon": [{"text_id": "t0", "balloon_id": "b_real"}]},
+                    }
+                }
+            },
+        )
+        res = [r async for r in stage.run([u], {})][0]
+        assert isinstance(res, UnitResult)
+        self.assertEqual([b["balloon_id"] for b in res.payload["balloons"]], ["b_real"])
+        self.assertEqual(res.payload["balloons"][0]["source"], "verified_text_balloon")
+        self.assertEqual(res.payload["skipped_empty_balloons"], 1)
+
+    @pytest.mark.stage("txt.bubble_type")
+    async def test_bubble_type_avoids_false_whisper_and_narrow_normal_shout(self) -> None:
+        from backend.services.semantic.stages.txt_bubble_sfx import TxtBubbleTypeStage
+
+        # 1. Coarse 10-vertex polygon approximating a solid oval (chords drift inward from curved border)
+        dense_oval = _make_ellipse_poly(0.30, 0.35, 0.16, 0.12, n=64)
+        coarse_oval = _make_ellipse_poly(0.30, 0.35, 0.16, 0.12, n=10)
+        # 2. Tall narrow smooth vertical manga speech oval (aspect ~1:5.5, high convexity)
+        narrow_oval = _make_ellipse_poly(0.75, 0.50, 0.04, 0.22, n=36)
+
+        w, h = 800, 800
+        canvas = np.full((h, w), 255, dtype=np.uint8)
+        for poly in (dense_oval, narrow_oval):
+            pts = np.array([[int(round(p[0] * w)), int(round(p[1] * h))] for p in poly], dtype=np.int32)
+            cv2.polylines(canvas, [pts], isClosed=True, color=0, thickness=2)
+        buf = io.BytesIO()
+        Image.fromarray(canvas, mode="L").convert("RGB").save(buf, format="PNG")
+
+        stage = TxtBubbleTypeStage()
+        u = ExecutionUnit(
+            unit_id="u-bub-fp",
+            page_uid="u-bub-fp",
+            image_bytes=buf.getvalue(),
+            inputs={
+                "bun.assemble": {
+                    "bundle": {
+                        "balloons": [
+                            {"balloon_id": "b_coarse", "bbox": _bbox_of_poly(coarse_oval), "polygon": coarse_oval},
+                            {"balloon_id": "b_narrow", "bbox": _bbox_of_poly(narrow_oval), "polygon": narrow_oval},
+                        ]
+                    }
+                }
+            },
+        )
+        res = [r async for r in stage.run([u], {})][0]
+        assert isinstance(res, UnitResult)
+        by_id = {b["balloon_id"]: b for b in res.payload["balloons"]}
+        self.assertEqual(by_id["b_coarse"]["bubble_class"], "NORMAL")
+        self.assertEqual(by_id["b_narrow"]["bubble_class"], "NORMAL")
 
     @pytest.mark.stage("txt.sfx")
     async def test_sfx_repetition_intensity_and_honest_dictionary_lookup(self) -> None:
@@ -182,6 +253,7 @@ class TxtBubbleAndSfxTests(unittest.IsolatedAsyncioTestCase):
             inputs={"bun.assemble": {"bundle": bundle}, "txt.ocr": ocr_doc},
         )
         res1 = [r async for r in stage.run([u1], {})][0]
+        assert isinstance(res1, UnitResult)
         self.assertEqual(stage.validate(res1), [])
         by_tid1 = {s["text_id"]: s for s in res1.payload["sfx"]}
         self.assertGreater(by_tid1["t_long"]["intensity"], by_tid1["t_short"]["intensity"])
@@ -196,9 +268,38 @@ class TxtBubbleAndSfxTests(unittest.IsolatedAsyncioTestCase):
                 encoding="utf-8",
             )
             res2 = [r async for r in stage.run([u1], {"config": {"sfx_dictionary_path": str(dict_path)}})][0]
+            assert isinstance(res2, UnitResult)
             by_tid2 = {s["text_id"]: s for s in res2.payload["sfx"]}
             self.assertEqual(by_tid2["t_long"]["gloss"], "menacing rumble / thud")
             self.assertEqual(by_tid2["t_long"]["sfx_type"], "giongo")
+
+    @pytest.mark.stage("txt.sfx")
+    async def test_sfx_filters_punctuation_only_and_full_page_degenerate_bbox(self) -> None:
+        from backend.services.semantic.stages.txt_bubble_sfx import TxtSfxStage
+
+        stage = TxtSfxStage()
+        u = ExecutionUnit(
+            unit_id="u-sfx-filter",
+            page_uid="u-sfx-filter",
+            content_sha256="d" * 64,
+            inputs={
+                "bun.assemble": {"bundle": {"schema": "sf-page-bundle/1", "text_elements": []}},
+                "txt.ocr": {
+                    "texts": [
+                        {"text_id": "t_dots", "role": "sfx", "bbox": [0.1, 0.1, 0.2, 0.2], "ocr_raw": "..."},
+                        {"text_id": "t_full", "role": "sfx", "bbox": [0.0, 0.0, 1.0, 1.0], "ocr_raw": "また、"},
+                        {"text_id": "t_real", "role": "sfx", "bbox": [0.2, 0.2, 0.4, 0.35], "ocr_raw": "BOOM!"},
+                    ]
+                },
+            },
+        )
+        res = [r async for r in stage.run([u], {})][0]
+        assert isinstance(res, UnitResult)
+        self.assertEqual(stage.validate(res), [])
+        tids = [s["text_id"] for s in res.payload["sfx"]]
+        self.assertEqual(tids, ["t_real"])
+        self.assertIsNone(res.payload["sfx"][0]["gloss"])
+        self.assertFalse(res.payload["dictionary_loaded"])
 
     @pytest.mark.model
     @pytest.mark.stage("txt.sfx")
@@ -229,6 +330,7 @@ class TxtBubbleAndSfxTests(unittest.IsolatedAsyncioTestCase):
             inputs={"bun.layout": {"text_regions": [{"bbox": [0.15, 0.15, 0.45, 0.75]}]}},
         )
         ocr_res = [r async for r in ocr_stage.run([ocr_u], {})][0]
+        assert isinstance(ocr_res, UnitResult)
         assert ocr_res.payload["engines"]["ja"] == "manga_ocr_base"
 
         texts = list(ocr_res.payload.get("texts") or [])
@@ -243,4 +345,5 @@ class TxtBubbleAndSfxTests(unittest.IsolatedAsyncioTestCase):
             inputs={"bun.assemble": {"bundle": {"text_elements": []}}, "txt.ocr": {"texts": texts}},
         )
         sfx_res = [r async for r in sfx_stage.run([sfx_u], {})][0]
+        assert isinstance(sfx_res, UnitResult)
         self.assertEqual(sfx_stage.validate(sfx_res), [])

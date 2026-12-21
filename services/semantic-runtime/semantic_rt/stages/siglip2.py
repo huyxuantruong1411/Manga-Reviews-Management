@@ -43,6 +43,79 @@ EMOTION_TO_VA: dict[str, tuple[float, float]] = {
     "embarrassed": (-0.15, 0.65),
 }
 
+TAG_TO_MANPU_MAP: dict[str, str] = {
+    "anger_vein": "popping_vein",
+    "vein": "popping_vein",
+    "sweatdrop": "sweat_drop",
+    "sweat": "sweat_drop",
+    "teardrop": "sweat_drop",
+    "heart": "heart",
+    "flower": "flower_bg",
+    "sparkles": "sparkles",
+    "blush_stickers": "blush_lines",
+    "shock": "shock_lines",
+    "gloom_(expression)": "gloom_lines",
+    "exclamation_mark": "exclamation",
+    "question_mark": "question",
+    "musical_note": "music_note",
+    "steam": "steam",
+}
+
+TAG_EMOTION_POLARITY: dict[str, str] = {
+    "smile": "happy",
+    "happy": "happy",
+    "laughing": "happy",
+    "grin": "happy",
+    "crying": "sad",
+    "tears": "sad",
+    "sad": "sad",
+    "angry": "angry",
+    "glaring": "angry",
+    "surprised": "surprised",
+    "scared": "scared",
+    "disgusted": "disgusted",
+    "blush": "embarrassed",
+    "embarrassed": "embarrassed",
+    "expressionless": "neutral",
+}
+POSITIVE_EMOTIONS = frozenset({"happy"})
+NEGATIVE_EMOTIONS = frozenset({"sad", "angry", "scared", "disgusted"})
+
+EMOTION_PROMPTS_8: dict[str, list[str]] = {
+    "neutral": [
+        "calm neutral expressionless black and white manga face",
+        "ordinary relaxed anime character face with neutral mouth",
+    ],
+    "happy": [
+        "smiling happy cheerful manga character face",
+        "bright grinning anime portrait with joyful eyes",
+    ],
+    "sad": [
+        "sad crying melancholic manga character face",
+        "tearful gloomy anime portrait looking downcast",
+    ],
+    "angry": [
+        "angry furious shouting manga character face",
+        "scowling glaring anime portrait with furrowed brows",
+    ],
+    "surprised": [
+        "surprised shocked wide-eyed manga character face",
+        "astonished anime portrait with open mouth in surprise",
+    ],
+    "scared": [
+        "scared frightened terrified manga character face",
+        "panicked trembling anime portrait in fear",
+    ],
+    "disgusted": [
+        "disgusted repulsed sneering manga character face",
+        "unimpressed grimacing anime portrait with disdain",
+    ],
+    "embarrassed": [
+        "embarrassed blushing shy flustered manga character face",
+        "bashful awkward anime portrait blushing nervously",
+    ],
+}
+
 DEFAULT_CURATION_PROMPTS: dict[str, list[str]] = {
     "narrative_bw": [
         "a black and white Japanese manga comic page with multiple panels and speech bubbles",
@@ -466,14 +539,23 @@ def handle_chr_emotion_zeroshot(
         }
     )
 
-    emotion_prompts = {
-        cls_name: [
-            f"anime manga character face looking {cls_name}",
-            f"close-up manga portrait with {cls_name} expression",
-        ]
-        for cls_name in EMOTION_CLASSES_8
-    }
-    text_vecs, logit_scale, logit_bias = sess.encode_texts_grouped(emotion_prompts)
+    text_vecs, logit_scale, logit_bias = sess.encode_texts_grouped(EMOTION_PROMPTS_8)
+
+    # Contextual prior calibration (`RD-07`): measure prompt bias on neutral/blank crops
+    neutral_blanks = [
+        Image.new("RGB", (64, 64), (242, 242, 242)),
+        Image.new("RGB", (64, 64), (192, 192, 192)),
+        Image.new("RGB", (64, 64), (128, 128, 128)),
+    ]
+    blank_feats, _ = sess.encode_images(neutral_blanks, batch_size=3, max_num_patches=64)
+    blank_logits = np.array(
+        [[logit_scale * float(np.dot(bf, text_vecs[c])) + logit_bias for c in EMOTION_CLASSES_8] for bf in blank_feats],
+        dtype=np.float32,
+    )
+    prior_logits = np.mean(blank_logits, axis=0)
+
+    min_face_px = int((env.config or {}).get("min_face_px", 28))
+    margin_tau = float((env.config or {}).get("unknown_margin_tau", 0.05))
 
     ok = failed = skipped = 0
     for u in env.units:
@@ -491,14 +573,20 @@ def handle_chr_emotion_zeroshot(
             failed += 1
             continue
         rgb = load_rgb_image_safe(u.image_path)
+        img_h, img_w = rgb.shape[:2]
         bundle = (u.inputs.get("bun.assemble") or {}).get("bundle") or u.inputs.get("bun.assemble") or {}
-        entities = bundle.get("entities") or []
+        entities = [
+            e
+            for e in (bundle.get("entities") or [])
+            if isinstance(e, dict)
+            and not (str(e.get("kind") or "").strip().lower() == "body" and not e.get("face_bbox"))
+        ]
         if not entities:
             emit(
                 {
                     "type": "unit_result",
                     "unit_id": u.unit_id,
-                    "payload": {"characters": [], "note": "zero_shot_requires_entities"},
+                    "payload": {"characters": [], "experimental": True, "note": "zero_shot_requires_face_entities"},
                     "mode": "zero_shot",
                     "quality": {
                         "raw_conf": 1.0,
@@ -511,33 +599,102 @@ def handle_chr_emotion_zeroshot(
             ok += 1
             continue
 
+        tags_doc = u.inputs.get("ctx.tags") or {}
+        panel_tags_by_id = {
+            str(p.get("panel_id")): list(p.get("general") or [])
+            for p in (tags_doc.get("panels") or [])
+            if isinstance(p, dict) and p.get("panel_id")
+        }
+        char_tags_by_id = {
+            str(c.get("entity_id")): list(c.get("tags") or [])
+            for c in (tags_doc.get("characters") or [])
+            if isinstance(c, dict) and c.get("entity_id")
+        }
+
         crops = [
             _crop_bbox(rgb, e.get("face_bbox") or e.get("bbox") or [0.0, 0.0, 1.0, 1.0], expand=1.25) for e in entities
         ]
         feats, warns = sess.encode_images(crops, batch_size=env.batch_size, max_num_patches=128)
+        raw_matrix = np.array(
+            [
+                [logit_scale * float(np.dot(feats[i], text_vecs[c])) + logit_bias for c in EMOTION_CLASSES_8]
+                for i in range(len(entities))
+            ],
+            dtype=np.float32,
+        )
+        # Blend blank-crop prior with within-page batch centering when >= 3 faces exist
+        if len(entities) >= 3:
+            eff_prior = 0.5 * prior_logits + 0.5 * np.mean(raw_matrix, axis=0)
+        else:
+            eff_prior = prior_logits
+        cal_matrix = raw_matrix - eff_prior[np.newaxis, :]
+
         chars_out = []
         for idx, ent in enumerate(entities):
-            z = feats[idx]
-            raw_logits = [logit_scale * float(np.dot(z, text_vecs[c])) + logit_bias for c in EMOTION_CLASSES_8]
-            m_val = max(raw_logits)
-            exps = [math.exp(x - m_val) for x in raw_logits]
+            cal_logits = [float(x) for x in cal_matrix[idx]]
+            m_val = max(cal_logits)
+            exps = [math.exp(x - m_val) for x in cal_logits]
             z_sum = max(1e-9, sum(exps))
             probs = {c: round(exps[i] / z_sum, 6) for i, c in enumerate(EMOTION_CLASSES_8)}
             val = sum(probs[c] * EMOTION_TO_VA[c][0] for c in EMOTION_CLASSES_8)
             aro = sum(probs[c] * EMOTION_TO_VA[c][1] for c in EMOTION_CLASSES_8)
-            top_c = max(probs, key=lambda k: probs[k])
+
+            ranked_p = sorted(probs.items(), key=lambda kv: kv[1], reverse=True)
+            top_c, top_p = ranked_p[0]
+            margin = top_p - (ranked_p[1][1] if len(ranked_p) > 1 else 0.0)
+
+            fb = ent.get("face_bbox") or ent.get("bbox") or [0.0, 0.0, 1.0, 1.0]
+            fw_px = abs(float(fb[2]) - float(fb[0])) * img_w
+            fh_px = abs(float(fb[3]) - float(fb[1])) * img_h
+            reason: str | None = None
+
+            eid = str(ent.get("entity_id") or f"e{idx}")
+            pid = ent.get("panel_id")
+            ent_tags = list(char_tags_by_id.get(eid) or []) + list(panel_tags_by_id.get(str(pid or "")) or [])
+            manpu_list: list[dict[str, Any]] = []
+            seen_sym: set[str] = set()
+            strong_tag_emo: str | None = None
+            strong_tag_p = 0.0
+            for tg in ent_tags:
+                tname = str(tg.get("tag", "")).lower().replace(" ", "_")
+                prob = max(0.0, min(1.0, float(tg.get("p", 0.0))))
+                if tname in TAG_TO_MANPU_MAP and prob >= 0.30:
+                    sym = TAG_TO_MANPU_MAP[tname]
+                    if sym not in seen_sym:
+                        seen_sym.add(sym)
+                        manpu_list.append({"symbol": sym, "p": round(prob, 4), "source": "tag"})
+                if tname in TAG_EMOTION_POLARITY and prob >= 0.55 and prob > strong_tag_p:
+                    strong_tag_p = prob
+                    strong_tag_emo = TAG_EMOTION_POLARITY[tname]
+
+            if min(fw_px, fh_px) < min_face_px:
+                top_c = "unknown"
+                reason = "FACE_TOO_SMALL"
+            elif margin < margin_tau:
+                top_c = "unknown"
+                reason = "LOW_MARGIN"
+            elif strong_tag_emo is not None and (
+                (strong_tag_emo in POSITIVE_EMOTIONS and top_c in NEGATIVE_EMOTIONS)
+                or (strong_tag_emo in NEGATIVE_EMOTIONS and top_c in POSITIVE_EMOTIONS)
+            ):
+                top_c = "unknown"
+                reason = f"TAG_CONTRADICTION:{strong_tag_emo}"
+
             chars_out.append(
                 {
-                    "entity_id": str(ent.get("entity_id") or f"e{idx}"),
+                    "entity_id": eid,
+                    "panel_id": pid,
+                    "experimental": True,
                     "emotion": {
                         "top_class": top_c,
                         "probs": probs,
                         "valence": round(max(-1.0, min(1.0, val)), 4),
                         "arousal": round(max(0.0, min(1.0, aro)), 4),
+                        "reason": reason,
                     },
-                    "manpu": [],
+                    "manpu": manpu_list,
                     "q": {
-                        "raw_conf": probs[top_c],
+                        "raw_conf": top_p,
                         "calibrated_conf": None,
                         "conf_status": "uncalibrated",
                     },
@@ -547,7 +704,7 @@ def handle_chr_emotion_zeroshot(
             {
                 "type": "unit_result",
                 "unit_id": u.unit_id,
-                "payload": {"characters": chars_out},
+                "payload": {"characters": chars_out, "experimental": True},
                 "mode": "zero_shot",
                 "quality": {
                     "raw_conf": 0.7,

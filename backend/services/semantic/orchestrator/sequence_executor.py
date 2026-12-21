@@ -8,6 +8,7 @@ from typing import Any, Sequence
 from bson import ObjectId
 
 from backend.services.semantic.config import SemanticSettings, get_semantic_settings
+from backend.services.semantic.registry.model_registry import load_model_records
 from backend.services.semantic.registry.stage_registry import StageRegistry, get_stage_registry
 from backend.services.semantic.selection.context_policy import expand_sequence_context_pages
 from backend.services.semantic.stages.base import ExecutionUnit, UnitFailure, UnitResult, get_stage_runner
@@ -20,8 +21,8 @@ def _map_policy_name(policy: str) -> str:
     norm = (policy or "window").strip().lower()
     if norm in {"selected_only", "none"}:
         return "none"
-    if norm in {"chapter", "window"}:
-        return norm
+    if norm in {"chapter", "full_chapter"}:
+        return "full_chapter"
     return "window"
 
 
@@ -36,12 +37,14 @@ class SequenceExecutor:
         registry: StageRegistry | None = None,
         sem_settings: SemanticSettings | None = None,
         vlm_backend: Any | None = None,
+        vector_store: Any | None = None,
     ) -> None:
         self.db = db
         self.feature_store = feature_store
         self.reg = registry or get_stage_registry()
         self.sem = sem_settings or get_semantic_settings()
         self.vlm_backend = vlm_backend
+        self.vector_store = vector_store
 
     async def _compute_context_complete(
         self,
@@ -72,7 +75,7 @@ class SequenceExecutor:
         exp_set = set(expanded_uids)
 
         norm_policy = _map_policy_name(policy)
-        if norm_policy == "chapter":
+        if norm_policy == "full_chapter":
             return all(u in exp_set for u in all_uids)
         if norm_policy == "none":
             return len(expanded_uids) == len(all_uids)
@@ -81,8 +84,8 @@ class SequenceExecutor:
         for idx, u in enumerate(all_uids):
             if u not in sel_set:
                 continue
-            lo = max(0, idx - max(0, int(window)))
-            hi = min(len(all_uids) - 1, idx + max(0, int(window)))
+            lo = max(0, idx - max(0, window))
+            hi = min(len(all_uids) - 1, idx + max(0, window))
             for j in range(lo, hi + 1):
                 if all_uids[j] not in exp_set:
                     return False
@@ -231,6 +234,7 @@ class SequenceExecutor:
         ctx = {
             "db": self.db,
             "feature_store": self.feature_store,
+            "vector_store": self.vector_store,
             "sem_settings": self.sem,
             "vlm_backend": self.vlm_backend,
             "config": cfg,
@@ -247,6 +251,28 @@ class SequenceExecutor:
             msg = out.message if isinstance(out, UnitFailure) else "Sequence stage produced no result"
             raise RuntimeError(f"{code}: {msg}")
 
+        model_records = await load_model_records(self.db)
+        used_models: list[dict[str, Any]] = []
+        seen_mkeys: set[str] = set()
+        candidate_mkeys: list[str] = list(spec.model_keys) if spec else []
+        payload_model_key = (out.payload.get("model") or {}).get("model_key") if isinstance(out.payload, dict) else None
+        if isinstance(payload_model_key, str) and payload_model_key.strip():
+            candidate_mkeys.append(payload_model_key.strip())
+        for mk in candidate_mkeys:
+            if mk in seen_mkeys:
+                continue
+            mrec = model_records.get(mk)
+            if isinstance(mrec, dict):
+                seen_mkeys.add(mk)
+                used_models.append(
+                    {
+                        "model_key": mk,
+                        "weights_sha256": str(mrec.get("weights_sha256") or ""),
+                        "license_class": str(mrec.get("license_class") or "permissive"),
+                    }
+                )
+
+        used_weights = sorted(str(m["weights_sha256"]) for m in used_models if m.get("weights_sha256"))
         saved = await self.feature_store.commit_feature(
             unit_type="sequence",
             subject_id=chapter_id,
@@ -261,6 +287,11 @@ class SequenceExecutor:
             config=cfg,
             config_hash=cfg_hash,
             upstream=up_idems,
+            models=used_models,
+            provenance={
+                "stage_version": stage_version,
+                "weights_sha256": used_weights,
+            },
             run_meta={"job_id": job_id},
             stage_validator=runner.validate if hasattr(runner, "validate") else None,
             sequence_pages=seq_uids,

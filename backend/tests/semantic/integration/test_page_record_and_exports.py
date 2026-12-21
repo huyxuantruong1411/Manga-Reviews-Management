@@ -150,6 +150,11 @@ class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
         )
 
         # Published features: `txt.ocr` -> downstream `cin.pacing`
+        from backend.services.semantic.registry.stage_registry import get_stage_registry
+
+        reg = get_stage_registry()
+        ocr_ver = reg.get("txt.ocr").version
+        pacing_ver = reg.get("cin.pacing").version
         now = datetime.now(timezone.utc)
         self.ocr_fid = ObjectId()
         self.ocr_idem = "c" * 64
@@ -162,7 +167,7 @@ class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
                 "manga_id": self.manga_id,
                 "chapter_id": self.chap_id,
                 "stage_key": "txt.ocr",
-                "stage_version": "1.0.0",
+                "stage_version": ocr_ver,
                 "idempotency_key": self.ocr_idem,
                 "mode": "model",
                 "quality": {"raw_conf": 0.95, "conf_status": "uncalibrated", "qa_gate_tier": "T0_UNCALIBRATED"},
@@ -183,7 +188,7 @@ class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
                 "upstream": {},
                 "publish_state": "published",
                 "run": {"job_id": "job-demo-1"},
-                "provenance": {"stage_version": "1.0.0", "weights_sha256": []},
+                "provenance": {"stage_version": ocr_ver, "weights_sha256": []},
                 "produced_at": now,
             }
         )
@@ -210,7 +215,7 @@ class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
                 "manga_id": self.manga_id,
                 "chapter_id": self.chap_id,
                 "stage_key": "cin.pacing",
-                "stage_version": "1.0.0",
+                "stage_version": pacing_ver,
                 "idempotency_key": self.pacing_idem,
                 "mode": "proposed_formula",
                 "quality": {"raw_conf": 0.85, "conf_status": "heuristic", "qa_gate_tier": "T0_UNCALIBRATED"},
@@ -222,7 +227,7 @@ class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
                 "upstream": {"txt.ocr": self.ocr_idem, "bun.assemble": self.bundle_idem},
                 "publish_state": "published",
                 "run": {"job_id": "job-demo-1"},
-                "provenance": {"stage_version": "1.0.0", "weights_sha256": []},
+                "provenance": {"stage_version": pacing_ver, "weights_sha256": []},
                 "produced_at": now,
             }
         )
@@ -548,3 +553,87 @@ class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(legacy["total_bytes"], 2560)
                 self.assertEqual(legacy["source_label"], "legacy-auto-set")
                 self.assertEqual(legacy["manga_titles"], ["Test Manga"])
+
+    async def test_compact_export_omits_intermediate_bun_stages_and_preserves_bundle(self) -> None:
+        now = datetime.now(timezone.utc)
+        bun_fid = ObjectId()
+        await self.db.sf_features.insert_one(
+            {
+                "_id": bun_fid,
+                "unit_type": "page",
+                "subject_digest": self.sha,
+                "page_uid": self.page_uid,
+                "manga_id": self.manga_id,
+                "chapter_id": self.chap_id,
+                "stage_key": "bun.layout",
+                "stage_version": "1.0.0",
+                "idempotency_key": "e" * 64,
+                "mode": "model",
+                "quality": {"raw_conf": 0.9, "conf_status": "heuristic", "qa_gate_tier": "T0_UNCALIBRATED"},
+                "payload": {"panels": [{"panel_id": "p0"}]},
+                "vector_refs": [],
+                "artifact_refs": [],
+                "models": [],
+                "upstream": {},
+                "publish_state": "published",
+                "run": {"job_id": "job-demo-1"},
+                "provenance": {"stage_version": "1.0.0", "weights_sha256": []},
+                "produced_at": now,
+            }
+        )
+        await self.db.sf_feature_heads.insert_one(
+            {
+                "subject_type": "page",
+                "subject_id": self.page_uid,
+                "stage_key": "bun.layout",
+                "feature_id": bun_fid,
+                "idempotency_key": "e" * 64,
+                "version": 1,
+                "updated_at": now,
+            }
+        )
+
+        with (
+            patch("backend.routers.semantic.get_db_safe", return_value=self.db),
+            patch("backend.routers.semantic.minio_service", self.minio),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8000") as client:
+                r_cmp = await client.post(
+                    "/api/semantic/exports",
+                    json={"set_id": self.set_id, "format": "jsonl", "coords": "normalized", "compact": True},
+                )
+                self.assertEqual(r_cmp.status_code, 202)
+                cmp_doc = r_cmp.json()
+                self.assertTrue(cmp_doc["compact"])
+                self.assertTrue(cmp_doc["manifest"]["compact"])
+
+                r_dl_cmp = await client.get(f"/api/semantic/exports/{cmp_doc['export_id']}/download/records.jsonl")
+                rec_cmp = json.loads(r_dl_cmp.text.strip())
+                self.assertIsNotNone(rec_cmp["bundle"])
+                self.assertIn("txt.ocr", rec_cmp["features"])
+                self.assertIn("cin.pacing", rec_cmp["features"])
+                self.assertNotIn("bun.layout", rec_cmp["features"])
+
+                r_full = await client.post(
+                    "/api/semantic/exports",
+                    json={"set_id": self.set_id, "format": "jsonl", "coords": "normalized", "compact": False},
+                )
+                self.assertEqual(r_full.status_code, 202)
+                r_dl_full = await client.get(
+                    f"/api/semantic/exports/{r_full.json()['export_id']}/download/records.jsonl"
+                )
+                rec_full = json.loads(r_dl_full.text.strip())
+                self.assertIn("bun.layout", rec_full["features"])
+
+                # RD-09: compact strips raw keypoints + populates provenance.stage_versions; RD-11: DQ report persists
+                self.assertIn("stage_versions", rec_cmp["provenance"])
+                r_dq = await client.post(f"/api/semantic/exports/{cmp_doc['export_id']}/dq-report")
+                self.assertEqual(r_dq.status_code, 200)
+                dq_body = r_dq.json()
+                self.assertEqual(dq_body["schema"], "sf-dq-report/1")
+                self.assertEqual(dq_body["record_count"], 1)
+                self.assertIn("results", dq_body)
+                # Persisted on sf_exports.dq_report
+                r_get = await client.get(f"/api/semantic/exports/{cmp_doc['export_id']}")
+                self.assertEqual(r_get.status_code, 200)
+                self.assertIsNotNone(r_get.json().get("dq_report"))

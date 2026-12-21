@@ -115,6 +115,7 @@ class TestSeqReid(unittest.IsolatedAsyncioTestCase):
         async for item in runner.run([clean_unit], {}):
             res_clean = item
         gt = {"e1": "A", "e2": "B", "e3": "A", "e4": "B"}
+        assert isinstance(res_clean, UnitResult)
         bc = compute_bcubed(gt, res_clean.payload["entity_to_cluster"])
         self.assertGreaterEqual(bc["f1"], 0.95)
 
@@ -200,6 +201,7 @@ class TestSeqReid(unittest.IsolatedAsyncioTestCase):
         )
         dino_out = [r async for r in dino.run([u_d1, u_d2], {})]
         assert len(dino_out) == 2
+        assert isinstance(dino_out[0], UnitResult) and isinstance(dino_out[1], UnitResult)
         v1 = next(v.data for v in dino_out[0].vectors if v.slot == "panel:0")
         v2 = next(v.data for v in dino_out[1].vectors if v.slot == "panel:0")
 
@@ -326,3 +328,135 @@ class TestSeqReid(unittest.IsolatedAsyncioTestCase):
         assert isinstance(coref_res, UnitResult)
         self.assertEqual(coref_runner.validate(coref_res), [])
         self.assertGreaterEqual(coref_res.payload["resolved_count"], 1)
+
+    async def test_seq_reid_loads_dino_entity_vectors_and_keeps_face_body_separate(self) -> None:
+        from backend.services.semantic.stages.seq_reid import SeqReidStage
+        from backend.services.semantic.store.vector_store import InMemoryVectorStore, VectorRow
+
+        vstore = InMemoryVectorStore()
+        v_char_a = _norm([1.0, 0.0, 0.0, 0.0])
+        v_char_a2 = _norm([0.99, 0.05, 0.0, 0.0])
+        await vstore.upsert(
+            "sf_vec__vis_dino__v1",
+            [
+                VectorRow(
+                    vector_id="vid-d1-f",
+                    subject_type="page",
+                    page_uid="p1",
+                    manga_id="m1",
+                    chapter_id="c1",
+                    content_sha256="a" * 64,
+                    slot="entity:f1",
+                    idempotency_key="ik1",
+                    vector=v_char_a,
+                ),
+                VectorRow(
+                    vector_id="vid-d1-b",
+                    subject_type="page",
+                    page_uid="p1",
+                    manga_id="m1",
+                    chapter_id="c1",
+                    content_sha256="a" * 64,
+                    slot="entity:b1",
+                    idempotency_key="ik1",
+                    vector=v_char_a,
+                ),
+                VectorRow(
+                    vector_id="vid-d2-f",
+                    subject_type="page",
+                    page_uid="p2",
+                    manga_id="m1",
+                    chapter_id="c1",
+                    content_sha256="b" * 64,
+                    slot="entity:f2",
+                    idempotency_key="ik2",
+                    vector=v_char_a2,
+                ),
+            ],
+        )
+
+        unit = ExecutionUnit(
+            unit_id="chap-dino-reid",
+            chapter_id="chap-dino-reid",
+            inputs={
+                "bun.assemble": {
+                    "p1": {
+                        "bundle": {
+                            "entities": [
+                                {"entity_id": "f1", "kind": "face", "panel_id": "pan1", "bbox": [0.1, 0.1, 0.3, 0.3]},
+                                {"entity_id": "b1", "kind": "body", "panel_id": "pan2", "bbox": [0.1, 0.4, 0.5, 0.9]},
+                            ]
+                        }
+                    },
+                    "p2": {
+                        "bundle": {
+                            "entities": [
+                                {"entity_id": "f2", "kind": "face", "panel_id": "pan3", "bbox": [0.6, 0.1, 0.8, 0.3]},
+                            ]
+                        }
+                    },
+                },
+                "vis.dino": {
+                    "p1": {
+                        "_vector_refs": [
+                            {"table": "sf_vec__vis_dino__v1", "vector_id": "vid-d1-f", "slot": "entity:f1"},
+                            {"table": "sf_vec__vis_dino__v1", "vector_id": "vid-d1-b", "slot": "entity:b1"},
+                        ]
+                    },
+                    "p2": {
+                        "_vector_refs": [
+                            {"table": "sf_vec__vis_dino__v1", "vector_id": "vid-d2-f", "slot": "entity:f2"},
+                        ]
+                    },
+                },
+            },
+            context={"sequence_pages": [{"page_uid": "p1"}, {"page_uid": "p2"}]},
+        )
+        res = [r async for r in SeqReidStage().run([unit], {"vector_store": vstore})][0]
+        assert isinstance(res, UnitResult)
+        e2c = res.payload["entity_to_cluster"]
+        self.assertEqual(e2c["f1"], e2c["f2"])
+        self.assertNotEqual(e2c["f1"], e2c["b1"])
+        merged_cluster = next(c for c in res.payload["clusters"] if c["cluster_id"] == e2c["f1"])
+        self.assertEqual(len(merged_cluster["page_uids"]), 2)
+
+    async def test_seq_reid_disambiguates_duplicate_local_entity_ids_across_pages_with_zero_violations(self) -> None:
+        from backend.services.semantic.stages.seq_reid import SeqReidStage
+
+        v_a = _norm([1.0, 0.0, 0.0, 0.0])
+        v_b = _norm([0.0, 1.0, 0.0, 0.0])
+        # Realistic bun.layout IDs: BOTH page p1 and page p2 emit `face_0` and `face_1`!
+        unit = ExecutionUnit(
+            unit_id="chap-dup-local-ids",
+            chapter_id="chap-dup-local-ids",
+            inputs={
+                "bun.assemble": {
+                    "p1": {
+                        "bundle": {
+                            "entities": [
+                                {"entity_id": "face_0", "kind": "face", "panel_id": "p0", "embedding": v_a},
+                                {"entity_id": "face_1", "kind": "face", "panel_id": "p0", "embedding": v_b},
+                            ]
+                        }
+                    },
+                    "p2": {
+                        "bundle": {
+                            "entities": [
+                                {"entity_id": "face_0", "kind": "face", "panel_id": "p0", "embedding": v_b},
+                                {"entity_id": "face_1", "kind": "face", "panel_id": "p0", "embedding": v_a},
+                            ]
+                        }
+                    },
+                }
+            },
+            context={"sequence_pages": [{"page_uid": "p1"}, {"page_uid": "p2"}]},
+        )
+        reid = SeqReidStage()
+        res = [r async for r in reid.run([unit], {})][0]
+        assert isinstance(res, UnitResult)
+        self.assertEqual(res.payload["cannot_link_violations"], 0)
+        self.assertEqual(reid.validate(res), [])
+        e2c = res.payload["entity_to_cluster"]
+        self.assertEqual(e2c["p1:face_0"], e2c["p2:face_1"])
+        self.assertEqual(e2c["p1:face_1"], e2c["p2:face_0"])
+        self.assertNotEqual(e2c["p1:face_0"], e2c["p1:face_1"])
