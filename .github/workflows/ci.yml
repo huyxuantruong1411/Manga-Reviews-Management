@@ -263,6 +263,9 @@ jobs:
       - name: Run Biome Checks
         run: pnpm --dir frontend run check
 
+      - name: Run UI Debt Ratchet Guard
+        run: python3 scripts/ci/check_ui_debt.py
+
       - name: Run TypeScript Typecheck
         run: pnpm --dir frontend run typecheck
 

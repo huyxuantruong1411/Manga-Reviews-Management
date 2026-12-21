@@ -1,0 +1,19 @@
+{
+  "description": "UI debt ratchet baseline. Values may only go down. Update with `python scripts/ci/check_ui_debt.py --update`.",
+  "updated": "2026-12-21",
+  "metrics": {
+    "raw_button": 768,
+    "raw_input": 171,
+    "raw_select": 104,
+    "raw_img": 55,
+    "legacy_token_class": 4813,
+    "raw_palette_class": 2295,
+    "tiny_text": 783,
+    "hex_literal": 165,
+    "inline_style": 89,
+    "arbitrary_z_index": 22,
+    "spinner": 119,
+    "native_dialog": 1,
+    "max_file_lines": 6383
+  }
+}

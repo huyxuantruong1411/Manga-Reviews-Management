@@ -1,23 +1,34 @@
+export const CHART_PALETTE = [
+	"var(--chart-1)",
+	"var(--chart-2)",
+	"var(--chart-3)",
+	"var(--chart-4)",
+	"var(--chart-5)",
+	"var(--chart-6)",
+	"var(--chart-7)",
+	"var(--chart-8)",
+] as const;
+
 export const CHART_TOOLTIP_PROPS = {
 	wrapperStyle: {
 		zIndex: 50,
 		pointerEvents: "none" as const,
 	},
 	contentStyle: {
-		backgroundColor: "var(--bg-card)",
-		borderColor: "var(--border-primary)",
-		color: "var(--text-primary)",
-		borderRadius: "14px",
+		backgroundColor: "var(--popover)",
+		borderColor: "var(--border)",
+		color: "var(--popover-foreground)",
+		borderRadius: "12px",
 		fontSize: "12px",
 		padding: "10px 14px",
 		boxShadow: "0 12px 28px -6px rgba(0, 0, 0, 0.35)",
 	},
 	itemStyle: {
-		color: "var(--text-primary)",
+		color: "var(--popover-foreground)",
 		fontWeight: 600,
 	},
 	labelStyle: {
-		color: "var(--text-secondary)",
+		color: "var(--muted-foreground)",
 		fontWeight: 700,
 		marginBottom: "4px",
 	},

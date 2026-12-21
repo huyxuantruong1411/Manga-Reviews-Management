@@ -1,0 +1,28 @@
+import { cn } from "cn";
+import type React from "react";
+import { PageHeader, type PageHeaderProps } from "@/components/ui/PageHeader";
+
+export interface PageShellProps extends PageHeaderProps {
+	density?: "comfortable" | "compact";
+	maxWidthClass?: string;
+	children: React.ReactNode;
+}
+
+export const PageShell: React.FC<PageShellProps> = ({
+	density = "comfortable",
+	maxWidthClass = "max-w-[1600px]",
+	children,
+	className,
+	...headerProps
+}) => {
+	return (
+		<div
+			data-slot="page-shell"
+			data-density={density}
+			className={cn("mx-auto w-full space-y-6", maxWidthClass, className)}
+		>
+			<PageHeader {...headerProps} />
+			{children}
+		</div>
+	);
+};

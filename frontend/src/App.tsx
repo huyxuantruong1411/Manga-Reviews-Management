@@ -1,8 +1,19 @@
 import { MotionConfig } from "motion/react";
 import type React from "react";
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import ErrorBoundary from "./components/common/ErrorBoundary";
 import Layout from "./components/layout/Layout";
+import {
+	DefaultPageSkeleton,
+	ReaderPageSkeleton,
+} from "./components/loading/PageSkeletons";
+import { ActivityProvider } from "./hooks/useActivityTracker";
+import { AlertProvider } from "./hooks/useAlert";
+import { ConfirmProvider } from "./hooks/useConfirm";
+import { DownloadProvider } from "./hooks/useDownload";
 
 const MangaListPage = lazy(() => import("./pages/MangaListPage"));
 const MangaDetailPage = lazy(() => import("./pages/MangaDetailPage"));
@@ -22,17 +33,9 @@ const TranslationStudioPage = lazy(
 );
 const DataLakePoolPage = lazy(() => import("./pages/DataLakePoolPage"));
 const SemanticLabPage = lazy(() => import("./pages/SemanticLabPage"));
-
-import { TooltipProvider } from "@/components/ui/tooltip";
-import ErrorBoundary from "./components/common/ErrorBoundary";
-import {
-	DefaultPageSkeleton,
-	ReaderPageSkeleton,
-} from "./components/loading/PageSkeletons";
-import { ActivityProvider } from "./hooks/useActivityTracker";
-import { AlertProvider } from "./hooks/useAlert";
-import { ConfirmProvider } from "./hooks/useConfirm";
-import { DownloadProvider } from "./hooks/useDownload";
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const DesignSystemPage = lazy(() => import("./pages/DesignSystemPage"));
+const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
 export const App: React.FC = () => {
 	return (
@@ -63,12 +66,18 @@ export const App: React.FC = () => {
 														element={<MangaDetailPage />}
 													/>
 													<Route
+														path="manga/:id/:tab"
+														element={<MangaDetailPage />}
+													/>
+													<Route
 														path="panel-words-detector"
 														element={<PanelWordsDetectorPage />}
 													/>
 													<Route
 														path="panels"
-														element={<PanelWordsDetectorPage />}
+														element={
+															<Navigate to="/panel-words-detector" replace />
+														}
 													/>
 													<Route path="analytics" element={<AnalyticsPage />} />
 													<Route
@@ -93,14 +102,17 @@ export const App: React.FC = () => {
 														path="audit-logs"
 														element={<AuditLogsPage />}
 													/>
-													<Route path="audit" element={<AuditLogsPage />} />
+													<Route
+														path="audit"
+														element={<Navigate to="/audit-logs" replace />}
+													/>
 													<Route
 														path="translation"
 														element={<TranslationStudioPage />}
 													/>
 													<Route
 														path="studio"
-														element={<TranslationStudioPage />}
+														element={<Navigate to="/translation" replace />}
 													/>
 													<Route
 														path="datalake-pool"
@@ -108,26 +120,22 @@ export const App: React.FC = () => {
 													/>
 													<Route
 														path="reader-pool"
-														element={<DataLakePoolPage />}
+														element={<Navigate to="/datalake-pool" replace />}
 													/>
 													<Route
 														path="semantic-lab"
 														element={<SemanticLabPage />}
 													/>
+													<Route path="settings" element={<SettingsPage />} />
 													<Route
-														path="*"
-														element={
-															<div className="p-8 text-center space-y-4">
-																<h1>Không tìm thấy trang</h1>
-																<Link to="/" className="underline">
-																	Về thư viện manga
-																</Link>
-															</div>
-														}
+														path="design-system"
+														element={<DesignSystemPage />}
 													/>
+													<Route path="*" element={<NotFoundPage />} />
 												</Route>
 											</Routes>
 										</Suspense>
+										<Toaster position="bottom-right" richColors closeButton />
 									</ErrorBoundary>
 								</ActivityProvider>
 							</TooltipProvider>

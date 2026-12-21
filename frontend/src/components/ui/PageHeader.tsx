@@ -1,10 +1,11 @@
 import { cn } from "cn";
 import type React from "react";
 
-interface PageHeaderProps {
+export interface PageHeaderProps {
 	icon?: React.ReactNode;
 	title: string;
 	description?: string;
+	eyebrow?: string;
 	badges?: React.ReactNode;
 	actions?: React.ReactNode;
 	className?: string;
@@ -14,39 +15,46 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 	icon,
 	title,
 	description,
+	eyebrow,
 	badges,
 	actions,
 	className,
 }) => {
 	return (
 		<div
+			data-slot="page-header"
 			className={cn(
-				"flex flex-col gap-4 border-b border-[var(--border-primary)] pb-5 sm:flex-row sm:items-center sm:justify-between",
+				"flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-center sm:justify-between",
 				className,
 			)}
 		>
-			<div className="flex items-start gap-3.5 min-w-0">
+			<div className="flex min-w-0 items-start gap-3.5">
 				{icon && (
-					<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] text-white shadow-sm">
+					<div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
 						{icon}
 					</div>
 				)}
 				<div className="min-w-0 space-y-1">
+					{eyebrow && (
+						<p className="text-xs font-semibold tracking-wider text-primary uppercase">
+							{eyebrow}
+						</p>
+					)}
 					<div className="flex flex-wrap items-center gap-2.5">
-						<h1 className="font-spartan text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
+						<h1 className="font-heading text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
 							{title}
 						</h1>
 						{badges}
 					</div>
 					{description && (
-						<p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+						<p className="text-sm leading-relaxed text-muted-foreground">
 							{description}
 						</p>
 					)}
 				</div>
 			</div>
 			{actions && (
-				<div className="flex flex-wrap items-center gap-2.5 shrink-0">
+				<div className="flex shrink-0 flex-wrap items-center gap-2.5">
 					{actions}
 				</div>
 			)}

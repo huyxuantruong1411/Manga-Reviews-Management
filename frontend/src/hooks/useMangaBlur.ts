@@ -36,8 +36,13 @@ const getTagsCached = async (): Promise<Tag[]> => {
 	if (tagsCache) return tagsCache;
 	if (!tagsPromise) {
 		tagsPromise = client.get("/api/tags/").then((res) => {
-			tagsCache = res.data;
-			return res.data;
+			const normalized = Array.isArray(res.data)
+				? (res.data as Tag[])
+				: Array.isArray(res.data?.items)
+					? (res.data.items as Tag[])
+					: [];
+			tagsCache = normalized;
+			return normalized;
 		});
 	}
 	return tagsPromise;

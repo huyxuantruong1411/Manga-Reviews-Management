@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from "motion/react";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { MOTION_SPRING } from "@/components/motion/MotionPrimitives";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import {
 	subscribeTaskNotification,
 	type TaskNotificationPayload,
@@ -25,7 +27,7 @@ export const SteamNotification: React.FC = () => {
 		if (!activeNotification) return;
 
 		const startTime = Date.now();
-		const duration = 6500; // 6.5s display time
+		const duration = 6500;
 
 		const interval = setInterval(() => {
 			const elapsed = Date.now() - startTime;
@@ -49,53 +51,53 @@ export const SteamNotification: React.FC = () => {
 					animate={{ opacity: 1, y: 0, scale: 1 }}
 					exit={{ opacity: 0, y: 16, scale: 0.95 }}
 					transition={MOTION_SPRING}
-					className="fixed bottom-6 right-6 z-[300] max-w-sm w-[calc(100%-3rem)] sm:w-full pointer-events-auto"
+					className="pointer-events-auto fixed right-6 bottom-6 z-toast w-[calc(100%-3rem)] max-w-sm sm:w-full"
 				>
-					<div className="relative overflow-hidden rounded-2xl bg-[#171a21]/95 border border-[#3a4454] shadow-[0_12px_36px_rgba(0,0,0,0.65)] backdrop-blur-md p-4 text-zinc-100 flex items-start gap-3.5 group">
-						{/* Steam-Style Left Accent Bar */}
-						<div className="absolute top-0 left-0 bottom-0 w-1 bg-gradient-to-b from-amber-400 via-orange-500 to-amber-600 shadow-[0_0_12px_rgba(245,158,11,0.6)]" />
+					<div className="group relative flex items-start gap-3.5 overflow-hidden rounded-2xl border border-border bg-popover/95 p-4 text-popover-foreground shadow-2xl backdrop-blur-md">
+						{/* Left Accent Bar */}
+						<div className="absolute inset-y-0 left-0 w-1 bg-primary" />
 
-						{/* Achievement / Task Icon */}
-						<div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/10 border border-amber-500/40 flex items-center justify-center shrink-0 shadow-inner mt-0.5">
+						{/* Icon */}
+						<div className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/15 text-primary">
 							{activeNotification.type === "success" ? (
-								<CheckCircle2 size={22} className="text-amber-400" />
+								<CheckCircle2 className="size-5" />
 							) : (
-								<Sparkles size={22} className="text-amber-400 animate-pulse" />
+								<Sparkles className="size-5 animate-pulse" />
 							)}
 						</div>
 
-						{/* Body Content */}
-						<div className="flex-1 min-w-0 pr-4">
-							<div className="flex items-center gap-1.5 text-[10px] font-extrabold tracking-wider uppercase text-amber-400 font-mono">
-								<Zap size={11} />
+						{/* Body */}
+						<div className="min-w-0 flex-1 pr-2">
+							<div className="flex items-center gap-1.5 font-mono text-2xs font-bold tracking-wider text-primary uppercase">
+								<Zap className="size-3" />
 								<span>{activeNotification.badge || "HỆ THỐNG HOÀN TẤT"}</span>
 							</div>
-							<h4 className="text-xs font-black text-white truncate mt-0.5 font-spartan">
+							<h4 className="mt-0.5 truncate font-heading text-sm font-bold text-foreground">
 								{activeNotification.title}
 							</h4>
-							<p className="text-[11px] text-zinc-300 mt-1 leading-relaxed line-clamp-2">
+							<p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
 								{activeNotification.message}
 							</p>
 						</div>
 
-						{/* Close Button */}
-						<button
+						{/* Close */}
+						<Button
 							type="button"
+							variant="ghost"
+							size="icon-xs"
 							aria-label="Đóng thông báo"
 							onClick={() => setActiveNotification(null)}
-							className="text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer p-1"
 							title="Đóng thông báo"
+							className="text-muted-foreground hover:text-foreground"
 						>
-							<X size={14} />
-						</button>
+							<X className="size-3.5" />
+						</Button>
 
-						{/* Auto Dismiss Progress Bar */}
-						<div className="absolute bottom-0 left-0 right-0 h-1 bg-zinc-800">
-							<div
-								className="h-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all duration-75 ease-linear"
-								style={{ width: `${progress}%` }}
-							/>
-						</div>
+						{/* Auto Dismiss Progress */}
+						<Progress
+							value={progress}
+							className="absolute inset-x-0 bottom-0 h-1 rounded-none bg-muted"
+						/>
 					</div>
 				</motion.div>
 			)}

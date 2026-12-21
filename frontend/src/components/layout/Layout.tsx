@@ -1,54 +1,60 @@
+import { cn } from "cn";
 import {
-	BarChart3,
 	BookOpen,
-	Compass,
-	Database,
-	DownloadCloud,
-	History,
-	Info,
-	Languages,
 	Menu,
-	Microscope,
 	PanelLeftClose,
 	PanelLeftOpen,
-	RefreshCw,
-	Save,
-	ScanSearch,
+	Search,
 	Settings,
-	Tag,
-	Wrench,
-	X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import type React from "react";
-import { Suspense, useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import React, {
+	Suspense,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { checkSemanticEnabled } from "@/api/semantic";
+import { LiveActivityDrawer } from "@/components/activity/LiveActivityDrawer";
+import { LiveActivityPill } from "@/components/activity/LiveActivityPill";
+import { CommandPalette } from "@/components/layout/CommandPalette";
+import { GlobalSettingsDialog } from "@/components/layout/GlobalSettingsDialog";
+import { DefaultPageSkeleton } from "@/components/loading/PageSkeletons";
 import {
-	CollapsiblePanel,
 	MOTION_EASE,
-	ModalMotion,
 	PageTransition,
 } from "@/components/motion/MotionPrimitives";
-import client from "../../api/client";
-import { checkSemanticEnabled, semanticApi } from "../../api/semantic";
-import { useAlert } from "../../hooks/useAlert";
-import { type BlurSettings, useMangaBlur } from "../../hooks/useMangaBlur";
-import { requestDesktopNotificationPermission } from "../../services/notificationService";
-import { LiveActivityDrawer } from "../activity/LiveActivityDrawer";
-import { LiveActivityPill } from "../activity/LiveActivityPill";
-import { DefaultPageSkeleton } from "../loading/PageSkeletons";
+import { Badge } from "@/components/ui/badge";
 import {
-	readStoredHintsEnabled,
-	writeStoredHintsEnabled,
-} from "../semantic/guide/useSemanticGuide";
-import DownloadWidget from "../ui/DownloadWidget";
-import { GroupedTagSelector } from "../ui/GroupedTagSelector";
-import { ScrollToTopButton } from "../ui/ScrollToTopButton";
-import { SteamNotification } from "../ui/SteamNotification";
-import ThemeToggle from "../ui/ThemeToggle";
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbLink,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { Button } from "@/components/ui/button";
+import DownloadWidget from "@/components/ui/DownloadWidget";
+import { Kbd } from "@/components/ui/kbd";
+import { ScrollToTopButton } from "@/components/ui/ScrollToTopButton";
+import { SteamNotification } from "@/components/ui/SteamNotification";
+import { Separator } from "@/components/ui/separator";
+import ThemeToggle from "@/components/ui/ThemeToggle";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { getVisibleNavGroups, resolveRouteMeta } from "@/config/navigation";
+import { useDownload } from "@/hooks/useDownload";
+import { requestDesktopNotificationPermission } from "@/services/notificationService";
 
 export const Layout: React.FC = () => {
 	const location = useLocation();
+	const { activeTasksCount } = useDownload();
+
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
 	const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
 		try {
@@ -57,7 +63,11 @@ export const Layout: React.FC = () => {
 			return false;
 		}
 	});
-	const toggleSidebarCollapsed = () => {
+	const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+	const [commandOpen, setCommandOpen] = useState(false);
+	const [semanticEnabled, setSemanticEnabled] = useState(false);
+
+	const toggleSidebarCollapsed = useCallback(() => {
 		setSidebarCollapsed((prev) => {
 			const next = !prev;
 			try {
@@ -67,36 +77,7 @@ export const Layout: React.FC = () => {
 			}
 			return next;
 		});
-	};
-	const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-	const [semanticEnabled, setSemanticEnabled] = useState(false);
-	const [semanticDraftEnabled, setSemanticDraftEnabled] = useState<
-		boolean | null
-	>(null);
-	const [semanticGuideDraft, setSemanticGuideDraft] = useState<boolean>(() =>
-		readStoredHintsEnabled(),
-	);
-	const [basePath, setBasePath] = useState("");
-	const [savingSettings, setSavingSettings] = useState(false);
-	const { showAlert } = useAlert();
-
-	const {
-		settings: blurSettings,
-		updateSettings,
-		tags: allTags,
-	} = useMangaBlur();
-	const [tempBlurSettings, setTempBlurSettings] = useState<BlurSettings | null>(
-		null,
-	);
-
-	const fetchBasePath = async () => {
-		try {
-			const res = await client.get("/api/downloads/base-path");
-			setBasePath(res.data.base_path || "");
-		} catch (err) {
-			console.error("Failed to fetch base path:", err);
-		}
-	};
+	}, []);
 
 	useEffect(() => {
 		void requestDesktopNotificationPermission();
@@ -109,236 +90,217 @@ export const Layout: React.FC = () => {
 			window.removeEventListener("semantic:config-changed", onConfigChanged);
 	}, []);
 
+	// Close mobile drawer on route change
+	const pathname = location.pathname;
 	useEffect(() => {
-		if (isSettingsOpen) {
-			fetchBasePath();
-			setTempBlurSettings(blurSettings);
-			setSemanticGuideDraft(readStoredHintsEnabled());
-			semanticApi
-				.getGuiSettings()
-				.then((cfg) => setSemanticDraftEnabled(cfg.enabled))
-				.catch(() => setSemanticDraftEnabled(null));
+		if (pathname) {
+			setMobileNavOpen(false);
 		}
-	}, [isSettingsOpen]);
+	}, [pathname]);
 
-	const handleSettingsPathChange = (val: string) => {
-		// Keystroke validation
-		let cleaned = val.replace(/[*?"<>|]/g, "");
-		if (/^[A-Za-z]:/.test(cleaned)) {
-			const drive = cleaned.slice(0, 2);
-			const rest = cleaned.slice(2).replace(/:/g, "");
-			cleaned = drive + rest;
-		} else {
-			cleaned = cleaned.replace(/:/g, "");
-		}
-		setBasePath(cleaned);
-	};
+	const navGroups = useMemo(
+		() => getVisibleNavGroups(semanticEnabled),
+		[semanticEnabled],
+	);
 
-	const handleSaveSettings = async (e: React.FormEvent) => {
-		e.preventDefault();
-		if (!basePath.trim()) {
-			showAlert({
-				title: "Validation Error",
-				message: "Base path cannot be empty",
-				type: "warning",
-			});
-			return;
-		}
-		try {
-			setSavingSettings(true);
-			await client.put("/api/downloads/base-path", {
-				base_path: basePath.trim(),
-			});
+	const routeMeta = useMemo(
+		() => resolveRouteMeta(location.pathname),
+		[location.pathname],
+	);
 
-			if (
-				semanticDraftEnabled !== null &&
-				semanticDraftEnabled !== semanticEnabled
-			) {
-				await semanticApi.updateGuiSettings({
-					enabled: semanticDraftEnabled,
-					persist_to_env: true,
-				});
-				setSemanticEnabled(semanticDraftEnabled);
-			}
-
-			writeStoredHintsEnabled(semanticGuideDraft);
-
-			if (tempBlurSettings) {
-				updateSettings(tempBlurSettings);
-			}
-
-			showAlert({
-				title: "Settings Saved",
-				message: "Global settings updated successfully!",
-				type: "success",
-			});
-			setIsSettingsOpen(false);
-		} catch (err: any) {
-			console.error("Failed to save base path settings:", err);
-			const errMsg =
-				err.response?.data?.detail || "Failed to update base path settings.";
-			showAlert({
-				title: "Save Failed",
-				message: errMsg,
-				type: "error",
-			});
-		} finally {
-			setSavingSettings(false);
-		}
-	};
+	useEffect(() => {
+		document.title = `${routeMeta.title} · Manga Reviews Manager`;
+	}, [routeMeta.title]);
 
 	return (
-		<div className="flex min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)]">
+		<div className="flex min-h-screen bg-background text-foreground">
+			{/* Keyboard Skip Link */}
+			<a
+				href="#main-content"
+				className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-modal focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-lg"
+			>
+				Chuyển tới nội dung chính
+			</a>
+
+			{/* Mobile backdrop */}
 			<AnimatePresence>
 				{mobileNavOpen && (
-					<motion.button
-						type="button"
-						aria-label="Đóng menu"
+					<motion.div
+						role="presentation"
 						initial={{ opacity: 0 }}
 						animate={{ opacity: 1 }}
 						exit={{ opacity: 0 }}
 						transition={{ duration: 0.16, ease: MOTION_EASE }}
 						onClick={() => setMobileNavOpen(false)}
-						className="fixed inset-0 z-30 bg-black/60 backdrop-blur-[2px] md:hidden"
+						className="fixed inset-0 z-dropdown bg-black/60 backdrop-blur-[2px] md:hidden"
 					/>
 				)}
 			</AnimatePresence>
-			{/* Sidebar */}
+
+			{/* Grouped Collapsible Sidebar */}
 			<aside
 				id="main-navigation"
-				className={`w-64 ${sidebarCollapsed ? "md:w-[72px]" : "md:w-64"} bg-[var(--bg-card)] border-r border-[var(--border-primary)] flex flex-col fixed h-full z-40 transition-all duration-200 md:translate-x-0 md:visible ${mobileNavOpen ? "translate-x-0 visible" : "-translate-x-full invisible"}`}
+				className={cn(
+					"fixed z-overlay flex h-full w-64 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-all duration-200 md:visible md:translate-x-0",
+					sidebarCollapsed ? "md:w-[72px]" : "md:w-64",
+					mobileNavOpen
+						? "visible translate-x-0"
+						: "invisible -translate-x-full",
+				)}
 			>
-				{/* Brand */}
+				{/* Brand Header */}
 				<div
-					className={`p-6 ${sidebarCollapsed ? "md:px-0 md:justify-center" : ""} border-b border-[var(--border-primary)] flex items-center space-x-3 ${sidebarCollapsed ? "md:space-x-0" : ""}`}
+					className={cn(
+						"flex h-16 shrink-0 items-center border-b border-sidebar-border px-5",
+						sidebarCollapsed && "md:justify-center md:px-0",
+					)}
 				>
-					<BookOpen className="text-[var(--brand-orange)] shrink-0" size={28} />
-					<span
-						className={`font-spartan text-xl font-bold tracking-tight ${sidebarCollapsed ? "md:hidden" : ""}`}
+					<Link
+						to="/"
+						className="flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
 					>
-						Manga<span className="text-[var(--brand-orange)]">List</span>
-					</span>
+						<div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-brand-orange to-brand-coral text-white shadow-sm">
+							<BookOpen className="size-5" aria-hidden="true" />
+						</div>
+						<div className={cn("min-w-0", sidebarCollapsed && "md:hidden")}>
+							<span className="block font-heading text-xl leading-none font-extrabold tracking-tight text-sidebar-foreground">
+								Manga<span className="text-primary">List</span>
+							</span>
+							<span className="mt-0.5 block text-xs font-medium text-muted-foreground">
+								Reviews & Vision
+							</span>
+						</div>
+					</Link>
 				</div>
 
-				{/* Navigation */}
+				{/* Grouped Navigation */}
 				<nav
 					aria-label="Điều hướng chính"
-					onClick={() => setMobileNavOpen(false)}
-					className={`flex-1 p-4 ${sidebarCollapsed ? "md:px-2" : ""} space-y-2 overflow-y-auto`}
+					className={cn(
+						"flex-1 space-y-5 overflow-y-auto px-3 py-4",
+						sidebarCollapsed && "md:space-y-2 md:px-2",
+					)}
 				>
-					{[
-						{
-							to: "/",
-							label: "Manga Library",
-							icon: <Compass size={20} className="shrink-0" />,
-						},
-						{
-							to: "/panel-words-detector",
-							label: "Panel Words Detector",
-							icon: <ScanSearch size={20} className="shrink-0" />,
-						},
-						{
-							to: "/translation",
-							label: "Translation Studio",
-							icon: <Languages size={20} className="shrink-0" />,
-						},
-						...(semanticEnabled
-							? [
-									{
-										to: "/semantic-lab",
-										label: "Phòng đặc trưng",
-										icon: <Microscope size={20} className="shrink-0" />,
-									},
-								]
-							: []),
-						{
-							to: "/analytics",
-							label: "Analytics",
-							icon: <BarChart3 size={20} className="shrink-0" />,
-						},
-						{
-							to: "/tags",
-							label: "Manage Tags",
-							icon: <Tag size={20} className="shrink-0" />,
-						},
-						{
-							to: "/tools",
-							label: "Image Tools",
-							icon: <Wrench size={20} className="shrink-0" />,
-						},
-						{
-							to: "/downloads",
-							label: "Downloads",
-							icon: <DownloadCloud size={20} className="shrink-0" />,
-						},
-						{
-							to: "/sync",
-							label: "Sync Manager",
-							icon: <RefreshCw size={20} className="shrink-0" />,
-						},
-						{
-							to: "/datalake-pool",
-							label: "Storage Pool (ETL)",
-							icon: <Database size={20} className="shrink-0" />,
-						},
-						{
-							to: "/audit-logs",
-							label: "Audit Logs",
-							icon: <History size={20} className="shrink-0" />,
-						},
-					].map((item) => (
-						<NavLink
-							key={item.to}
-							to={item.to}
-							title={sidebarCollapsed ? item.label : undefined}
-							aria-label={item.label}
-							className={({ isActive }) =>
-								`flex items-center space-x-3 px-4 py-3 rounded-lg font-medium transition-colors ${
-									sidebarCollapsed
-										? "md:justify-center md:space-x-0 md:px-0"
-										: ""
-								} ${
-									isActive
-										? "bg-[var(--brand-orange)] text-white"
-										: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-								}`
-							}
-						>
-							{item.icon}
-							<span className={sidebarCollapsed ? "md:hidden" : undefined}>
-								{item.label}
-							</span>
-						</NavLink>
+					{navGroups.map((group, groupIdx) => (
+						<div key={group.id} className="space-y-1">
+							{groupIdx > 0 && sidebarCollapsed && (
+								<Separator className="my-2 hidden bg-sidebar-border md:block" />
+							)}
+							<p
+								className={cn(
+									"px-3.5 pb-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase",
+									sidebarCollapsed && "md:hidden",
+								)}
+							>
+								{group.label}
+							</p>
+							{group.items.map((item) => {
+								const Icon = item.icon;
+								const badgeCount =
+									item.badgeKey === "downloads" ? activeTasksCount : 0;
+
+								const linkNode = (
+									<NavLink
+										key={item.id}
+										to={item.to}
+										end={item.end}
+										aria-label={item.label}
+										onClick={() => setMobileNavOpen(false)}
+										className={({ isActive }) =>
+											cn(
+												"group relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] leading-snug font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+												sidebarCollapsed && "md:justify-center md:px-0",
+												isActive
+													? "bg-primary/12 text-primary font-semibold before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r-full before:bg-primary"
+													: "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+											)
+										}
+									>
+										<Icon className="size-5 shrink-0" aria-hidden="true" />
+										<span
+											className={cn(
+												"min-w-0 flex-1 truncate",
+												sidebarCollapsed && "md:hidden",
+											)}
+										>
+											{item.label}
+										</span>
+										{badgeCount > 0 && (
+											<Badge
+												variant="secondary"
+												className={cn(
+													"h-5 px-1.5 font-mono text-2xs font-bold",
+													sidebarCollapsed &&
+														"md:absolute md:top-1 md:right-1 md:h-4 md:min-w-4 md:px-1",
+												)}
+											>
+												{badgeCount}
+											</Badge>
+										)}
+									</NavLink>
+								);
+
+								if (!sidebarCollapsed) {
+									return linkNode;
+								}
+
+								return (
+									<Tooltip key={item.id}>
+										<TooltipTrigger asChild>{linkNode}</TooltipTrigger>
+										<TooltipContent side="right" className="hidden md:block">
+											{item.label}
+										</TooltipContent>
+									</Tooltip>
+								);
+							})}
+						</div>
 					))}
 				</nav>
 
-				{/* Footer */}
+				{/* Sidebar Footer */}
 				<div
-					className={`p-4 border-t border-[var(--border-primary)] text-xs text-[var(--text-secondary)] text-center ${sidebarCollapsed ? "md:hidden" : ""}`}
+					className={cn(
+						"border-t border-sidebar-border px-4 py-3 text-xs text-muted-foreground",
+						sidebarCollapsed && "md:hidden",
+					)}
 				>
-					Manga Reviews Manager v1.0
+					<div className="flex items-center justify-between gap-2">
+						<span className="truncate font-medium">Manga Reviews Manager</span>
+						<span className="flex items-center gap-1 shrink-0">
+							<Kbd>Ctrl</Kbd>
+							<Kbd>K</Kbd>
+						</span>
+					</div>
 				</div>
 			</aside>
 
-			{/* Main Content Area */}
+			{/* Main Column */}
 			<div
-				className={`flex-1 min-w-0 flex flex-col transition-[margin] duration-200 ${sidebarCollapsed ? "md:ml-[72px]" : "md:ml-64"} min-h-screen`}
+				className={cn(
+					"flex min-h-screen min-w-0 flex-1 flex-col transition-[margin] duration-200",
+					sidebarCollapsed ? "md:ml-[72px]" : "md:ml-64",
+				)}
 			>
-				{/* Header */}
-				<header className="h-16 bg-[var(--bg-card)] border-b border-[var(--border-primary)] px-2.5 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-20">
-					<div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-						<button
+				{/* Dynamic Context Header */}
+				<header className="sticky top-0 z-sticky flex h-16 items-center justify-between gap-2 border-b border-border bg-card/90 px-3 backdrop-blur-md sm:px-5">
+					<div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
+						<Button
 							type="button"
+							variant="ghost"
+							size="icon"
 							aria-label="Mở menu"
 							aria-controls="main-navigation"
 							aria-expanded={mobileNavOpen}
-							onClick={() => setMobileNavOpen(!mobileNavOpen)}
-							className="p-2 md:hidden"
+							onClick={() => setMobileNavOpen((prev) => !prev)}
+							className="size-9 shrink-0 rounded-xl md:hidden"
 						>
-							<Menu size={22} />
-						</button>
-						<button
+							<Menu className="size-5" />
+						</Button>
+
+						<Button
 							type="button"
+							variant="ghost"
+							size="icon"
 							aria-label={
 								sidebarCollapsed
 									? "Mở rộng thanh điều hướng"
@@ -352,42 +314,97 @@ export const Layout: React.FC = () => {
 									: "Thu gọn thanh điều hướng"
 							}
 							onClick={toggleSidebarCollapsed}
-							className="hidden md:inline-flex items-center justify-center p-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+							className="hidden size-9 shrink-0 rounded-xl text-muted-foreground hover:text-foreground md:inline-flex"
 						>
 							{sidebarCollapsed ? (
-								<PanelLeftOpen size={20} />
+								<PanelLeftOpen className="size-5" />
 							) : (
-								<PanelLeftClose size={20} />
+								<PanelLeftClose className="size-5" />
 							)}
-						</button>
-						<h2 className="font-spartan text-base sm:text-lg font-semibold tracking-tight text-[var(--text-primary)] truncate">
-							Dashboard
-						</h2>
-					</div>
-					<div className="flex items-center gap-1 sm:gap-3 shrink-0">
-						<LiveActivityPill />
-						<ThemeToggle />
-						<button
-							onClick={() => setIsSettingsOpen(true)}
-							title="Global Settings"
-							className="p-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors flex items-center justify-center cursor-pointer"
-						>
-							<Settings size={20} />
-						</button>
-						<div className="hidden sm:block h-8 w-px bg-[var(--border-primary)]" />
-						<div className="flex items-center space-x-2">
-							<div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] flex items-center justify-center text-white font-bold text-sm">
-								ME
-							</div>
-							<span className="text-sm font-semibold text-[var(--text-primary)] hidden md:inline">
-								Admin
+						</Button>
+
+						{/* Breadcrumb (sm+) and compact current title (mobile) */}
+						<div className="min-w-0 flex-1">
+							<Breadcrumb className="hidden sm:block">
+								<BreadcrumbList className="flex-nowrap text-sm">
+									{routeMeta.breadcrumbs.map((crumb, idx) => {
+										const isLast = idx === routeMeta.breadcrumbs.length - 1;
+										return (
+											<React.Fragment
+												key={`${crumb.to ?? "current"}-${crumb.label}`}
+											>
+												{idx > 0 && <BreadcrumbSeparator />}
+												<BreadcrumbItem className="min-w-0">
+													{isLast ? (
+														<BreadcrumbPage className="truncate font-heading text-base font-bold text-foreground sm:text-lg">
+															{crumb.label}
+														</BreadcrumbPage>
+													) : crumb.to ? (
+														<BreadcrumbLink asChild>
+															<Link
+																to={crumb.to}
+																className="truncate font-medium"
+															>
+																{crumb.label}
+															</Link>
+														</BreadcrumbLink>
+													) : (
+														<span className="truncate font-medium text-muted-foreground">
+															{crumb.label}
+														</span>
+													)}
+												</BreadcrumbItem>
+											</React.Fragment>
+										);
+									})}
+								</BreadcrumbList>
+							</Breadcrumb>
+							<span className="block truncate font-heading text-base font-bold text-foreground sm:hidden">
+								{routeMeta.title}
 							</span>
 						</div>
 					</div>
+
+					{/* Right Utility Cluster */}
+					<div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+						{/* Command Palette Trigger */}
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							aria-label="Tìm kiếm và lệnh nhanh (Ctrl+K)"
+							onClick={() => setCommandOpen(true)}
+							className="h-9 gap-2 rounded-xl bg-muted/40 px-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground lg:min-w-[240px] lg:justify-between lg:px-3"
+						>
+							<span className="flex items-center gap-2">
+								<Search className="size-4 shrink-0" aria-hidden="true" />
+								<span className="hidden lg:inline">Tìm nhanh...</span>
+							</span>
+							<span className="hidden items-center gap-1 lg:inline-flex">
+								<Kbd>Ctrl</Kbd>
+								<Kbd>K</Kbd>
+							</span>
+						</Button>
+
+						<LiveActivityPill />
+						<ThemeToggle />
+
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							onClick={() => setIsSettingsOpen(true)}
+							aria-label="Global Settings"
+							title="Global Settings"
+							className="size-9 rounded-xl text-muted-foreground hover:text-foreground"
+						>
+							<Settings className="size-5" />
+						</Button>
+					</div>
 				</header>
 
-				{/* Page View */}
-				<main className="flex-1 min-w-0 p-3 sm:p-4 lg:p-6">
+				{/* Page Content */}
+				<main id="main-content" className="min-w-0 flex-1 p-3 sm:p-5 lg:p-6">
 					<Suspense fallback={<DefaultPageSkeleton />}>
 						<PageTransition pageKey={location.pathname}>
 							<Outlet />
@@ -396,325 +413,22 @@ export const Layout: React.FC = () => {
 				</main>
 			</div>
 
-			{/* Settings Modal */}
-			<ModalMotion
-				isOpen={isSettingsOpen}
-				onClose={() => setIsSettingsOpen(false)}
-				ariaLabel="Global Settings"
-				maxWidthClass="max-w-md"
-				overlayClassName="z-[100]"
-			>
-				<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl w-full overflow-hidden flex flex-col shadow-2xl relative">
-					{/* Header */}
-					<div className="p-6 border-b border-[var(--border-primary)] flex justify-between items-center">
-						<h2 className="text-lg font-bold flex items-center space-x-2">
-							<Settings size={20} className="text-[var(--brand-orange)]" />
-							<span>Global Settings</span>
-						</h2>
-						<button
-							type="button"
-							aria-label="Đóng cài đặt"
-							onClick={() => setIsSettingsOpen(false)}
-							className="p-1.5 rounded-lg text-zinc-400 hover:text-[var(--text-primary)] hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-						>
-							<X size={18} />
-						</button>
-					</div>
+			{/* Command Palette (Ctrl+K) */}
+			<CommandPalette
+				open={commandOpen}
+				onOpenChange={setCommandOpen}
+				semanticEnabled={semanticEnabled}
+				onOpenQuickSettings={() => setIsSettingsOpen(true)}
+				onToggleSidebar={toggleSidebarCollapsed}
+			/>
 
-					{/* Form */}
-					<form onSubmit={handleSaveSettings}>
-						<div className="p-6 space-y-4 overflow-y-auto max-h-[60vh] border-b border-[var(--border-primary)]">
-							<div className="space-y-2">
-								<label className="block text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">
-									Default Download Base Path
-								</label>
-								<input
-									type="text"
-									value={basePath}
-									onChange={(e) => handleSettingsPathChange(e.target.value)}
-									placeholder="e.g. C:\Downloads\Manga"
-									className="w-full px-3 py-2 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] text-[var(--text-primary)] text-sm font-mono focus:outline-none focus:border-[var(--brand-orange)] transition"
-								/>
-								<div className="flex items-start space-x-1.5 text-xs text-[var(--text-secondary)] mt-2">
-									<Info
-										size={14}
-										className="text-[var(--brand-orange)] shrink-0 mt-0.5"
-									/>
-									<span>
-										This path serves as the default target directory for all
-										manga downloads across the system. It will be verified for
-										write-access before saving.
-									</span>
-								</div>
-							</div>
-
-							<hr className="border-[var(--border-primary)] my-4" />
-
-							<div className="space-y-4">
-								<div className="flex items-center justify-between">
-									<div>
-										<label className="block text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider">
-											Livestream Mode (Cover Blur)
-										</label>
-										<span className="text-[10px] text-[var(--text-secondary)]">
-											Blur NSFW or selected tag covers while browsing.
-										</span>
-									</div>
-									<label className="relative inline-flex items-center cursor-pointer select-none has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
-										<input
-											type="checkbox"
-											checked={tempBlurSettings?.enabled || false}
-											onChange={(e) =>
-												setTempBlurSettings((prev) =>
-													prev ? { ...prev, enabled: e.target.checked } : null,
-												)
-											}
-											className="sr-only peer"
-										/>
-										<div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--brand-orange)]"></div>
-									</label>
-								</div>
-
-								<CollapsiblePanel isOpen={Boolean(tempBlurSettings?.enabled)}>
-									{tempBlurSettings && (
-										<div className="space-y-4 pl-2 border-l-2 border-[var(--border-primary)] pt-1">
-											{/* Hide Ratings */}
-											<div className="flex items-center justify-between pb-2 border-b border-[var(--border-primary)]/50">
-												<div>
-													<span className="block text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider">
-														Hide Personal Ratings
-													</span>
-													<span className="text-[10px] text-[var(--text-secondary)]">
-														Blur or hide your scores during live stream.
-													</span>
-												</div>
-												<label className="relative inline-flex items-center cursor-pointer select-none has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
-													<input
-														type="checkbox"
-														checked={tempBlurSettings.hideRating || false}
-														onChange={(e) =>
-															setTempBlurSettings((prev) =>
-																prev
-																	? { ...prev, hideRating: e.target.checked }
-																	: null,
-															)
-														}
-														className="sr-only peer"
-													/>
-													<div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--brand-orange)]"></div>
-												</label>
-											</div>
-
-											{/* Content Ratings */}
-											<div className="space-y-2">
-												<span className="block text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
-													Blur Content Ratings
-												</span>
-												<div className="flex flex-wrap gap-3">
-													<label className="flex items-center space-x-2 text-xs cursor-pointer select-none">
-														<input
-															type="checkbox"
-															checked={tempBlurSettings.blurSuggestive}
-															onChange={(e) =>
-																setTempBlurSettings((prev) =>
-																	prev
-																		? {
-																				...prev,
-																				blurSuggestive: e.target.checked,
-																			}
-																		: null,
-																)
-															}
-															className="rounded border-[var(--border-primary)] bg-[var(--bg-primary)] text-[var(--brand-orange)] focus:ring-[var(--brand-orange)]"
-														/>
-														<span>Suggestive</span>
-													</label>
-													<label className="flex items-center space-x-2 text-xs cursor-pointer select-none">
-														<input
-															type="checkbox"
-															checked={tempBlurSettings.blurErotica}
-															onChange={(e) =>
-																setTempBlurSettings((prev) =>
-																	prev
-																		? { ...prev, blurErotica: e.target.checked }
-																		: null,
-																)
-															}
-															className="rounded border-[var(--border-primary)] bg-[var(--bg-primary)] text-[var(--brand-orange)] focus:ring-[var(--brand-orange)]"
-														/>
-														<span>Erotica</span>
-													</label>
-													<label className="flex items-center space-x-2 text-xs cursor-pointer select-none">
-														<input
-															type="checkbox"
-															checked={tempBlurSettings.blurPornographic}
-															onChange={(e) =>
-																setTempBlurSettings((prev) =>
-																	prev
-																		? {
-																				...prev,
-																				blurPornographic: e.target.checked,
-																			}
-																		: null,
-																)
-															}
-															className="rounded border-[var(--border-primary)] bg-[var(--bg-primary)] text-[var(--brand-orange)] focus:ring-[var(--brand-orange)]"
-														/>
-														<span>Pornographic</span>
-													</label>
-												</div>
-											</div>
-
-											{/* Tag Groups to Blur */}
-											<div className="space-y-2">
-												<span className="block text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
-													Blur entire Tag Groups
-												</span>
-												<div className="flex flex-wrap gap-1.5">
-													{Array.from(
-														new Set(
-															allTags
-																.map((t) => t.group)
-																.filter(Boolean) as string[],
-														),
-													)
-														.sort()
-														.map((g) => {
-															const groupLower = g.toLowerCase();
-															const isSelected =
-																tempBlurSettings.blurGroups.includes(
-																	groupLower,
-																);
-															return (
-																<button
-																	type="button"
-																	key={groupLower}
-																	onClick={() =>
-																		setTempBlurSettings((prev) => {
-																			if (!prev) return null;
-																			const groups = isSelected
-																				? prev.blurGroups.filter(
-																						(x) => x !== groupLower,
-																					)
-																				: [...prev.blurGroups, groupLower];
-																			return { ...prev, blurGroups: groups };
-																		})
-																	}
-																	className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-																		isSelected
-																			? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
-																			: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-[var(--brand-orange)]"
-																	}`}
-																>
-																	{g}
-																</button>
-															);
-														})}
-												</div>
-											</div>
-
-											{/* Specific Tags to Blur */}
-											{allTags.length > 0 && (
-												<div className="space-y-1">
-													<span className="block text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
-														Blur specific Tags
-													</span>
-													<GroupedTagSelector
-														allTags={allTags}
-														selectedTags={tempBlurSettings.blurTags}
-														onChange={(tags) =>
-															setTempBlurSettings((prev) =>
-																prev ? { ...prev, blurTags: tags } : null,
-															)
-														}
-														placeholder="Select tags to blur..."
-													/>
-												</div>
-											)}
-										</div>
-									)}
-								</CollapsiblePanel>
-							</div>
-
-							<hr className="border-[var(--border-primary)] my-4" />
-
-							<div className="space-y-2">
-								<div className="flex items-center justify-between gap-2">
-									<div>
-										<label
-											htmlFor="global-semantic-toggle"
-											className="block text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider"
-										>
-											Phòng đặc trưng ngữ nghĩa (Semantic Lab)
-										</label>
-										<span className="text-[10px] text-[var(--text-secondary)]">
-											Bật để hiển thị mục điều hướng và tinh tuyển/trích xuất
-											trên GUI.
-										</span>
-									</div>
-									<label className="relative inline-flex items-center cursor-pointer select-none has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
-										<input
-											id="global-semantic-toggle"
-											type="checkbox"
-											checked={semanticDraftEnabled ?? semanticEnabled}
-											disabled={semanticDraftEnabled === null}
-											onChange={(e) =>
-												setSemanticDraftEnabled(e.target.checked)
-											}
-											className="sr-only peer"
-										/>
-										<div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--brand-orange)]"></div>
-									</label>
-								</div>
-								{(semanticDraftEnabled ?? semanticEnabled) && (
-									<>
-										<label className="flex items-center justify-between gap-2 pt-1 cursor-pointer select-none">
-											<span className="text-[11px] font-medium text-[var(--text-secondary)]">
-												Hướng dẫn trực quan trên Phòng đặc trưng
-											</span>
-											<input
-												id="global-semantic-guide-toggle"
-												type="checkbox"
-												checked={semanticGuideDraft}
-												onChange={(e) =>
-													setSemanticGuideDraft(e.target.checked)
-												}
-												className="rounded border-[var(--border-primary)] bg-[var(--bg-primary)] text-[var(--brand-orange)] focus:ring-[var(--brand-orange)]"
-											/>
-										</label>
-										<NavLink
-											to="/semantic-lab?tab=settings"
-											onClick={() => setIsSettingsOpen(false)}
-											className="inline-block text-xs font-medium text-[var(--brand-orange)] hover:underline"
-										>
-											Mở Cài đặt chi tiết Phòng đặc trưng →
-										</NavLink>
-									</>
-								)}
-							</div>
-						</div>
-
-						{/* Footer */}
-						<div className="p-6 flex justify-end space-x-3 bg-gray-50/50 dark:bg-zinc-900/30">
-							<button
-								type="button"
-								onClick={() => setIsSettingsOpen(false)}
-								className="px-4 py-2 border border-[var(--border-primary)] rounded-xl text-sm font-bold text-[var(--text-secondary)] hover:bg-gray-50 dark:hover:bg-zinc-800 transition cursor-pointer"
-							>
-								Cancel
-							</button>
-							<button
-								type="submit"
-								disabled={savingSettings}
-								className="px-5 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white font-bold rounded-xl shadow-lg transition flex items-center space-x-1.5 disabled:opacity-50 cursor-pointer"
-							>
-								<Save size={16} />
-								<span>{savingSettings ? "Saving..." : "Save Settings"}</span>
-							</button>
-						</div>
-					</form>
-				</div>
-			</ModalMotion>
+			{/* Quick Global Settings Modal */}
+			<GlobalSettingsDialog
+				open={isSettingsOpen}
+				onOpenChange={setIsSettingsOpen}
+				semanticEnabled={semanticEnabled}
+				onSemanticEnabledChange={setSemanticEnabled}
+			/>
 
 			{/* Global live telemetry & activity console drawer */}
 			<LiveActivityDrawer sidebarCollapsed={sidebarCollapsed} />
@@ -725,7 +439,7 @@ export const Layout: React.FC = () => {
 			{/* Floating Scroll To Top Button */}
 			<ScrollToTopButton />
 
-			{/* Steam-Style Achievement / Task Completion Popup */}
+			{/* Task Completion Popup */}
 			<SteamNotification />
 		</div>
 	);
