@@ -222,7 +222,9 @@ class PageRecordAndExportService:
         t1_img = (((cdoc or {}).get("tier1") or {}).get("image")) or {}
         width = int((found_p or {}).get("width") or t1_img.get("width") or 1000)
         height = int((found_p or {}).get("height") or t1_img.get("height") or 1400)
-        obj_key = (found_p or {}).get("object_key")  # Internal only — NEVER return to API callers!
+        obj_key = (found_p or {}).get("object_key") or (cdoc or {}).get(
+            "object_key"
+        )  # Internal only — NEVER return to API callers!
 
         return {
             "page_uid": page_uid,
@@ -449,7 +451,7 @@ class PageRecordAndExportService:
 
             cid = meta["chapter_id"]
             pnum = meta["page_number"]
-            thumb_url = f"/api/chapters/{cid}/pages/{pnum}/image" if cid else None
+            thumb_url = f"/api/semantic/pages/{uid}/image" if (meta.get("_internal_object_key") or cid) else None
             upd_dt = page_updated.get(uid) or datetime.now(timezone.utc)
             if upd_dt.tzinfo is None:
                 upd_dt = upd_dt.replace(tzinfo=timezone.utc)
@@ -569,6 +571,20 @@ class PageRecordAndExportService:
             height=meta["height"],
         )
 
+    async def get_page_image_bytes(self, page_uid: str) -> tuple[bytes, str]:
+        """Stream original page image from MinIO by `page_uid` without exposing raw `object_key`."""
+        meta = await self._find_chapter_page_meta(page_uid)
+        if meta is None:
+            raise SemanticRecordNotFoundError(f"Page '{page_uid}' not found")
+        obj_key = meta.get("_internal_object_key")
+        if not obj_key or self.minio is None:
+            raise SemanticRecordNotFoundError(f"Image not available for page '{page_uid}'")
+        try:
+            data, content_type = await asyncio.to_thread(self.minio.get_object_stream, str(obj_key))
+            return data, content_type or "image/jpeg"
+        except Exception as exc:
+            raise SemanticRecordNotFoundError(f"Page image not found in storage for '{page_uid}'") from exc
+
     async def get_page_layer_bytes(self, page_uid: str, layer_kind: str) -> tuple[bytes, str]:
         if layer_kind not in ALLOWED_LAYER_KINDS:
             raise ExportValidationError("INVALID_LAYER_KIND", f"Layer '{layer_kind}' không hợp lệ.", status_code=400)
@@ -669,6 +685,12 @@ class PageRecordAndExportService:
             bundle_block: dict[str, Any] | None = await self.get_page_bundle(page_uid, coords=coords)
         except SemanticRecordNotFoundError:
             bundle_block = None
+
+        if isinstance(bundle_block, dict):
+            geom = bundle_block.get("geometry") or {}
+            if isinstance(geom, dict) and geom.get("orig_w") and geom.get("orig_h"):
+                w = int(geom["orig_w"])
+                h = int(geom["orig_h"])
 
         evaluated = await self._load_heads_with_staleness(
             page_uid,
@@ -899,7 +921,9 @@ class PageRecordAndExportService:
                 "content_sha256": meta["content_sha256"],
                 "width": w,
                 "height": h,
-                "image_url": f"/api/chapters/{cid}/pages/{pnum}/image" if cid else None,
+                "image_url": f"/api/semantic/pages/{page_uid}/image"
+                if (meta.get("_internal_object_key") or cid)
+                else None,
             },
             "curation": curation_block,
             "bundle": bundle_block,
@@ -1427,22 +1451,22 @@ class PageRecordAndExportService:
                         records.append(json.loads(raw_rec))
             except Exception as exc:
                 raise ExportValidationError(
-                    422,
                     "DQ_PARQUET_UNSUPPORTED",
                     f"Không thể đọc bản ghi từ records.parquet: {exc}",
+                    status_code=422,
                 ) from exc
         else:
             raise ExportValidationError(
-                422,
                 "DQ_MISSING_RECORDS_FILE",
                 "Gói xuất bản không có tệp records.jsonl để kiểm định chất lượng dữ liệu.",
+                status_code=422,
             )
 
         if not records:
             raise ExportValidationError(
-                422,
                 "DQ_EMPTY_EXPORT",
                 "Gói xuất bản không chứa bản ghi nào để đánh giá chất lượng dữ liệu.",
+                status_code=422,
             )
 
         manifest = doc.get("manifest") if isinstance(doc.get("manifest"), dict) else None

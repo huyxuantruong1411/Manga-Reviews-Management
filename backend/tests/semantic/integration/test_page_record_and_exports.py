@@ -637,3 +637,45 @@ class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
                 r_get = await client.get(f"/api/semantic/exports/{cmp_doc['export_id']}")
                 self.assertEqual(r_get.status_code, 200)
                 self.assertIsNotNone(r_get.json().get("dq_report"))
+
+                # Missing records file returns clean 422 DQ_MISSING_RECORDS_FILE (not 500 from swapped args)
+                await self.db.sf_exports.insert_one(
+                    {
+                        "export_id": "exp-empty-files",
+                        "files": [{"name": "manifest.json", "bytes": 10, "sha256": "0" * 64}],
+                        "state": "completed",
+                        "created_at": now,
+                        "expires_at": now,
+                    }
+                )
+                r_missing_dq = await client.post("/api/semantic/exports/exp-empty-files/dq-report")
+                self.assertEqual(r_missing_dq.status_code, 422)
+                self.assertEqual(r_missing_dq.json()["detail"]["code"], "DQ_MISSING_RECORDS_FILE")
+
+    async def test_page_image_stream_endpoint_and_record_image_url(self) -> None:
+        with (
+            patch("backend.routers.semantic.get_db_safe", return_value=self.db),
+            patch("backend.routers.semantic.minio_service", self.minio),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8000") as client:
+                r_rec = await client.get(f"/api/semantic/pages/{self.page_uid}/record")
+                self.assertEqual(r_rec.status_code, 200)
+                rec = r_rec.json()
+                expected_url = f"/api/semantic/pages/{self.page_uid}/image"
+                self.assertEqual(rec["page"]["image_url"], expected_url)
+
+                r_list = await client.get("/api/semantic/pages")
+                self.assertEqual(r_list.status_code, 200)
+                self.assertEqual(r_list.json()["items"][0]["thumb_url"], expected_url)
+
+                # Image endpoint streams real bytes without leaking MinIO object_key
+                r_img = await client.get(expected_url)
+                self.assertEqual(r_img.status_code, 200)
+                self.assertTrue(r_img.headers["content-type"].startswith("image/"))
+                self.assertGreater(len(r_img.content), 100)
+                self.assertNotIn("object_key", r_rec.text)
+                self.assertNotIn(f"pages/{self.manga_id}", r_rec.text)
+
+                # Unknown page returns clean 404
+                r_missing = await client.get("/api/semantic/pages/nonexistent-uid/image")
+                self.assertEqual(r_missing.status_code, 404)

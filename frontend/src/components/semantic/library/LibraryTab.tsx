@@ -61,8 +61,12 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 	const [showBalloons, setShowBalloons] = useState(true);
 	const [showTexts, setShowTexts] = useState(true);
 	const [showEntities, setShowEntities] = useState(true);
-	const [imgLoaded, setImgLoaded] = useState(false);
-	const [imgFailed, setImgFailed] = useState(false);
+	const [imgRetryKey, setImgRetryKey] = useState(0);
+	const [imgState, setImgState] = useState<{
+		key: string;
+		loaded: boolean;
+		failed: boolean;
+	}>({ key: "", loaded: false, failed: false });
 	const [searchMode, setSearchMode] = useState<SearchMode>("vector_similar");
 	const [searchInput, setSearchInput] = useState("");
 	const [hasSearched, setHasSearched] = useState(false);
@@ -86,6 +90,9 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 		);
 	}, [items, pageFilterText]);
 	const effectiveUid = selectedPageUid ?? filteredItems[0]?.page_uid ?? null;
+	const imgViewKey = `${effectiveUid ?? ""}:${layerMode}:${imgRetryKey}`;
+	const imgLoaded = imgState.key === imgViewKey && imgState.loaded;
+	const imgFailed = imgState.key === imgViewKey && imgState.failed;
 	// Always request normalized coordinates for the SVG overlay (`viewBox` scales cleanly), while also supporting inspector coords
 	const recordQuery = usePageRecord(effectiveUid, "normalized");
 	const inspectorRecordQuery = usePageRecord(
@@ -400,15 +407,12 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 									key={item.page_uid}
 									type="button"
 									onClick={() => {
-										setImgLoaded(false);
-										setImgFailed(false);
 										onSelectPage(item.page_uid);
 									}}
-									className={`w-full text-left rounded-lg border p-2.5 transition-colors space-y-1 ${
-										isSelected
-											? "border-brand-orange bg-brand-orange/5"
-											: "border-border hover:bg-muted/40"
-									}`}
+									className={`w-full text-left rounded-lg border p-2.5 transition-colors space-y-1 ${isSelected
+										? "border-brand-orange bg-brand-orange/5"
+										: "border-border hover:bg-muted/40"
+										}`}
 								>
 									<div className="flex items-center justify-between gap-1.5">
 										<span className="text-xs font-semibold truncate">
@@ -444,8 +448,6 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 					isLoading={recordQuery.isLoading}
 					layerMode={layerMode}
 					onLayerModeChange={(mode) => {
-						setImgLoaded(false);
-						setImgFailed(false);
 						setLayerMode(mode);
 					}}
 					showPanels={showPanels}
@@ -458,8 +460,16 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 					onShowEntitiesChange={setShowEntities}
 					imgLoaded={imgLoaded}
 					imgFailed={imgFailed}
-					onImgLoad={() => setImgLoaded(true)}
-					onImgError={() => setImgFailed(true)}
+					imgRetryKey={imgRetryKey}
+					onImgLoad={() =>
+						setImgState({ key: imgViewKey, loaded: true, failed: false })
+					}
+					onImgError={() =>
+						setImgState({ key: imgViewKey, loaded: false, failed: true })
+					}
+					onRetryImage={() => {
+						setImgRetryKey((k) => k + 1);
+					}}
 				/>
 
 				<LibraryPageInspector
@@ -481,8 +491,6 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 				hasSearched={hasSearched}
 				onRetry={() => searchMutation.mutate(undefined)}
 				onOpenPage={(uid) => {
-					setImgLoaded(false);
-					setImgFailed(false);
 					onSelectPage(uid);
 				}}
 				onComparePage={(uid) => setCompareUid(uid)}
@@ -497,8 +505,6 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 			<GraphExplorer
 				mangaId={rec?.page.manga_id}
 				onOpenPage={(uid) => {
-					setImgLoaded(false);
-					setImgFailed(false);
 					onSelectPage(uid);
 				}}
 			/>

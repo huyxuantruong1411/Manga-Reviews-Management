@@ -1,5 +1,6 @@
-import { ImageOff, Layers } from "lucide-react";
+import { ImageOff, Layers, RefreshCw } from "lucide-react";
 import type React from "react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -34,8 +35,10 @@ interface LibrarySvgViewerProps {
 	onShowEntitiesChange: (v: boolean) => void;
 	imgLoaded: boolean;
 	imgFailed: boolean;
+	imgRetryKey?: number;
 	onImgLoad: () => void;
 	onImgError: () => void;
+	onRetryImage?: () => void;
 }
 
 export const LibrarySvgViewer: React.FC<LibrarySvgViewerProps> = ({
@@ -53,8 +56,10 @@ export const LibrarySvgViewer: React.FC<LibrarySvgViewerProps> = ({
 	onShowEntitiesChange,
 	imgLoaded,
 	imgFailed,
+	imgRetryKey = 0,
 	onImgLoad,
 	onImgError,
+	onRetryImage,
 }) => {
 	const bundle = rec?.bundle ?? null;
 	const pageW = Math.max(100, rec?.page.width ?? 1000);
@@ -150,7 +155,12 @@ export const LibrarySvgViewer: React.FC<LibrarySvgViewerProps> = ({
 						)}
 						{activeImageUrl && !imgFailed ? (
 							<img
-								src={activeImageUrl}
+								key={`${activeImageUrl}:${imgRetryKey}`}
+								src={
+									imgRetryKey > 0
+										? `${activeImageUrl}${activeImageUrl.includes("?") ? "&" : "?"}retry=${imgRetryKey}`
+										: activeImageUrl
+								}
 								alt={`Trang ${rec?.page.page_number ?? ""}`}
 								decoding="async"
 								onLoad={onImgLoad}
@@ -158,9 +168,23 @@ export const LibrarySvgViewer: React.FC<LibrarySvgViewerProps> = ({
 								className="h-full w-full object-contain"
 							/>
 						) : (
-							<div className="flex h-full w-full flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+							<div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
 								<ImageOff className="h-8 w-8" aria-hidden="true" />
 								<span>Không có ảnh nền — vẫn hiển thị lớp phủ SVG</span>
+								{activeImageUrl && onRetryImage ? (
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										onClick={onRetryImage}
+									>
+										<RefreshCw
+											className="mr-1.5 h-3.5 w-3.5"
+											aria-hidden="true"
+										/>
+										Thử tải lại
+									</Button>
+								) : null}
 							</div>
 						)}
 

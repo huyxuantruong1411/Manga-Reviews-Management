@@ -991,6 +991,20 @@ async def get_semantic_page_bundle(
         raise semantic_error(404, "BUNDLE_NOT_FOUND", str(exc)) from exc
 
 
+@router.get("/pages/{page_uid}/image")
+async def stream_semantic_page_image(page_uid: str) -> Response:
+    """Stream original raw page image for Semantic Lab viewer without leaking MinIO `object_key`."""
+    try:
+        data, content_type = await _record_export_svc().get_page_image_bytes(page_uid)
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "PAGE_IMAGE_NOT_FOUND", str(exc)) from exc
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={"Cache-Control": "private, max-age=300"},
+    )
+
+
 @router.get("/pages/{page_uid}/layers/{layer_kind}")
 async def stream_semantic_page_layer(page_uid: str, layer_kind: str) -> Response:
     """Stream content-addressed layer image (`text_mask`, `clean_art_lite`, `lineart`, `screentone_map`)."""
