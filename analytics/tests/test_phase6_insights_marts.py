@@ -337,7 +337,10 @@ def _seed_rich_synthetic_bronze(home: Path, snap_date: date) -> dict[str, str]:
             "content_json": {
                 "type": "doc",
                 "content": [
-                    {"type": "paragraph", "content": [{"type": "text", "text": "Re-read notes on theme and characters."}]}
+                    {
+                        "type": "paragraph",
+                        "content": [{"type": "text", "text": "Re-read notes on theme and characters."}],
+                    }
                 ],
             },
         }
@@ -365,18 +368,90 @@ def _seed_rich_synthetic_bronze(home: Path, snap_date: date) -> dict[str, str]:
         "mangas": mangas,
         "reviews": reviews_docs,
         "tags": [
-            {"_id": t_pos, "name": {"en": "Masterpiece"}, "group": "genre", "source": "mangadex", "created_at": older, "updated_at": now},
-            {"_id": t_neg, "name": {"en": "Boring"}, "group": "genre", "source": "mangadex", "created_at": older, "updated_at": now},
-            {"_id": t_mid, "name": {"en": "Slice"}, "group": "genre", "source": "mangadex", "created_at": older, "updated_at": now},
-            {"_id": t_rare, "name": {"en": "RareTag"}, "group": "theme", "source": "mangadex", "created_at": older, "updated_at": now},
-            {"_id": t_gem, "name": {"en": "HiddenGem"}, "group": "theme", "source": "mangadex", "created_at": older, "updated_at": now},
-            {"_id": t_syn, "name": {"en": "SynergyTag"}, "group": "theme", "source": "mangadex", "created_at": older, "updated_at": now},
-            {"_id": t_oneshot, "name": {"en": "Oneshot"}, "group": "format", "source": "mangadex", "created_at": older, "updated_at": now},
-            {"_id": t_award, "name": {"en": "Award Winning"}, "group": "format", "source": "mangadex", "created_at": older, "updated_at": now},
+            {
+                "_id": t_pos,
+                "name": {"en": "Masterpiece"},
+                "group": "genre",
+                "source": "mangadex",
+                "created_at": older,
+                "updated_at": now,
+            },
+            {
+                "_id": t_neg,
+                "name": {"en": "Boring"},
+                "group": "genre",
+                "source": "mangadex",
+                "created_at": older,
+                "updated_at": now,
+            },
+            {
+                "_id": t_mid,
+                "name": {"en": "Slice"},
+                "group": "genre",
+                "source": "mangadex",
+                "created_at": older,
+                "updated_at": now,
+            },
+            {
+                "_id": t_rare,
+                "name": {"en": "RareTag"},
+                "group": "theme",
+                "source": "mangadex",
+                "created_at": older,
+                "updated_at": now,
+            },
+            {
+                "_id": t_gem,
+                "name": {"en": "HiddenGem"},
+                "group": "theme",
+                "source": "mangadex",
+                "created_at": older,
+                "updated_at": now,
+            },
+            {
+                "_id": t_syn,
+                "name": {"en": "SynergyTag"},
+                "group": "theme",
+                "source": "mangadex",
+                "created_at": older,
+                "updated_at": now,
+            },
+            {
+                "_id": t_oneshot,
+                "name": {"en": "Oneshot"},
+                "group": "format",
+                "source": "mangadex",
+                "created_at": older,
+                "updated_at": now,
+            },
+            {
+                "_id": t_award,
+                "name": {"en": "Award Winning"},
+                "group": "format",
+                "source": "mangadex",
+                "created_at": older,
+                "updated_at": now,
+            },
         ],
         "creators": [
-            {"_id": ObjectId(), "creator_id": c_fav, "name": "Fav Author", "slug": "fav-author", "mangadex_id": c_fav, "created_at": older, "updated_at": now},
-            {"_id": ObjectId(), "creator_id": c_mid, "name": "Mid Author", "slug": "mid-author", "mangadex_id": c_mid, "created_at": older, "updated_at": now},
+            {
+                "_id": ObjectId(),
+                "creator_id": c_fav,
+                "name": "Fav Author",
+                "slug": "fav-author",
+                "mangadex_id": c_fav,
+                "created_at": older,
+                "updated_at": now,
+            },
+            {
+                "_id": ObjectId(),
+                "creator_id": c_mid,
+                "name": "Mid Author",
+                "slug": "mid-author",
+                "mangadex_id": c_mid,
+                "created_at": older,
+                "updated_at": now,
+            },
         ],
         "chapters": [
             {
@@ -390,7 +465,16 @@ def _seed_rich_synthetic_bronze(home: Path, snap_date: date) -> dict[str, str]:
                 "state": "ready",
                 "page_count": 1,
                 "pages_revision": 1,
-                "pages": [{"page_uid": "p1", "page_number": 1, "md5_hash": "h1", "file_size": 100, "width": 800, "height": 1200}],
+                "pages": [
+                    {
+                        "page_uid": "p1",
+                        "page_number": 1,
+                        "md5_hash": "h1",
+                        "file_size": 100,
+                        "width": 800,
+                        "height": 1200,
+                    }
+                ],
                 "created_at": now,
                 "updated_at": now,
             }
@@ -520,9 +604,7 @@ def test_v20_gold_marts_loo_fdr_backtest_ecosystem_and_insight_feed(tmp_path: Pa
     assert rev_unrated["is_completed_unrated"] is True
 
     # Completed backlog entries have predictions & real metadata gap (missing chapters + year)
-    backlog_completed = [
-        r for r in profiles if r["read_status"] == "unread" and r["publication_status"] == "completed"
-    ]
+    backlog_completed = [r for r in profiles if r["read_status"] == "unread" and r["publication_status"] == "completed"]
     assert len(backlog_completed) == 4
     assert all(r["is_next_read_candidate"] for r in backlog_completed)
     assert all(r["is_real_metadata_gap"] for r in backlog_completed)
@@ -554,7 +636,11 @@ def test_v20_gold_marts_loo_fdr_backtest_ecosystem_and_insight_feed(tmp_path: Pa
     taste_rows = _read_arrow_rows(arrow_dir / "gld_taste_calibration.arrow")
     assert all("dimension_entity_id" in r and "library_share" in r and "fdr_q_value" in r for r in taste_rows)
     tag_rows = sorted(
-        [r for r in taste_rows if r["cohort_scope"] == "all_library" and r["dimension_type"] == "tag" and r["p_value"] is not None],
+        [
+            r
+            for r in taste_rows
+            if r["cohort_scope"] == "all_library" and r["dimension_type"] == "tag" and r["p_value"] is not None
+        ],
         key=lambda r: (r["p_value"], r["mart_row_key"]),
     )
     assert len(tag_rows) >= 2
