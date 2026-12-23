@@ -206,151 +206,165 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 					</div>
 
 					{/* Main Chart Area */}
-					<div className="h-80 w-full outline-none">
+					<div className="min-h-80 w-full outline-none">
 						{data.length === 0 ? (
-							<div className="flex h-full items-center justify-center text-[var(--text-secondary)] text-sm">
+							<div className="flex h-80 items-center justify-center text-[var(--text-secondary)] text-sm">
 								Chưa có dữ liệu đánh giá điểm số nào.
 							</div>
 						) : (
-							<AnimatedTabPanel tabKey={viewMode} className="h-full w-full">
+							<AnimatedTabPanel tabKey={viewMode} className="w-full">
 								{viewMode === "histogram" ? (
 									/* 1. Histogram */
-									<ResponsiveContainer width="100%" height="100%">
-										<BarChart data={data}>
-											<CartesianGrid
-												strokeDasharray="3 3"
-												vertical={false}
-												opacity={0.3}
-											/>
-											<XAxis
-												dataKey="score"
-												tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
-												axisLine={{ stroke: "var(--border-primary)" }}
-											/>
-											<YAxis
-												allowDecimals={false}
-												tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
-												axisLine={{ stroke: "var(--border-primary)" }}
-											/>
-											<Tooltip
-												{...CHART_TOOLTIP_PROPS}
-												cursor={CHART_BAR_CURSOR}
-												formatter={(val: any, _name: any, item: any) => {
-													const num =
-														typeof val === "number" ? val : Number(val) || 0;
-													const pct =
-														ratedCount > 0
-															? ((num / ratedCount) * 100).toFixed(1)
-															: "0";
-													return [
-														`${num.toLocaleString()} manga (${pct}%)`,
-														`Điểm ${item?.payload?.score}★`,
-													];
-												}}
-											/>
-											<Bar
-												dataKey="count"
-												radius={[6, 6, 0, 0]}
-												animationDuration={250}
-												onMouseEnter={(item: any) =>
-													setHoveredScore(item?.score ?? null)
-												}
-												onMouseLeave={() => setHoveredScore(null)}
-												onClick={(entry: any) =>
-													entry?.score !== undefined &&
-													onSelectScore?.(entry.score)
-												}
+									<div className="h-80 w-full">
+										<ResponsiveContainer width="100%" height="100%">
+											<BarChart
+												data={data}
+												margin={{ top: 14, right: 16, bottom: 8, left: 0 }}
 											>
-												{data.map((entry) => (
-													<Cell
-														key={`score-bar-${entry.score}`}
-														fill={
-															entry.score >= 8
-																? "var(--brand-orange)"
-																: entry.score >= 6
-																	? "#F59E0B"
-																	: "#9CA3AF"
-														}
-														opacity={
-															hoveredScore === null ||
-															hoveredScore === entry.score
-																? 1
-																: 0.4
-														}
-														style={{
-															cursor: "pointer",
-															transition: "opacity 0.2s",
-														}}
-													/>
-												))}
-											</Bar>
-										</BarChart>
-									</ResponsiveContainer>
+												<CartesianGrid
+													strokeDasharray="3 3"
+													vertical={false}
+													opacity={0.3}
+												/>
+												<XAxis
+													dataKey="score"
+													interval={0}
+													tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
+													axisLine={{ stroke: "var(--border-primary)" }}
+												/>
+												<YAxis
+													width={42}
+													allowDecimals={false}
+													tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
+													axisLine={{ stroke: "var(--border-primary)" }}
+												/>
+												<Tooltip
+													{...CHART_TOOLTIP_PROPS}
+													cursor={CHART_BAR_CURSOR}
+													formatter={(val: any, _name: any, item: any) => {
+														const num =
+															typeof val === "number" ? val : Number(val) || 0;
+														const pct =
+															ratedCount > 0
+																? ((num / ratedCount) * 100).toFixed(1)
+																: "0";
+														return [
+															`${num.toLocaleString()} manga (${pct}%)`,
+															`Điểm ${item?.payload?.score}★`,
+														];
+													}}
+												/>
+												<Bar
+													dataKey="count"
+													radius={[6, 6, 0, 0]}
+													animationDuration={250}
+													onMouseEnter={(item: any) =>
+														setHoveredScore(item?.score ?? null)
+													}
+													onMouseLeave={() => setHoveredScore(null)}
+													onClick={(entry: any) =>
+														entry?.score !== undefined &&
+														onSelectScore?.(entry.score)
+													}
+												>
+													{data.map((entry) => (
+														<Cell
+															key={`score-bar-${entry.score}`}
+															fill={
+																entry.score >= 8
+																	? "var(--brand-orange)"
+																	: entry.score >= 6
+																		? "#F59E0B"
+																		: "#9CA3AF"
+															}
+															opacity={
+																hoveredScore === null ||
+																hoveredScore === entry.score
+																	? 1
+																	: 0.4
+															}
+															style={{
+																cursor: "pointer",
+																transition: "opacity 0.2s",
+															}}
+														/>
+													))}
+												</Bar>
+											</BarChart>
+										</ResponsiveContainer>
+									</div>
 								) : viewMode === "cumulative" ? (
 									/* 2. Cumulative Area Chart */
-									<ResponsiveContainer width="100%" height="100%">
-										<AreaChart data={cumulativeData}>
-											<defs>
-												<linearGradient
-													id="colorCum"
-													x1="0"
-													y1="0"
-													x2="0"
-													y2="1"
-												>
-													<stop
-														offset="5%"
-														stopColor="var(--brand-orange)"
-														stopOpacity={0.4}
-													/>
-													<stop
-														offset="95%"
-														stopColor="var(--brand-orange)"
-														stopOpacity={0.0}
-													/>
-												</linearGradient>
-											</defs>
-											<CartesianGrid
-												strokeDasharray="3 3"
-												vertical={false}
-												opacity={0.3}
-											/>
-											<XAxis
-												dataKey="score"
-												tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
-												axisLine={{ stroke: "var(--border-primary)" }}
-											/>
-											<YAxis
-												domain={[0, 100]}
-												unit="%"
-												tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
-												axisLine={{ stroke: "var(--border-primary)" }}
-											/>
-											<Tooltip
-												{...CHART_TOOLTIP_PROPS}
-												formatter={(val: any, _name: any, item: any) => {
-													const p =
-														typeof val === "number" ? val : Number(val) || 0;
-													return [
-														`${p}% tổng số (${item?.payload?.cumulativeCount || 0} manga ≤ ${item?.payload?.score}★)`,
-														"Tỷ lệ tích lũy",
-													];
-												}}
-											/>
-											<Area
-												type="monotone"
-												dataKey="cumulativePercent"
-												stroke="var(--brand-orange)"
-												strokeWidth={3}
-												fillOpacity={1}
-												fill="url(#colorCum)"
-												animationDuration={250}
-											/>
-										</AreaChart>
-									</ResponsiveContainer>
+									<div className="h-80 w-full">
+										<ResponsiveContainer width="100%" height="100%">
+											<AreaChart
+												data={cumulativeData}
+												margin={{ top: 14, right: 18, bottom: 8, left: 0 }}
+											>
+												<defs>
+													<linearGradient
+														id="colorCum"
+														x1="0"
+														y1="0"
+														x2="0"
+														y2="1"
+													>
+														<stop
+															offset="5%"
+															stopColor="var(--brand-orange)"
+															stopOpacity={0.4}
+														/>
+														<stop
+															offset="95%"
+															stopColor="var(--brand-orange)"
+															stopOpacity={0.0}
+														/>
+													</linearGradient>
+												</defs>
+												<CartesianGrid
+													strokeDasharray="3 3"
+													vertical={false}
+													opacity={0.3}
+												/>
+												<XAxis
+													dataKey="score"
+													interval={0}
+													tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
+													axisLine={{ stroke: "var(--border-primary)" }}
+												/>
+												<YAxis
+													width={46}
+													domain={[0, 100]}
+													unit="%"
+													tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
+													axisLine={{ stroke: "var(--border-primary)" }}
+												/>
+												<Tooltip
+													{...CHART_TOOLTIP_PROPS}
+													formatter={(val: any, _name: any, item: any) => {
+														const p =
+															typeof val === "number" ? val : Number(val) || 0;
+														return [
+															`${p}% tổng số (${item?.payload?.cumulativeCount || 0} manga ≤ ${item?.payload?.score}★)`,
+															"Tỷ lệ tích lũy",
+														];
+													}}
+												/>
+												<Area
+													type="monotone"
+													dataKey="cumulativePercent"
+													stroke="var(--brand-orange)"
+													strokeWidth={3}
+													fillOpacity={1}
+													fill="url(#colorCum)"
+													animationDuration={250}
+												/>
+											</AreaChart>
+										</ResponsiveContainer>
+									</div>
 								) : (
 									/* 3. Tiers View */
-									<div className="h-full flex flex-col justify-between py-1 px-0.5">
+									<div className="flex flex-col justify-between gap-2 py-1 px-0.5">
 										{tiersData.map((tier) => (
 											<div
 												key={tier.name}

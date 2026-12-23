@@ -38,6 +38,12 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import {
+	computeNiceDomain,
+	formatAxisNumber,
+	formatCategoryTick,
+	getHorizontalBarChartHeight,
+} from "@/lib/chartFormatters";
+import {
 	AXIS_PRESETS,
 	aggregateBinnedSeries,
 	CHART_METRIC_META,
@@ -106,14 +112,45 @@ function extractRatingMetric(
 	return r.avg_personal_rating;
 }
 
-function getYDomain(
+function getAdaptiveYDomain(
 	metric: ChartMetricKey,
+	values: Array<number | null | undefined>,
+	isBar: boolean,
 ): [number | "auto", number | "auto"] {
 	const meta = CHART_METRIC_META[metric];
 	if (meta.isPct) return [0, 100];
-	if (meta.isLift) return [-2, 2.5];
-	if (meta.isRating) return [5, 10];
+	const nums = values.filter(
+		(v): v is number => v !== null && v !== undefined && Number.isFinite(v),
+	);
+	if (meta.isLift) {
+		return nums.length > 0
+			? computeNiceDomain([0, ...nums], [-4, 4])
+			: [-2, 2.5];
+	}
+	if (meta.isRating) {
+		if (isBar) return [0, 10];
+		const minV = nums.length > 0 ? Math.min(...nums) : 5;
+		return [minV < 5 ? Math.max(0, Math.floor(minV)) : 5, 10];
+	}
 	return [0, "auto"];
+}
+
+function getSeriesMetricDomain(
+	ratingMetric: RatingMetricKey,
+	values: Array<number | null | undefined>,
+	isBar: boolean,
+): [number, number] {
+	const nums = values.filter(
+		(v): v is number => v !== null && v !== undefined && Number.isFinite(v),
+	);
+	if (ratingMetric === "lift") {
+		return nums.length > 0
+			? computeNiceDomain([0, ...nums], [-4, 4])
+			: [-2, 2.5];
+	}
+	if (isBar) return [0, 10];
+	const minV = nums.length > 0 ? Math.min(...nums) : 5;
+	return [minV < 5 ? Math.max(0, Math.floor(minV)) : 5, 10];
 }
 
 const RATING_METRIC_LABELS: Record<RatingMetricKey, string> = {
@@ -191,8 +228,6 @@ export const EcosystemView: React.FC<EcosystemViewProps> = ({
 		setMinRated(0);
 	};
 
-	const metricDomain: [number, number] =
-		ratingMetric === "lift" ? [-2, 2.5] : [5, 10];
 	const activeMetricLabel = RATING_METRIC_LABELS[ratingMetric];
 	const hasMangaRows = mangaRows.length > 0;
 
@@ -442,8 +477,18 @@ export const EcosystemView: React.FC<EcosystemViewProps> = ({
 	const barMeta = CHART_METRIC_META[primaryBarMetric];
 	const lineMeta =
 		primaryLineMetric !== "none" ? CHART_METRIC_META[primaryLineMetric] : null;
-	const barDomain = getYDomain(primaryBarMetric);
-	const lineDomain = lineMeta ? getYDomain(lineMeta.key) : undefined;
+	const barDomain = getAdaptiveYDomain(
+		primaryBarMetric,
+		dynamicPrimaryBins.map((b) => b[primaryBarMetric]),
+		true,
+	);
+	const lineDomain = lineMeta
+		? getAdaptiveYDomain(
+				lineMeta.key,
+				dynamicPrimaryBins.map((b) => b[lineMeta.key]),
+				false,
+			)
+		: undefined;
 
 	const archetypeBarName =
 		archetypeMetric === "completed_share"
@@ -456,7 +501,22 @@ export const EcosystemView: React.FC<EcosystemViewProps> = ({
 			? [0, 100]
 			: archetypeMetric === "manga_count"
 				? [0, "auto"]
-				: metricDomain;
+				: getSeriesMetricDomain(
+						ratingMetric,
+						grouped.archetypes.map((a) => a.metricValueRounded),
+						true,
+					);
+	const promLineDomain = getSeriesMetricDomain(
+		ratingMetric,
+		grouped.promBins.map((b) => b.metricValueRounded),
+		false,
+	);
+	const formatTagDomain = getSeriesMetricDomain(
+		ratingMetric,
+		grouped.formatTags.map((f) => f.metricValueRounded),
+		true,
+	);
+	const visiblePlatforms = grouped.platforms.slice(0, 12);
 
 	return (
 		<DataState
@@ -723,21 +783,29 @@ export const EcosystemView: React.FC<EcosystemViewProps> = ({
 						},
 					]}
 					chart={
-						<div className="h-[360px] w-full">
+						<div className="h-[380px] w-full">
 							<ResponsiveContainer width="100%" height="100%">
 								<ComposedChart
 									data={dynamicPrimaryBins}
-									margin={{ top: 12, right: 24, bottom: 16, left: 4 }}
+									margin={{ top: 16, right: 24, bottom: 24, left: 8 }}
 								>
 									<CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
 									<XAxis
 										dataKey="label"
+										interval={0}
+										angle={dynamicPrimaryBins.length > 6 ? -20 : 0}
+										textAnchor={
+											dynamicPrimaryBins.length > 6 ? "end" : "middle"
+										}
+										height={dynamicPrimaryBins.length > 6 ? 58 : 36}
+										tickFormatter={(v: string) => formatCategoryTick(v, 18)}
 										tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 									/>
 									<YAxis
 										yAxisId="left"
 										domain={barDomain}
 										unit={barMeta.unit || undefined}
+										tickFormatter={(v: number) => formatAxisNumber(v)}
 										tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 									/>
 									{lineMeta && (
@@ -746,6 +814,7 @@ export const EcosystemView: React.FC<EcosystemViewProps> = ({
 											orientation="right"
 											domain={lineDomain}
 											unit={lineMeta.unit || undefined}
+											tickFormatter={(v: number) => formatAxisNumber(v)}
 											tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 										/>
 									)}
@@ -840,12 +909,20 @@ export const EcosystemView: React.FC<EcosystemViewProps> = ({
 						},
 					]}
 					chart={
-						<div className="h-[340px] w-full">
-							<ResponsiveContainer width="100%" height="100%">
+						<div className="w-full">
+							<ResponsiveContainer
+								width="100%"
+								height={getHorizontalBarChartHeight(
+									grouped.archetypes.length,
+									38,
+									72,
+									300,
+								)}
+							>
 								<BarChart
 									data={grouped.archetypes}
 									layout="vertical"
-									margin={{ top: 8, right: 24, bottom: 8, left: 20 }}
+									margin={{ top: 12, right: 28, bottom: 20, left: 8 }}
 								>
 									<CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
 									<XAxis
@@ -854,12 +931,15 @@ export const EcosystemView: React.FC<EcosystemViewProps> = ({
 										unit={
 											archetypeMetric === "completed_share" ? "%" : undefined
 										}
+										tickFormatter={(v: number) => formatAxisNumber(v)}
 										tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 									/>
 									<YAxis
 										type="category"
 										dataKey="facet_label"
-										width={175}
+										interval={0}
+										width={186}
+										tickFormatter={(v: string) => formatCategoryTick(v, 24)}
 										tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 									/>
 									{ratingMetric === "lift" && archetypeMetric === "rating" && (
@@ -939,12 +1019,20 @@ export const EcosystemView: React.FC<EcosystemViewProps> = ({
 							},
 						]}
 						chart={
-							<div className="h-[340px] w-full">
-								<ResponsiveContainer width="100%" height="100%">
+							<div className="w-full">
+								<ResponsiveContainer
+									width="100%"
+									height={getHorizontalBarChartHeight(
+										visiblePlatforms.length,
+										32,
+										64,
+										300,
+									)}
+								>
 									<BarChart
-										data={grouped.platforms.slice(0, 12)}
+										data={visiblePlatforms}
 										layout="vertical"
-										margin={{ top: 6, right: 20, bottom: 6, left: 10 }}
+										margin={{ top: 12, right: 24, bottom: 20, left: 8 }}
 									>
 										<CartesianGrid
 											strokeDasharray="3 3"
@@ -952,12 +1040,15 @@ export const EcosystemView: React.FC<EcosystemViewProps> = ({
 										/>
 										<XAxis
 											type="number"
+											tickFormatter={(v: number) => formatAxisNumber(v)}
 											tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 										/>
 										<YAxis
 											type="category"
 											dataKey="facet_label"
-											width={118}
+											interval={0}
+											width={142}
+											tickFormatter={(v: string) => formatCategoryTick(v, 18)}
 											tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 										/>
 										<Tooltip
@@ -1073,11 +1164,11 @@ export const EcosystemView: React.FC<EcosystemViewProps> = ({
 							},
 						]}
 						chart={
-							<div className="h-[340px] w-full">
+							<div className="h-[360px] w-full">
 								<ResponsiveContainer width="100%" height="100%">
 									<ComposedChart
 										data={grouped.promBins}
-										margin={{ top: 12, right: 24, bottom: 12, left: 4 }}
+										margin={{ top: 16, right: 24, bottom: 22, left: 8 }}
 									>
 										<CartesianGrid
 											strokeDasharray="3 3"
@@ -1085,17 +1176,26 @@ export const EcosystemView: React.FC<EcosystemViewProps> = ({
 										/>
 										<XAxis
 											dataKey="facet_label"
+											interval={0}
+											angle={grouped.promBins.length > 5 ? -20 : 0}
+											textAnchor={
+												grouped.promBins.length > 5 ? "end" : "middle"
+											}
+											height={grouped.promBins.length > 5 ? 56 : 36}
+											tickFormatter={(v: string) => formatCategoryTick(v, 16)}
 											tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 										/>
 										<YAxis
 											yAxisId="left"
 											unit="%"
+											domain={[0, 100]}
 											tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 										/>
 										<YAxis
 											yAxisId="right"
 											orientation="right"
-											domain={metricDomain}
+											domain={promLineDomain}
+											tickFormatter={(v: number) => formatAxisNumber(v)}
 											tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 										/>
 										{ratingMetric === "lift" && (
@@ -1192,23 +1292,34 @@ export const EcosystemView: React.FC<EcosystemViewProps> = ({
 						},
 					]}
 					chart={
-						<div className="h-[340px] w-full">
-							<ResponsiveContainer width="100%" height="100%">
+						<div className="w-full">
+							<ResponsiveContainer
+								width="100%"
+								height={getHorizontalBarChartHeight(
+									grouped.formatTags.length,
+									32,
+									64,
+									300,
+								)}
+							>
 								<BarChart
 									data={grouped.formatTags}
 									layout="vertical"
-									margin={{ top: 8, right: 24, bottom: 8, left: 16 }}
+									margin={{ top: 12, right: 28, bottom: 20, left: 8 }}
 								>
 									<CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
 									<XAxis
 										type="number"
-										domain={metricDomain}
+										domain={formatTagDomain}
+										tickFormatter={(v: number) => formatAxisNumber(v)}
 										tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 									/>
 									<YAxis
 										type="category"
 										dataKey="facet_label"
-										width={140}
+										interval={0}
+										width={154}
+										tickFormatter={(v: string) => formatCategoryTick(v, 20)}
 										tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 									/>
 									{ratingMetric === "lift" && (

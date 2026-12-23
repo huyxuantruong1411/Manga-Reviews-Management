@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { CHART_TOOLTIP_PROPS } from "@/components/analytics/chartTheme";
 import { labelProviderVi } from "@/config/insights/insightTemplates";
+import { computeNiceDomain, formatAxisNumber } from "@/lib/chartFormatters";
 import type { ExternalConsensusRow } from "@/types/insights";
 
 export interface ConsensusScatterChartProps {
@@ -81,25 +82,40 @@ export const ConsensusScatterChart: React.FC<ConsensusScatterChartProps> = ({
 		? "Chênh lệch (Cá nhân − Cộng đồng)"
 		: "Điểm cá nhân";
 
+	const gapDomain: [number, number] = isGapY
+		? computeNiceDomain(
+				[
+					-5,
+					5,
+					...rows
+						.map((r) => r.personal_external_gap)
+						.filter((v): v is number => v !== null && Number.isFinite(v)),
+				],
+				[-10, 10],
+			)
+		: [1, 10];
+
 	return (
 		<div
-			className="h-[380px] w-full"
+			className="h-[390px] w-full"
 			role="img"
 			aria-label={`${yLabelText} theo ${xLabelText}`}
 		>
 			<ResponsiveContainer width="100%" height="100%">
-				<ScatterChart margin={{ top: 16, right: 20, bottom: 24, left: 10 }}>
+				<ScatterChart margin={{ top: 12, right: 24, bottom: 34, left: 16 }}>
 					<CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
 					<XAxis
 						type="number"
 						dataKey="x"
 						domain={isSampleX ? ["auto", "auto"] : [1, 10]}
+						padding={{ left: 12, right: 12 }}
+						tickFormatter={(v: number) => formatAxisNumber(v)}
 						name={xName}
 						tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 						label={{
 							value: xLabelText,
 							position: "insideBottom",
-							offset: -12,
+							offset: -16,
 							fill: "var(--muted-foreground)",
 							fontSize: 12,
 						}}
@@ -107,7 +123,10 @@ export const ConsensusScatterChart: React.FC<ConsensusScatterChartProps> = ({
 					<YAxis
 						type="number"
 						dataKey="y"
-						domain={isGapY ? [-6, 6] : [1, 10]}
+						domain={gapDomain}
+						width={64}
+						padding={{ top: 12, bottom: 12 }}
+						tickFormatter={(v: number) => formatAxisNumber(v)}
 						name={yName}
 						tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 						label={{
@@ -187,7 +206,7 @@ export const ConsensusScatterChart: React.FC<ConsensusScatterChartProps> = ({
 							return p?.title ?? "";
 						}}
 					/>
-					<Legend />
+					<Legend verticalAlign="top" height={34} />
 					{series
 						.filter((s) => s.data.length > 0)
 						.map((s) => (

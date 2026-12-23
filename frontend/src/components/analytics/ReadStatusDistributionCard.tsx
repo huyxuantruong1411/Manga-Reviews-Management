@@ -225,9 +225,9 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 				{/* Main 2-Column Body: Chart (Left ~62%) & Legend/Insights (Right ~38%) */}
 				<div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
 					{/* LEFT: Chart Representation (7 columns on desktop) */}
-					<div className="lg:col-span-7 xl:col-span-7 h-[340px] flex items-center justify-center relative overflow-visible select-none outline-none focus:outline-none">
+					<div className="lg:col-span-7 xl:col-span-7 min-h-[340px] flex items-center justify-center relative overflow-visible select-none outline-none focus:outline-none">
 						{data.length === 0 ? (
-							<div className="flex h-full items-center justify-center text-[var(--text-secondary)] text-sm">
+							<div className="flex h-[340px] items-center justify-center text-[var(--text-secondary)] text-sm">
 								Chưa có dữ liệu trạng thái đọc.
 							</div>
 						) : (
@@ -237,7 +237,7 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 							>
 								{viewMode === "donut" ? (
 									/* VIEW 1: ENLARGED DONUT CHART WITH CENTRAL HUD METRIC */
-									<div className="w-full h-full relative flex items-center justify-center outline-none">
+									<div className="w-full h-[340px] relative flex items-center justify-center outline-none">
 										<ResponsiveContainer width="100%" height="100%">
 											<PieChart>
 												<Pie

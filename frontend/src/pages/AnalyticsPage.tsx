@@ -2493,7 +2493,7 @@ export const AnalyticsPage: React.FC = () => {
 										<ResponsiveContainer width="100%" height="100%">
 											<BarChart
 												data={yearChartData}
-												margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+												margin={{ top: 14, right: 16, left: 4, bottom: 12 }}
 											>
 												<CartesianGrid
 													strokeDasharray="3 3"
@@ -2503,12 +2503,16 @@ export const AnalyticsPage: React.FC = () => {
 												/>
 												<XAxis
 													dataKey="name"
+													interval={
+														yearChartData.length <= 10 ? 0 : "preserveEnd"
+													}
 													stroke="var(--text-secondary)"
 													fontSize={11}
 													tickLine={false}
 													axisLine={{ stroke: "var(--border-primary)" }}
 												/>
 												<YAxis
+													width={44}
 													allowDecimals={false}
 													stroke="var(--text-secondary)"
 													fontSize={11}
@@ -2838,7 +2842,10 @@ export const AnalyticsPage: React.FC = () => {
 									<div className="h-72">
 										{processedMangaTimeline.length > 0 ? (
 											<ResponsiveContainer width="100%" height="100%">
-												<AreaChart data={processedMangaTimeline}>
+												<AreaChart
+													data={processedMangaTimeline}
+													margin={{ top: 12, right: 16, bottom: 8, left: 4 }}
+												>
 													<defs>
 														<linearGradient
 															id="colorManga"
@@ -2864,7 +2871,7 @@ export const AnalyticsPage: React.FC = () => {
 														vertical={false}
 													/>
 													<XAxis dataKey="period" />
-													<YAxis allowDecimals={false} />
+													<YAxis width={44} allowDecimals={false} />
 													<Tooltip
 														contentStyle={{
 															backgroundColor: "var(--bg-card)",
@@ -2931,7 +2938,10 @@ export const AnalyticsPage: React.FC = () => {
 									<div className="h-72">
 										{processedCompletedTimeline.length > 0 ? (
 											<ResponsiveContainer width="100%" height="100%">
-												<AreaChart data={processedCompletedTimeline}>
+												<AreaChart
+													data={processedCompletedTimeline}
+													margin={{ top: 12, right: 16, bottom: 8, left: 4 }}
+												>
 													<defs>
 														<linearGradient
 															id="colorCompleted"
@@ -2957,7 +2967,7 @@ export const AnalyticsPage: React.FC = () => {
 														vertical={false}
 													/>
 													<XAxis dataKey="period" />
-													<YAxis allowDecimals={false} />
+													<YAxis width={44} allowDecimals={false} />
 													<Tooltip
 														contentStyle={{
 															backgroundColor: "var(--bg-card)",
@@ -3131,10 +3141,13 @@ export const AnalyticsPage: React.FC = () => {
 							<div className="h-72">
 								{processedReviewTimeline.length > 0 ? (
 									<ResponsiveContainer width="100%" height="100%">
-										<LineChart data={processedReviewTimeline}>
+										<LineChart
+											data={processedReviewTimeline}
+											margin={{ top: 12, right: 16, bottom: 8, left: 4 }}
+										>
 											<CartesianGrid strokeDasharray="3 3" vertical={false} />
 											<XAxis dataKey="period" />
-											<YAxis allowDecimals={false} />
+											<YAxis width={44} allowDecimals={false} />
 											<Tooltip {...CHART_TOOLTIP_PROPS} />
 											<Line
 												type="monotone"
@@ -3437,7 +3450,7 @@ export const AnalyticsPage: React.FC = () => {
 																						<span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
 																							Demographics
 																						</span>
-																						<div className="h-44">
+																						<div className="h-52">
 																							{creator.demographics &&
 																							creator.demographics.length >
 																								0 ? (
@@ -3449,10 +3462,10 @@ export const AnalyticsPage: React.FC = () => {
 																										data={creator.demographics}
 																										layout="vertical"
 																										margin={{
-																											left: 10,
-																											right: 10,
-																											top: 5,
-																											bottom: 5,
+																											left: 6,
+																											right: 16,
+																											top: 6,
+																											bottom: 6,
 																										}}
 																									>
 																										<CartesianGrid
@@ -3467,7 +3480,8 @@ export const AnalyticsPage: React.FC = () => {
 																										<YAxis
 																											dataKey="name"
 																											type="category"
-																											width={120}
+																											interval={0}
+																											width={136}
 																											style={{
 																												fontSize: "10px",
 																												fontWeight: "bold",
@@ -3531,7 +3545,7 @@ export const AnalyticsPage: React.FC = () => {
 																						<span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
 																							Content Ratings
 																						</span>
-																						<div className="h-44">
+																						<div className="h-52">
 																							{creator.content_ratings &&
 																							creator.content_ratings.length >
 																								0 ? (
@@ -3545,10 +3559,10 @@ export const AnalyticsPage: React.FC = () => {
 																										}
 																										layout="vertical"
 																										margin={{
-																											left: 10,
-																											right: 10,
-																											top: 5,
-																											bottom: 5,
+																											left: 6,
+																											right: 16,
+																											top: 6,
+																											bottom: 6,
 																										}}
 																									>
 																										<CartesianGrid
@@ -3563,7 +3577,8 @@ export const AnalyticsPage: React.FC = () => {
 																										<YAxis
 																											dataKey="name"
 																											type="category"
-																											width={120}
+																											interval={0}
+																											width={136}
 																											style={{
 																												fontSize: "10px",
 																												fontWeight: "bold",
@@ -3627,7 +3642,7 @@ export const AnalyticsPage: React.FC = () => {
 																						<span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
 																							Read Statuses
 																						</span>
-																						<div className="h-44">
+																						<div className="h-52">
 																							{creator.read_statuses &&
 																							creator.read_statuses.length >
 																								0 ? (
@@ -3639,10 +3654,10 @@ export const AnalyticsPage: React.FC = () => {
 																										data={creator.read_statuses}
 																										layout="vertical"
 																										margin={{
-																											left: 10,
-																											right: 10,
-																											top: 5,
-																											bottom: 5,
+																											left: 6,
+																											right: 16,
+																											top: 6,
+																											bottom: 6,
 																										}}
 																									>
 																										<CartesianGrid
@@ -3657,7 +3672,8 @@ export const AnalyticsPage: React.FC = () => {
 																										<YAxis
 																											dataKey="name"
 																											type="category"
-																											width={120}
+																											interval={0}
+																											width={142}
 																											style={{
 																												fontSize: "10px",
 																												fontWeight: "bold",
@@ -3719,7 +3735,7 @@ export const AnalyticsPage: React.FC = () => {
 																						<span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
 																							Top Genres / Tags
 																						</span>
-																						<div className="h-44">
+																						<div className="h-52">
 																							{creator.tags &&
 																							creator.tags.length > 0 ? (
 																								<ResponsiveContainer
@@ -3730,10 +3746,10 @@ export const AnalyticsPage: React.FC = () => {
 																										data={creator.tags}
 																										layout="vertical"
 																										margin={{
-																											left: 10,
-																											right: 10,
-																											top: 5,
-																											bottom: 5,
+																											left: 6,
+																											right: 16,
+																											top: 6,
+																											bottom: 6,
 																										}}
 																									>
 																										<CartesianGrid
@@ -3748,7 +3764,8 @@ export const AnalyticsPage: React.FC = () => {
 																										<YAxis
 																											dataKey="name"
 																											type="category"
-																											width={130}
+																											interval={0}
+																											width={144}
 																											style={{
 																												fontSize: "10px",
 																												fontWeight: "bold",
@@ -4049,7 +4066,7 @@ export const AnalyticsPage: React.FC = () => {
 																			<span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
 																				Demographics
 																			</span>
-																			<div className="h-44">
+																			<div className="h-52">
 																				{tag.demographics &&
 																				tag.demographics.length > 0 ? (
 																					<ResponsiveContainer
@@ -4060,10 +4077,10 @@ export const AnalyticsPage: React.FC = () => {
 																							data={tag.demographics}
 																							layout="vertical"
 																							margin={{
-																								left: 10,
-																								right: 10,
-																								top: 5,
-																								bottom: 5,
+																								left: 6,
+																								right: 16,
+																								top: 6,
+																								bottom: 6,
 																							}}
 																						>
 																							<CartesianGrid
@@ -4078,7 +4095,8 @@ export const AnalyticsPage: React.FC = () => {
 																							<YAxis
 																								dataKey="name"
 																								type="category"
-																								width={120}
+																								interval={0}
+																								width={136}
 																								style={{
 																									fontSize: "10px",
 																									fontWeight: "bold",
@@ -4151,7 +4169,7 @@ export const AnalyticsPage: React.FC = () => {
 																			<span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
 																				Content Ratings
 																			</span>
-																			<div className="h-44">
+																			<div className="h-52">
 																				{tag.content_ratings &&
 																				tag.content_ratings.length > 0 ? (
 																					<ResponsiveContainer
@@ -4162,10 +4180,10 @@ export const AnalyticsPage: React.FC = () => {
 																							data={tag.content_ratings}
 																							layout="vertical"
 																							margin={{
-																								left: 10,
-																								right: 10,
-																								top: 5,
-																								bottom: 5,
+																								left: 6,
+																								right: 16,
+																								top: 6,
+																								bottom: 6,
 																							}}
 																						>
 																							<CartesianGrid
@@ -4180,7 +4198,8 @@ export const AnalyticsPage: React.FC = () => {
 																							<YAxis
 																								dataKey="name"
 																								type="category"
-																								width={120}
+																								interval={0}
+																								width={136}
 																								style={{
 																									fontSize: "10px",
 																									fontWeight: "bold",
@@ -4253,7 +4272,7 @@ export const AnalyticsPage: React.FC = () => {
 																			<span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
 																				Publication Status
 																			</span>
-																			<div className="h-44">
+																			<div className="h-52">
 																				{tag.statuses &&
 																				tag.statuses.length > 0 ? (
 																					<ResponsiveContainer
@@ -4264,10 +4283,10 @@ export const AnalyticsPage: React.FC = () => {
 																							data={tag.statuses}
 																							layout="vertical"
 																							margin={{
-																								left: 10,
-																								right: 10,
-																								top: 5,
-																								bottom: 5,
+																								left: 6,
+																								right: 16,
+																								top: 6,
+																								bottom: 6,
 																							}}
 																						>
 																							<CartesianGrid
@@ -4282,7 +4301,8 @@ export const AnalyticsPage: React.FC = () => {
 																							<YAxis
 																								dataKey="name"
 																								type="category"
-																								width={120}
+																								interval={0}
+																								width={136}
 																								style={{
 																									fontSize: "10px",
 																									fontWeight: "bold",
@@ -4355,7 +4375,7 @@ export const AnalyticsPage: React.FC = () => {
 																			<span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
 																				Read Statuses
 																			</span>
-																			<div className="h-44">
+																			<div className="h-52">
 																				{tag.read_statuses &&
 																				tag.read_statuses.length > 0 ? (
 																					<ResponsiveContainer
@@ -4366,10 +4386,10 @@ export const AnalyticsPage: React.FC = () => {
 																							data={tag.read_statuses}
 																							layout="vertical"
 																							margin={{
-																								left: 10,
-																								right: 10,
-																								top: 5,
-																								bottom: 5,
+																								left: 6,
+																								right: 16,
+																								top: 6,
+																								bottom: 6,
 																							}}
 																						>
 																							<CartesianGrid
@@ -4384,7 +4404,8 @@ export const AnalyticsPage: React.FC = () => {
 																							<YAxis
 																								dataKey="name"
 																								type="category"
-																								width={120}
+																								interval={0}
+																								width={142}
 																								style={{
 																									fontSize: "10px",
 																									fontWeight: "bold",

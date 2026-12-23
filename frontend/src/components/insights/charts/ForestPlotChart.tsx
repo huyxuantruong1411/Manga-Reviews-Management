@@ -4,6 +4,7 @@ import {
 	CartesianGrid,
 	ComposedChart,
 	ErrorBar,
+	Legend,
 	ReferenceLine,
 	ResponsiveContainer,
 	Scatter,
@@ -12,6 +13,12 @@ import {
 	YAxis,
 } from "recharts";
 import { CHART_TOOLTIP_PROPS } from "@/components/analytics/chartTheme";
+import {
+	computeNiceDomain,
+	formatAxisNumber,
+	formatCategoryTick,
+	getHorizontalBarChartHeight,
+} from "@/lib/chartFormatters";
 
 export interface ForestDatum {
 	id: string;
@@ -54,66 +61,76 @@ export const ForestPlotChart: React.FC<ForestPlotChartProps> = ({
 	heightClass = "h-[440px]",
 	onSelect,
 }) => {
-	const chartData = useMemo(
-		() =>
-			data.map((d) => ({
+	const { chartData, labelById } = useMemo(() => {
+		const map = new Map<string, string>();
+		const rows = data.map((d) => {
+			map.set(d.id, d.label);
+			const clampedLow = Math.max(
+				0,
+				Math.min(d.errorLow, d.estimate - domainBounds[0]),
+			);
+			const clampedHigh = Math.max(
+				0,
+				Math.min(d.errorHigh, domainBounds[1] - d.estimate),
+			);
+			return {
 				...d,
-				errorBar: [d.errorLow, d.errorHigh] as [number, number],
-			})),
-		[data],
-	);
+				errorBar: [clampedLow, clampedHigh] as [number, number],
+			};
+		});
+		return { chartData: rows, labelById: map };
+	}, [data, domainBounds]);
 
 	const xDomain = useMemo<[number, number]>(() => {
-		if (!autoZoom || data.length === 0) return domainBounds;
-		let minVal = baseline;
-		let maxVal = baseline;
-		for (const d of data) {
-			const lo = showErrorBars ? d.estimate - d.errorLow : d.estimate;
-			const hi = showErrorBars ? d.estimate + d.errorHigh : d.estimate;
-			if (lo < minVal) minVal = lo;
-			if (hi > maxVal) maxVal = hi;
+		if (!autoZoom || chartData.length === 0) return domainBounds;
+		const values: number[] = [baseline];
+		for (const d of chartData) {
+			values.push(d.estimate);
+			if (showErrorBars) {
+				values.push(d.estimate - d.errorBar[0]);
+				values.push(d.estimate + d.errorBar[1]);
+			}
 			if (showRaw && typeof d.raw === "number" && Number.isFinite(d.raw)) {
-				if (d.raw < minVal) minVal = d.raw;
-				if (d.raw > maxVal) maxVal = d.raw;
+				values.push(d.raw);
 			}
 		}
-		const span = Math.max(0.5, maxVal - minVal);
-		const pad = Math.max(0.25, span * 0.1);
-		const clampedMin = Math.max(
-			domainBounds[0],
-			Math.floor((minVal - pad) * 10) / 10,
-		);
-		const clampedMax = Math.min(
-			domainBounds[1],
-			Math.ceil((maxVal + pad) * 10) / 10,
-		);
-		if (clampedMax <= clampedMin) return domainBounds;
-		return [clampedMin, clampedMax];
-	}, [autoZoom, data, baseline, showErrorBars, showRaw, domainBounds]);
+		return computeNiceDomain(values, domainBounds);
+	}, [autoZoom, chartData, baseline, showErrorBars, showRaw, domainBounds]);
+
+	const dynamicHeight = getHorizontalBarChartHeight(data.length, 32, 96, 340);
 
 	return (
 		<div
-			className={`w-full ${heightClass}`}
+			className={
+				heightClass === "h-[440px]" ? "w-full" : `w-full ${heightClass}`
+			}
 			role="img"
 			aria-label={`Biểu đồ forest plot ${metricLabel} kèm khoảng tin cậy`}
 		>
-			<ResponsiveContainer width="100%" height="100%">
+			<ResponsiveContainer width="100%" height={dynamicHeight}>
 				<ComposedChart
 					layout="vertical"
 					data={chartData}
-					margin={{ top: 12, right: 24, bottom: 12, left: 16 }}
+					margin={{ top: 30, right: 28, bottom: 24, left: 8 }}
 				>
 					<CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
 					<XAxis
 						type="number"
 						domain={xDomain}
-						unit={valueUnit}
+						allowDataOverflow
+						padding={{ left: 10, right: 14 }}
+						tickFormatter={(v: number) => formatAxisNumber(v, valueUnit ?? "")}
 						tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 					/>
 					<YAxis
 						type="category"
-						dataKey="label"
-						width={136}
+						dataKey="id"
+						interval={0}
+						width={156}
+						padding={{ top: 10, bottom: 10 }}
+						tickFormatter={(id: string) =>
+							formatCategoryTick(labelById.get(id) ?? id, 20)
+						}
 						tick={{ fill: "var(--foreground)", fontSize: 12 }}
 					/>
 					<ReferenceLine
@@ -124,23 +141,32 @@ export const ForestPlotChart: React.FC<ForestPlotChartProps> = ({
 							value:
 								baselineLabel ?? `Nền ${baseline.toFixed(2)}${valueUnit ?? ""}`,
 							position: "top",
+							dy: -4,
 							fill: "var(--muted-foreground)",
 							fontSize: 12,
 						}}
 					/>
 					<Tooltip
 						{...CHART_TOOLTIP_PROPS}
-						formatter={(val, name) => {
+						labelFormatter={(_, payload) => {
+							const item = payload?.[0]?.payload as ForestDatum | undefined;
+							return item ? `${item.label} (n=${item.n})` : "";
+						}}
+						formatter={(val, name, item) => {
 							if (typeof val === "number") {
 								const formatted = `${val.toFixed(2)}${valueUnit ?? ""}`;
-								if (name === "estimate") return [formatted, metricLabel];
-								if (name === "raw") return [formatted, secondaryLabel];
+								const dk = (item as { dataKey?: string } | undefined)?.dataKey;
+								if (dk === "raw" || name === secondaryLabel) {
+									return [formatted, secondaryLabel];
+								}
+								return [formatted, metricLabel];
 							}
 							return [String(val ?? "—"), String(name)];
 						}}
 					/>
+					<Legend verticalAlign="bottom" height={28} />
 					<Scatter
-						name="estimate"
+						name={metricLabel}
 						dataKey="estimate"
 						fill="var(--chart-1)"
 						onClick={(point) => {
@@ -161,7 +187,11 @@ export const ForestPlotChart: React.FC<ForestPlotChartProps> = ({
 						)}
 					</Scatter>
 					{showRaw && (
-						<Scatter name="raw" dataKey="raw" fill="var(--chart-4)" />
+						<Scatter
+							name={secondaryLabel}
+							dataKey="raw"
+							fill="var(--chart-4)"
+						/>
 					)}
 				</ComposedChart>
 			</ResponsiveContainer>

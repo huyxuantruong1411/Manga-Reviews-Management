@@ -112,7 +112,7 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 					</div>
 
 					{/* Chart Area */}
-					<div className="h-64 flex flex-col justify-center relative outline-none">
+					<div className="min-h-[264px] flex flex-col justify-center relative outline-none">
 						{activeItems.length === 0 ? (
 							<div className="flex h-full items-center justify-center text-[var(--text-secondary)] text-xs italic">
 								Không có dữ liệu phù hợp.
@@ -127,8 +127,8 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 													data={activeItems}
 													cx="50%"
 													cy="50%"
-													innerRadius={54}
-													outerRadius={78}
+													innerRadius={48}
+													outerRadius={70}
 													paddingAngle={3}
 													dataKey="value"
 													animationBegin={0}
@@ -186,8 +186,8 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 									</div>
 								) : (
 									/* Bar view */
-									<div className="h-48 w-full flex flex-col justify-center space-y-2 overflow-y-auto pr-1">
-										{sortedItems.slice(0, 5).map((item) => {
+									<div className="max-h-48 w-full flex flex-col justify-start space-y-2 overflow-y-auto pr-1">
+										{sortedItems.map((item) => {
 											const pct =
 												totalVal > 0 ? (item.value / totalVal) * 100 : 0;
 											return (

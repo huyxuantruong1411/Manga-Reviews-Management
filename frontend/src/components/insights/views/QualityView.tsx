@@ -37,6 +37,7 @@ import {
 	labelAspectVi,
 	labelFieldVi,
 } from "@/config/insights/insightTemplates";
+import { formatAxisNumber, formatCategoryTick } from "@/lib/chartFormatters";
 import type {
 	FocusTarget,
 	MangaInsightProfileRow,
@@ -515,23 +516,29 @@ export const QualityView: React.FC<QualityViewProps> = ({
 					})),
 				]}
 				chart={
-					<div className="h-[360px] w-full">
+					<div className="h-[380px] w-full">
 						<ResponsiveContainer width="100%" height="100%">
 							<BarChart
 								data={aspectChartData}
-								margin={{ top: 12, right: 20, bottom: 20, left: 4 }}
+								margin={{ top: 16, right: 20, bottom: 24, left: 8 }}
 							>
 								<CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
 								<XAxis
 									dataKey="aspect"
+									interval={0}
+									angle={aspectChartData.length > 5 ? -18 : 0}
+									textAnchor={aspectChartData.length > 5 ? "end" : "middle"}
+									height={aspectChartData.length > 5 ? 54 : 36}
+									tickFormatter={(v: string) => formatCategoryTick(v, 16)}
 									tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 								/>
 								<YAxis
 									unit={metricMeta.unit}
+									tickFormatter={(v: number) => formatAxisNumber(v)}
 									tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 								/>
 								<Tooltip {...CHART_TOOLTIP_PROPS} cursor={CHART_BAR_CURSOR} />
-								<Legend />
+								<Legend verticalAlign="bottom" />
 								{BAND_META.filter((b) => activeBands.includes(b.key)).map(
 									(b) => (
 										<Bar

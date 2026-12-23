@@ -11,6 +11,7 @@ import {
 	ZAxis,
 } from "recharts";
 import { CHART_TOOLTIP_PROPS } from "@/components/analytics/chartTheme";
+import { formatAxisNumber } from "@/lib/chartFormatters";
 
 export interface QuadrantPoint {
 	id: string;
@@ -61,17 +62,19 @@ export const QuadrantScatterChart: React.FC<QuadrantScatterChartProps> = ({
 				aria-label={`Biểu đồ góc phần tư ${xLabel} và ${yLabel}`}
 			>
 				<ResponsiveContainer width="100%" height="100%">
-					<ScatterChart margin={{ top: 12, right: 20, bottom: 24, left: 10 }}>
+					<ScatterChart margin={{ top: 16, right: 24, bottom: 32, left: 16 }}>
 						<CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
 						<XAxis
 							type="number"
 							dataKey="x"
 							name={xLabel}
+							padding={{ left: 16, right: 16 }}
+							tickFormatter={(v: number) => formatAxisNumber(v)}
 							tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 							label={{
 								value: xLabel,
 								position: "insideBottom",
-								offset: -12,
+								offset: -16,
 								fill: "var(--muted-foreground)",
 								fontSize: 12,
 							}}
@@ -80,6 +83,9 @@ export const QuadrantScatterChart: React.FC<QuadrantScatterChartProps> = ({
 							type="number"
 							dataKey="y"
 							name={yLabel}
+							width={68}
+							padding={{ top: 16, bottom: 16 }}
+							tickFormatter={(v: number) => formatAxisNumber(v)}
 							tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 							label={{
 								value: yLabel,

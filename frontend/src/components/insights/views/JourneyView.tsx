@@ -33,6 +33,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { labelBucketVi } from "@/config/insights/insightTemplates";
+import { formatAxisNumber, formatCategoryTick } from "@/lib/chartFormatters";
 import {
 	aggregateBinnedSeries,
 	parseCustomCutpoints,
@@ -615,24 +616,30 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
 					},
 				]}
 				chart={
-					<div className="h-[340px] w-full">
+					<div className="h-[360px] w-full">
 						<ResponsiveContainer width="100%" height="100%">
 							<BarChart
 								data={completionChartData}
-								margin={{ top: 12, right: 20, bottom: 16, left: 4 }}
+								margin={{ top: 16, right: 20, bottom: 24, left: 8 }}
 							>
 								<CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
 								<XAxis
 									dataKey="bucket"
+									interval={0}
+									angle={completionChartData.length > 5 ? -18 : 0}
+									textAnchor={completionChartData.length > 5 ? "end" : "middle"}
+									height={completionChartData.length > 5 ? 54 : 36}
+									tickFormatter={(v: string) => formatCategoryTick(v, 18)}
 									tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 								/>
 								<YAxis
 									unit={metricMeta.isPct ? "%" : undefined}
-									domain={metricMeta.isPct ? [0, "auto"] : [4, 10]}
+									domain={metricMeta.isPct ? [0, "auto"] : [0, 10]}
+									tickFormatter={(v: number) => formatAxisNumber(v)}
 									tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 								/>
 								<Tooltip {...CHART_TOOLTIP_PROPS} cursor={CHART_BAR_CURSOR} />
-								<Legend />
+								<Legend verticalAlign="bottom" />
 								<Bar
 									dataKey="completedVal"
 									name="Đã kết thúc phát hành"
@@ -772,18 +779,24 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
 						},
 					]}
 					chart={
-						<div className="h-[320px] w-full">
+						<div className="h-[340px] w-full">
 							<ResponsiveContainer width="100%" height="100%">
 								<BarChart
 									data={backlogHistogram}
-									margin={{ top: 10, right: 16, bottom: 12, left: 0 }}
+									margin={{ top: 14, right: 18, bottom: 20, left: 4 }}
 								>
 									<CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
 									<XAxis
 										dataKey="label"
+										interval={0}
+										angle={backlogHistogram.length > 4 ? -18 : 0}
+										textAnchor={backlogHistogram.length > 4 ? "end" : "middle"}
+										height={backlogHistogram.length > 4 ? 52 : 34}
+										tickFormatter={(v: string) => formatCategoryTick(v, 16)}
 										tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 									/>
 									<YAxis
+										allowDecimals={false}
 										tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
 									/>
 									<Tooltip {...CHART_TOOLTIP_PROPS} cursor={CHART_BAR_CURSOR} />

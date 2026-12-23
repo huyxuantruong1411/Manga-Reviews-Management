@@ -1,4 +1,5 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
+import { tableFromArrays, tableToIPC } from "apache-arrow";
 import {
 	buildLegacyV10Fixture,
 	buildManifestFromDatasets,
@@ -563,5 +564,127 @@ test.describe("Insight Studio (/insights)", () => {
 		await expect(page.getByText("1–10 ch")).toBeVisible();
 		await expect(page.getByText("11–40 ch")).toBeVisible();
 		await expect(page.getByText("41–100 ch")).toBeVisible();
+	});
+
+	test("9. Dense ForestPlot & Recharts views render all labels cleanly without top/edge clipping or float ticks", async ({
+		page,
+	}) => {
+		await setupInsightsMocks(page);
+
+		// Override gld_creator_consistency with 20 rows including ci95_upper > 10
+		const creatorNames = Array.from(
+			{ length: 20 },
+			(_, idx) => `Creator Item ${String(idx + 1).padStart(2, "0")}`,
+		);
+		const denseCreatorsArrow = tableToIPC(
+			tableFromArrays({
+				as_of_date: Array(20).fill("2026-12-20"),
+				release_id: Array(20).fill("rel-20261220-v11"),
+				metric_definition_version: Array(20).fill("2.0.0"),
+				mart_row_key: creatorNames.map((_, i) => `dense-${i}:author`),
+				creator_id: creatorNames.map((_, i) => `dense-${i}`),
+				creator_name: creatorNames,
+				role: Array(20).fill("author"),
+				identity_confidence: Array(20).fill("high"),
+				identity_resolution_method: Array(20).fill("canonical_creator_id"),
+				is_ranked_eligible: Array(20).fill(true),
+				distinct_manga_count: Array(20).fill(8),
+				rated_work_count: Array(20).fill(5),
+				rating_coverage_rate: Array(20).fill(0.65),
+				raw_mean_personal_rating: creatorNames.map((_, i) => 9.8 - i * 0.12),
+				raw_mean_rating: creatorNames.map((_, i) => 9.8 - i * 0.12),
+				median_rating: creatorNames.map((_, i) => 9.5 - i * 0.1),
+				rating_stddev: Array(20).fill(0.9),
+				rating_iqr: Array(20).fill(1.0),
+				global_baseline_mean: Array(20).fill(7.56),
+				shrinkage_prior_k: Array(20).fill(5),
+				shrunk_mean_rating: creatorNames.map((_, i) => 9.0 - i * 0.08),
+				ci95_lower: creatorNames.map((_, i) => 6.8 + (i % 3) * 0.2),
+				ci95_upper: creatorNames.map((_, i) =>
+					i === 1 ? 10.532417848401817 : 9.6 - i * 0.05,
+				),
+				high_rated_share: Array(20).fill(0.8),
+				low_rated_share: Array(20).fill(0.0),
+				reliability_status: Array(20).fill("medium"),
+				quality_warning_count: Array(20).fill(0),
+				creator_slug: creatorNames.map((_, i) => `creator-${i + 1}`),
+				shrunk_lift_vs_baseline: creatorNames.map((_, i) => 1.4 - i * 0.08),
+				unrated_work_count: Array(20).fill(3),
+				backlog_work_count: Array(20).fill(2),
+			}),
+			"stream",
+		);
+		await page.route(
+			(url) => url.pathname.endsWith("/datasets/gld_creator_consistency.arrow"),
+			async (route) =>
+				route.fulfill({
+					status: 200,
+					headers: {
+						...CORS_HEADERS,
+						"Content-Type": "application/vnd.apache.arrow.stream",
+					},
+					body: Buffer.from(denseCreatorsArrow),
+				}),
+		);
+
+		await page.goto("/insights?view=creators", {
+			waitUntil: "domcontentloaded",
+		});
+		await expect(
+			page.getByText("Xếp hạng điểm co (Shrunk k=5) & CI95"),
+		).toBeVisible();
+		await expect(page.getByText("Creator Item 01")).toBeVisible();
+		await expect(page.getByText("Creator Item 20")).toBeVisible();
+
+		// Assert all 20 Y-axis labels render, zero long float ticks appear, and no SVG text is clipped
+		const audit = await page.evaluate(() => {
+			const container = document.querySelector("[aria-label*='forest plot']");
+			const svg = container
+				? ((Array.from(container.querySelectorAll("svg")).find(
+						(s) => s.getBoundingClientRect().width > 120,
+					) as SVGSVGElement | undefined) ?? null)
+				: null;
+			if (!svg) return { ok: false, reason: "missing chart svg" };
+			const svgRect = svg.getBoundingClientRect();
+			const texts = Array.from(svg.querySelectorAll("text"));
+			const labelTexts = texts.map((t) => (t.textContent ?? "").trim());
+			const shownCreators = labelTexts.filter((s) =>
+				s.startsWith("Creator Item "),
+			);
+			const longFloats = labelTexts.filter((s) => /\d+\.\d{3,}/.test(s));
+			const refLabel = texts.find((t) =>
+				(t.textContent ?? "").includes("Nền "),
+			);
+			const refRect = refLabel?.getBoundingClientRect();
+			const clippedTexts = texts
+				.filter((t) => {
+					const r = t.getBoundingClientRect();
+					return (
+						r.top < svgRect.top - 1 ||
+						r.bottom > svgRect.bottom + 1 ||
+						r.left < svgRect.left - 1 ||
+						r.right > svgRect.right + 1
+					);
+				})
+				.map((t) => (t.textContent ?? "").trim());
+			return {
+				ok: true,
+				svgHeight: svgRect.height,
+				shownCreatorsCount: shownCreators.length,
+				longFloats,
+				refFound: Boolean(refLabel),
+				refClippedTop: refRect ? refRect.top < svgRect.top - 1 : true,
+				refClippedBottom: refRect ? refRect.bottom > svgRect.bottom + 1 : true,
+				clippedTexts,
+			};
+		});
+
+		expect(audit.ok).toBe(true);
+		expect(audit.refFound).toBe(true);
+		expect(audit.shownCreatorsCount).toBe(20);
+		expect(audit.longFloats).toEqual([]);
+		expect(audit.refClippedTop).toBe(false);
+		expect(audit.refClippedBottom).toBe(false);
+		expect(audit.clippedTexts).toEqual([]);
 	});
 });
