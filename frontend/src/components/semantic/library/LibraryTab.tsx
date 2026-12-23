@@ -409,10 +409,11 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 									onClick={() => {
 										onSelectPage(item.page_uid);
 									}}
-									className={`w-full text-left rounded-lg border p-2.5 transition-colors space-y-1 ${isSelected
-										? "border-brand-orange bg-brand-orange/5"
-										: "border-border hover:bg-muted/40"
-										}`}
+									className={`w-full text-left rounded-lg border p-2.5 transition-colors space-y-1 ${
+										isSelected
+											? "border-brand-orange bg-brand-orange/5"
+											: "border-border hover:bg-muted/40"
+									}`}
 								>
 									<div className="flex items-center justify-between gap-1.5">
 										<span className="text-xs font-semibold truncate">
