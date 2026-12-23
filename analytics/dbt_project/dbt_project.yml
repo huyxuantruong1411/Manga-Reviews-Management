@@ -20,7 +20,27 @@ vars:
   silver_staging_root: ".local/analytics/staging/silver_private"
   as_of_date: "2026-11-28"
   release_id: "dev"
-  metric_definition_version: "1.0.0"
+  metric_definition_version: "2.0.0"
+
+  # Insight & statistical thresholds (v2.0)
+  fdr_alpha: 0.10
+  taste_min_n: 10
+  taste_lift_threshold: 0.5
+  hidden_gem_max_share: 0.03
+  overcollected_min_share: 0.10
+  synergy_excess_threshold: 0.2
+  stale_backlog_days: 180
+  fit_prior_tag_k: 10
+  fit_prior_demo_k: 10
+  fit_prior_creator_k: 5
+  fit_w_tag: 1.0
+  fit_w_demo: 0.5
+  fit_w_genre_theme: 1.4
+  fit_w_format: 0.6
+  fit_w_length: 0.9
+  fit_w_prominence: 0.7
+  fit_w_creator: 1.0
+  max_insights_per_type: 10
 
 models:
   manga_medallion:

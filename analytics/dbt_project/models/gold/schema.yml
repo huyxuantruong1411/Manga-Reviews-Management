@@ -80,3 +80,81 @@ models:
         tests:
           - accepted_values:
               values: [false]
+
+  - name: gld_manga_insight_profile
+    description: "Manga-level Exact Leave-One-Out taste-fit scores, top reasons, missing metadata, and action flags."
+    columns:
+      - name: mart_row_key
+        tests: [unique, not_null]
+      - name: fit_confidence
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['insufficient_data', 'low', 'medium', 'high']
+
+  - name: gld_ecosystem_and_format_profile
+    description: "Multi-facet metadata ecosystem, format tags, length separated from oneshot, taste archetypes, and behavioral dynamics (zero raw URLs or prose)."
+    columns:
+      - name: mart_row_key
+        tests: [unique, not_null]
+      - name: facet_type
+        tests:
+          - not_null
+          - accepted_values:
+              values: [
+                'length_oneshot_separated', 'platform_link', 'prominence_links_bucket',
+                'prominence_alts_bucket', 'format_tag', 'taste_archetype', 'behavioral_dynamics'
+              ]
+
+  - name: gld_fit_backtest
+    description: "Exact Leave-One-Out validation metrics across 7 taste-fit model variants."
+    columns:
+      - name: mart_row_key
+        tests: [unique, not_null]
+      - name: model_variant
+        tests:
+          - not_null
+          - accepted_values:
+              values: [
+                'full_model', 'genre_theme_only', 'format_only', 'length_only',
+                'prominence_only', 'creator_only', 'baseline_mean'
+              ]
+
+  - name: gld_insight_feed
+    description: "Deterministic curated insight feed across 22 insight types gated by FDR and reliability."
+    columns:
+      - name: mart_row_key
+        tests: [unique, not_null]
+      - name: insight_id
+        tests: [unique, not_null]
+      - name: insight_family
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['taste', 'synergy', 'journey', 'creator', 'consensus', 'reviews', 'data_quality', 'ocr']
+      - name: insight_type
+        tests:
+          - not_null
+          - accepted_values:
+              values: [
+                'TASTE_STRONG_POSITIVE', 'TASTE_STRONG_NEGATIVE', 'TASTE_HIDDEN_GEM', 'TASTE_OVERCOLLECTED',
+                'SYNERGY_COMBO', 'COMPLETION_LENGTH_FRICTION', 'BACKLOG_AGING',
+                'CREATOR_RELIABLE_FAVORITE', 'CREATOR_HIT_OR_MISS',
+                'CONSENSUS_BIAS', 'CONSENSUS_OUTLIERS', 'ASPECT_BAND_CONTRAST',
+                'DATA_RATING_COVERAGE', 'DATA_METADATA_GAP', 'DATA_TRACKER_GAP', 'OCR_COVERAGE_LOW',
+                'EFFORT_QUALITY_PARADOX', 'PROMINENCE_QUALITY_SIGNAL', 'FAV_CREATOR_UNREAD_GEMS',
+                'REVIEWED_UNRATED_QUICKWIN', 'STATUS_ANOMALY_ALERT', 'OVERCOLLECTED_ARCHETYPE'
+              ]
+      - name: severity
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['critical', 'warning', 'opportunity', 'info']
+      - name: action_type
+        tests:
+          - not_null
+          - accepted_values:
+              values: [
+                'none', 'open_library_filter', 'triage_backlog', 'open_creator',
+                'open_view', 'rate_completed', 'fix_metadata', 'enrich_trackers', 'scan_ocr'
+              ]

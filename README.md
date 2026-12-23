@@ -63,9 +63,9 @@ See the [operational runbook](docs/translation/operational-runbook.md) for readi
 - **Progressive Streaming**: Long Strip, Single Page, Double Page (LTR/RTL), smooth zoom (`30%–300%`), keyboard navigation, and preload queue.
 - **Storage & Multi-Format Export**: Export chapters to PDF, CBZ, ZIP, or folder with SSE progress; lossless MinIO `.mgtile` optimization tools.
 
-### 4. 📊 Analytics Hub & Medallion OLAP Lab (`/analytics`)
-- **Classic BI & AI Export (5 Tabs)**: Redis-cached MongoDB `$facet` aggregations (`Thư viện`, `Reviews`, `Tác giả`, `Tags`) and structured AI review corpus export.
-- **Medallion OLAP Tab (`/analytics?tab=olap-lab`)**: Offline [`analytics/`](analytics/RUNBOOK.md) pipeline (MongoDB read-only -> Bronze Parquet -> DuckDB/dbt 21 Silver & 9 Gold marts -> Apache Arrow IPC) served read-only via `/api/analytics-lab/*` into client-side **Perspective WASM** (raw prose excluded).
+### 4. 📊 Analytics Hub (`/analytics`) & Insight Studio (`/insights`)
+- **Live BI & AI Export (`/analytics`)**: Redis-cached MongoDB `$facet` aggregations (`Thư viện`, `Reviews`, `Tác giả`, `Tags`) and structured AI review corpus export.
+- **Insight Studio v2.1 (`/insights`)**: Offline [`analytics/`](analytics/RUNBOOK.md) pipeline (23 Silver & 13 Gold Arrow IPC marts, zero raw prose/URLs), 10 interactive views (Overview, Ecosystem, Taste, Synergy, Journey, Creators, Consensus, Quality, Smart Actions Hub, lazy **Perspective WASM** `/insights?view=explorer`), global cohort filters, custom X-axis binning, and **zero-CLI 1-click refresh/rollback** in the UI.
 
 ### 5. 📥 Multi-Source Ingestion, Data Lake Pool & Connector
 - **Multi-Source Downloader**: Unified MangaDex, MangaFire, and Comix chapter plans with logical `chapter_slots` and metadata merge field locks.
@@ -200,7 +200,7 @@ pnpm --dir frontend install
 pnpm --dir frontend dev
 ```
 
-2. *(Optional)* Build offline DuckDB/dbt/Arrow marts for the **Medallion OLAP Lab** tab (`/analytics?tab=olap-lab`, see [`analytics/RUNBOOK.md`](analytics/RUNBOOK.md)):
+2. *(Optional)* Build offline marts right from the **Insight Studio** UI (`/insights` → **Cập nhật dữ liệu ngay**), or via CLI (see [`analytics/RUNBOOK.md`](analytics/RUNBOOK.md)):
 
 ```bash
 uv run --project analytics python -m analytics.scripts.run_pipeline --allow-existing-uri

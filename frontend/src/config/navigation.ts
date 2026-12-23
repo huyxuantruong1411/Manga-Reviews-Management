@@ -11,6 +11,7 @@ import {
 	RefreshCw,
 	ScanSearch,
 	Settings,
+	Sparkles,
 	Tag,
 	Wrench,
 } from "lucide-react";
@@ -136,13 +137,22 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				to: "/analytics",
 				label: "Phân Tích & Thống Kê",
 				icon: BarChart3,
+				end: true,
+				keywords: ["analytics", "thong ke", "charts", "reviews", "corpus"],
+			},
+			{
+				id: "insights",
+				to: "/insights",
+				label: "Phân Tích Chuyên Sâu",
+				icon: Sparkles,
 				keywords: [
-					"analytics",
-					"thong ke",
+					"insight",
+					"chuyen sau",
 					"olap",
-					"charts",
-					"reviews",
-					"corpus",
+					"medallion",
+					"goi y",
+					"hanh dong",
+					"perspective",
 				],
 			},
 		],
@@ -275,7 +285,7 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
 		"/studio": "/translation",
 		"/reader-pool": "/datalake-pool",
 		"/audit": "/audit-logs",
-		"/analytics-lab": "/analytics",
+		"/analytics-lab": "/insights",
 	};
 	const target = aliasMap[clean] ?? clean;
 

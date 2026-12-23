@@ -70,6 +70,10 @@ marts_enabled:
   gld_metadata_health: true
   gld_external_consensus_gap: true   # low-n / sparse external sample warning enforced
   gld_ocr_lexical_atlas: true        # marked insufficient_data / degraded coverage (1 manga, 30/64014 pages)
+  gld_manga_insight_profile: true    # manga-level Exact LOO v2 5-component taste-fit & action eligibility flags
+  gld_ecosystem_and_format_profile: true # multi-facet metadata ecosystem, format tags, archetypes & dynamics
+  gld_fit_backtest: true             # offline Exact LOO validation metrics across 7 variants
+  gld_insight_feed: true             # deterministic curated insight feed (22 types, FDR & reliability gated)
 
 entities:
   mangas:

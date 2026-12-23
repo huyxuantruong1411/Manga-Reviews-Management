@@ -18,6 +18,7 @@ import { DownloadProvider } from "./hooks/useDownload";
 const MangaListPage = lazy(() => import("./pages/MangaListPage"));
 const MangaDetailPage = lazy(() => import("./pages/MangaDetailPage"));
 const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage"));
+const InsightsPage = lazy(() => import("./pages/InsightsPage"));
 const TagsPage = lazy(() => import("./pages/TagsPage"));
 const AuthorDetailPage = lazy(() => import("./pages/AuthorDetailPage"));
 const ImageToolsPage = lazy(() => import("./pages/ImageToolsPage"));
@@ -80,10 +81,11 @@ export const App: React.FC = () => {
 														}
 													/>
 													<Route path="analytics" element={<AnalyticsPage />} />
+													<Route path="insights" element={<InsightsPage />} />
 													<Route
 														path="analytics-lab"
 														element={
-															<Navigate to="/analytics?tab=olap-lab" replace />
+															<Navigate to="/insights?view=explorer" replace />
 														}
 													/>
 													<Route path="tags" element={<TagsPage />} />

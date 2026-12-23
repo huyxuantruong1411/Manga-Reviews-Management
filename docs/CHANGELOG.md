@@ -1,9 +1,9 @@
 # 📜 Changelog — Manga Reviews Management & AI Vision Lexis System
 
-> **Phiên bản tài liệu**: 1.3.0  
-> **Cập nhật lần cuối**: 21/12/2026  
-> **Tổng số commit**: 375+ (single contributor: **Huy1411**)  
-> **Giai đoạn**: 24/05/2026 → 21/12/2026  
+> **Phiên bản tài liệu**: 1.4.0  
+> **Cập nhật lần cuối**: 23/12/2026  
+> **Tổng số commit**: 380+ (single contributor: **Huy1411**)  
+> **Giai đoạn**: 24/05/2026 → 23/12/2026  
 > **Nhánh chính**: `main` (trước đó: `master`)
 
 ---
@@ -28,6 +28,7 @@
 
 | Phiên bản (Version) | Ngày cập nhật | Hạng mục / Tính năng | Loại thay đổi | Mô tả chi tiết công việc | Người thực hiện | Trạng thái |
 |---|---|---|---|---|---|---|
+| **v0.20.0** | 23/12/2026 | Insight Studio (`/insights`) v1.1→v2.1: Data-Driven Metadata Intelligence, Zero-CLI UI Pipeline & Dynamic Chart Customizer | 🚀 Release | Tách và nâng cấp **Medallion OLAP Lab** thành **Insight Studio** (`/insights`, 10 view; Perspective WASM chuyển sang lazy chunk `/insights?view=explorer`, redirect từ `/analytics?tab=olap-lab` và `/analytics-lab`). Tầng dữ liệu nâng từ 21 Silver / 9 Gold lên **23 Silver / 13 Gold** (`slv_manga_links`, `slv_manga_metadata_rich`, `gld_insight_feed`, `gld_manga_insight_profile`, `gld_fit_backtest`, `gld_ecosystem_and_format_profile`), mô hình Taste-Fit 5 thành phần Exact LOO (`ρ=0.4623`, `MAE +15.05%`), Smart Actions Hub 5 nhiệm vụ có kiểm tra xung đột dữ liệu sống & đồng bộ MangaDex 1-click, cùng guard chặn export URL thô/prose. Bổ sung **Zero-CLI UI Automation** (`AnalyticsPipelineService` `shell=False` + ẩn URI/path log, 4 API mới nâng tổng lên **357 endpoints**, `ReleaseFreshnessBanner` cập nhật/tính lại nhanh/hủy/rollback SHA-256 1-click) và **Dynamic Cohort & Custom Binning Engine** (`dynamicChartEngine.ts`, `GlobalInsightFilters` lọc đối tượng toàn cục, `BinningConfigBar` chia mốc trục X tùy ý, tính lại trực tiếp Taste/Synergy/Creators/Consensus). | Huy1411 | ✅ Đã hoàn thành |
 | **v0.19.0** | 21/12/2026 | Semantic Audit v3 Real-Data Quality Overhaul (`RD-01..RD-12`) & DQ Gate | 🚀 Release | Nâng cấp toàn diện chất lượng trích xuất dữ liệu thật (`15/15 PASS`, `0 WARN`, `0 FAIL` trên 30 trang *"Mushroom Bamboo Shoot"* `exp-1d77f43f5ca8` vs `9 FAIL / 5 WARN` trước đó): ưu tiên `manga109_yolo` ONNX ở `cur.t2_layout`/`bun.layout` (`v1.1.0`, bóng thoại xác thực theo chữ, `SPLASH_PAGE` `27% -> 0%`), nối `rag.page_doc` (`v1.1.0`) với `txt.ocr`/`ctx.tags`/`txt.sfx`, định tuyến OCR 2 pha theo từng vùng + tách từ Latin `wordninja` + cổng `plausibility` + `benchmark_ocr.py`, softmax hiệu chỉnh `bun.links` (`OFFPANEL`/`NARRATION`, nhãn trung thực `proximity_v1`), nhận diện nét đứt pháp tuyến tuần hoàn ở `txt.bubble_type` (`v1.2.0`), trừ nền SigLIP2 & `unknown` ở `chr.emotion_manpu`, suy luận góc máy từ `ctx.tags`/depth ở `cin.shot_angle`, export `compact=true` mặc định (`87.7 KB` median, `-72.5%`) + đủ `provenance.models`, sửa `seq.reid` trùng ID cục bộ & `sequence_executor` provenance (`0` stale), hợp đồng I/O kiểm AST cho toàn bộ 41 stage (`io_contracts.py` + 30 fixture hình dạng thật đã tẩy bản quyền), và cổng kiểm định chất lượng dữ liệu CLI/API/UI (`data_quality_report.py`, `POST/GET /api/semantic/exports/{export_id}/dq-report`, `ExportDqReportPanel.tsx`, `docs/semantic/data-quality-baseline.md`). | Huy1411 | ✅ Đã hoàn thành |
 | **v0.19.0** | 21/12/2026 | UI Shell v2, Design System v2 & CI UI Debt Ratchet Guard | 🎨 Style | Tái cấu trúc app shell và Design System v2: `Layout.tsx` + `navigation.ts`, `CommandPalette` (`Ctrl+K`), `GlobalSettingsDialog`, trang `/settings` (`SettingsPage.tsx`), `/design-system` (`DesignSystemPage.tsx`), `NotFoundPage`, mở rộng thư viện `shadcn/ui` primitives (`accordion`, `alert`, `breadcrumb`, `command`, `dropdown-menu`, `hover-card`, `input-group`, `kbd`, `label`, `radio-group`, `sheet`, `slider`, `sonner`, `switch`, `table`, `textarea`, `toggle`, `toggle-group`) và `components/patterns/`; tích hợp cổng khóa nợ UI tự động trong CI (`scripts/ci/check_ui_debt.py`, `frontend/ui-debt-baseline.json`, `test_ui_debt_guard.py`, `app-shell-v2.spec.ts`). | Huy1411 | ✅ Đã hoàn thành |
 | **v0.18.3** | 19/12/2026 | Semantic Tab 7 Exports UX/Notes Overhaul & `seq.*`/`cin.depth` Hardening | 🔧 Changed | Nâng cấp toàn diện Tab 7 (`7. Xuất dữ liệu`, tách `ExportCard.tsx` và `ExportToolbar.tsx`): thêm badge `Mới nhất`, trạng thái thực tế (`Thành công` / `Một phần` / `Thất bại` / `Đã hết hạn`), thời gian tạo/hạn lưu chuẩn `vi-VN`, dung lượng dễ đọc (`formatBytes`), nguồn & tên truyện tự làm giàu cho cả bản ghi cũ (`_enrich_export_docs`), ghi chú tùy chọn khi tạo (`POST /api/semantic/exports`), sửa/xóa ghi chú inline (`PATCH /api/semantic/exports/{export_id}`), ghi chú tự động từ Auto-Pipeline Phase 4, tìm kiếm/lọc/sắp xếp (mặc định mới nhất trước); sửa lỗi thực thi `seq.reid`/`seq.*` với single-page payload (`normalize_stage_page_map`); bổ sung retry FP32 & lọc `np.isfinite` cho `cin.depth` (`depth_anything_v2_small`) khi tràn số FP16; sửa 7 chẩn đoán Pyrefly trong `scripts/semantic/pilot_vlm.py`. | Huy1411 | ✅ Đã hoàn thành |
@@ -98,6 +99,20 @@
 ---
 
 ## Chi tiết từng phiên bản (Detailed Version History)
+
+### v0.20.0 — Insight Studio (`/insights`), Data-Driven v2.0 & Zero-CLI Automation v2.1 *(23/12/2026)*
+
+**Tổng quan**: Nâng cấp phân hệ Medallion OLAP từ một tab Perspective đơn thuần thành **Insight Studio** đầy đủ (`/insights`), tự động hóa 100% pipeline lên giao diện (không cần lệnh CLI) và hỗ trợ lọc nhóm đối tượng / chia khoảng trục X tùy ý trên toàn bộ biểu đồ.
+
+| Thay đổi | Chi tiết |
+|---|---|
+| 🚀 Route & Kiến trúc `/insights` | Tách menu **"Phân tích"** thành `/analytics` (live MongoDB) và `/insights` (**Phân Tích Chuyên Sâu**, 10 view: Overview, Ecosystem, Taste, Synergy, Journey, Creators, Consensus, Quality, Actions, OLAP Explorer); giải mã Arrow qua `apache-arrow` (`arrowLoader.ts`), Perspective WASM chỉ nạp khi mở `?view=explorer`; redirect tương thích từ `/analytics?tab=olap-lab` và `/analytics-lab` |
+| 🆕 Medallion Data v2.0 (23 Silver, 13 Gold) | Thêm `slv_manga_links` (chỉ giữ domain/title, cấm URL thô), `slv_manga_metadata_rich`, `gld_ecosystem_and_format_profile`, `gld_insight_feed` (22 loại insight, FDR), `gld_manga_insight_profile`, `gld_fit_backtest` (7 biến thể, `full_model` `ρ=0.4623`, `r=0.4906`, `MAE=0.9365` vs `1.1024` = **+15.05%**, top-quintile **80.0%**) |
+| 🆕 Zero-CLI UI Pipeline Runner (`v2.1`) | Thêm `backend/services/analytics_pipeline_service.py` (single-flight subprocess `shell=False`, ẩn URI/đường dẫn khỏi log) + 4 endpoint mới (`GET /pipeline/status`, `POST /pipeline/run`, `POST /pipeline/cancel`, `POST /releases/{id}/activate` kiểm SHA-256); `ReleaseFreshnessBanner.tsx` cung cấp nút 1-click cập nhật, tính lại nhanh, hủy, thử lại và đổi phiên bản chính |
+| 🆕 Lọc Cohort & Custom X-Axis Binning | `dynamicChartEngine.ts`, `GlobalInsightFilters.tsx` (`Nhóm đối tượng đang xét` + `Sheet` mobile), `BinningConfigBar.tsx`, `ChartControlBar.tsx` + nâng cấp `ChartTableToggle.tsx` (CSV/Fullscreen/Search); tính trực tiếp lại Taste, Synergy, Creators và Consensus (thêm chế độ scatter `Gap`) |
+| ✅ Kiểm thử & Cổng chất lượng | `analytics/tests/` (gồm `test_phase6_insights_marts.py`), `backend/tests/test_analytics_lab.py` (thêm 5 test pipeline/rollback), `frontend/tests/insights-studio.spec.ts` (**16/16 PASS** Desktop & Mobile + axe WCAG AA), `check_ui_debt.py` (`+0` delta toàn bộ 13 chỉ số) |
+
+---
 
 ### v0.19.0 — Semantic Real-Data Quality Overhaul (`RD-01..RD-12`) & UI Shell v2 *(21/12/2026)*
 

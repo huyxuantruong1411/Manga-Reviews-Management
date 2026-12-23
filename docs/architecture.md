@@ -1,7 +1,7 @@
 # System Architecture & Technical Flow
 
 > **Source Reference**: [`docs/ai-context.md`](./ai-context.md)  
-> **Source Updated**: `2026-12-07` (`main` release candidate)
+> **Source Updated**: `2026-12-23` (`main` release candidate)
 
 ---
 
@@ -274,19 +274,20 @@ The platform incorporates an Elastic Common Schema (ECS) logging pipeline and EL
 
 ---
 
-## 7. Medallion OLAP Lakehouse Pipeline
+## 7. Medallion OLAP Lakehouse & Insight Studio (`/insights`)
 
-The deep analytics pipeline ([`analytics/`](../analytics/)) runs out-of-band from OLTP requests and powers the dedicated **Medallion OLAP Lab** tab inside [`frontend/src/pages/AnalyticsPage.tsx`](../frontend/src/pages/AnalyticsPage.tsx):
+The deep analytics pipeline ([`analytics/`](../analytics/)) runs out-of-band from OLTP requests and powers the dedicated **Insight Studio** route [`frontend/src/pages/InsightsPage.tsx`](../frontend/src/pages/InsightsPage.tsx) (separated from live MongoDB BI on `/analytics`; `/analytics?tab=olap-lab` and `/analytics-lab` redirect to `/insights?view=explorer`):
 
-- **Bronze Extraction**: Read-only snapshot extraction from MongoDB (`manga_library`) into daily Partitioned Parquet (`dt=YYYY-MM-DD`) plus safe review aspect/lexical feature extraction without exposing raw prose to browser exports.
-- **Silver & Gold Transformations**: DuckDB + `dbt-duckdb` builds 21 Silver normalized models and 9 curated Gold insight marts (`gld_*`) with statistical shrinkage and minimum-support guardrails (details in [`analytics/RUNBOOK.md`](../analytics/RUNBOOK.md)).
-- **Arrow IPC Delivery & Privacy Guard**: [`analytics/scripts/export_arrow.py`](../analytics/scripts/export_arrow.py) strips banned raw-text columns and publishes immutable releases under `.local/analytics/releases/<release_id>/`; [`backend/routers/analytics_lab.py`](../backend/routers/analytics_lab.py) serves allow-listed `.arrow` streams directly into client-side Perspective WASM (`@perspective-dev/*`).
+- **Bronze Extraction**: Read-only snapshot extraction from MongoDB (`manga_library`) into daily partitioned Parquet (`dt=YYYY-MM-DD`) plus safe review aspect/lexical feature extraction without exposing raw prose or URLs to browser exports.
+- **Silver & Gold Transformations (`v2.0`)**: DuckDB + `dbt-duckdb` builds **23 Silver** normalized models (including `slv_manga_links` and `slv_manga_metadata_rich`) and **13 curated Gold** marts (`gld_*`, adding `gld_insight_feed`, `gld_manga_insight_profile`, `gld_fit_backtest`, and `gld_ecosystem_and_format_profile`) with statistical shrinkage, FDR q-values, and 5-component Taste-Fit backtesting (details in [`analytics/RUNBOOK.md`](../analytics/RUNBOOK.md)).
+- **Arrow IPC Delivery & Privacy Guard**: [`analytics/scripts/export_arrow.py`](../analytics/scripts/export_arrow.py) strips banned raw-text/URL columns and publishes immutable SHA-256-verified releases under `.local/analytics/releases/<release_id>/`; [`backend/services/analytics_lab_service.py`](../backend/services/analytics_lab_service.py) stays strictly read-only while serving allow-listed `.arrow` streams into client-side `apache-arrow` views (9 fast analytical views + dynamic cohort/custom X-axis binning via [`dynamicChartEngine.ts`](../frontend/src/lib/dynamicChartEngine.ts)) and lazy-loaded **Perspective WASM** (`/insights?view=explorer`).
+- **Zero-CLI UI Pipeline Orchestration (`v2.1`)**: [`backend/services/analytics_pipeline_service.py`](../backend/services/analytics_pipeline_service.py) executes the pipeline in a single-flight background subprocess (`shell=False`) with URI/path log redaction, live status polling (`GET /api/analytics-lab/pipeline/status`), cancellation (`POST /pipeline/cancel`), and atomic SHA-256 release rollback (`POST /releases/{release_id}/activate`).
 
 ---
 
 ## 8. Semantic Feature Extraction Lab (`/semantic-lab`) & Workspace Shell
 
 - **Feature Gate (`SEMANTIC_ENABLED=false` default)**: Backend router [`backend/routers/semantic.py`](../backend/routers/semantic.py) returns HTTP `503` on `/api/semantic/capabilities` unless enabled in `backend/.env` or persisted at runtime via Global Settings / Tab 8 (`settings._id = "semantic_config"`); the sidebar link **Phòng đặc trưng** (`/semantic-lab`) is dynamically hidden when disabled.
-- **Orchestration, Auto-Pipeline & Isolated Runtimes**: Dedicated ARQ queue (`arq:semantic` via [`backend/tasks/semantic_worker.py`](../backend/tasks/semantic_worker.py)) executes chunked 41-stage DAG pipelines and 4-phase **Auto-Pipeline** runs ([`backend/services/semantic/orchestrator/pipeline_service.py`](../backend/services/semantic/orchestrator/pipeline_service.py), tracked in `sf_pipeline_runs` across `21` `sf_*` collections with pause/resume `REVIEW` gate and per-phase logs), offloading heavy ONNX/PyTorch inference to persistent `sf-runtime/2` warm sessions in [`services/semantic-runtime/`](../services/semantic-runtime/) via JSONL envelopes (`SEMANTIC_RESPECT_TRANSLATION_GPU=true` enforces GPU mutual exclusion with `translation_jobs`).
+- **Orchestration, Auto-Pipeline & Isolated Runtimes**: Dedicated ARQ queue (`arq:semantic` via [`backend/tasks/semantic_worker.py`](../backend/tasks/semantic_worker.py)) executes chunked 41-stage DAG pipelines and 4-phase **Auto-Pipeline** runs ([`backend/services/semantic/orchestrator/pipeline_service.py`](../backend/services/semantic/orchestrator/pipeline_service.py), tracked in `sf_pipeline_runs` across `22` `sf_*` collections incl. `sf_ops_tasks` with pause/resume `REVIEW` gate and per-phase logs), offloading heavy ONNX/PyTorch inference to persistent `sf-runtime/2` warm sessions in [`services/semantic-runtime/`](../services/semantic-runtime/) via JSONL envelopes (`SEMANTIC_RESPECT_TRANSLATION_GPU=true` enforces GPU mutual exclusion with `translation_jobs`).
 - **Storage, QA Gate & 8-Tab Workspace UX**: Writes strictly to `sf_*` collections in MongoDB, embedded LanceDB (`sf_vec__*`), and `semantic/*` keys in MinIO without mutating raw `pages/*` scans, enforced by 6-step WAP idempotency, CRC/PSI drift locks (`>= 0.25`), cross-modal `qa.vlm_consistency` + `qa.grounding`, and HITL review queues (full design in [`docs/semantic/adr-002-semantic-feature-extraction.md`](./semantic/adr-002-semantic-feature-extraction.md)). The 8-tab GUI (`Curation`, `Select`, `Extract`, `Runs`, `Library`, `Review`, `Exports`, `Settings & Ops`) includes `MangaSearchPicker`, toggleable 14-step `SemanticGuideTour` (`Gợi ý` / `Tour hướng dẫn`), dynamic responsive grids, and a collapsible desktop navigation sidebar ([`frontend/src/components/layout/Layout.tsx`](../frontend/src/components/layout/Layout.tsx)).
 

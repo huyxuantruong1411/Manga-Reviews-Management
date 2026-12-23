@@ -152,5 +152,55 @@ class AnalyticsLabService:
                 "enabled_datasets": 0,
             }
 
+    def list_releases(self, limit: int = 50) -> list[Dict[str, Any]]:
+        releases_root = self.get_releases_root()
+        if not releases_root.exists():
+            return []
+
+        active_id: Optional[str] = None
+        try:
+            active_id = self.get_active_release_pointer().get("release_id")
+        except (AnalyticsLabError, json.JSONDecodeError, OSError):
+            active_id = None
+
+        summaries: list[Dict[str, Any]] = []
+        for entry in releases_root.iterdir():
+            if not RELEASE_ID_RE.match(entry.name):
+                continue
+            try:
+                safe_dir = self._ensure_safe_path(releases_root, entry)
+                if not safe_dir.is_dir():
+                    continue
+                manifest_path = self._ensure_safe_path(safe_dir, safe_dir / "manifest.json")
+                if not manifest_path.is_file():
+                    continue
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if manifest.get("release_id") != entry.name:
+                    continue
+            except (AnalyticsLabError, json.JSONDecodeError, OSError):
+                continue
+
+            datasets = manifest.get("datasets") or {}
+            enabled_count = sum(1 for v in datasets.values() if isinstance(v, dict) and v.get("enabled"))
+            has_insight_feed = bool((datasets.get("gld_insight_feed") or {}).get("enabled"))
+            has_manga_profile = bool((datasets.get("gld_manga_insight_profile") or {}).get("enabled"))
+            summaries.append(
+                {
+                    "release_id": entry.name,
+                    "created_at": str(manifest.get("created_at") or ""),
+                    "snapshot_date": manifest.get("snapshot_date"),
+                    "pipeline_version": manifest.get("pipeline_version"),
+                    "metric_definition_version": manifest.get("metric_definition_version"),
+                    "status": manifest.get("status") or "published",
+                    "enabled_datasets": enabled_count,
+                    "has_insight_feed": has_insight_feed,
+                    "has_manga_profile": has_manga_profile,
+                    "is_active": entry.name == active_id,
+                }
+            )
+
+        summaries.sort(key=lambda item: (item["created_at"], item["release_id"]), reverse=True)
+        return summaries[: max(1, min(limit, 200))]
+
 
 analytics_lab_service = AnalyticsLabService()

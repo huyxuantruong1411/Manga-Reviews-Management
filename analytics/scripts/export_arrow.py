@@ -31,7 +31,7 @@ from analytics.scripts.validate_contract import DEFAULT_CONTRACT_PATH, load_cont
 logger = logging.getLogger("analytics.export_arrow")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PIPELINE_VERSION = "1.0.0"
+PIPELINE_VERSION = "2.0.0"
 MIN_UI_VERSION = "1.0.0"
 ARROW_MIME_TYPE = "application/vnd.apache.arrow.stream"
 
@@ -42,6 +42,13 @@ BANNED_SENSITIVE_COLUMNS = {
     "raw_text",
     "cleaned_text",
     "_document_ejson",
+    "description",
+    "cover_url",
+    "image_url",
+    "review_title",
+    "alt_titles",
+    "url",
+    "links",
 }
 
 GOLD_MART_META: dict[str, dict[str, Any]] = {
@@ -98,6 +105,30 @@ GOLD_MART_META: dict[str, dict[str, Any]] = {
         "description": "Scanned-page OCR coverage, token occurrence counts, unique lemmas, and POS shares within compatible pipelines.",
         "max_rows": 25000,
         "max_bytes": 15_000_000,
+    },
+    "gld_manga_insight_profile": {
+        "grain": "manga_id",
+        "description": "Manga-level Exact Leave-One-Out taste-fit scores, top reasons, missing metadata fields, and action eligibility flags.",
+        "max_rows": 25000,
+        "max_bytes": 15_000_000,
+    },
+    "gld_ecosystem_and_format_profile": {
+        "grain": "facet_type x facet_key",
+        "description": "Multi-facet metadata ecosystem, platform links (no URLs), format tags, length separated from oneshot, taste archetypes, and behavioral dynamics.",
+        "max_rows": 2000,
+        "max_bytes": 5_000_000,
+    },
+    "gld_fit_backtest": {
+        "grain": "model_variant",
+        "description": "Offline Exact Leave-One-Out validation metrics comparing v2 5-component additive damped taste-fit against component and baseline variants.",
+        "max_rows": 100,
+        "max_bytes": 500_000,
+    },
+    "gld_insight_feed": {
+        "grain": "insight_id",
+        "description": "Deterministic curated insight feed across 22 insight types gated by FDR, reliability, and priority cap.",
+        "max_rows": 2000,
+        "max_bytes": 5_000_000,
     },
 }
 
@@ -281,7 +312,7 @@ def export_release(
         "snapshot_date": snapshot_date,
         "pipeline_version": PIPELINE_VERSION,
         "min_ui_version": MIN_UI_VERSION,
-        "metric_definition_version": "1.0.0",
+        "metric_definition_version": "2.0.0",
         "git_commit": _get_git_commit(),
         "status": "published" if publish else "staged",
         "data_classification": "curated_personal_analytics_aggregates",

@@ -1,4 +1,9 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
+import {
+	buildManifestFromDatasets,
+	buildReleasesListFixture,
+	buildV11ArrowDatasets,
+} from "./fixtures/insightsArrowFixtures";
 import { TINY_PNG_DATA_URL } from "./fixtures/semantic/mockData";
 import { collectUxInvariants, type UxViolation } from "./helpers/uxInvariants";
 
@@ -280,6 +285,34 @@ async function setupAllPagesMockRoutes(page: Page) {
 			if (path.startsWith("/api/analytics/")) {
 				return reply(route, []);
 			}
+			if (path === "/api/analytics-lab/manifest") {
+				const datasets = buildV11ArrowDatasets();
+				return reply(route, buildManifestFromDatasets(datasets));
+			}
+			if (path === "/api/analytics-lab/releases") {
+				return reply(route, buildReleasesListFixture());
+			}
+			if (
+				path.startsWith("/api/analytics-lab/releases/") &&
+				path.endsWith(".arrow")
+			) {
+				const dsName =
+					path
+						.split("/")
+						.pop()
+						?.replace(/\.arrow$/, "") ?? "";
+				const datasets = buildV11ArrowDatasets();
+				const buf = datasets[dsName];
+				if (!buf) return reply(route, { detail: "Not found" }, 404);
+				return route.fulfill({
+					status: 200,
+					headers: {
+						...CORS_HEADERS,
+						"Content-Type": "application/vnd.apache.arrow.stream",
+					},
+					body: Buffer.from(buf),
+				});
+			}
 			if (path === "/api/audit-logs/actions") {
 				return reply(route, { actions: ["create", "update", "sync"] });
 			}
@@ -373,6 +406,7 @@ const ROUTES_TO_AUDIT = [
 	"/panel-words-detector",
 	"/translation",
 	"/analytics",
+	"/insights",
 	"/tags",
 	"/author/Author%20A",
 	"/tools",

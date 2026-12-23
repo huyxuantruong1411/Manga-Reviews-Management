@@ -54,7 +54,13 @@ uv run --project analytics python -m analytics.scripts.run_pipeline --purge-loca
    ```bash
    pnpm --dir frontend dev
    ```
-   Open `http://localhost:5173/analytics?tab=olap-lab` (or open **Analytics** in the sidebar and select the **Medallion OLAP Lab** tab).
+   Open `http://localhost:5173/insights` for **Insight Studio** (or `http://localhost:5173/insights?view=explorer` for the lazy-loaded **OLAP Explorer / Perspective WASM** workbench). Legacy URLs `/analytics?tab=olap-lab` and `/analytics-lab` redirect to `/insights?view=explorer`.
+
+### Zero-CLI UI Pipeline Controls (Recommended for End Users)
+- **Cập nhật dữ liệu ngay** (`POST /api/analytics-lab/pipeline/run`, `mode="full"`): Extracts a fresh read-only MongoDB snapshot, runs dbt build, exports all 13 Gold Arrow marts, and switches the active release automatically.
+- **Tính lại nhanh** (`mode="rebuild_latest"`): Rebuilds Silver/Gold/Arrow from the latest local Bronze snapshot under `ANALYTICS_HOME` without touching MongoDB (disabled if no local Bronze snapshot exists).
+- **Đặt làm phiên bản chính** (`POST /api/analytics-lab/releases/{release_id}/activate`): Validates SHA-256 checksums of all declared `.arrow` datasets and atomically promotes an older release.
+- **Live Progress & Cancel**: Managed by `AnalyticsPipelineService` (single-flight background subprocess with `shell=False`, live progress bar, redacted logs, and `POST /api/analytics-lab/pipeline/cancel`).
 
 ---
 
@@ -65,3 +71,4 @@ uv run --project analytics python -m analytics.scripts.run_pipeline --purge-loca
 - **No Arbitrary SQL / Path Traversal**: FastAPI `/api/analytics-lab/*` serves only allow-listed `.arrow` files declared in the active `manifest.json`, verifies paths stay inside `ANALYTICS_HOME/releases`, and rejects symlinks.
 - **Loopback Default**: Keep `HOST=127.0.0.1` and `ANALYTICS_LAB_ALLOWED_ORIGINS` empty (or scoped to explicit trusted origins). Do not expose beyond localhost/LAN without adding an authentication reverse proxy and tightening CORS.
 - **Never Commit Private Data**: Verify `git status` shows no `.local/analytics/`, `.env`, Parquet, DuckDB, or Arrow files before any commit.
+- **Log Redaction in UI Runner**: `AnalyticsPipelineService` scrubs `mongodb(\+srv)?://...` credentials, repository root paths, and `ANALYTICS_HOME` paths before returning `recent_logs` to the browser.

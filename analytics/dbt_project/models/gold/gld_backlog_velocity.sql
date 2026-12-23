@@ -51,7 +51,9 @@ cohort_window as (
         count(*) filter (where ml.read_status = 'dropped') as current_dropped_count,
         count(*) filter (where ml.read_status = 'completed') as current_completed_count,
         median(ml.days_since_added) filter (where ml.read_status = 'unread') as median_unread_backlog_age_days,
-        quantile_cont(ml.days_since_added, 0.90) filter (where ml.read_status = 'unread') as p90_unread_backlog_age_days
+        quantile_cont(ml.days_since_added, 0.90) filter (where ml.read_status = 'unread') as p90_unread_backlog_age_days,
+        median(ml.days_since_added) filter (where ml.read_status in ('unread', 'plan_to_read')) as median_active_backlog_age_days,
+        quantile_cont(ml.days_since_added, 0.90) filter (where ml.read_status in ('unread', 'plan_to_read')) as p90_active_backlog_age_days
     from manga_lifecycle ml
     cross join windows w
     group by ml.cohort_month, w.window_days
@@ -104,5 +106,9 @@ select
         when (manga_with_audit_count::double / cohort_acquisition_count::double) < 0.50 then 1
         else 0
     end as quality_warning_count,
-    'Immature cohort completion cells are masked (NULL); unread is not treated as permanently abandoned.' as interpretation_caveat
+    'Immature cohort completion cells are masked (NULL); unread is not treated as permanently abandoned.' as interpretation_caveat,
+    -- Additive v1.1 columns
+    current_unread_count + current_plan_to_read_count as backlog_active_count,
+    median_active_backlog_age_days,
+    p90_active_backlog_age_days
 from cohort_window

@@ -32,3 +32,29 @@ case
     else 'high'
 end
 {%- endmacro %}
+
+{# DuckDB 1.4.5 does not ship erfc()/erf(); use Abramowitz & Stegun 7.1.26 (|err| < 1.5e-7). #}
+{% macro two_sided_normal_p(z_expr) -%}
+case
+    when {{ z_expr }} is null then null
+    else (
+        least(1.0, greatest(0.0,
+            2.0 * (1.0 / sqrt(2.0 * pi())) * exp(-0.5 * ({{ z_expr }}) * ({{ z_expr }}))
+            * (1.0 / (1.0 + 0.2316419 * abs({{ z_expr }})))
+            * (
+                0.319381530
+                + (1.0 / (1.0 + 0.2316419 * abs({{ z_expr }}))) * (
+                    -0.356563782
+                    + (1.0 / (1.0 + 0.2316419 * abs({{ z_expr }}))) * (
+                        1.781477937
+                        + (1.0 / (1.0 + 0.2316419 * abs({{ z_expr }}))) * (
+                            -1.821255978
+                            + (1.0 / (1.0 + 0.2316419 * abs({{ z_expr }}))) * 1.330274429
+                        )
+                    )
+                )
+            )
+        ))
+    )
+end
+{%- endmacro %}

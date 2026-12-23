@@ -178,7 +178,7 @@ def _run_dbt_build(
             "silver_staging_root": silver_root,
             "as_of_date": snapshot_date_str,
             "release_id": release_id,
-            "metric_definition_version": "1.0.0",
+            "metric_definition_version": "2.0.0",
         }
     )
 
@@ -235,6 +235,19 @@ def _run_gold_sanity_checks(duckdb_path: Path) -> dict[str, int]:
         sentiment_leaks = int(sentiment_row[0]) if sentiment_row is not None else 0
         if sentiment_leaks != 0:
             raise RuntimeError("Sanity gate failed: sentiment_enabled must remain false until evaluation gate passes")
+
+        backtest_row = con.execute("SELECT count(*) FROM gold.gld_fit_backtest").fetchone()
+        backtest_count = int(backtest_row[0]) if backtest_row is not None else 0
+        if backtest_count != 7:
+            raise RuntimeError(f"Sanity gate failed: gld_fit_backtest expected 7 rows, got {backtest_count}")
+
+        weak_row = con.execute(
+            "SELECT count(*) FROM gold.gld_insight_feed "
+            "WHERE reliability_status = 'insufficient_data' AND insight_type <> 'OCR_COVERAGE_LOW'"
+        ).fetchone()
+        weak_leaks = int(weak_row[0]) if weak_row is not None else 0
+        if weak_leaks != 0:
+            raise RuntimeError(f"Sanity gate failed: {weak_leaks} insufficient_data insights leaked into feed")
 
         marts = con.execute("SELECT table_name FROM information_schema.tables WHERE table_schema = 'gold'").fetchall()
         counts: dict[str, int] = {}

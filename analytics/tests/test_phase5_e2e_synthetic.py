@@ -276,7 +276,7 @@ def test_synthetic_end_to_end_pipeline_failure_safety_and_rollback(tmp_path: Pat
         release_id_override="rel-syn-1",
     )
     assert res1["status"] == "success"
-    assert res1["datasets_published"] == 9
+    assert res1["datasets_published"] == 13
     assert validate_published_release(home, "rel-syn-1")["status"] == "valid"
 
     pointer = json.loads((home / "releases" / "current_release.json").read_text(encoding="utf-8"))

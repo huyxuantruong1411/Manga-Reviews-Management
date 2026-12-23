@@ -1,7 +1,7 @@
 # Development Setup & Verification Guide
 
 > **Source Reference**: [`docs/ai-context.md`](./ai-context.md)  
-> **Source Commit Verified**: `2026-12-21` (`main`)
+> **Source Commit Verified**: `2026-12-23` (`main`)
 
 ---
 
@@ -155,7 +155,7 @@ Semantic GPU Lock (`semantic:gpu_lock`): all GPU subprocess stages (`min_profile
 
 Runbook & release soak: [`docs/semantic/operational-runbook.md`](./semantic/operational-runbook.md) (`scripts/semantic/soak_release.py`).
 
-To refresh offline Medallion Parquet/DuckDB/Arrow snapshots locally, see [`analytics/RUNBOOK.md`](../analytics/RUNBOOK.md) (renders inside `/analytics?tab=olap-lab`).
+To refresh offline Medallion Parquet/DuckDB/Arrow snapshots locally, trigger it right from the **Insight Studio** UI (`/insights` → **Cập nhật dữ liệu ngay**) or see [`analytics/RUNBOOK.md`](../analytics/RUNBOOK.md).
 
 ### B. Frontend TypeScript, Linting & Production Build
 ```bash
@@ -169,7 +169,7 @@ pnpm --dir frontend run typecheck
 # Production bundle build
 pnpm --dir frontend run build
 
-# Playwright E2E suite (full 10-spec regression + geometry audit)
+# Playwright E2E suite (full 13-spec regression + geometry audit)
 pnpm --dir frontend run test:e2e
 
 # Targeted UX/UI geometry invariants & Semantic Lab stress audit

@@ -3,17 +3,22 @@
 > **Generated Statically**: Do not edit manually.
 > Run `python scripts/generate_api_routes.py` to regenerate.
 
-Total Endpoints Discovered: **352**
+Total Endpoints Discovered: **357**
 
 | Method | Path | Handler | Tags | Source File | In Schema |
 |:---|:---|:---|:---|:---|:---:|
 | `POST` | `/api/ai/generate` | `generate_ai_content` | AI | [`ai.py:90`](../../backend/routers/ai.py#L90) | Yes |
 | `POST` | `/api/ai/preview` | `preview_ai_request` | AI | [`ai.py:47`](../../backend/routers/ai.py#L47) | Yes |
 | `GET` | `/api/analytics` | `get_all_analytics` | Analytics | [`analytics.py:93`](../../backend/routers/analytics.py#L93) | Yes |
-| `GET` | `/api/analytics-lab/health` | `get_analytics_lab_health` | Analytics Lab | [`analytics_lab.py:41`](../../backend/routers/analytics_lab.py#L41) | Yes |
-| `GET` | `/api/analytics-lab/manifest` | `get_active_manifest` | Analytics Lab | [`analytics_lab.py:46`](../../backend/routers/analytics_lab.py#L46) | Yes |
-| `GET` | `/api/analytics-lab/releases/{release_id}/datasets/{dataset_name}.arrow` | `get_dataset_arrow_stream` | Analytics Lab | [`analytics_lab.py:62`](../../backend/routers/analytics_lab.py#L62) | Yes |
-| `GET` | `/api/analytics-lab/releases/{release_id}/manifest` | `get_release_manifest` | Analytics Lab | [`analytics_lab.py:54`](../../backend/routers/analytics_lab.py#L54) | Yes |
+| `GET` | `/api/analytics-lab/health` | `get_analytics_lab_health` | Analytics Lab | [`analytics_lab.py:92`](../../backend/routers/analytics_lab.py#L92) | Yes |
+| `GET` | `/api/analytics-lab/manifest` | `get_active_manifest` | Analytics Lab | [`analytics_lab.py:97`](../../backend/routers/analytics_lab.py#L97) | Yes |
+| `POST` | `/api/analytics-lab/pipeline/cancel` | `cancel_analytics_pipeline_run` | Analytics Lab | [`analytics_lab.py:149`](../../backend/routers/analytics_lab.py#L149) | Yes |
+| `POST` | `/api/analytics-lab/pipeline/run` | `trigger_analytics_pipeline_run` | Analytics Lab | [`analytics_lab.py:134`](../../backend/routers/analytics_lab.py#L134) | Yes |
+| `GET` | `/api/analytics-lab/pipeline/status` | `get_analytics_pipeline_status` | Analytics Lab | [`analytics_lab.py:125`](../../backend/routers/analytics_lab.py#L125) | Yes |
+| `GET` | `/api/analytics-lab/releases` | `list_analytics_lab_releases` | Analytics Lab | [`analytics_lab.py:105`](../../backend/routers/analytics_lab.py#L105) | Yes |
+| `POST` | `/api/analytics-lab/releases/{release_id}/activate` | `activate_analytics_lab_release` | Analytics Lab | [`analytics_lab.py:115`](../../backend/routers/analytics_lab.py#L115) | Yes |
+| `GET` | `/api/analytics-lab/releases/{release_id}/datasets/{dataset_name}.arrow` | `get_dataset_arrow_stream` | Analytics Lab | [`analytics_lab.py:162`](../../backend/routers/analytics_lab.py#L162) | Yes |
+| `GET` | `/api/analytics-lab/releases/{release_id}/manifest` | `get_release_manifest` | Analytics Lab | [`analytics_lab.py:154`](../../backend/routers/analytics_lab.py#L154) | Yes |
 | `GET` | `/api/analytics/completed-timeline` | `get_completed_timeline` | Analytics | [`analytics.py:418`](../../backend/routers/analytics.py#L418) | Yes |
 | `GET` | `/api/analytics/creators-details` | `get_creators_details` | Analytics | [`analytics.py:522`](../../backend/routers/analytics.py#L522) | Yes |
 | `GET` | `/api/analytics/manga-timeline` | `get_manga_timeline` | Analytics | [`analytics.py:309`](../../backend/routers/analytics.py#L309) | Yes |

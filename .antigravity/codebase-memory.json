@@ -1,6 +1,6 @@
 {
-  "last_synced_commit": "9d5c8aa0fd2ac09c2d7d3b96b2c52e29724ff5ca",
-  "last_synced_at": "2026-12-07T08:51:47.063136+00:00",
+  "last_synced_commit": "9d319e6862e36355a931ef3277f5e97e30682bf2",
+  "last_synced_at": "2026-12-23T09:35:10.343050+00:00",
   "architectural_decisions": [
     {
       "id": "ADR-001",
@@ -46,6 +46,103 @@
     }
   ],
   "recent_modifications": [
+    {
+      "commit": "9d319e6862e36355a931ef3277f5e97e30682bf2",
+      "short_hash": "9d319e6",
+      "subject": "style(frontend): format LibraryTab.tsx with root biome config",
+      "author": "Huy1411",
+      "timestamp": "2026-12-23T16:35:01+07:00",
+      "files_count": 1,
+      "files": [
+        "frontend/src/components/semantic/library/LibraryTab.tsx"
+      ]
+    },
+    {
+      "commit": "ffc49c1327e54164522e876de7d2206841470278",
+      "short_hash": "ffc49c1",
+      "subject": "fix(semantic): stream raw page images via /pages/{page_uid}/image and fix DQ validation error args",
+      "author": "Huy1411",
+      "timestamp": "2026-12-21T11:01:53+07:00",
+      "files_count": 6,
+      "files": [
+        "backend/routers/semantic.py",
+        "backend/services/semantic/export/record_assembler.py",
+        "backend/tests/semantic/integration/test_page_record_and_exports.py",
+        "docs/reference/api-routes.md",
+        "frontend/src/components/semantic/library/LibrarySvgViewer.tsx",
+        "frontend/src/components/semantic/library/LibraryTab.tsx"
+      ]
+    },
+    {
+      "commit": "95bdb50ea34d8ca5723ea042858f29fd1322ae55",
+      "short_hash": "95bdb50",
+      "subject": "feat(semantic): complete Audit v3 real-data quality overhaul (RD-01..RD-12) & sync docs",
+      "author": "Huy1411",
+      "timestamp": "2026-12-21T10:33:18+07:00",
+      "files_count": 99,
+      "files": [
+        ".gitignore",
+        "backend/models/semantic.py",
+        "backend/routers/semantic.py",
+        "backend/services/semantic/bundle/layout.py",
+        "backend/services/semantic/bundle/links.py",
+        "backend/services/semantic/bundle/yolo_onnx.py",
+        "backend/services/semantic/curation/tier2_layout.py",
+        "backend/services/semantic/export/dq_report.py",
+        "backend/services/semantic/export/record_assembler.py",
+        "backend/services/semantic/orchestrator/executor.py",
+        "backend/services/semantic/orchestrator/planner.py",
+        "backend/services/semantic/orchestrator/sequence_executor.py",
+        "backend/services/semantic/schemas/stage_registry.seed.yaml",
+        "backend/services/semantic/selection/context_policy.py",
+        "backend/services/semantic/stages/__init__.py",
+        "backend/services/semantic/stages/chr_stages.py",
+        "backend/services/semantic/stages/cin_stages.py",
+        "backend/services/semantic/stages/cin_transition.py",
+        "backend/services/semantic/stages/io_contracts.py",
+        "backend/services/semantic/stages/rag_page_doc.py",
+        "backend/services/semantic/stages/seq_flashback.py",
+        "backend/services/semantic/stages/seq_reid.py",
+        "backend/services/semantic/stages/txt_bubble_sfx.py",
+        "backend/services/semantic/stages/txt_embed_affect.py",
+        "backend/services/semantic/stages/txt_ocr.py"
+      ]
+    },
+    {
+      "commit": "3d8d3e7a55d403940f00b8d5cb61e733c2f23d28",
+      "short_hash": "3d8d3e7",
+      "subject": "feat(ui): implement App Shell v2, Design System v2, and CI UI debt ratchet guard",
+      "author": "Huy1411",
+      "timestamp": "2026-12-21T10:32:53+07:00",
+      "files_count": 54,
+      "files": [
+        ".github/workflows/ci.yml",
+        "backend/tests/test_ui_debt_guard.py",
+        "frontend/index.html",
+        "frontend/package.json",
+        "frontend/pnpm-lock.yaml",
+        "frontend/src/App.tsx",
+        "frontend/src/components/activity/LiveActivityPill.tsx",
+        "frontend/src/components/analytics/chartTheme.ts",
+        "frontend/src/components/layout/CommandPalette.tsx",
+        "frontend/src/components/layout/GlobalSettingsDialog.tsx",
+        "frontend/src/components/layout/Layout.tsx",
+        "frontend/src/components/patterns/ChartCard.tsx",
+        "frontend/src/components/patterns/DataState.tsx",
+        "frontend/src/components/patterns/FilterBar.tsx",
+        "frontend/src/components/patterns/MangaCover.tsx",
+        "frontend/src/components/patterns/PageShell.tsx",
+        "frontend/src/components/patterns/StatCard.tsx",
+        "frontend/src/components/patterns/StatusBadge.tsx",
+        "frontend/src/components/patterns/Workbench.tsx",
+        "frontend/src/components/patterns/index.ts",
+        "frontend/src/components/ui/PageHeader.tsx",
+        "frontend/src/components/ui/SteamNotification.tsx",
+        "frontend/src/components/ui/ThemeToggle.tsx",
+        "frontend/src/components/ui/accordion.tsx",
+        "frontend/src/components/ui/alert.tsx"
+      ]
+    },
     {
       "commit": "9d5c8aa0fd2ac09c2d7d3b96b2c52e29724ff5ca",
       "short_hash": "9d5c8aa",

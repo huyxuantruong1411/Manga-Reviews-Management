@@ -188,3 +188,32 @@ models:
         tests: [not_null]
       - name: manga_id
         tests: [not_null]
+
+  - name: slv_manga_links
+    description: "Deduplicated external platform links per manga_id x link_title storing domain only (zero raw URLs)."
+    columns:
+      - name: manga_id
+        tests: [not_null]
+      - name: link_title
+        tests: [not_null]
+
+  - name: slv_manga_metadata_rich
+    description: "Manga-level rich metadata flags, link/alt/description counts, format tags, length tier separated from oneshot, and review counts."
+    columns:
+      - name: manga_id
+        tests: [unique, not_null]
+      - name: prominence_links_bucket
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['01_0_to_3', '02_4_to_6', '03_7_to_9', '04_10_plus']
+      - name: prominence_alts_bucket
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['01_0_to_1', '02_2_to_3', '03_4_to_6', '04_7_plus']
+      - name: length_tier_non_oneshot
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['00_oneshot', '01_1_to_15', '02_16_to_50', '03_51_to_150', '04_151_plus', 'missing_or_ongoing']

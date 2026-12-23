@@ -1,7 +1,7 @@
 # AI Context & Project Orientation
 
 > **Target Audience**: AI Coding Assistants (Claude, GPT, Gemini, Cursor, Copilot) & External Contributors.  
-> **Source Updated**: `2026-12-21` (`main`)  
+> **Source Updated**: `2026-12-23` (`main`)  
 > **Primary Rule**: Code, manifests, and test fixtures are the authoritative ground truth. This document is an orientation guide.
 
 ---
@@ -17,7 +17,7 @@
 - **Multi-Source Ingestion & Chapter Slots**: Unified MangaDex + MangaFire reader/downloader with field-locked metadata merges.
 - **Translation Studio** (UI/orchestration present; real ML inference unavailable — synthetic harness only): in-reader compare slider, canvas re-render, font glyph validation, subprocess isolation.
 - **Data Lake Pool & Connector**: `manga-reader-package:2.0` served via [`backend/connector_app.py`](../backend/connector_app.py) (`:8001`, `/api/connector/v1/*`) with HMAC-SHA256 webhooks.
-- **Medallion OLAP Analytics** ([`analytics/`](../analytics/)): Bronze Parquet, DuckDB/dbt Silver & 9 Gold Arrow IPC marts -> `/analytics?tab=olap-lab`.
+- **Medallion OLAP & Insight Studio** ([`analytics/`](../analytics/)): Bronze Parquet, DuckDB/dbt 23 Silver & 13 Gold Arrow IPC marts (`v2.0`) -> `/insights` (10 views incl. lazy Perspective WASM `/insights?view=explorer`, zero-CLI UI pipeline runner & custom X-axis cohort slicing).
 - **Semantic Feature Extraction Lab** (`/semantic-lab`, default `SEMANTIC_ENABLED=false`): 8-tab GUI, 41 stages (AST I/O contracts + 15-check real-data DQ gate in [`data-quality-baseline.md`](./semantic/data-quality-baseline.md)), Page Bundle v1, ARQ Auto-Pipeline, LanceDB RRF, MNKG, QA/HITL & tour ([`adr-002`](semantic/adr-002-semantic-feature-extraction.md)).
 
 ---
@@ -42,7 +42,7 @@ Always refer to project manifests and lockfiles rather than assumptions:
 - **Backend API**: [`backend/main.py`](../backend/main.py) (`uv run --project backend uvicorn backend.main:app --reload --port 8000`) — MongoDB, MinIO, Redis cache, ARQ, `/api/analytics-lab/*` Arrow delivery.
 - **ARQ Workers**: [`backend/tasks/worker.py`](../backend/tasks/worker.py) (`ocr`), [`backend/tasks/translation_worker.py`](../backend/tasks/translation_worker.py) (`arq:translation` -> subprocess runner).
 - **Frontend SPA**: [`frontend/src/main.tsx`](../frontend/src/main.tsx) & [`frontend/src/App.tsx`](../frontend/src/App.tsx) (`pnpm --dir frontend dev`, proxies `/api` to `:8000`).
-- **Medallion OLAP Pipeline**: [`analytics/scripts/run_pipeline.py`](../analytics/scripts/run_pipeline.py) (`uv run --project analytics python -m analytics.scripts.run_pipeline --allow-existing-uri`) -> `.local/analytics/releases/`.
+- **Medallion OLAP Pipeline**: [`analytics/scripts/run_pipeline.py`](../analytics/scripts/run_pipeline.py) (triggered in-UI via [`analytics_pipeline_service.py`](../backend/services/analytics_pipeline_service.py) or CLI `--allow-existing-uri`) -> `.local/analytics/releases/`.
 - **External Source Connector API**: [`backend/connector_app.py`](../backend/connector_app.py) (`uv run --project backend uvicorn backend.connector_app:app --host 127.0.0.1 --port 8001`).
 
 ---

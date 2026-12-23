@@ -9,6 +9,7 @@ export interface OlapInsightPreset {
 	denominatorDesc: string;
 	formulaNotes: string;
 	caveats: string;
+	focusColumns: string[];
 	defaultConfig: ViewerConfigUpdate;
 	gridFallbackConfig: ViewerConfigUpdate;
 }
@@ -24,9 +25,15 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 		denominatorDesc:
 			"rated_manga_count / total_manga_count within cohort_scope (all_library vs completed_only).",
 		formulaNotes:
-			"shrunk_mean = (n * raw_mean + 10 * global_mean) / (n + 10). Shows raw mean beside shrunk estimate.",
+			"shrunk_mean = (n * raw_mean + 10 * global_mean) / (n + 10). Includes Benjamini-Hochberg FDR q-value and k-robustness flag.",
 		caveats:
 			"Observational association only; small groups shrink strongly toward the library baseline.",
+		focusColumns: [
+			"dimension_entity_id",
+			"dimension_value",
+			"dimension_type",
+			"cohort_scope",
+		],
 		defaultConfig: {
 			plugin: "Y Bar",
 			group_by: ["dimension_value"],
@@ -57,6 +64,8 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 				"raw_mean_personal_rating",
 				"shrunk_mean_personal_rating",
 				"shrunk_lift_vs_baseline",
+				"fdr_q_value",
+				"passes_fdr",
 				"reliability_status",
 			],
 			filter: [["rated_manga_count", ">=", 3]],
@@ -71,11 +80,18 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 		question:
 			"Which unordered tag pairs co-occur more often than independence suggests, and how do their rated subsets compare with baseline?",
 		denominatorDesc:
-			"Unordered tag pairs with co_occurrence_count >= 5 out of eligible_manga_count (N=2,864); min_support_met requires >= 15.",
+			"Unordered tag pairs with co_occurrence_count >= 5 out of eligible_manga_count; min_support_met requires >= 15.",
 		formulaNotes:
-			"lift = P(A,B) / (P(A)P(B)); smoothed_pmi = ln(((nAB + 0.5)*(N + 1)) / ((nA + 0.5)*(nB + 0.5))).",
+			"lift = P(A,B) / (P(A)P(B)); smoothed_pmi = ln(((nAB + 0.5)*(N + 1)) / ((nA + 0.5)*(nB + 0.5))); synergy_excess_lift compares pair against its strongest single tag.",
 		caveats:
-			"Exploratory unadjusted pair ranking across many pairs; positive rating lift is not causal.",
+			"Exploratory pair ranking across many pairs; positive rating lift is not causal.",
+		focusColumns: [
+			"mart_row_key",
+			"tag_id_a",
+			"tag_id_b",
+			"tag_label_a",
+			"tag_label_b",
+		],
 		defaultConfig: {
 			plugin: "X/Y Scatter",
 			group_by: [],
@@ -86,6 +102,7 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 				"reliability_status",
 				"co_occurrence_count",
 				"tag_label_a",
+				"tag_label_b",
 			],
 			filter: [
 				["min_support_met", "==", true],
@@ -108,6 +125,7 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 				"pair_raw_mean_rating",
 				"shrunk_pair_mean_rating",
 				"shrunk_rating_lift",
+				"synergy_excess_lift",
 				"reliability_status",
 			],
 			filter: [["min_support_met", "==", true]],
@@ -127,6 +145,11 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 			"Wilson 95% CI on observed_completion_share; ongoing works stratified separately from completed publications.",
 		caveats:
 			"Uses external metadata declared chapter counts (not local downloaded chapters); unread/reading works are right-censored.",
+		focusColumns: [
+			"length_bucket",
+			"publication_status_cohort",
+			"demographic_scope",
+		],
 		defaultConfig: {
 			plugin: "Y Bar",
 			group_by: ["length_bucket"],
@@ -178,6 +201,7 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 			"Authors and artists are kept separate; shrinkage prior k=5 toward library mean.",
 		caveats:
 			"Never merges creators by fuzzy display name; small portfolios remain marked low/insufficient_data.",
+		focusColumns: ["creator_id", "creator_name", "role"],
 		defaultConfig: {
 			plugin: "Datagrid",
 			group_by: [],
@@ -227,9 +251,10 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 		denominatorDesc:
 			"aspect_review_count / active_review_count within review_cohort x rating_band (rates do not sum to 100% since reviews mention multiple aspects).",
 		formulaNotes:
-			"Bilingual EN+VI dictionary matcher v1.0.0 over TipTap plain text; Wilson 95% CI on mention rate.",
+			"Bilingual EN+VI dictionary matcher over TipTap plain text; Wilson 95% CI on mention rate.",
 		caveats:
 			"Observable aspect mentions only; sentiment shares are disabled pending multilingual evaluation; zero psychological inference.",
+		focusColumns: ["aspect", "rating_band", "review_cohort"],
 		defaultConfig: {
 			plugin: "Y Bar",
 			group_by: ["aspect"],
@@ -276,7 +301,8 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 		formulaNotes:
 			"Uses earliest audit completion event or manga.completed_at; reports status_event_coverage_rate beside completion.",
 		caveats:
-			"Status audit coverage is partial (34.99% overall); unread items are active backlog, not permanently abandoned.",
+			"Status audit coverage is partial (check status_event_coverage_rate per cohort); unread items are active backlog, not permanently abandoned.",
+		focusColumns: ["cohort_month", "milestone_window_days"],
 		defaultConfig: {
 			plugin: "Heatmap",
 			group_by: ["cohort_month"],
@@ -324,6 +350,7 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 			"Tracks presence separately from provenance attribution, locks, staleness (>30d), and unresolved tag/creator links.",
 		caveats:
 			"Field presence does not prove accuracy; a populated field can still conflict across sources.",
+		focusColumns: ["field_name", "slice_group", "field_category"],
 		defaultConfig: {
 			plugin: "Datagrid",
 			group_by: [],
@@ -374,7 +401,8 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 		formulaNotes:
 			"AniList 0-100 normalized to 0-10; aggregate scores never blended with individual crawled reviews.",
 		caveats:
-			"Sparse sample (41 tracker-enriched, 23 individual reviews across 9 manga); crawled reviews are a convenience sample.",
+			"External coverage depends on tracker enrichment; crawled reviews are a non-random convenience sample.",
+		focusColumns: ["manga_id", "provider_source", "score_kind"],
 		defaultConfig: {
 			plugin: "X/Y Scatter",
 			group_by: [],
@@ -424,7 +452,8 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 		formulaNotes:
 			"token_occurrence_count sums vocabulary[].frequency; unique_lemma_count counts distinct lemmas[].",
 		caveats:
-			"Covers scanned pages only (currently 1 manga, 30 of 64,014 pages = 0.047%); marked insufficient_data.",
+			"Covers scanned pages only (see page_scan_coverage_rate in manifest/rows); low-coverage scopes remain marked insufficient_data.",
+		focusColumns: ["manga_id", "language", "scan_mode"],
 		defaultConfig: {
 			plugin: "Datagrid",
 			group_by: [],
@@ -468,6 +497,56 @@ export const OLAP_INSIGHT_PRESETS: OlapInsightPreset[] = [
 			],
 			filter: [],
 			sort: [["current_scanned_pages", "desc"]],
+		},
+	},
+	{
+		id: "ecosystem-format",
+		datasetName: "gld_ecosystem_and_format_profile",
+		tabLabel: "Ecosystem & Format",
+		title: "J. Metadata Ecosystem, Format & Archetypes",
+		question:
+			"How do external platform links, format tags (with Oneshot separated from series length), taste archetypes, and behavioral dynamics relate to completion and personal ratings?",
+		denominatorDesc:
+			"Aggregated counts and completion/rating metrics per facet_type x facet_key (zero raw URLs, titles, or prose).",
+		formulaNotes:
+			"Includes Wilson 95% CI on completed_share and empirical Bayes shrunk lift (k=10) against library baseline.",
+		caveats:
+			"Platform links store label names only (zero raw URLs); observational associations only.",
+		focusColumns: ["facet_type", "facet_key", "facet_label"],
+		defaultConfig: {
+			plugin: "Datagrid",
+			group_by: [],
+			split_by: [],
+			columns: [
+				"facet_type",
+				"facet_label",
+				"manga_count",
+				"rated_count",
+				"completed_share",
+				"avg_personal_rating",
+				"shrunk_lift_vs_baseline",
+				"reliability_status",
+			],
+			filter: [],
+			sort: [
+				["facet_type", "asc"],
+				["facet_order", "asc"],
+			],
+		},
+		gridFallbackConfig: {
+			plugin: "Datagrid",
+			group_by: [],
+			split_by: [],
+			columns: [
+				"facet_type",
+				"facet_label",
+				"manga_count",
+				"rated_count",
+				"avg_personal_rating",
+				"reliability_status",
+			],
+			filter: [],
+			sort: [["manga_count", "desc"]],
 		},
 	},
 ];

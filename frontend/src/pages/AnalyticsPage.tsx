@@ -7,7 +7,6 @@ import {
 	ChevronDown,
 	ChevronUp,
 	Filter,
-	FlaskConical,
 	RefreshCw,
 	Search,
 	SlidersHorizontal,
@@ -18,8 +17,6 @@ import {
 import { motion } from "motion/react";
 import type React from "react";
 import {
-	lazy,
-	Suspense,
 	startTransition,
 	useCallback,
 	useEffect,
@@ -27,7 +24,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import {
 	Area,
 	AreaChart,
@@ -67,10 +64,6 @@ import {
 	TableRowsSkeleton,
 } from "../components/loading/PageSkeletons";
 import { CreatorMultiSelect } from "../components/ui/CreatorMultiSelect";
-
-const MedallionOlapLabTab = lazy(
-	() => import("../components/analytics/MedallionOlapLabTab"),
-);
 
 interface Tag {
 	_id: string;
@@ -1843,6 +1836,10 @@ export const AnalyticsPage: React.FC = () => {
 			</div>
 		</div>
 	);
+	if (rawTab === "olap-lab") {
+		return <Navigate to="/insights?view=explorer" replace />;
+	}
+
 	return (
 		<div
 			className={`w-full max-w-[1720px] mx-auto px-4 md:px-6 space-y-8 pb-24 ${showPercentages ? "" : "hide-pie-labels"}`}
@@ -2011,31 +2008,6 @@ export const AnalyticsPage: React.FC = () => {
 						AI Ready
 					</span>
 					{currentTab === "ai-export" && (
-						<motion.span
-							layoutId="analytics-tab-underline"
-							transition={MOTION_PILL_SPRING}
-							className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--brand-orange)] rounded-full"
-						/>
-					)}
-				</button>
-
-				<button
-					type="button"
-					onClick={() =>
-						startTransition(() => setSearchParams({ tab: "olap-lab" }))
-					}
-					className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
-						currentTab === "olap-lab"
-							? "text-[var(--brand-orange)]"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-					}`}
-				>
-					<FlaskConical size={17} />
-					<span>Medallion OLAP Lab</span>
-					<span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[var(--brand-orange)]/15 text-[var(--brand-orange)]">
-						OLAP
-					</span>
-					{currentTab === "olap-lab" && (
 						<motion.span
 							layoutId="analytics-tab-underline"
 							transition={MOTION_PILL_SPRING}
@@ -4540,13 +4512,6 @@ export const AnalyticsPage: React.FC = () => {
 					<div>
 						<ReviewCorpusExport />
 					</div>
-				)}
-
-				{/* TAB 6: MEDALLION OLAP LAB (PERSPECTIVE WASM) */}
-				{currentTab === "olap-lab" && (
-					<Suspense fallback={<ChartPanelSkeleton height="h-[540px]" />}>
-						<MedallionOlapLabTab />
-					</Suspense>
 				)}
 			</AnimatedTabPanel>
 		</div>

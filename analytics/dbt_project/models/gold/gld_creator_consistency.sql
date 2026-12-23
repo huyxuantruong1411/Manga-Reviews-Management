@@ -9,10 +9,12 @@ creator_works as (
         b.creator_id,
         b.role,
         max(b.creator_name) as creator_name,
+        max(b.creator_slug) as creator_slug,
         max(b.identity_confidence) as best_identity_confidence,
         max(b.identity_resolution_method) as identity_resolution_method,
         count(distinct b.manga_id) as distinct_manga_count,
         count(distinct b.manga_id) filter (where m.personal_rating is not null) as rated_work_count,
+        count(distinct b.manga_id) filter (where m.read_status in ('unread', 'plan_to_read')) as backlog_work_count,
         avg(m.personal_rating) filter (where m.personal_rating is not null) as raw_mean_rating,
         median(m.personal_rating) filter (where m.personal_rating is not null) as median_rating,
         stddev_samp(m.personal_rating) filter (where m.personal_rating is not null) as rating_stddev,
@@ -65,7 +67,16 @@ select
         when cw.best_identity_confidence <> 'high' then 'low'
         else {{ reliability_from_n('cw.rated_work_count', 3, 5, 10) }}
     end as reliability_status,
-    case when cw.best_identity_confidence <> 'high' or cw.rated_work_count < 3 then 1 else 0 end as quality_warning_count
+    case when cw.best_identity_confidence <> 'high' or cw.rated_work_count < 3 then 1 else 0 end as quality_warning_count,
+    -- Additive v1.1 columns
+    cw.creator_slug,
+    case
+        when cw.rated_work_count > 0 and b.global_mean is not null
+            then ((cw.rated_work_count::double * cw.raw_mean_rating + 5.0 * b.global_mean) / (cw.rated_work_count::double + 5.0)) - b.global_mean
+        else null
+    end as shrunk_lift_vs_baseline,
+    cw.distinct_manga_count - cw.rated_work_count as unrated_work_count,
+    cw.backlog_work_count
 from creator_works cw
 cross join baseline b
 where cw.distinct_manga_count >= 2 or cw.rated_work_count >= 1
