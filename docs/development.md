@@ -1,7 +1,7 @@
 # Development Setup & Verification Guide
 
 > **Source Reference**: [`docs/ai-context.md`](./ai-context.md)  
-> **Source Commit Verified**: `2026-12-23` (`main`)
+> **Source Commit Verified**: `2026-12-25` (`main`)
 
 ---
 
@@ -61,9 +61,9 @@ Open separate terminal windows or process managers for each component:
 ### 1. Backend REST API
 Run from the workspace root:
 ```bash
-uv run --project backend uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+uv run --project backend uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 ```
-Swagger UI will be available at `http://localhost:8000/docs`.
+Swagger UI will be available at `http://localhost:8000/docs`. Passing `--timeout-graceful-shutdown 5` (alongside [`backend/core/shutdown.py`](../backend/core/shutdown.py)) prevents `--reload` deadlocks caused by open SSE streams; on Windows, `scripts/start_app.ps1` launches Vite directly via `node` rather than the `pnpm` shell shim.
 
 ### 2. Asynchronous Task Worker (ARQ)
 Run from the workspace root:

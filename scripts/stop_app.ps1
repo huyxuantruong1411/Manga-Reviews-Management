@@ -12,7 +12,7 @@ if ([string]::IsNullOrWhiteSpace($PidFile)) {
     $PidFile = Join-Path $RepoRoot ".local\app-pids.json"
 }
 
-$AllowedProcessRegex = '^(python|python3|pythonw|uv|node|pnpm|uvicorn|arq)(\.exe)?$'
+$AllowedProcessRegex = '^(python|python3|pythonw|uv|node|pnpm|uvicorn|arq|cmd)(\.exe)?$'
 
 function Test-ManagedProcessIdentity {
     param(

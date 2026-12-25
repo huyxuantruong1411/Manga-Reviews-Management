@@ -9,6 +9,12 @@ from backend.config import settings
 from backend.core.connector_security import ConnectorExposureMiddleware
 from backend.core.logging_config import setup_logging
 from backend.core.request_logging import RequestLoggingMiddleware
+from backend.core.shutdown import (
+    install_shutdown_signal_hooks,
+    mark_shutting_down,
+    reset_shutdown_signal,
+    restore_shutdown_signal_hooks,
+)
 from backend.database.connection import close_mongo_connection, connect_to_mongo, get_db
 from backend.database.indexes import init_db_indexes
 from backend.routers import (
@@ -47,6 +53,8 @@ logger = logging.getLogger("backend")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    reset_shutdown_signal()
+    install_shutdown_signal_hooks()
     # Startup: connect to Mongo, init indexes, connect to Redis
     try:
         await connect_to_mongo()
@@ -91,20 +99,24 @@ async def lifespan(app: FastAPI):
         await close_mongo_connection()
         raise
     yield
-    # Shutdown: stop managed semantic worker, close ES, Redis & Mongo connections
+    # Shutdown: signal long-lived SSE streams to exit, stop managed semantic worker, close ES, Redis & Mongo
+    mark_shutting_down()
     try:
-        from backend.services.semantic.worker_manager import semantic_worker_manager
+        try:
+            from backend.services.semantic.worker_manager import semantic_worker_manager
 
-        semantic_worker_manager.stop()
-    except Exception:
-        pass
-    from backend.core.elasticsearch import close_es_client
-    from backend.core.redis import close_arq_pool, close_redis_pool
+            semantic_worker_manager.stop()
+        except Exception:
+            pass
+        from backend.core.elasticsearch import close_es_client
+        from backend.core.redis import close_arq_pool, close_redis_pool
 
-    await close_es_client()
-    await close_arq_pool()
-    await close_redis_pool()
-    await close_mongo_connection()
+        await close_es_client()
+        await close_arq_pool()
+        await close_redis_pool()
+        await close_mongo_connection()
+    finally:
+        restore_shutdown_signal_hooks()
 
 
 app = FastAPI(
@@ -202,4 +214,4 @@ if __name__ == "__main__":
     import uvicorn
 
     logger.info(f"Starting server on {settings.host}:{settings.port}...")
-    uvicorn.run("backend.main:app", host=settings.host, port=settings.port, reload=True)
+    uvicorn.run("backend.main:app", host=settings.host, port=settings.port, reload=True, timeout_graceful_shutdown=5)

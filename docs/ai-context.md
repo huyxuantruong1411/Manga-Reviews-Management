@@ -1,7 +1,7 @@
 # AI Context & Project Orientation
 
 > **Target Audience**: AI Coding Assistants (Claude, GPT, Gemini, Cursor, Copilot) & External Contributors.  
-> **Source Updated**: `2026-12-23` (`main`)  
+> **Source Updated**: `2026-12-25` (`main`)  
 > **Primary Rule**: Code, manifests, and test fixtures are the authoritative ground truth. This document is an orientation guide.
 
 ---
@@ -39,7 +39,7 @@ Always refer to project manifests and lockfiles rather than assumptions:
 
 ## 3. System Entry Points
 
-- **Backend API**: [`backend/main.py`](../backend/main.py) (`uv run --project backend uvicorn backend.main:app --reload --port 8000`) — MongoDB, MinIO, Redis cache, ARQ, `/api/analytics-lab/*` Arrow delivery.
+- **Backend API**: [`backend/main.py`](../backend/main.py) (`uv run --project backend uvicorn backend.main:app --reload --port 8000 --timeout-graceful-shutdown 5`) — MongoDB, MinIO, Redis cache, ARQ, `/api/analytics-lab/*` Arrow delivery.
 - **ARQ Workers**: [`backend/tasks/worker.py`](../backend/tasks/worker.py) (`ocr`), [`backend/tasks/translation_worker.py`](../backend/tasks/translation_worker.py) (`arq:translation` -> subprocess runner).
 - **Frontend SPA**: [`frontend/src/main.tsx`](../frontend/src/main.tsx) & [`frontend/src/App.tsx`](../frontend/src/App.tsx) (`pnpm --dir frontend dev`, proxies `/api` to `:8000`).
 - **Medallion OLAP Pipeline**: [`analytics/scripts/run_pipeline.py`](../analytics/scripts/run_pipeline.py) (triggered in-UI via [`analytics_pipeline_service.py`](../backend/services/analytics_pipeline_service.py) or CLI `--allow-existing-uri`) -> `.local/analytics/releases/`.

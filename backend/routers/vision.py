@@ -6,10 +6,11 @@ from datetime import datetime
 from typing import List, Optional
 
 from bson import ObjectId
-from fastapi import APIRouter, Body, HTTPException, Path, Query
+from fastapi import APIRouter, Body, HTTPException, Path, Query, Request
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from backend.core.shutdown import wait_for_queue_or_shutdown
 from backend.database.connection import get_db
 from backend.services.dictionary_service import dictionary_service
 from backend.services.minio_service import minio_service
@@ -157,7 +158,7 @@ async def get_global_scan_status():
 
 
 @router.get("/panels/scan-progress")
-async def stream_global_scan_progress():
+async def stream_global_scan_progress(request: Request):
     """Server-Sent Events (SSE) endpoint streaming real-time global feature extraction progress."""
     q = panel_scanner_service.register_global_queue()
 
@@ -167,11 +168,13 @@ async def stream_global_scan_progress():
             yield f"data: {json.dumps(initial_stat)}\n\n"
 
             while True:
-                try:
-                    stat = await asyncio.wait_for(q.get(), timeout=25.0)
-                    yield f"data: {json.dumps(stat)}\n\n"
-                except asyncio.TimeoutError:
+                status, stat = await wait_for_queue_or_shutdown(q, timeout=25.0, request=request)
+                if status == "stop":
+                    break
+                if status == "timeout":
                     yield ": ping\n\n"
+                else:
+                    yield f"data: {json.dumps(stat)}\n\n"
         finally:
             panel_scanner_service.unregister_global_queue(q)
 
@@ -254,7 +257,7 @@ async def get_scan_status(manga_id: str = Path(...)):
 
 
 @router.get("/manga/{manga_id}/scan-progress")
-async def stream_scan_progress(manga_id: str = Path(...)):
+async def stream_scan_progress(request: Request, manga_id: str = Path(...)):
     """Server-Sent Events (SSE) endpoint streaming real-time feature extraction progress."""
     q = panel_scanner_service.register_queue(manga_id)
 
@@ -265,12 +268,14 @@ async def stream_scan_progress(manga_id: str = Path(...)):
             yield f"data: {json.dumps(initial_stat)}\n\n"
 
             while True:
-                try:
-                    stat = await asyncio.wait_for(q.get(), timeout=25.0)
-                    yield f"data: {json.dumps(stat)}\n\n"
-                except asyncio.TimeoutError:
+                status, stat = await wait_for_queue_or_shutdown(q, timeout=25.0, request=request)
+                if status == "stop":
+                    break
+                if status == "timeout":
                     # Heartbeat comment to keep SSE connection alive
                     yield ": ping\n\n"
+                else:
+                    yield f"data: {json.dumps(stat)}\n\n"
         finally:
             panel_scanner_service.unregister_queue(manga_id, q)
 

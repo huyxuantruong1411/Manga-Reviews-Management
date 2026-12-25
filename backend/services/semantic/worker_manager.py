@@ -20,6 +20,7 @@ from backend.services.semantic.registry.capabilities import _probe_local_hardwar
 from backend.services.semantic.store.artifact_store import get_collection
 
 logger = logging.getLogger("semantic_worker_manager")
+_REAL_POPEN = subprocess.Popen
 
 
 class WorkerAlreadyRunningError(RuntimeError):
@@ -167,12 +168,27 @@ class SemanticWorkerManager:
                 return {"running": False, "stopped": False, "managed": False, "pid": None}
             pid = self._proc.pid
             if self._proc.poll() is None:
-                self._proc.terminate()
-                try:
-                    self._proc.wait(timeout=timeout_s)
-                except subprocess.TimeoutExpired:
-                    self._proc.kill()
-                    self._proc.wait(timeout=2.0)
+                if os.name == "nt" and isinstance(self._proc, _REAL_POPEN):
+                    try:
+                        subprocess.run(
+                            ["taskkill", "/PID", str(pid), "/T", "/F"],
+                            capture_output=True,
+                            check=False,
+                            timeout=5.0,
+                        )
+                    except (OSError, subprocess.SubprocessError):
+                        self._proc.terminate()
+                    try:
+                        self._proc.wait(timeout=2.0)
+                    except subprocess.TimeoutExpired:
+                        pass
+                else:
+                    self._proc.terminate()
+                    try:
+                        self._proc.wait(timeout=timeout_s)
+                    except subprocess.TimeoutExpired:
+                        self._proc.kill()
+                        self._proc.wait(timeout=2.0)
             self._clear_managed_pid_file(expected_pid=int(pid))
             self._logs.append(f"[{datetime.now(timezone.utc).isoformat()}] Stopped arq:semantic PID={pid}")
             self._proc = None

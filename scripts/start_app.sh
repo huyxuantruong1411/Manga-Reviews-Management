@@ -57,7 +57,7 @@ fi
 echo "[start_app.sh] Starting FastAPI backend on :$BACKEND_PORT..."
 (
   cd "$REPO_ROOT"
-  nohup uv run --project backend uvicorn backend.main:app --host 127.0.0.1 --port "$BACKEND_PORT" \
+  nohup uv run --project backend uvicorn backend.main:app --host 127.0.0.1 --port "$BACKEND_PORT" --timeout-graceful-shutdown 5 \
     >"$LOG_DIR/backend.out.log" 2>"$LOG_DIR/backend.err.log" &
   echo $! >"$LOCAL_DIR/.backend.pid"
 )

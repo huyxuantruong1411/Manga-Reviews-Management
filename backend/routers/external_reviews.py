@@ -3,9 +3,10 @@ import json
 import logging
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, HTTPException, Path, Query, status
+from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from fastapi.responses import StreamingResponse
 
+from backend.core.shutdown import wait_for_queue_or_shutdown
 from backend.models.external_review import (
     ExternalReviewListResponse,
     TriggerExternalReviewSyncRequest,
@@ -70,6 +71,7 @@ async def get_sync_status(
 
 @router.get("/sync-stream")
 async def stream_sync_progress(
+    request: Request,
     manga_id: str = Path(..., description="Manga ID"),
 ):
     """
@@ -81,14 +83,16 @@ async def stream_sync_progress(
     async def event_generator():
         try:
             while True:
-                try:
-                    stat = await asyncio.wait_for(q.get(), timeout=20.0)
-                    yield f"data: {json.dumps(stat)}\n\n"
-                    # If sync reached final terminal state, send final payload and terminate stream
-                    if stat.get("status") in ("completed", "failed", "cancelled"):
-                        break
-                except asyncio.TimeoutError:
+                ev_status, stat = await wait_for_queue_or_shutdown(q, timeout=20.0, request=request)
+                if ev_status == "stop":
+                    break
+                if ev_status == "timeout":
                     yield ": ping\n\n"
+                    continue
+                yield f"data: {json.dumps(stat)}\n\n"
+                # If sync reached final terminal state, send final payload and terminate stream
+                if stat.get("status") in ("completed", "failed", "cancelled"):
+                    break
         except asyncio.CancelledError:
             pass
         finally:

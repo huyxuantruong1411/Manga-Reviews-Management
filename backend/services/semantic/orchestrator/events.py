@@ -13,6 +13,7 @@ from typing import Any, AsyncIterator
 from uuid import uuid4
 
 from backend.core.redis import get_redis_client
+from backend.core.shutdown import is_shutting_down, wait_for_queue_or_shutdown
 from backend.services.semantic.store.artifact_store import get_collection
 
 logger = logging.getLogger("semantic_events")
@@ -192,6 +193,7 @@ class SemanticEventBroker:
         once: bool = False,
         heartbeat_sec: float = 10.0,
         replay: int = 80,
+        request: Any | None = None,
     ) -> AsyncIterator[str]:
         """Yield SSE frames for the unified global activity console (`snapshot`, `event`, `heartbeat`)."""
         initial = await self.get_recent_activity(limit=replay)
@@ -216,8 +218,8 @@ class SemanticEventBroker:
                     return
                 pubsub = client.pubsub()
                 await pubsub.subscribe(ACTIVITY_CHANNEL)
-                while True:
-                    msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+                while not is_shutting_down():
+                    msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.5)
                     if msg is None:
                         await asyncio.sleep(0.15)
                         continue
@@ -243,22 +245,24 @@ class SemanticEventBroker:
         bridge_task = asyncio.create_task(_redis_listener())
         try:
             while True:
-                try:
-                    ev = await asyncio.wait_for(queue.get(), timeout=heartbeat_sec)
-                    eid = str(ev.get("id") or "")
-                    if eid:
-                        if eid in seen_set:
-                            continue
-                        if len(seen_ids) == seen_ids.maxlen:
-                            oldest = seen_ids.popleft()
-                            seen_set.discard(oldest)
-                        seen_ids.append(eid)
-                        seen_set.add(eid)
-                    frame = {"type": "event", "event": ev}
-                    yield f"data: {json.dumps(frame, default=str, ensure_ascii=False)}\n\n"
-                except asyncio.TimeoutError:
+                status, ev = await wait_for_queue_or_shutdown(queue, timeout=heartbeat_sec, request=request)
+                if status == "stop":
+                    break
+                if status == "timeout":
                     hb = {"type": "heartbeat", "ts": datetime.now(timezone.utc).isoformat()}
                     yield f"data: {json.dumps(hb)}\n\n"
+                    continue
+                eid = str(ev.get("id") or "")
+                if eid:
+                    if eid in seen_set:
+                        continue
+                    if len(seen_ids) == seen_ids.maxlen:
+                        oldest = seen_ids.popleft()
+                        seen_set.discard(oldest)
+                    seen_ids.append(eid)
+                    seen_set.add(eid)
+                frame = {"type": "event", "event": ev}
+                yield f"data: {json.dumps(frame, default=str, ensure_ascii=False)}\n\n"
         finally:
             bridge_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -327,6 +331,7 @@ class SemanticEventBroker:
         *,
         once: bool = False,
         heartbeat_sec: float = 15.0,
+        request: Any | None = None,
     ) -> AsyncIterator[str]:
         """Yield SSE `data: {...}\\n\\n` frames starting with current job snapshot replay (`08 §8`)."""
         jobs_col = get_collection(db, "sf_jobs")
@@ -364,8 +369,8 @@ class SemanticEventBroker:
                     return
                 pubsub = client.pubsub()
                 await pubsub.subscribe(channel)
-                while True:
-                    msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+                while not is_shutting_down():
+                    msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.5)
                     if msg is None:
                         await asyncio.sleep(0.15)
                         continue
@@ -391,32 +396,34 @@ class SemanticEventBroker:
         bridge_task = asyncio.create_task(_redis_job_bridge())
         try:
             while True:
-                try:
-                    ev = await asyncio.wait_for(queue.get(), timeout=heartbeat_sec)
-                    eid = str(ev.get("id") or "")
-                    if eid:
-                        if eid in seen_set:
-                            continue
-                        if len(seen_ids) == seen_ids.maxlen:
-                            oldest = seen_ids.popleft()
-                            seen_set.discard(oldest)
-                        seen_ids.append(eid)
-                        seen_set.add(eid)
-                    yield f"data: {json.dumps(ev, default=str)}\n\n"
-                    if ev.get("type") == "job_state" and ev.get("state") in {
-                        "completed",
-                        "partial",
-                        "failed",
-                        "cancelled",
-                    }:
-                        break
-                except asyncio.TimeoutError:
+                status, ev = await wait_for_queue_or_shutdown(queue, timeout=heartbeat_sec, request=request)
+                if status == "stop":
+                    break
+                if status == "timeout":
                     hb = {
                         "type": "heartbeat",
                         "job_id": job_id,
                         "ts": datetime.now(timezone.utc).isoformat(),
                     }
                     yield f"data: {json.dumps(hb)}\n\n"
+                    continue
+                eid = str(ev.get("id") or "")
+                if eid:
+                    if eid in seen_set:
+                        continue
+                    if len(seen_ids) == seen_ids.maxlen:
+                        oldest = seen_ids.popleft()
+                        seen_set.discard(oldest)
+                    seen_ids.append(eid)
+                    seen_set.add(eid)
+                yield f"data: {json.dumps(ev, default=str)}\n\n"
+                if ev.get("type") == "job_state" and ev.get("state") in {
+                    "completed",
+                    "partial",
+                    "failed",
+                    "cancelled",
+                }:
+                    break
         finally:
             bridge_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):

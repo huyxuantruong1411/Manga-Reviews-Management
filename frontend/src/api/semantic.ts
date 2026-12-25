@@ -84,6 +84,7 @@ export async function checkSemanticEnabled(): Promise<boolean> {
 	try {
 		const res = await client.get<CapabilitiesResponse>(
 			"/api/semantic/capabilities",
+			{ timeout: 8000 },
 		);
 		cachedCapabilities = { at: now, enabled: true, data: res.data };
 		return true;
@@ -97,6 +98,7 @@ export const semanticApi = {
 	getCapabilities: async (): Promise<CapabilitiesResponse> => {
 		const res = await client.get<CapabilitiesResponse>(
 			"/api/semantic/capabilities",
+			{ timeout: 8000 },
 		);
 		cachedCapabilities = {
 			at: Date.now(),
@@ -1163,7 +1165,7 @@ export const semanticApi = {
 	getActivitySnapshot: async (limit = 120): Promise<ActivitySnapshotDTO> => {
 		const res = await client.get<ActivitySnapshotDTO>(
 			"/api/semantic/activity/snapshot",
-			{ params: { limit } },
+			{ params: { limit }, timeout: 10000 },
 		);
 		return res.data;
 	},

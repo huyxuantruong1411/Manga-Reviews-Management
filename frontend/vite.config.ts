@@ -27,6 +27,9 @@ export default defineConfig({
   },
   server: {
     allowedHosts: true,
+    watch: {
+      ignored: ["**/dist/**", "**/playwright-report/**", "**/test-results/**"],
+    },
     proxy: {
       "/api": {
         target: "http://localhost:8000",

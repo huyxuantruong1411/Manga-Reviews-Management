@@ -83,6 +83,7 @@ export const DownloadProvider: React.FC<{ children: ReactNode }> = ({
 		try {
 			const res = await client.get("/api/downloads/tasks", {
 				params: { limit: 20 },
+				timeout: 10000,
 			});
 			if (isMountedRef.current) {
 				const prevTasks = tasksRef.current;

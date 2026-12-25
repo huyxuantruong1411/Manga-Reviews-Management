@@ -47,6 +47,13 @@ export const apiErrorDetail = (
 						: undefined,
 			};
 		}
+		if (error.code === "ECONNABORTED" || /timeout/i.test(error.message)) {
+			return {
+				code: "TIMEOUT",
+				message:
+					"Máy chủ backend phản hồi quá chậm (timeout). Vui lòng kiểm tra backend trên cổng 8000 và thử lại.",
+			};
+		}
 		if (typeof error.message === "string" && error.message.trim()) {
 			return { message: `${fallback} (${error.message})` };
 		}

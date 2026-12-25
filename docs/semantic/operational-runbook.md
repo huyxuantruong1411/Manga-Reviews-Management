@@ -10,8 +10,8 @@ End users can launch, enable, configure, operate, and maintain **Phòng đặc t
 
 1. **One-Click Local Stack Launcher**:
    - Start Docker infrastructure (Redis/MinIO), Backend FastAPI (`http://127.0.0.1:8000`), and Frontend (`http://localhost:5173`) together:
-     - Windows PowerShell: `pnpm run app:start` (`scripts/start_app.ps1`; pass `-AutoStartWorker` for `arq:semantic`) and `pnpm run app:stop` (`scripts/stop_app.ps1`).
-     - Linux / macOS / WSL2 (`P-07`): `scripts/start_app.sh` (supports `--auto-start-worker`, `--backend-port`, `--frontend-port`, `--force`) and `scripts/stop_app.sh`. Note: optional `vllm` serving requires Linux or WSL2 and is not supported natively on Windows.
+     - Windows PowerShell: `pnpm run app:start` (`scripts/start_app.ps1`; pass `-AutoStartWorker` for `arq:semantic`, uses `--timeout-graceful-shutdown 5` and launches Vite directly via `node` on Windows) and `pnpm run app:stop` (`scripts/stop_app.ps1`).
+     - Linux / macOS / WSL2 (`P-07`): `scripts/start_app.sh` (uses `--timeout-graceful-shutdown 5`, supports `--auto-start-worker`, `--backend-port`, `--frontend-port`, `--force`) and `scripts/stop_app.sh`. Note: optional `vllm` serving requires Linux or WSL2 and is not supported natively on Windows.
 2. **One-Click Activation**:
    - Toggle **Phòng đặc trưng ngữ nghĩa (Semantic Lab)** inside the header **Global Settings** modal, OR click **"Bật Phòng đặc trưng ngay"** on `/semantic-lab` when disabled (`503 SEMANTIC_DISABLED` stays enforced until enabled).
    - Both persist to MongoDB (`settings._id = "semantic_config"`), apply live across routers/workers, and optionally sync to `backend/.env` without manual file edits.
@@ -58,6 +58,7 @@ uv run --project backend arq backend.tasks.semantic_worker.WorkerSettings
 ```
 
 - **Worker Concurrency (`P-01`)**: `WorkerSettings.max_jobs` resolves dynamically via `resolve_worker_max_jobs()` (`max_jobs = 1` on `gpu6`/`cpu` or `gpu_concurrency <= 1`, `2` on higher profiles; override with `SEMANTIC_WORKER_MAX_JOBS`).
+- **Windows Clean Stop**: When stopping a GUI-managed worker on Windows, `SemanticWorkerManager.stop()` terminates the full process tree (`taskkill /PID <pid> /T /F`) so child `arq` workers spawned behind `uv` shims are never orphaned.
 - **GPU Mutual Exclusion & Distributed Lock (`semantic:gpu_lock`)**: All GPU subprocess stages (`min_profile >= gpu6`) automatically acquire `semantic:gpu_lock` before spawning the runtime subprocess, renew it every `lease_seconds_gpu / 3`, and release it in `finally`. Configure concurrency (`SEMANTIC_GPU_CONCURRENCY=1`), acquire wait timeout (`SEMANTIC_GPU_LOCK_TIMEOUT_S=30`), and translation priority (`SEMANTIC_RESPECT_TRANSLATION_GPU=true` delays/returns `GPU_BUSY` while any `translation_jobs` document is `running`). CPU stages do not acquire the GPU lock.
 - Verify runtime readiness & honest stage statuses (`ready | degraded | unavailable`):
   ```bash

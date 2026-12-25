@@ -511,6 +511,7 @@ export const MangaListPage: React.FC = () => {
 			const res = await client.get("/api/manga/", {
 				params,
 				signal: controller.signal,
+				timeout: 15000,
 			});
 			if (controller.signal.aborted) return;
 			setMangas(res.data.items);
@@ -527,7 +528,7 @@ export const MangaListPage: React.FC = () => {
 
 	const fetchTags = async () => {
 		try {
-			const res = await client.get("/api/tags/");
+			const res = await client.get("/api/tags/", { timeout: 10000 });
 			setAllTags(res.data);
 		} catch (err) {
 			console.error("Error loading tags:", err);

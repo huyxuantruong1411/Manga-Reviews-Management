@@ -16,7 +16,7 @@ if ([string]::IsNullOrWhiteSpace($PidFile)) {
     $PidFile = Join-Path $LocalDir "app-pids.json"
 }
 
-$AllowedProcessRegex = '^(python|python3|pythonw|uv|node|pnpm|uvicorn|arq)(\.exe)?$'
+$AllowedProcessRegex = '^(python|python3|pythonw|uv|node|pnpm|uvicorn|arq|cmd)(\.exe)?$'
 
 function Test-TrackedProcessAlive {
     param(
@@ -150,7 +150,7 @@ $services = @{}
 
 Write-Host "[start_app] Starting FastAPI Backend on port $BackendPort..." -ForegroundColor Cyan
 $backendProc = Start-Process -FilePath "uv" `
-    -ArgumentList @("run", "--project", "backend", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", "$BackendPort") `
+    -ArgumentList @("run", "--project", "backend", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", "$BackendPort", "--timeout-graceful-shutdown", "5") `
     -WorkingDirectory $RepoRoot `
     -RedirectStandardOutput (Join-Path $LogDir "backend.out.log") `
     -RedirectStandardError (Join-Path $LogDir "backend.err.log") `
@@ -167,12 +167,22 @@ $workerProc = Start-Process -FilePath "uv" `
 $services["semantic_worker"] = New-TrackedProcessRecord -Proc $workerProc
 
 Write-Host "[start_app] Starting Frontend Vite dev server on port $FrontendPort..." -ForegroundColor Cyan
-$frontendProc = Start-Process -FilePath "pnpm" `
-    -ArgumentList @("--dir", "frontend", "run", "dev", "--", "--port", "$FrontendPort") `
-    -WorkingDirectory $RepoRoot `
-    -RedirectStandardOutput (Join-Path $LogDir "frontend.out.log") `
-    -RedirectStandardError (Join-Path $LogDir "frontend.err.log") `
-    -PassThru -WindowStyle Hidden
+$viteBin = Join-Path $RepoRoot "frontend\node_modules\vite\bin\vite.js"
+if (Test-Path $viteBin) {
+    $frontendProc = Start-Process -FilePath "node" `
+        -ArgumentList @($viteBin, "--port", "$FrontendPort") `
+        -WorkingDirectory (Join-Path $RepoRoot "frontend") `
+        -RedirectStandardOutput (Join-Path $LogDir "frontend.out.log") `
+        -RedirectStandardError (Join-Path $LogDir "frontend.err.log") `
+        -PassThru -WindowStyle Hidden
+} else {
+    $frontendProc = Start-Process -FilePath "cmd.exe" `
+        -ArgumentList @("/c", "pnpm.cmd", "--dir", "frontend", "run", "dev", "--", "--port", "$FrontendPort") `
+        -WorkingDirectory $RepoRoot `
+        -RedirectStandardOutput (Join-Path $LogDir "frontend.out.log") `
+        -RedirectStandardError (Join-Path $LogDir "frontend.err.log") `
+        -PassThru -WindowStyle Hidden
+}
 $services["frontend"] = New-TrackedProcessRecord -Proc $frontendProc
 
 $pidDir = Split-Path -Parent $PidFile

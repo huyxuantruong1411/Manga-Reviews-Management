@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import ValidationError
 
@@ -700,6 +700,7 @@ async def get_semantic_job(job_id: str) -> dict[str, Any]:
 
 @router.get("/jobs/{job_id}/events")
 async def stream_semantic_job_events(
+    request: Request,
     job_id: str,
     once: bool = Query(default=False),
 ) -> StreamingResponse:
@@ -712,7 +713,7 @@ async def stream_semantic_job_events(
     except JobNotFoundError as exc:
         raise semantic_error(404, "JOB_NOT_FOUND", f"Không tìm thấy job '{job_id}'.") from exc
 
-    generator = get_event_broker().stream_sse(db, job_id, once=once)
+    generator = get_event_broker().stream_sse(db, job_id, once=once, request=request)
     return StreamingResponse(
         generator,
         media_type="text/event-stream",
@@ -897,12 +898,13 @@ async def get_semantic_activity_snapshot(
 
 @router.get("/activity/stream")
 async def stream_semantic_activity(
+    request: Request,
     once: bool = Query(default=False),
 ) -> StreamingResponse:
     """Stream global live telemetry and log events via SSE (in-process + Redis Pub/Sub bridge)."""
     _ = get_db_safe()
     return StreamingResponse(
-        get_event_broker().stream_activity_sse(once=once),
+        get_event_broker().stream_activity_sse(once=once, request=request),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
