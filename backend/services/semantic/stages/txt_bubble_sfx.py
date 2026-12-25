@@ -628,7 +628,7 @@ class TxtSfxStage:
                 sfx_items: list[dict[str, Any]] = []
                 for idx, t in enumerate(ocr_texts):
                     tid = str(t.get("text_id") or f"t{idx}")
-                    if t.get("role") != "sfx" and tid not in sfx_tids:
+                    if t.get("role") != "sfx" and t.get("text_validity") != "valid_sfx" and tid not in sfx_tids:
                         continue
 
                     raw_text = str(t.get("ocr_raw") or t.get("normalized") or "").strip()

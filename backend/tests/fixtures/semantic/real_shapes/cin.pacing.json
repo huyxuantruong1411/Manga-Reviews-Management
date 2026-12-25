@@ -1,12 +1,12 @@
 {
-  "pps": 0.576598,
-  "predicted_view_seconds": 18.312,
-  "time_dilation_proxy": 4.6359,
+  "pps": 0.599832,
+  "predicted_view_seconds": 17.872,
+  "time_dilation_proxy": 4.5245,
   "components": {
     "z_panels": 0.625,
     "z_action": 0.9194,
-    "z_speech": 0.5602,
-    "z_sfx": 0.0,
+    "z_speech": 0.4889,
+    "z_sfx": 0.25,
     "z_detail": 0.5231
   },
   "formula_version": "pps-proposed-1.0.0",

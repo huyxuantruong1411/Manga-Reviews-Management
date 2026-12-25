@@ -94,10 +94,12 @@ class TxtEmbedAffectTests(unittest.IsolatedAsyncioTestCase):
             [
                 {"text_id": "t0", "normalized": "   \n\t "},
                 {"text_id": "t1", "normalized": ""},
-                {"text_id": "t2", "normalized": "Hello manga world!"},
+                {"text_id": "t2", "normalized": "Hello manga world!", "text_validity": "valid"},
+                {"text_id": "t3", "normalized": "HAA... HAA...", "text_validity": "valid_sfx"},
+                {"text_id": "t4", "normalized": "XZQJKW PQLM", "text_validity": "low_plausibility"},
             ]
         )
-        self.assertEqual([x["text_id"] for x in filtered], ["t2"])
+        self.assertEqual([x["text_id"] for x in filtered], ["t2", "t3"])
 
         with tempfile.TemporaryDirectory() as tmp:
             sem = SemanticSettings.from_app_settings(

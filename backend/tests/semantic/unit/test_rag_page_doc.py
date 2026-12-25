@@ -121,3 +121,59 @@ class TestRagPageDoc(unittest.IsolatedAsyncioTestCase):
         self.assertIn("BOOM", doc["sections"]["sfx"])
         self.assertIn("Look out!", doc["doc_text"])
         self.assertIn("BOOM", doc["doc_text"])
+
+    async def test_rag_page_doc_routes_valid_sfx_to_sfx_section_not_dialogue(self) -> None:
+        from backend.services.semantic.stages.rag_page_doc import compose_rag_page_document
+
+        doc = compose_rag_page_document(
+            {
+                "txt.ocr": {
+                    "texts": [
+                        {
+                            "text_id": "t0",
+                            "role": "speech",
+                            "text_validity": "valid",
+                            "normalized": "DON'T YOU MOVE!",
+                        },
+                        {
+                            "text_id": "t1",
+                            "role": "sfx",
+                            "text_validity": "valid_sfx",
+                            "normalized": "HAA... HAA...",
+                        },
+                        {
+                            "text_id": "t2",
+                            "role": "speech",
+                            "text_validity": "valid_sfx",
+                            "normalized": "WAA AAAH!",
+                        },
+                    ]
+                },
+                "txt.sfx": {"sfx": [{"text_id": "t1", "normalized": "HAA... HAA...", "gloss": None}]},
+            }
+        )
+        self.assertIn("DON'T YOU MOVE!", doc["sections"]["dialogue"])
+        self.assertNotIn("HAA... HAA...", doc["sections"]["dialogue"])
+        self.assertNotIn("WAA AAAH!", doc["sections"]["dialogue"])
+        self.assertIn("HAA... HAA...", doc["sections"]["sfx"])
+        self.assertIn("WAA AAAH!", doc["sections"]["sfx"])
+        self.assertEqual(doc["sections"]["sfx"].count("HAA... HAA..."), 1)
+
+    async def test_rag_page_doc_sfx_only_page_does_not_fallback_to_embed_page_text(self) -> None:
+        from backend.services.semantic.stages.rag_page_doc import compose_rag_page_document
+
+        doc = compose_rag_page_document(
+            {
+                "txt.ocr": {
+                    "texts": [
+                        {"text_id": "t0", "role": "sfx", "text_validity": "valid_sfx", "normalized": "HAA..."},
+                        {"text_id": "t1", "role": "sfx", "text_validity": "valid_sfx", "normalized": "WAA AAAH!"},
+                    ]
+                },
+                "txt.embed": {"page_text": "HAA...\nWAA AAAH!"},
+            }
+        )
+        self.assertEqual(doc["sections"]["dialogue"], "")
+        self.assertNotIn("[DIALOGUE]", doc["doc_text"])
+        self.assertIn("HAA...", doc["sections"]["sfx"])
+        self.assertIn("WAA AAAH!", doc["sections"]["sfx"])

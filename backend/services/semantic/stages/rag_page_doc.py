@@ -58,13 +58,18 @@ def compose_rag_page_document(inputs: dict[str, Any]) -> dict[str, Any]:
 
     # Primary dialogue source: valid `txt.ocr.texts[]` sorted in canonical reading order
     ocr_entries: list[tuple[tuple[int, int, int, int], str, str]] = []
+    ocr_sfx_parts: list[str] = []
     for idx, t in enumerate(txt_ocr.get("texts") or []):
         if not isinstance(t, dict):
             continue
-        if str(t.get("text_validity") or "valid") in EXCLUDED_OCR_VALIDITIES:
+        t_validity = str(t.get("text_validity") or "valid")
+        if t_validity in EXCLUDED_OCR_VALIDITIES:
             continue
         line = str(t.get("normalized") or t.get("ocr_raw") or "").strip()
         if not line:
+            continue
+        if str(t.get("role") or "") == "sfx" or t_validity == "valid_sfx":
+            ocr_sfx_parts.append(line)
             continue
         tid = str(t.get("text_id") or f"t{idx}")
         if tid in order_rank_by_tid:
@@ -82,8 +87,10 @@ def compose_rag_page_document(inputs: dict[str, Any]) -> dict[str, Any]:
             spk = speaker_by_tid.get(tid)
             formatted_lines.append(f"[{spk}] {line}" if spk else line)
         dialogue = "\n".join(formatted_lines).strip()
-    else:
+    elif not (txt_ocr.get("texts") or []):
         dialogue = str(txt_embed.get("page_text") or "").strip()
+    else:
+        dialogue = ""
 
     # Context tags + scene descriptors from `ctx.tags`
     tags_list: list[str] = []
@@ -122,7 +129,7 @@ def compose_rag_page_document(inputs: dict[str, Any]) -> dict[str, Any]:
                 tags_list.append(str(item["tag"]).strip())
     tags_unique = sorted({t for t in (*tags_list, *scene_tags) if t})
 
-    sfx_parts: list[str] = []
+    sfx_parts: list[str] = list(ocr_sfx_parts)
     raw_sfx_list = list(txt_sfx.get("sfx") or []) + list(txt_sfx.get("items") or [])
     for sfx in raw_sfx_list:
         if isinstance(sfx, dict):
@@ -207,7 +214,7 @@ class RagPageDocStage:
     """Composes canonical page text/claims document safe for retrieval/RAG (`SF-405`, `RD-02`)."""
 
     stage_key = "rag.page_doc"
-    version = "1.1.0"
+    version = "1.2.0"
 
     async def readiness(self, ctx: Any) -> Readiness:
         _ = ctx

@@ -181,6 +181,8 @@ STAGE_OUTPUT_SCHEMAS: dict[str, dict[str, Any]] = {
                 "engine": True,
                 "ocr_raw": True,
                 "normalized": True,
+                "normalization_steps": {"[]": True},
+                "rotation_applied": True,
                 "n_best": {"[]": {"text": True, "score": True}},
                 "is_essential_text": True,
                 "plausibility": True,

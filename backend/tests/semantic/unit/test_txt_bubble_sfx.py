@@ -347,3 +347,33 @@ class TxtBubbleAndSfxTests(unittest.IsolatedAsyncioTestCase):
         sfx_res = [r async for r in sfx_stage.run([sfx_u], {})][0]
         assert isinstance(sfx_res, UnitResult)
         self.assertEqual(sfx_stage.validate(sfx_res), [])
+
+    @pytest.mark.stage("txt.sfx")
+    async def test_sfx_accepts_valid_sfx_validity_from_txt_ocr(self) -> None:
+        from backend.services.semantic.stages.txt_bubble_sfx import TxtSfxStage
+
+        stage = TxtSfxStage()
+        u = ExecutionUnit(
+            unit_id="u-sfx-valid-sfx",
+            page_uid="u-sfx-valid-sfx",
+            inputs={
+                "bun.assemble": {"bundle": {"schema": "sf-page-bundle/1", "text_elements": []}},
+                "txt.ocr": {
+                    "texts": [
+                        {
+                            "text_id": "t_ex",
+                            "bbox": [0.1, 0.1, 0.3, 0.2],
+                            "role": "speech",
+                            "text_validity": "valid_sfx",
+                            "ocr_raw": "GAAAH!!",
+                            "normalized": "GAAAH!!",
+                            "q": {"raw_conf": 0.8},
+                        }
+                    ]
+                },
+            },
+        )
+        res = [r async for r in stage.run([u], {})][0]
+        assert isinstance(res, UnitResult)
+        self.assertEqual(len(res.payload["sfx"]), 1)
+        self.assertEqual(res.payload["sfx"][0]["normalized"], "GAAAH!!")

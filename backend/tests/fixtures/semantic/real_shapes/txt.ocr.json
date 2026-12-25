@@ -16,6 +16,11 @@
       "engine": "rapidocr_ppocr",
       "ocr_raw": "SAMPLE TEXT 0",
       "normalized": "SAMPLE TEXT 1",
+      "normalization_steps": [
+        "contraction_split",
+        "viterbi_word_split"
+      ],
+      "rotation_applied": 0,
       "n_best": [
         {
           "text": "SAMPLE TEXT 2_0",
@@ -23,7 +28,7 @@
         }
       ],
       "is_essential_text": true,
-      "plausibility": 0.8886,
+      "plausibility": 0.818,
       "text_validity": "valid",
       "q": {
         "raw_conf": 0.9804,
@@ -53,6 +58,12 @@
       "engine": "rapidocr_ppocr",
       "ocr_raw": "SAMPLE TEXT 3",
       "normalized": "SAMPLE TEXT 4",
+      "normalization_steps": [
+        "comic_font_tma",
+        "contraction_split",
+        "viterbi_word_split"
+      ],
+      "rotation_applied": 0,
       "n_best": [
         {
           "text": "SAMPLE TEXT 5_0",
@@ -60,7 +71,7 @@
         }
       ],
       "is_essential_text": true,
-      "plausibility": 0.6904,
+      "plausibility": 0.787,
       "text_validity": "valid",
       "q": {
         "raw_conf": 0.9662,
@@ -90,6 +101,11 @@
       "engine": "rapidocr_ppocr",
       "ocr_raw": "SAMPLE TEXT 6",
       "normalized": "SAMPLE TEXT 7",
+      "normalization_steps": [
+        "split_i_negation",
+        "viterbi_word_split"
+      ],
+      "rotation_applied": 0,
       "n_best": [
         {
           "text": "SAMPLE TEXT 8_0",
@@ -97,7 +113,7 @@
         }
       ],
       "is_essential_text": true,
-      "plausibility": 0.8492,
+      "plausibility": 0.9065,
       "text_validity": "valid",
       "q": {
         "raw_conf": 0.984,
@@ -127,6 +143,10 @@
       "engine": "rapidocr_ppocr",
       "ocr_raw": "SAMPLE TEXT 9",
       "normalized": "SAMPLE TEXT 10",
+      "normalization_steps": [
+        "viterbi_word_split"
+      ],
+      "rotation_applied": 0,
       "n_best": [
         {
           "text": "SAMPLE TEXT 11_0",
@@ -164,6 +184,10 @@
       "engine": "rapidocr_ppocr",
       "ocr_raw": "SAMPLE TEXT 12",
       "normalized": "SAMPLE TEXT 13",
+      "normalization_steps": [
+        "viterbi_word_split"
+      ],
+      "rotation_applied": 0,
       "n_best": [
         {
           "text": "SAMPLE TEXT 14_0",
@@ -201,6 +225,11 @@
       "engine": "rapidocr_ppocr",
       "ocr_raw": "SAMPLE TEXT 15",
       "normalized": "SAMPLE TEXT 16",
+      "normalization_steps": [
+        "contraction_split",
+        "viterbi_word_split"
+      ],
+      "rotation_applied": 0,
       "n_best": [
         {
           "text": "SAMPLE TEXT 17_0",
@@ -208,7 +237,7 @@
         }
       ],
       "is_essential_text": true,
-      "plausibility": 0.8214,
+      "plausibility": 0.832,
       "text_validity": "valid",
       "q": {
         "raw_conf": 0.9799,

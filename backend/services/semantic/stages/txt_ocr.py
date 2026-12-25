@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import io
+import json
 import re
 import time
 import unicodedata
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import cv2
@@ -72,6 +74,104 @@ _COMMON_SHORT_EN = frozenset(
 )
 _WORDCOST: dict[str, float] = getattr(wordninja.DEFAULT_LANGUAGE_MODEL, "_wordcost", {})
 PLAUSIBILITY_VALID_THRESHOLD = 0.45
+COMIC_OCR_RULES_VERSION = "1.0.0"
+
+_COMIC_OCR_CONFIG_DICT: dict[str, Any] = {
+    "rules_version": COMIC_OCR_RULES_VERSION,
+    "i_to_t_contractions": ["T'M->I'M", "T'LL->I'LL", "T'D->I'D", "T'VE->I'VE", "T'MA->I'M A"],
+    "glued_i_negations": ["ICAN'T", "IDON'T", "IWON'T", "IDIDN'T", "IHAVEN'T", "ICOULDN'T", "IWOULDN'T", "ISHOULDN'T"],
+    "contextual_digit_fix": {"0": "O", "1": "I"},
+    "contraction_suffixes": ["N'T", "'S", "'T", "'LL", "'RE", "'VE", "'M", "'D"],
+}
+
+_CONTRACTION_TOKEN_RE = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)+")
+_CONTRACTION_BOUNDARY_RE = re.compile(
+    r"\b([A-Za-z]{1,12}(?:N'T|'S|'LL|'RE|'VE|'M|'D))([A-Za-z]{2,})\b",
+    re.IGNORECASE,
+)
+_KNOWN_CONTRACTION_PREFIX_RE = re.compile(
+    r"\b(I'M|YOU'RE|HE'S|SHE'S|IT'S|WE'RE|THEY'RE|DON'T|CAN'T|WON'T|DIDN'T|ISN'T|AREN'T|"
+    r"WASN'T|WEREN'T|HAVEN'T|HASN'T|HADN'T|COULDN'T|WOULDN'T|SHOULDN'T|THAT'S|WHAT'S|"
+    r"THERE'S|HERE'S|LET'S|WHO'S|I'LL|YOU'LL|HE'LL|SHE'LL|WE'LL|THEY'LL|I'VE|YOU'VE|"
+    r"WE'VE|THEY'VE|I'D|YOU'D|HE'D|SHE'D|WE'D|THEY'D)([A-Za-z]+)\b",
+    re.IGNORECASE,
+)
+_GLUED_I_NEG_RE = re.compile(
+    r"\b(I)(CAN'T|DON'T|WON'T|DIDN'T|HAVEN'T|COULDN'T|WOULDN'T|SHOULDN'T)\b",
+    re.IGNORECASE,
+)
+_NUMERIC_LABEL_RE = re.compile(
+    r"^(?:\d+(?:ST|ND|RD|TH|%|PX|KM|CM|MM|KG|G|ML|YEN|USD)?|(?:CH|VOL|NO|EP|PT)\.?\d+)$",
+    re.IGNORECASE,
+)
+_MIXED_DIGIT_WORD_RE = re.compile(r"\b[A-Z]*[01][A-Z01]*\b")
+
+_SFX_LEXICON = frozenset(
+    {
+        "ACK",
+        "AARGH",
+        "ARGH",
+        "BAM",
+        "BANG",
+        "BEEP",
+        "BOOM",
+        "BUZZ",
+        "CLANK",
+        "COUGH",
+        "CRACK",
+        "CRASH",
+        "CREAK",
+        "DING",
+        "DRIP",
+        "GASP",
+        "GULP",
+        "HMPH",
+        "HUH",
+        "OUCH",
+        "OW",
+        "PANT",
+        "PHEW",
+        "PLOP",
+        "RING",
+        "RUMBLE",
+        "RUSTLE",
+        "SHATTER",
+        "SIGH",
+        "SLAM",
+        "SLASH",
+        "SNAP",
+        "SOB",
+        "SPLASH",
+        "SPLAT",
+        "SWISH",
+        "THUD",
+        "THUMP",
+        "TSK",
+        "UGH",
+        "WHOA",
+        "WHOOSH",
+        "YIKES",
+        "ZOOM",
+    }
+)
+_ELONGATED_EXCLAMATION_RE = re.compile(
+    r"^(?:[A-Z]{0,3}(?:A{2,}|E{2,}|H{2,}|O{2,}|U{2,}|I{2,}|Y{2,}|G{2,}|R{2,}|M{2,}|S{2,}|Z{2,})[A-Z]{0,3}[!?….,\-~]*\s*){1,4}$"
+)
+_SFX_VALID_CHAR_RE = re.compile(r"[AEIOUYHMRSZ]")
+
+
+def get_comic_ocr_config_hash() -> str:
+    """Return deterministic 16-hex hash of the versioned comic-font OCR normalization rules."""
+    payload = json.dumps(_COMIC_OCR_CONFIG_DICT, sort_keys=True, ensure_ascii=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def _is_vi_or_cjk(text: str, *, lang: str = "en") -> bool:
+    if _normalize_lang_code(lang) == "vi":
+        return True
+    if _VI_DIACRITIC_RE.search(text or ""):
+        return True
+    return cjk_char_ratio(text or "") >= 0.30
 
 
 def _normalize_lang_code(raw: Any) -> str:
@@ -123,40 +223,226 @@ def _restore_case(parts: list[str], original: str) -> str:
     return " ".join(parts)
 
 
-def split_glued_latin_text(text: str) -> str:
-    """Split glued space-less Latin tokens with `wordninja` while leaving `ocr_raw` untouched (`RD-04`)."""
-    if not text or _VI_DIACRITIC_RE.search(text) or cjk_char_ratio(text) >= 0.30:
-        return text
+def apply_comic_font_rules(text: str, *, lang: str = "en") -> tuple[str, list[str]]:
+    """Apply versioned comic-font confusion fixes on Latin non-Vietnamese text (`NX-01`)."""
+    if not text or _is_vi_or_cjk(text, lang=lang):
+        return text, []
 
-    whole_spaceless_long = len(text) > 12 and " " not in text
+    steps: list[str] = []
+    out = text
+    if "\u2019" in out or "\u2018" in out:
+        out = out.replace("\u2019", "'").replace("\u2018", "'")
+        steps.append("normalize_apostrophe")
 
-    def _split_match(m: re.Match[str]) -> str:
+    # T'MA -> I'M A (before T'M -> I'M)
+    tma_fixed = re.sub(r"\bT'MA\b", "I'M A", out)
+    if tma_fixed != out:
+        out = tma_fixed
+        steps.append("comic_font_tma")
+
+    # T'M / T'LL / T'D / T'VE -> I'M / I'LL / I'D / I'VE
+    it_fixed = re.sub(r"\bT'(M|LL|D|VE)\b", r"I'\1", out)
+    if it_fixed != out:
+        out = it_fixed
+        steps.append("comic_font_i_t")
+
+    # ICAN'T -> I CAN'T, IDON'T -> I DON'T
+    ineg_fixed = _GLUED_I_NEG_RE.sub(lambda m: f"{m.group(1)} {m.group(2)}", out)
+    if ineg_fixed != out:
+        out = ineg_fixed
+        steps.append("split_i_negation")
+
+    # Contextual 0->O, 1->I inside uppercase alphabetic words (never numeric tokens!)
+    digit_changed = False
+
+    def _fix_digit_word(m: re.Match[str]) -> str:
+        nonlocal digit_changed
         tok = m.group(0)
-        low = tok.lower()
-        # Keep genuine dictionary words unless forced by >15-char glued token
-        if len(tok) <= 15 and low in _WORDCOST and _WORDCOST[low] < 13.5:
+        if _NUMERIC_LABEL_RE.match(tok):
             return tok
-        if len(tok) > 15 or (whole_spaceless_long and len(tok) >= 5):
-            parts = wordninja.split(low)
-            if len(parts) > 1:
-                return _restore_case(parts, tok)
-            return tok
-        if len(tok) >= 5 and low not in _WORDCOST:
-            parts = wordninja.split(low)
-            if 2 <= len(parts) <= 4:
-                # Accept split when every piece is a common/known English token
-                all_known = all(
-                    (p in _COMMON_SHORT_EN) or (len(p) >= 2 and p in _WORDCOST and _WORDCOST[p] < 12.2) for p in parts
-                )
-                # Avoid splitting into noisy 1-letter fragments like "w n o"
-                single_letters = sum(1 for p in parts if len(p) == 1)
-                if all_known and single_letters <= 1:
-                    return _restore_case(parts, tok)
+        alpha_cnt = sum(1 for ch in tok if ch.isalpha())
+        digit_cnt = sum(1 for ch in tok if ch.isdigit())
+        if alpha_cnt >= 3 and digit_cnt <= 2:
+            cand = tok.replace("0", "O").replace("1", "I")
+            if cand != tok and cand.lower() in _WORDCOST:
+                digit_changed = True
+                return cand
         return tok
 
-    out = _ALPHA_RUN_RE.sub(_split_match, text)
-    out = re.sub(r"[ \t]+", " ", out).strip()
+    out = _MIXED_DIGIT_WORD_RE.sub(_fix_digit_word, out)
+    if digit_changed:
+        steps.append("comic_font_01_oi")
+
+    return out, steps
+
+
+def _viterbi_segment_latin(word_low: str, *, max_cost_single: float = 13.0) -> list[str]:
+    """Deterministic contraction-aware frequency DP segmenter using pinned MIT `wordninja._WORDCOST`."""
+    if not word_low or not _WORDCOST:
+        return [word_low]
+    if len(word_low) <= 15 and word_low in _WORDCOST and _WORDCOST[word_low] < max_cost_single:
+        return [word_low]
+
+    n = len(word_low)
+    max_word = 20
+    # Unseen-chunk fallback penalty strictly higher than typical valid 2-word split
+    oov_penalty = 24.0
+    dp = [0.0] * (n + 1)
+    back = [0] * (n + 1)
+    for i in range(1, n + 1):
+        best_cost = float("inf")
+        best_k = i - 1
+        start = max(0, i - max_word)
+        for k in range(start, i):
+            sub = word_low[k:i]
+            if sub in _WORDCOST:
+                c = _WORDCOST[sub]
+            elif sub in _COMMON_SHORT_EN:
+                c = 8.5
+            else:
+                c = oov_penalty + len(sub) * 1.5
+            total = dp[k] + c
+            if total < best_cost:
+                best_cost = total
+                best_k = k
+        dp[i] = best_cost
+        back[i] = best_k
+
+    parts: list[str] = []
+    idx = n
+    while idx > 0:
+        prev = back[idx]
+        parts.append(word_low[prev:idx])
+        idx = prev
+    parts.reverse()
+    return parts
+
+
+def _split_glued_alpha_token(tok: str, *, whole_spaceless_long: bool) -> list[str]:
+    low = tok.lower()
+    if len(tok) <= 15 and low in _WORDCOST and _WORDCOST[low] < 13.5:
+        return [tok]
+    if len(tok) > 15 or (whole_spaceless_long and len(tok) >= 5):
+        parts = _viterbi_segment_latin(low)
+        if len(parts) > 1:
+            return [_restore_case([p], tok) for p in parts]
+        return [tok]
+    if len(tok) >= 6 and low not in _WORDCOST:
+        parts = _viterbi_segment_latin(low)
+        if 2 <= len(parts) <= 4:
+            all_known = all(
+                (p in _COMMON_SHORT_EN) or (len(p) >= 2 and p in _WORDCOST and _WORDCOST[p] < 14.5) for p in parts
+            )
+            has_common_anchor = any(
+                (p in _COMMON_SHORT_EN) or (len(p) >= 3 and p in _WORDCOST and _WORDCOST[p] < 10.5) for p in parts
+            )
+            single_letters = sum(1 for p in parts if len(p) == 1)
+            bad_singles = sum(1 for p in parts if len(p) == 1 and p not in {"a", "i"})
+            if all_known and has_common_anchor and single_letters <= 1 and bad_singles == 0:
+                return [_restore_case([p], tok) for p in parts]
+    return [tok]
+
+
+def postprocess_latin_ocr(text: str, *, lang: str = "en") -> tuple[str, list[str]]:
+    """Apply comic-font confusion rules + contraction-aware Viterbi word splitting (`NX-01`)."""
+    if not text or _is_vi_or_cjk(text, lang=lang):
+        return text, []
+
+    out, steps = apply_comic_font_rules(text, lang=lang)
+    if is_expressive_exclamation_or_sfx(out, lang=lang):
+        return out, steps
+    whole_spaceless_long = len(out) > 12 and " " not in out
+
+    # Step 1: Split glued contractions BEFORE bare alphabetic runs (fixes DON'TYOU -> DON'T YOU, IT'SFOR -> IT'S FOR)
+    contr_changed = False
+
+    def _split_known_contr(m: re.Match[str]) -> str:
+        nonlocal contr_changed
+        contr_changed = True
+        return f"{m.group(1)} {m.group(2)}"
+
+    out2 = _KNOWN_CONTRACTION_PREFIX_RE.sub(_split_known_contr, out)
+    # Handle any remaining general contraction prefix like YOU'REREALLY / HE'SGONE
+    out3 = _CONTRACTION_BOUNDARY_RE.sub(_split_known_contr, out2)
+    # Recursively split second half if it itself is a glued compound (e.g. DON'TJUSTSTANDTHERE -> DON'T JUST STAND THERE)
+    if contr_changed:
+        steps.append("contraction_split")
+        out = out3
+        # Re-apply comic-font confusion rules after splitting so T'MNOT -> I'M NOT, T'LLGO -> I'LL GO
+        out, extra_steps = apply_comic_font_rules(out, lang=lang)
+        for stp in extra_steps:
+            if stp not in steps:
+                steps.append(stp)
+
+    # Step 2: Viterbi/DP compound split on non-contraction alphabetic runs
+    viterbi_changed = False
+    # Protect apostrophe contractions so we never split inside DON'T / WHAT'S / THEY'RE
+    placeholders: dict[str, str] = {}
+
+    def _mask_contr(m: re.Match[str]) -> str:
+        key = f"\x00C{len(placeholders)}\x00"
+        placeholders[key] = m.group(0)
+        return key
+
+    masked = _CONTRACTION_TOKEN_RE.sub(_mask_contr, out)
+
+    def _split_alpha(m: re.Match[str]) -> str:
+        nonlocal viterbi_changed
+        tok = m.group(0)
+        pieces = _split_glued_alpha_token(tok, whole_spaceless_long=whole_spaceless_long)
+        if len(pieces) > 1:
+            viterbi_changed = True
+            return " ".join(pieces)
+        return tok
+
+    split_masked = _ALPHA_RUN_RE.sub(_split_alpha, masked)
+    for k, v in placeholders.items():
+        split_masked = split_masked.replace(k, v)
+
+    # Second pass: if a contraction split exposed a long glued tail (e.g. DON'T JUSTSTANDTHERE), split tail cleanly
+    if contr_changed:
+        tokens = split_masked.split(" ")
+        refined: list[str] = []
+        for tok in tokens:
+            if "'" not in tok and len(tok) >= 6 and tok.isalpha():
+                pieces = _split_glued_alpha_token(tok, whole_spaceless_long=True)
+                if len(pieces) > 1:
+                    viterbi_changed = True
+                    refined.extend(pieces)
+                    continue
+            refined.append(tok)
+        split_masked = " ".join(refined)
+
+    if viterbi_changed:
+        steps.append("viterbi_word_split")
+
+    final = re.sub(r"[ \t]+", " ", split_masked).strip()
+    return final, steps
+
+
+def split_glued_latin_text(text: str) -> str:
+    """Split glued space-less Latin tokens while leaving `ocr_raw` untouched (`RD-04`/`NX-01`)."""
+    out, _ = postprocess_latin_ocr(text, lang="en")
     return out
+
+
+def is_expressive_exclamation_or_sfx(text: str, *, lang: str = "en") -> bool:
+    """Recognize elongated vocal exclamations & short comic SFX (`NX-02`) without accepting gibberish."""
+    cleaned = (text or "").strip()
+    if not cleaned or _is_vi_or_cjk(cleaned, lang=lang):
+        return False
+    upper = cleaned.upper().replace("\u2019", "'")
+    # Strip trailing/internal punctuation for root check
+    words = [re.sub(r"^[^A-Z]+|[^A-Z]+$", "", w) for w in upper.split()]
+    words = [w for w in words if w]
+    if not words:
+        return False
+    if len(words) <= 3 and all(w in _SFX_LEXICON for w in words):
+        return True
+    # Must contain at least one vowel or continuant (H/M/R/S/Z) so consonant-soup like XZQJKW never matches
+    if _ELONGATED_EXCLAMATION_RE.match(upper) and all(_SFX_VALID_CHAR_RE.search(w) for w in words):
+        return True
+    return False
 
 
 def compute_ocr_plausibility(text: str, *, lang: str = "en", script: str = "latin") -> float:
@@ -304,6 +590,8 @@ def evaluate_text_validity(
     digits = sum(1 for ch in normalized if ch.isdigit())
     if (cjk + lat + digits) == 0:
         return 0.0, "low_plausibility"
+    if script == "latin" and is_expressive_exclamation_or_sfx(normalized, lang=lang):
+        return round(max(plaus, 0.65), 4), "valid_sfx"
     if (cjk + lat) >= 6 and plaus < PLAUSIBILITY_VALID_THRESHOLD:
         return plaus, "low_plausibility"
     return plaus, "valid"
@@ -379,6 +667,101 @@ def _sort_spans_reading_order(spans: list[tuple[list[float], str, float]]) -> li
     return ordered
 
 
+def _order_ocr_lines_within_region(
+    spans: list[tuple[list[float], str, float]],
+    *,
+    lang: str = "en",
+    region_bbox: list[float] | None = None,
+) -> list[tuple[list[float], str, float]]:
+    """Order OCR spans strictly within a single balloon/region (LTR `(y, x)` or vertical JA `(-x, y)`)."""
+    if len(spans) <= 1:
+        return spans
+    is_tall_ja = False
+    if _normalize_lang_code(lang) in _JA_LANG_PREFIXES and region_bbox and len(region_bbox) >= 4:
+        bw = max(1e-4, float(region_bbox[2]) - float(region_bbox[0]))
+        bh = max(1e-4, float(region_bbox[3]) - float(region_bbox[1]))
+        is_tall_ja = bh > 1.2 * bw
+    if is_tall_ja:
+        widths = [max(1e-4, sp[0][2] - sp[0][0]) for sp in spans]
+        med_w = sorted(widths)[len(widths) // 2]
+        col_tol = max(0.008, med_w * 0.55)
+        by_x = sorted(spans, key=lambda sp: (-((sp[0][0] + sp[0][2]) * 0.5), sp[0][1]))
+        cols: list[list[tuple[list[float], str, float]]] = []
+        for sp in by_x:
+            cx = (sp[0][0] + sp[0][2]) * 0.5
+            if not cols:
+                cols.append([sp])
+                continue
+            prev_cx = sum((x[0][0] + x[0][2]) * 0.5 for x in cols[-1]) / len(cols[-1])
+            if abs(cx - prev_cx) <= col_tol:
+                cols[-1].append(sp)
+            else:
+                cols.append([sp])
+        ordered_ja: list[tuple[list[float], str, float]] = []
+        for col in cols:
+            col.sort(key=lambda sp: sp[0][1])
+            ordered_ja.extend(col)
+        return ordered_ja
+    return _sort_spans_reading_order(spans)
+
+
+def _retry_low_plausibility_orientation_sync(
+    crop_rgb: np.ndarray,
+    *,
+    orig_text: str,
+    orig_plaus: float,
+    lang: str = "en",
+    recognize_fn: Callable[[np.ndarray, str], tuple[str, float]] | None = None,
+) -> tuple[str, float, int | str]:
+    """Retry 90/180/270° and horizontal flip ONLY on `low_plausibility` crops (`NX-01`)."""
+    best_text = orig_text
+    best_conf = 0.0
+    best_plaus = orig_plaus
+    best_rot: int | str = 0
+
+    candidates: list[tuple[int | str, np.ndarray]] = [
+        (90, cv2.rotate(crop_rgb, cv2.ROTATE_90_CLOCKWISE)),
+        (180, cv2.rotate(crop_rgb, cv2.ROTATE_180)),
+        (270, cv2.rotate(crop_rgb, cv2.ROTATE_90_COUNTERCLOCKWISE)),
+        ("flip_h", cv2.flip(crop_rgb, 1)),
+    ]
+
+    def _default_rec(arr: np.ndarray, _mode: str) -> tuple[str, float]:
+        prep = _preprocess_small_text_crop(arr)
+        ocr_res = ppocr_engine.recognize(prep)
+        spans: list[tuple[list[float], str, float]] = []
+        for sp in ocr_res.spans:
+            raw = sp.text_raw.strip()
+            if raw:
+                spans.append(([float(c) for c in sp.bbox], raw, round(max(0.0, min(1.0, float(sp.confidence))), 4)))
+        if not spans:
+            return "", 0.0
+        ordered = _order_ocr_lines_within_region(spans, lang=lang)
+        joined = " ".join(item[1] for item in ordered).strip()
+        mean_conf = round(sum(item[2] for item in ordered) / len(ordered), 4)
+        return joined, mean_conf
+
+    rec_fn = recognize_fn or _default_rec
+    for rot_key, arr in candidates:
+        cand_raw, cand_conf = rec_fn(arr, str(rot_key))
+        if not cand_raw:
+            continue
+        base_norm = normalize_ocr_text(cand_raw)
+        c_lang, c_script = detect_text_lang_and_script(base_norm)
+        cand_norm, _ = postprocess_latin_ocr(base_norm, lang=c_lang) if c_script == "latin" else (base_norm, [])
+        c_lang, c_script = detect_text_lang_and_script(cand_norm)
+        cand_plaus, cand_val = evaluate_text_validity(cand_norm, ocr_raw=cand_raw, lang=c_lang, script=c_script)
+        if cand_val in {"valid", "valid_sfx"} and cand_plaus >= orig_plaus + 0.15 and cand_plaus > best_plaus:
+            best_text = cand_raw
+            best_conf = cand_conf
+            best_plaus = cand_plaus
+            best_rot = rot_key
+            # Early stop as soon as we recover a clearly legible orientation
+            if cand_plaus >= 0.75:
+                break
+    return best_text, best_conf, best_rot
+
+
 def _build_text_record(
     *,
     text_id: str,
@@ -389,10 +772,16 @@ def _build_text_record(
     panels: list[dict[str, Any]],
     balloons: list[dict[str, Any]],
     n_best: list[dict[str, Any]] | None = None,
+    rotation_applied: int | str = 0,
+    lang_hint: str = "",
 ) -> dict[str, Any]:
     base_norm = normalize_ocr_text(raw_str)
     lang, script = detect_text_lang_and_script(base_norm)
-    norm_str = split_glued_latin_text(base_norm) if script == "latin" else base_norm
+    eff_lang = _normalize_lang_code(lang_hint) or lang
+    if script == "latin" and eff_lang != "vi":
+        norm_str, norm_steps = postprocess_latin_ocr(base_norm, lang=eff_lang)
+    else:
+        norm_str, norm_steps = base_norm, []
     # Re-verify lang/script after splitting
     lang, script = detect_text_lang_and_script(norm_str)
     plaus, validity = evaluate_text_validity(norm_str, ocr_raw=raw_str, lang=lang, script=script)
@@ -401,7 +790,10 @@ def _build_text_record(
     cy = (bbox[1] + bbox[3]) * 0.5
     matched_balloon = next((b["balloon_id"] for b in balloons if _point_in_bbox(cx, cy, b["bbox"])), None)
     matched_panel = next((p["panel_id"] for p in panels if _point_in_bbox(cx, cy, p["bbox"])), None)
-    role = "speech" if matched_balloon else ("sfx" if len(norm_str) <= 6 and not matched_balloon else "narration")
+    if validity == "valid_sfx":
+        role = "sfx"
+    else:
+        role = "speech" if matched_balloon else ("sfx" if len(norm_str) <= 6 and not matched_balloon else "narration")
     is_essential = role in {"speech", "narration"} and validity == "valid"
 
     cands = [dict(c) for c in (n_best or [{"text": raw_str, "score": conf}])]
@@ -419,6 +811,8 @@ def _build_text_record(
         "engine": engine,
         "ocr_raw": raw_str,
         "normalized": norm_str,
+        "normalization_steps": norm_steps,
+        "rotation_applied": rotation_applied,
         "n_best": cands,
         "is_essential_text": is_essential,
         "plausibility": plaus,
@@ -431,12 +825,13 @@ def _recognize_regions_rapidocr_sync(
     rgb: np.ndarray,
     *,
     text_regions: list[dict[str, Any]],
-) -> tuple[dict[int, tuple[list[float], str, float]], int]:
-    """Phase-1 per-region RapidOCR with 2x Lanczos/CLAHE upscaling for small text crops (`RD-03`/`RD-04`)."""
+    lang_hint: str = "en",
+) -> tuple[dict[int, tuple[list[float], str, float, int | str]], int]:
+    """Phase-1 per-region RapidOCR with 2x Lanczos/CLAHE upscaling & low-plausibility orientation retry."""
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     h, w = gray.shape[:2]
     rejected_noise = 0
-    per_region: dict[int, tuple[list[float], str, float]] = {}
+    per_region: dict[int, tuple[list[float], str, float, int | str]] = {}
 
     if not is_valid_text_crop(gray):
         return {}, max(1, len(text_regions))
@@ -475,10 +870,34 @@ def _recognize_regions_rapidocr_sync(
 
         if not spans:
             continue
-        ordered = _sort_spans_reading_order(spans)
+        ordered = _order_ocr_lines_within_region(spans, lang=lang_hint, region_bbox=[bx1, by1, bx2, by2])
         joined = " ".join(item[1] for item in ordered).strip()
         mean_conf = round(sum(item[2] for item in ordered) / len(ordered), 4)
-        per_region[r_idx] = ([bx1, by1, bx2, by2], joined, mean_conf)
+        rot_applied: int | str = 0
+
+        # Orientation / mirror retry ONLY when 0-deg crop evaluates as low_plausibility (`NX-01`)
+        base_norm = normalize_ocr_text(joined)
+        det_lang, det_script = detect_text_lang_and_script(base_norm)
+        eff_l = _normalize_lang_code(lang_hint) or det_lang
+        cand_norm, _ = (
+            postprocess_latin_ocr(base_norm, lang=eff_l)
+            if (det_script == "latin" and eff_l != "vi")
+            else (base_norm, [])
+        )
+        plaus0, val0 = evaluate_text_validity(cand_norm, ocr_raw=joined, lang=eff_l, script=det_script)
+        if val0 == "low_plausibility":
+            retry_txt, retry_conf, retry_rot = _retry_low_plausibility_orientation_sync(
+                crop_rgb,
+                orig_text=joined,
+                orig_plaus=plaus0,
+                lang=eff_l,
+            )
+            if retry_rot != 0:
+                joined = retry_txt
+                mean_conf = retry_conf
+                rot_applied = retry_rot
+
+        per_region[r_idx] = ([bx1, by1, bx2, by2], joined, mean_conf, rot_applied)
 
     return per_region, rejected_noise
 
@@ -566,7 +985,7 @@ class TxtOcrStage:
         self._custom_ja_runner = ja_runner is not None
         self._ja_runner = ja_runner or SubprocessStageRunner(
             stage_key="txt.ocr",
-            stage_version="1.1.0",
+            stage_version="1.2.0",
             mode="model",
             model_keys=["manga_ocr_base"],
         )
@@ -647,6 +1066,8 @@ class TxtOcrStage:
                                 "engine": "v3_reused",
                                 "ocr_raw": raw_str,
                                 "normalized": norm_raw,
+                                "normalization_steps": [],
+                                "rotation_applied": 0,
                                 "n_best": [{"text": raw_str, "score": conf}],
                                 "is_essential_text": role in {"speech", "narration"} and validity == "valid",
                                 "plausibility": plaus,
@@ -703,8 +1124,9 @@ class TxtOcrStage:
                                 _recognize_regions_rapidocr_sync,
                                 rgb,
                                 text_regions=text_regions,
+                                lang_hint=chap_lang or "en",
                             )
-                        for r_idx, (rbbox, rtxt, rconf) in raw_rapid.items():
+                        for r_idx, (rbbox, rtxt, rconf, rrot) in raw_rapid.items():
                             rapid_by_idx[r_idx] = _build_text_record(
                                 text_id=f"t{r_idx}",
                                 bbox=rbbox,
@@ -713,6 +1135,8 @@ class TxtOcrStage:
                                 engine="rapidocr_ppocr",
                                 panels=panels,
                                 balloons=balloons,
+                                rotation_applied=rrot,
+                                lang_hint=chap_lang,
                             )
 
                     # Phase 2: Select ONLY regions that warrant manga-ocr
@@ -794,8 +1218,9 @@ class TxtOcrStage:
                                 _recognize_regions_rapidocr_sync,
                                 rgb,
                                 text_regions=text_regions,
+                                lang_hint=chap_lang or "en",
                             )
-                        for r_idx, (rbbox, rtxt, rconf) in raw_rapid.items():
+                        for r_idx, (rbbox, rtxt, rconf, rrot) in raw_rapid.items():
                             rapid_by_idx[r_idx] = _build_text_record(
                                 text_id=f"t{r_idx}",
                                 bbox=rbbox,
@@ -804,6 +1229,8 @@ class TxtOcrStage:
                                 engine="rapidocr_ppocr",
                                 panels=panels,
                                 balloons=balloons,
+                                rotation_applied=rrot,
+                                lang_hint=chap_lang,
                             )
 
                     # Reconcile: STRICTLY at most 1 final result per text_region

@@ -136,7 +136,7 @@ stages:
     modes: ["lite"]
     models: ["OpenCV (inpaint Telea, morphology, FFT)"]
   - key: txt.ocr
-    version: 1.1.0
+    version: 1.2.0
     title: "OCR theo vùng + định tuyến ngôn ngữ/chữ viết"
     scope: page
     phase: 2
@@ -197,7 +197,7 @@ stages:
     modes: ["heuristic", "model"]
     models: []
   - key: txt.sfx
-    version: 1.0.0
+    version: 1.1.0
     title: "Chữ tượng thanh: nhận dạng, chuẩn hóa, intensity, tra từ điển"
     scope: page
     phase: 2
@@ -353,7 +353,7 @@ stages:
     modes: ["zero_shot", "tag_mapped"]
     models: ["SigLIP 2 zero-shot trên crop mặt", "WD tags ánh xạ manpu"]
   - key: rag.page_doc
-    version: 1.1.0
+    version: 1.2.0
     title: "Tài liệu trang chuẩn hóa cho RAG (+ embed BGE-M3)"
     scope: page
     phase: 4

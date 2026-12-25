@@ -3,20 +3,20 @@
     {
       "text_id": "t0",
       "bbox": [
-        0.078199,
-        0.742742,
-        0.337678,
-        0.941129
+        0.833241,
+        0.420453,
+        0.892874,
+        0.444999
       ],
       "text": "SAMPLE TEXT 0",
       "normalized": "SAMPLE TEXT 1",
       "root": "SAMPLE TEXT 2",
-      "intensity": 0.3202,
+      "intensity": 0.2725,
       "sfx_type": null,
       "gloss": null,
-      "confidence": 0.979,
+      "confidence": 0.9417,
       "q": {
-        "raw_conf": 0.979,
+        "raw_conf": 0.9417,
         "calibrated_conf": null,
         "conf_status": "heuristic",
         "calibration_table": null,
@@ -30,20 +30,74 @@
     {
       "text_id": "t1",
       "bbox": [
-        0.659953,
-        0.745161,
-        0.944313,
-        0.944355
+        0.734669,
+        0.581344,
+        0.883991,
+        0.656351
       ],
       "text": "SAMPLE TEXT 3",
       "normalized": "SAMPLE TEXT 4",
       "root": "SAMPLE TEXT 5",
-      "intensity": 0.3285,
+      "intensity": 0.3186,
       "sfx_type": null,
       "gloss": null,
-      "confidence": 0.9715,
+      "confidence": 0.9356,
       "q": {
-        "raw_conf": 0.9715,
+        "raw_conf": 0.9356,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t2",
+      "bbox": [
+        0.132282,
+        0.480843,
+        0.194025,
+        0.508619
+      ],
+      "text": "SAMPLE TEXT 6",
+      "normalized": "SAMPLE TEXT 7",
+      "root": "SAMPLE TEXT 8",
+      "intensity": 0.2672,
+      "sfx_type": null,
+      "gloss": null,
+      "confidence": 0.9316,
+      "q": {
+        "raw_conf": 0.9316,
+        "calibrated_conf": null,
+        "conf_status": "heuristic",
+        "calibration_table": null,
+        "u_aleatoric": 0.0,
+        "u_epistemic": null,
+        "qa_gate_tier": "T0_UNCALIBRATED",
+        "cross_modal_flags": [],
+        "human_verified": false
+      }
+    },
+    {
+      "text_id": "t3",
+      "bbox": [
+        0.110578,
+        0.832505,
+        0.260836,
+        0.912424
+      ],
+      "text": "SAMPLE TEXT 9",
+      "normalized": "SAMPLE TEXT 10",
+      "root": "SAMPLE TEXT 11",
+      "intensity": 0.3182,
+      "sfx_type": null,
+      "gloss": null,
+      "confidence": 0.9369,
+      "q": {
+        "raw_conf": 0.9369,
         "calibrated_conf": null,
         "conf_status": "heuristic",
         "calibration_table": null,

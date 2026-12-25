@@ -366,3 +366,154 @@ class TxtOcrStageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(res.payload["texts"]), 1, "Strict 1 region -> 1 text output invariant")
         self.assertEqual(res.payload["texts"][0]["engine"], "rapidocr_ppocr")
         self.assertEqual(res.payload["texts"][0]["lang"], "en")
+
+    async def test_nx01_contraction_splitting_comic_font_rules_and_vi_protection(self) -> None:
+        from backend.services.semantic.stages.txt_ocr import (
+            apply_comic_font_rules,
+            get_comic_ocr_config_hash,
+            postprocess_latin_ocr,
+        )
+
+        self.assertEqual(len(get_comic_ocr_config_hash()), 16)
+
+        # Contraction + glued uppercase splitting
+        cases = {
+            "DON'TYOU": "DON'T YOU",
+            "IT'SFOR": "IT'S FOR",
+            "YOU'REREALLY": "YOU'RE REALLY",
+            "HE'SGONE": "HE'S GONE",
+            "CAN'TBELIEVE": "CAN'T BELIEVE",
+            "THEPATHETIC": "THE PATHETIC",
+            "FLAILAROUND": "FLAIL AROUND",
+            "DON'TJUSTSTANDTHERE": "DON'T JUST STAND THERE",
+            "T'MNOT": "I'M NOT",
+            "T'LLGO": "I'LL GO",
+        }
+        for raw, expected in cases.items():
+            out, steps = postprocess_latin_ocr(raw, lang="en")
+            self.assertEqual(out, expected, f"{raw!r} -> {out!r} (expected {expected!r}, steps={steps})")
+            self.assertTrue(len(steps) >= 1)
+
+        # Valid words & contractions must NOT be broken
+        for unchanged in (
+            "EVERYTHING",
+            "SOMETHING",
+            "UNDERSTAND",
+            "MUSHROOM",
+            "BAMBOO",
+            "BEAUTIFUL",
+            "WHAT'S",
+            "DON'T",
+            "CAN'T",
+            "THEY'RE",
+        ):
+            out, _ = postprocess_latin_ocr(unchanged, lang="en")
+            self.assertEqual(out, unchanged, f"Valid word broken: {unchanged!r} -> {out!r}")
+
+        # Comic-font I->T & contextual 0/1 rules without harming numbers
+        rules_cases = {
+            "T'M SURE": "I'M SURE",
+            "T'LL GO": "I'LL GO",
+            "T'D KNOW": "I'D KNOW",
+            "T'VE SEEN": "I'VE SEEN",
+            "T'MA FOOL": "I'M A FOOL",
+            "ICAN'T": "I CAN'T",
+            "IDON'T": "I DON'T",
+            "ST0P TH1S": "STOP THIS",
+        }
+        for raw, expected in rules_cases.items():
+            out, steps = apply_comic_font_rules(raw, lang="en")
+            self.assertEqual(out, expected, f"{raw!r} -> {out!r} (expected {expected!r}, steps={steps})")
+
+        for num_tok in ("100%", "2026", "CH.1", "1ST", "3RD", "001", "2000 YEN"):
+            out, _ = apply_comic_font_rules(num_tok, lang="en")
+            self.assertEqual(out, num_tok, f"Numeric token corrupted: {num_tok!r} -> {out!r}")
+
+        # Vietnamese text NEVER touched by English splitter or confusion rules
+        for vi_txt in ("KHÔNG THỂ NÀO", "ĐỪNG ĐỂ", "NGƯỜI ĐÓ", "KHONG PHAI"):
+            out, steps = postprocess_latin_ocr(vi_txt, lang="vi")
+            self.assertEqual(out, vi_txt)
+            self.assertEqual(steps, [])
+
+    async def test_nx01_balloon_grouped_ordering_and_orientation_retry(self) -> None:
+        from backend.services.semantic.stages.txt_ocr import (
+            _order_ocr_lines_within_region,
+            _retry_low_plausibility_orientation_sync,
+        )
+
+        # Two overlapping vertical bands for LTR vs vertical RTL JA
+        ja_spans = [
+            ([0.10, 0.10, 0.30, 0.80], "二列目", 0.9),
+            ([0.60, 0.10, 0.80, 0.80], "一列目", 0.9),
+        ]
+        ordered_ja = _order_ocr_lines_within_region(ja_spans, lang="ja", region_bbox=[0.0, 0.0, 0.3, 0.8])
+        self.assertEqual([s[1] for s in ordered_ja], ["一列目", "二列目"])
+
+        ltr_spans = [
+            ([0.50, 0.60, 0.90, 0.75], "SECOND LINE", 0.9),
+            ([0.10, 0.10, 0.80, 0.25], "FIRST LINE", 0.9),
+        ]
+        ordered_ltr = _order_ocr_lines_within_region(ltr_spans, lang="en", region_bbox=[0.0, 0.0, 0.6, 0.3])
+        self.assertEqual([s[1] for s in ordered_ltr], ["FIRST LINE", "SECOND LINE"])
+
+        # Orientation / flip retry only triggers when initial 0-deg is low_plausibility
+        def _fake_recognize(img_arr: np.ndarray, mode: str) -> tuple[str, float]:
+            if mode == "flip_h":
+                return "MISSION COMPLETE", 0.92
+            return "'NOISSIW", 0.40
+
+        dummy_crop = np.full((60, 140, 3), 255, dtype=np.uint8)
+        best_text, best_conf, rot = _retry_low_plausibility_orientation_sync(
+            dummy_crop,
+            orig_text="'NOISSIW",
+            orig_plaus=0.10,
+            lang="en",
+            recognize_fn=_fake_recognize,
+        )
+        self.assertEqual(best_text, "MISSION COMPLETE")
+        self.assertEqual(rot, "flip_h")
+        self.assertAlmostEqual(best_conf, 0.92, places=2)
+
+    async def test_nx02_expressive_exclamations_classified_as_valid_sfx(self) -> None:
+        from backend.services.semantic.stages.txt_ocr import (
+            _build_text_record,
+            evaluate_text_validity,
+            is_expressive_exclamation_or_sfx,
+        )
+
+        for sfx in (
+            "HAA... HAA...",
+            "WAA AAAH!",
+            "GAAAH!!",
+            "UGHHH...",
+            "AARGH!",
+            "KYYAAA!",
+            "NOOOO!!",
+            "BAM!",
+            "CRASH!!",
+            "WHOOSH",
+            "THUMP",
+            "SPLAT",
+        ):
+            self.assertTrue(is_expressive_exclamation_or_sfx(sfx, lang="en"), f"Missed SFX: {sfx!r}")
+            plaus, val = evaluate_text_validity(sfx, ocr_raw=sfx, lang="en", script="latin")
+            self.assertEqual(val, "valid_sfx", f"{sfx!r} got {val} (plaus={plaus})")
+            rec = _build_text_record(
+                text_id="t0",
+                bbox=[0.1, 0.1, 0.3, 0.2],
+                raw_str=sfx,
+                conf=0.85,
+                engine="rapidocr_ppocr",
+                panels=[],
+                balloons=[],
+            )
+            self.assertEqual(rec["role"], "sfx")
+            self.assertEqual(rec["text_validity"], "valid_sfx")
+            self.assertIn("rotation_applied", rec)
+            self.assertIn("normalization_steps", rec)
+
+        # True consonant-soup gibberish must remain low_plausibility
+        for bad in ("XZQJKW PQLM", "QWRTYPLMNBV"):
+            self.assertFalse(is_expressive_exclamation_or_sfx(bad, lang="en"))
+            _, val = evaluate_text_validity(bad, ocr_raw=bad, lang="en", script="latin")
+            self.assertEqual(val, "low_plausibility")
