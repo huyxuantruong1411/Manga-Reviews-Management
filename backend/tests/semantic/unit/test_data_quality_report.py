@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from scripts.semantic.data_quality_report import build_dq_report_payload, main, run
+from scripts.semantic.data_quality_report import build_dq_report_payload, compare_dq_reports, main, run
 
 
 def _make_healthy_record(idx: int) -> dict[str, Any]:
@@ -103,9 +103,14 @@ def _make_healthy_record(idx: int) -> dict[str, Any]:
 class DataQualityReportTests(unittest.TestCase):
     def test_healthy_records_pass_all_checks(self) -> None:
         recs = [_make_healthy_record(i) for i in range(12)]
+        # Include 2 unknown emotions so DQ-09b tests realistic healthy unknown share (>0 and <=0.60)
+        recs[0]["features"]["chr.emotion_manpu"]["payload"]["characters"][0]["emotion"] = {
+            "top_class": "unknown",
+            "probs": {},
+        }
         res = run(recs, manifest={"record_count": 12})
         by_code = {r["code"]: r for r in res}
-        self.assertEqual(len(res), 15)
+        self.assertEqual(len(res), 21)
         for code, item in by_code.items():
             self.assertEqual(item["status"], "PASS", f"Expected {code} PASS, got {item}")
 
@@ -202,9 +207,117 @@ class DataQualityReportTests(unittest.TestCase):
     def test_build_dq_report_payload_structure(self) -> None:
         recs = [_make_healthy_record(i) for i in range(4)]
         rep = build_dq_report_payload(recs, manifest={"record_count": 4})
-        self.assertEqual(rep["schema"], "sf-dq-report/1")
+        self.assertEqual(rep["schema"], "sf-dq-report/2")
+        self.assertEqual(rep["schema_version"], "dq-v2")
         self.assertEqual(rep["summary"]["fail"], 0)
         self.assertEqual(rep["summary"]["overall_status"], "PASS")
+        self.assertIsNone(rep["baseline_export_id"])
+        self.assertEqual(rep["baseline_diff"], [])
+
+    def test_dq_v2_emotion_excludes_unknown_and_checks_unknown_ratio(self) -> None:
+        recs = [_make_healthy_record(i) for i in range(10)]
+        # 5 unknown (50%), 3 angry, 2 happy -> angry = 3/5 = 0.60 (> 0.40 FAIL on DQ-09, <=0.60 PASS on DQ-09b)
+        for i in range(5):
+            recs[i]["features"]["chr.emotion_manpu"]["payload"]["characters"][0]["emotion"] = {
+                "top_class": "unknown",
+                "probs": {},
+            }
+        for i in range(5, 8):
+            recs[i]["features"]["chr.emotion_manpu"]["payload"]["characters"][0]["emotion"] = {
+                "top_class": "angry",
+                "probs": {"angry": 0.7},
+            }
+        for i in range(8, 10):
+            recs[i]["features"]["chr.emotion_manpu"]["payload"]["characters"][0]["emotion"] = {
+                "top_class": "happy",
+                "probs": {"happy": 0.7},
+            }
+        by_code = {r["code"]: r for r in run(recs)}
+        self.assertEqual(by_code["DQ-09"]["status"], "FAIL")
+        self.assertIn("angry=0.60", str(by_code["DQ-09"]["value"]))
+        self.assertEqual(by_code["DQ-09b"]["status"], "PASS")
+
+        # 7 unknown / 10 (0.70 > 0.60) -> DQ-09b WARN
+        for i in range(5, 7):
+            recs[i]["features"]["chr.emotion_manpu"]["payload"]["characters"][0]["emotion"] = {
+                "top_class": "unknown",
+                "probs": {},
+            }
+        by_code2 = {r["code"]: r for r in run(recs)}
+        self.assertEqual(by_code2["DQ-09b"]["status"], "WARN")
+
+    def test_dq_16_to_20_trigger_and_valid_sfx_not_low_plausibility(self) -> None:
+        recs = [_make_healthy_record(i) for i in range(10)]
+        # DQ-16: strip balloon_id from text_elements
+        for r in recs[:3]:
+            r["bundle"]["text_elements"][0]["balloon_id"] = None
+        # DQ-17: valid_sfx should NOT count toward low_plausibility
+        for r in recs:
+            r["features"]["txt.ocr"]["payload"]["texts"].append(
+                {
+                    "text_id": "t_sfx",
+                    "lang": "en",
+                    "role": "sfx",
+                    "normalized": "HAA... HAA...",
+                    "text_validity": "valid_sfx",
+                }
+            )
+        # DQ-18: glued contractions in valid en
+        recs[0]["features"]["txt.ocr"]["payload"]["texts"][0]["normalized"] = "DON'TYOU KNOW"
+        recs[1]["features"]["txt.ocr"]["payload"]["texts"][0]["normalized"] = "IT'SFOR YOU"
+        # DQ-19: I->T confusion in valid en
+        recs[2]["features"]["txt.ocr"]["payload"]["texts"][0]["normalized"] = "T'M SURE"
+        # DQ-20: pages with text and 0 balloons (>25%)
+        for r in recs[:3]:
+            r["bundle"]["balloons"] = []
+
+        by_code = {r["code"]: r for r in run(recs)}
+        self.assertEqual(by_code["DQ-16"]["status"], "WARN")
+        self.assertEqual(by_code["DQ-17"]["status"], "PASS")
+        self.assertEqual(by_code["DQ-18"]["status"], "WARN")
+        self.assertEqual(by_code["DQ-19"]["status"], "WARN")
+        self.assertEqual(by_code["DQ-20"]["status"], "WARN")
+
+        # Now add real low_plausibility items to push DQ-17 > 0.10
+        for r in recs[:4]:
+            r["features"]["txt.ocr"]["payload"]["texts"].append(
+                {
+                    "text_id": "t_lp",
+                    "lang": "en",
+                    "normalized": "XZQJKW PQLM",
+                    "text_validity": "low_plausibility",
+                }
+            )
+        by_code_lp = {r["code"]: r for r in run(recs)}
+        self.assertEqual(by_code_lp["DQ-17"]["status"], "WARN")
+
+    def test_compare_dq_reports_and_cli_baseline(self) -> None:
+        base_recs = [_make_healthy_record(i) for i in range(10)]
+        base_recs[0]["features"]["txt.ocr"]["payload"]["texts"][0]["normalized"] = "DON'TYOU GO"
+        base_recs[1]["features"]["txt.ocr"]["payload"]["texts"][0]["normalized"] = "IT'SFOR ME"
+        new_recs = [_make_healthy_record(i) for i in range(10)]
+
+        base_rep = build_dq_report_payload(base_recs)
+        new_rep = build_dq_report_payload(new_recs, baseline_report=base_rep, baseline_export_id="exp-old")
+        self.assertEqual(new_rep["baseline_export_id"], "exp-old")
+        diff_by_code = {d["code"]: d for d in new_rep["baseline_diff"]}
+        self.assertEqual(diff_by_code["DQ-18"]["prev_status"], "WARN")
+        self.assertEqual(diff_by_code["DQ-18"]["curr_status"], "PASS")
+        self.assertTrue(diff_by_code["DQ-18"]["improved"])
+
+        direct = compare_dq_reports(new_rep["results"], base_rep["results"])
+        self.assertTrue(any(d["code"] == "DQ-18" and d["delta"] < 0 for d in direct))
+
+        with tempfile.TemporaryDirectory() as td:
+            p_base = Path(td) / "base.json"
+            p_new = Path(td) / "new.jsonl"
+            p_out = Path(td) / "out.json"
+            p_base.write_text(json.dumps(base_rep), encoding="utf-8")
+            p_new.write_text("\n".join(json.dumps(r) for r in new_recs), encoding="utf-8")
+            rc = main([str(p_new), "--baseline", str(p_base), "--json", str(p_out)])
+            self.assertEqual(rc, 0)
+            rep = json.loads(p_out.read_text(encoding="utf-8"))
+            self.assertTrue(any(d["code"] == "DQ-18" and d["curr_status"] == "PASS" for d in rep["baseline_diff"]))
 
 
 if __name__ == "__main__":

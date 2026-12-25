@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""DQ gate — kiểm tra chất lượng DỮ LIỆU THẬT từ export Semantic Lab (records.jsonl).
+"""DQ gate v2 — kiểm tra chất lượng DỮ LIỆU THẬT từ export Semantic Lab (records.jsonl).
 
 Chỉ dùng thư viện chuẩn.
-  python scripts/semantic/data_quality_report.py records.jsonl [--manifest manifest.json] [--json out.json] [--strict]
+  python scripts/semantic/data_quality_report.py records.jsonl [--manifest manifest.json] [--baseline prev.json|prev.jsonl] [--json out.json] [--strict]
 
+v2 (`NX-05`): emotion dùng `top_class` (loại `unknown`), thêm `DQ-09b` và `DQ-16..DQ-20`, hỗ trợ so sánh `--baseline`.
 Mục đích: bắt các lỗi mà test tổng hợp không thấy (layout sai, OCR rác, khóa mồ côi giữa stage, mô hình lệch...).
 Mã thoát: 0 = không FAIL; 1 = có FAIL (với --strict: WARN cũng tính là lỗi).
 Ngưỡng là KHỞI ĐIỂM — chỉnh trong THRESHOLDS theo thư viện thật rồi ghi vào docs/semantic/data-quality-baseline.md.
@@ -15,6 +16,7 @@ import argparse
 import collections
 import datetime as dt
 import json
+import re
 import statistics as st
 import sys
 from typing import Any
@@ -28,10 +30,16 @@ THRESHOLDS: dict[str, float] = {
     "ja_latin_dominant_max": 0.05,  # văn bản gắn ja nhưng >=50% ký tự Latin
     "long_token_ratio_max": 0.15,  # văn bản có token dài >15 ký tự (không tách từ / rác)
     "rag_nonempty_min": 0.90,
-    "emotion_top_share_max": 0.50,
+    "emotion_top_share_max": 0.40,  # DQ-09 (không tính unknown)
+    "emotion_unknown_max": 0.60,  # DQ-09b
     "bubble_top_share_max": 0.60,
     "none_shot_ratio_max": 0.10,
     "record_kb_median_max": 120.0,
+    "text_to_balloon_min": 0.90,  # DQ-16
+    "low_plausibility_max": 0.10,  # DQ-17
+    "glued_contraction_max": 0.05,  # DQ-18 (DON'TYOU, IT'SFOR…)
+    "i_to_t_confusion_max": 0.03,  # DQ-19 (T'M, T'LL thay vì I'M, I'LL)
+    "text_no_balloon_pages_max": 0.25,  # DQ-20
 }
 
 REMEDIATIONS: dict[str, str] = {
@@ -44,14 +52,24 @@ REMEDIATIONS: dict[str, str] = {
     "DQ-06": "Kiểm tra định tuyến ngôn ngữ theo vùng và ngưỡng tỉ lệ CJK >= 30% trong detect_text_lang_and_script (RD-03).",
     "DQ-07": "Bật tính điểm plausibility + tách từ để gắn cờ low_plausibility và loại OCR rác khỏi RAG/embedding (RD-04).",
     "DQ-08": "Kiểm tra phụ thuộc txt.ocr trong stage_registry cho rag.page_doc và đồng bộ khóa upstream (RD-02).",
-    "DQ-09": "Áp hiệu chỉnh prior ngữ cảnh, ngưỡng biên/kích thước mặt và đối chiếu thẻ WD ở chr.emotion_manpu (RD-07).",
+    "DQ-09": "Áp hiệu chỉnh prior ngữ cảnh/temperature (NX-04), kiểm tra phân bố lớp ngoài 'unknown' không vượt 40%.",
+    "DQ-09b": "Điều chỉnh min_face_px / unknown_margin_tau hoặc kiểm tra detector mặt cho chr.emotion_manpu (NX-04).",
     "DQ-10": "Chỉ phân loại txt.bubble_type trên bóng thoại đã kiểm chứng có chữ (RD-06).",
     "DQ-11": "Đảm bảo ctx.tags nằm trong uses của cin.shot_angle và trả None thay vì mặc định eye_level (RD-08).",
     "DQ-12": "Bật tùy chọn xuất gọn (compact=true) để bỏ trùng lặp bundle, keypoints thô và đồ thị toàn chương (RD-09).",
     "DQ-13": "Bổ sung models/stage_versions vào provenance của PageRecordAndExportService và executor (RD-09).",
     "DQ-14": "Chạy lại các stage bị stale (hoặc kiểm tra provenance.weights_sha256 của sequence stages) rồi xuất lại.",
     "DQ-15": "Dùng nhãn method trung thực (proximity_v1 khi thiếu đuôi thoại), softmax có nhiệt độ và gắn cờ ambiguous (RD-05).",
+    "DQ-16": "Kiểm tra ngưỡng IoU/chồng lấp gán chữ -> bóng thoại ở bun.links và recall của detector bóng thoại.",
+    "DQ-17": "Phân loại cảm thán/onomatopoeia (HAA..., WAA AAAH) sang role='sfx' / text_validity='valid_sfx' (NX-02).",
+    "DQ-18": "Áp hậu xử lý tách từ theo ranh giới rút gọn ('S, 'T, 'LL, 'RE, 'VE, 'M, 'D) trong txt.ocr (NX-01).",
+    "DQ-19": "Áp luật sửa nhầm lẫn phông truyện tranh (T'M->I'M, T'LL->I'LL, T'D->I'D, T'VE->I'VE) trong txt.ocr (NX-01).",
+    "DQ-20": "Kiểm tra detector bóng thoại (manga109_yolo) trên các trang có chữ nhưng phát hiện 0 bóng thoại.",
 }
+
+_STATUS_RANK = {"PASS": 0, "WARN": 1, "FAIL": 2}
+_GLUED_CONTRACTION_RE = re.compile(r"[A-Z]+'(?:T|S|LL|RE|VE|M|D)[A-Z]{3,}")
+_I_TO_T_CONFUSION_RE = re.compile(r"\bT'(?:M|LL|D|VE)\b")
 
 
 def _load(path: str) -> list[dict[str, Any]]:
@@ -63,6 +81,18 @@ def _load_manifest(path: str) -> dict[str, Any]:
     with open(path, encoding="utf-8") as fh:
         data = json.load(fh)
     return data if isinstance(data, dict) else {}
+
+
+def _load_baseline_results(path: str) -> tuple[list[dict[str, Any]], str | None]:
+    """Load baseline DQ results from either a saved DQ JSON report or a baseline records.jsonl."""
+    if path.endswith(".jsonl"):
+        return run(_load(path)), None
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    if isinstance(data, dict) and isinstance(data.get("results"), list):
+        exp_id = data.get("export_id")
+        return list(data["results"]), (str(exp_id) if exp_id else None)
+    return [], None
 
 
 def _is_latin(c: str) -> bool:
@@ -88,6 +118,62 @@ def _extract_kept_ocr_texts(recs: list[dict[str, Any]]) -> tuple[list[str], list
             else:
                 en.append(txt)
     return en, ja, excluded_low_plaus
+
+
+def _to_float_metric(val: Any) -> float | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    if isinstance(val, (int, float)):
+        return float(val)
+    if isinstance(val, str):
+        m = re.search(r"=\s*([-+]?\d+(?:\.\d+)?)", val)
+        if m:
+            try:
+                return float(m.group(1))
+            except ValueError:
+                return None
+    return None
+
+
+def compare_dq_reports(
+    current_results: list[dict[str, Any]],
+    baseline_results: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Compute per-check delta comparing current DQ results against a previous baseline report."""
+    old_by_code = {str(r.get("code") or ""): r for r in baseline_results if isinstance(r, dict)}
+    diffs: list[dict[str, Any]] = []
+    for cur in current_results:
+        code = str(cur.get("code") or "")
+        prev = old_by_code.get(code)
+        if not prev:
+            continue
+        prev_status = str(prev.get("status") or "")
+        curr_status = str(cur.get("status") or "")
+        prev_val = prev.get("value")
+        curr_val = cur.get("value")
+        p_num = _to_float_metric(prev_val)
+        c_num = _to_float_metric(curr_val)
+        delta = round(c_num - p_num, 4) if (p_num is not None and c_num is not None) else None
+
+        p_rank = _STATUS_RANK.get(prev_status, 0)
+        c_rank = _STATUS_RANK.get(curr_status, 0)
+        improved: bool | None = None
+        if c_rank < p_rank:
+            improved = True
+        elif c_rank > p_rank:
+            improved = False
+        diffs.append(
+            {
+                "code": code,
+                "prev_status": prev_status,
+                "curr_status": curr_status,
+                "prev_value": prev_val,
+                "curr_value": curr_val,
+                "delta": delta,
+                "improved": improved,
+            }
+        )
+    return diffs
 
 
 def run(recs: list[dict[str, Any]], *, manifest: dict[str, Any] | None = None) -> list[dict[str, Any]]:
@@ -221,6 +307,7 @@ def run(recs: list[dict[str, Any]], *, manifest: dict[str, Any] | None = None) -
     )
 
     em: collections.Counter[str] = collections.Counter()
+    unk = 0
     for r in recs:
         for c in (((r.get("features") or {}).get("chr.emotion_manpu") or {}).get("payload") or {}).get(
             "characters"
@@ -229,30 +316,33 @@ def run(recs: list[dict[str, Any]], *, manifest: dict[str, Any] | None = None) -
                 continue
             emo = c.get("emotion") or {}
             top_cls = emo.get("top_class")
-            if not top_cls:
+            if top_cls is None:
                 pr = emo.get("probs") or {}
                 top_cls = max(pr, key=pr.get) if pr else "unknown"
-            em[str(top_cls)] += 1
-    if em:
-        total_em = sum(em.values())
-        unk_share = em.get("unknown", 0) / total_em
-        known_em = collections.Counter({k: v for k, v in em.items() if k != "unknown"})
-        if unk_share >= 0.50:
-            top, cnt = "unknown", em["unknown"]
-            sh = unk_share
-            em_ok = True
-        elif known_em:
-            top, cnt = known_em.most_common(1)[0]
-            sh = cnt / sum(known_em.values())
-            em_ok = sh <= THRESHOLDS["emotion_top_share_max"]
-        else:
-            top, cnt, sh, em_ok = "unknown", total_em, 1.0, True
+            if str(top_cls) == "unknown":
+                unk += 1
+            else:
+                em[str(top_cls)] += 1
+    if em or unk:
+        known = sum(em.values())
+        tot_e = known + unk
+        top, cnt = em.most_common(1)[0] if em else ("-", 0)
+        sh = (cnt / known) if known else 0.0
         add(
             "DQ-09",
-            "Cảm xúc: lớp chiếm ưu thế",
+            "Cảm xúc: lớp chiếm ưu thế (không tính unknown)",
             f"{top}={sh:.2f}",
-            em_ok,
-            detail=f"phân bố={dict(em)} => zero-shot lệch nếu chưa hiệu chỉnh nền",
+            sh <= THRESHOLDS["emotion_top_share_max"],
+            detail=f"phân bố={dict(em)}; unknown={unk}/{tot_e}",
+        )
+        unk_ratio = unk / max(1, tot_e)
+        add(
+            "DQ-09b",
+            "Cảm xúc: tỉ lệ unknown",
+            round(unk_ratio, 2),
+            unk_ratio <= THRESHOLDS["emotion_unknown_max"],
+            warn_only=True,
+            detail="quá cao => detector mặt nhỏ/zero-shot kém; quá thấp (0) => không từ chối khi thiếu bằng chứng",
         )
 
     bc: collections.Counter[str] = collections.Counter()
@@ -338,6 +428,84 @@ def run(recs: list[dict[str, Any]], *, manifest: dict[str, Any] | None = None) -
             else f"method={dict(meth)}"
         ),
     )
+
+    # DQ-16: text -> balloon assignment rate
+    nt = 0
+    nb = 0
+    for r in recs:
+        for t in (r.get("bundle") or {}).get("text_elements") or []:
+            if not isinstance(t, dict):
+                continue
+            nt += 1
+            if t.get("balloon_id"):
+                nb += 1
+    t2b_rate = (nb / nt) if nt else 1.0
+    add(
+        "DQ-16",
+        "Chữ được gán vào bóng thoại",
+        round(t2b_rate, 2),
+        t2b_rate >= THRESHOLDS["text_to_balloon_min"],
+        warn_only=True,
+        detail=f"{nb}/{nt}",
+    )
+
+    # DQ-17: low_plausibility ratio (valid_sfx does NOT count as low_plausibility)
+    tv: collections.Counter[str] = collections.Counter()
+    kept_en: list[str] = []
+    for r in recs:
+        for t in (((r.get("features") or {}).get("txt.ocr") or {}).get("payload") or {}).get("texts") or []:
+            if not isinstance(t, dict):
+                continue
+            validity = str(t.get("text_validity") or "valid")
+            tv[validity] += 1
+            if validity == "valid" and t.get("lang") == "en":
+                kept_en.append(str(t.get("normalized") or ""))
+    totv = sum(tv.values())
+    lp = (tv.get("low_plausibility", 0) / totv) if totv else 0.0
+    add(
+        "DQ-17",
+        "Tỉ lệ văn bản low_plausibility",
+        round(lp, 2),
+        lp <= THRESHOLDS["low_plausibility_max"],
+        warn_only=True,
+        detail=f"{dict(tv)}; onomatopoeia/cảm thán ('HAA...') có thể bị gắn nhầm — nên phân loại sfx",
+    )
+
+    # DQ-18: glued contractions (DON'TYOU, IT'SFOR…) in valid en OCR
+    glued_hits = sum(1 for s in kept_en if _GLUED_CONTRACTION_RE.search(s))
+    glued_ratio = (glued_hits / len(kept_en)) if kept_en else 0.0
+    add(
+        "DQ-18",
+        "OCR: dính chữ sau dấu nháy (DON'TYOU…)",
+        round(glued_ratio, 2),
+        glued_ratio <= THRESHOLDS["glued_contraction_max"],
+        warn_only=True,
+        detail=f"{glued_hits}/{len(kept_en)} => cần hậu xử lý tách từ",
+    )
+
+    # DQ-19: I -> T confusion in contractions (T'M, T'LL, T'D, T'VE) in valid en OCR
+    itot_hits = sum(1 for s in kept_en if _I_TO_T_CONFUSION_RE.search(s))
+    itot_ratio = (itot_hits / len(kept_en)) if kept_en else 0.0
+    add(
+        "DQ-19",
+        "OCR: nhầm I→T trong rút gọn (T'M, T'LL)",
+        round(itot_ratio, 2),
+        itot_ratio <= THRESHOLDS["i_to_t_confusion_max"],
+        warn_only=True,
+        detail=f"{itot_hits}/{len(kept_en)} => luật sửa nhầm lẫn phông truyện tranh",
+    )
+
+    # DQ-20: pages with text elements but zero detected balloons
+    nbp = sum(
+        1 for r in recs if (r.get("bundle") or {}).get("text_elements") and not (r.get("bundle") or {}).get("balloons")
+    ) / max(1, n)
+    add(
+        "DQ-20",
+        "Trang có chữ nhưng 0 bóng thoại",
+        round(nbp, 2),
+        nbp <= THRESHOLDS["text_no_balloon_pages_max"],
+        warn_only=True,
+    )
     return res
 
 
@@ -345,14 +513,31 @@ def build_dq_report_payload(
     recs: list[dict[str, Any]],
     *,
     manifest: dict[str, Any] | None = None,
+    baseline_report: dict[str, Any] | None = None,
+    baseline_results: list[dict[str, Any]] | None = None,
+    baseline_export_id: str | None = None,
 ) -> dict[str, Any]:
-    """Build structured JSON-serializable DQ report for CLI & API persistence (`sf_exports.dq_report`)."""
+    """Build structured JSON-serializable DQ v2 report for CLI & API persistence (`sf_exports.dq_report`)."""
     results = run(recs, manifest=manifest)
     fails = sum(1 for r in results if r["status"] == "FAIL")
     warns = sum(1 for r in results if r["status"] == "WARN")
     passes = len(results) - fails - warns
+
+    prev_res: list[dict[str, Any]] = []
+    eff_baseline_id = baseline_export_id
+    if baseline_results is not None:
+        prev_res = list(baseline_results)
+    elif isinstance(baseline_report, dict):
+        if isinstance(baseline_report.get("results"), list):
+            prev_res = list(baseline_report["results"])
+        if eff_baseline_id is None and baseline_report.get("export_id"):
+            eff_baseline_id = str(baseline_report["export_id"])
+
+    baseline_diff = compare_dq_reports(results, prev_res) if prev_res else []
+
     return {
-        "schema": "sf-dq-report/1",
+        "schema": "sf-dq-report/2",
+        "schema_version": "dq-v2",
         "record_count": len(recs),
         "manifest_record_count": manifest.get("record_count") if isinstance(manifest, dict) else None,
         "summary": {
@@ -364,14 +549,17 @@ def build_dq_report_payload(
         },
         "thresholds": dict(THRESHOLDS),
         "results": results,
+        "baseline_export_id": eff_baseline_id,
+        "baseline_diff": baseline_diff,
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z"),
     }
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Real-data quality gate for Semantic Lab exports.")
+    ap = argparse.ArgumentParser(description="Real-data quality gate v2 for Semantic Lab exports.")
     ap.add_argument("records", help="Path to records.jsonl")
     ap.add_argument("--manifest", help="Optional path to manifest.json to validate record_count")
+    ap.add_argument("--baseline", help="Optional path to previous DQ JSON report or baseline records.jsonl")
     ap.add_argument("--json", dest="json_out", help="Optional output path for JSON report")
     ap.add_argument("--strict", action="store_true", help="Exit non-zero on WARN as well as FAIL")
     args = ap.parse_args(argv)
@@ -381,7 +569,17 @@ def main(argv: list[str] | None = None) -> int:
         print("Không có bản ghi")
         return 1
     manifest = _load_manifest(args.manifest) if args.manifest else None
-    report = build_dq_report_payload(recs, manifest=manifest)
+    base_res: list[dict[str, Any]] | None = None
+    base_exp_id: str | None = None
+    if args.baseline:
+        base_res, base_exp_id = _load_baseline_results(args.baseline)
+
+    report = build_dq_report_payload(
+        recs,
+        manifest=manifest,
+        baseline_results=base_res,
+        baseline_export_id=base_exp_id,
+    )
     results = report["results"]
     w = max(len(r["title"]) for r in results)
     print(f"Bản ghi: {len(recs)}")
@@ -389,6 +587,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[{r['status']:4s}] {r['code']} {r['title']:{w}s} = {r['value']}   {r['detail']}")
     s = report["summary"]
     print(f"\nTổng: FAIL={s['fail']} WARN={s['warn']} PASS={s['pass']}")
+    if report["baseline_diff"]:
+        print("\nSo với baseline:")
+        for d in report["baseline_diff"]:
+            delta_s = f" (Δ={d['delta']:+.4g})" if d["delta"] is not None else ""
+            print(
+                f"  {d['code']}: {d['prev_status']:4s} ({d['prev_value']}) -> {d['curr_status']:4s} ({d['curr_value']}){delta_s}"
+            )
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as fh:
             json.dump(report, fh, ensure_ascii=False, indent=2)

@@ -1469,8 +1469,35 @@ class PageRecordAndExportService:
                 status_code=422,
             )
 
+        # Look up the most recent earlier export for the same source with a persisted DQ report (`NX-05`).
+        baseline_report: dict[str, Any] | None = None
+        baseline_export_id: str | None = None
+        if exports_col is not None:
+            src = doc.get("source") if isinstance(doc.get("source"), dict) else {}
+            base_query: dict[str, Any] = {
+                "export_id": {"$ne": export_id},
+                "dq_report.results": {"$exists": True, "$ne": []},
+            }
+            if src.get("set_id"):
+                base_query["source.set_id"] = src["set_id"]
+            elif src.get("job_id"):
+                base_query["source.job_id"] = src["job_id"]
+            else:
+                base_query = {}
+            if base_query:
+                prev_docs = await exports_col.find(base_query).sort("created_at", -1).limit(1).to_list(length=1)
+                prev_doc = prev_docs[0] if prev_docs else None
+                if isinstance(prev_doc, dict) and isinstance(prev_doc.get("dq_report"), dict):
+                    baseline_report = prev_doc["dq_report"]
+                    baseline_export_id = str(prev_doc.get("export_id") or "") or None
+
         manifest = doc.get("manifest") if isinstance(doc.get("manifest"), dict) else None
-        report = evaluate_export_dq(records, manifest=manifest)
+        report = evaluate_export_dq(
+            records,
+            manifest=manifest,
+            baseline_report=baseline_report,
+            baseline_export_id=baseline_export_id,
+        )
         report["export_id"] = export_id
         now = datetime.now(timezone.utc)
         if exports_col is not None:

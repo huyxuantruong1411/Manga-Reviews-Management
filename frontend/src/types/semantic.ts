@@ -719,8 +719,19 @@ export interface ExportDqCheckItem {
 	remediation?: string | null;
 }
 
+export interface ExportDqDiffItemDTO {
+	code: string;
+	prev_status: "PASS" | "WARN" | "FAIL" | string;
+	curr_status: "PASS" | "WARN" | "FAIL" | string;
+	prev_value: string | number | null;
+	curr_value: string | number | null;
+	delta?: number | null;
+	improved?: boolean | null;
+}
+
 export interface ExportDqReportDTO {
 	schema: string;
+	schema_version?: string;
 	export_id?: string;
 	record_count: number;
 	manifest_record_count?: number | null;
@@ -733,6 +744,8 @@ export interface ExportDqReportDTO {
 	};
 	thresholds?: Record<string, number>;
 	results: ExportDqCheckItem[];
+	baseline_export_id?: string | null;
+	baseline_diff?: ExportDqDiffItemDTO[];
 	generated_at: string;
 }
 
@@ -1449,4 +1462,60 @@ export interface ActivitySnapshotDTO {
 	>;
 	active_ops: SemanticOpsTaskDTO[];
 	events: ActivityEventDTO[];
+}
+
+export type GoldLabelType =
+	| "gold_panels"
+	| "gold_text"
+	| "gold_emotion"
+	| "gold_speaker";
+
+export interface GoldCsvImportResponse {
+	label_type: GoldLabelType;
+	split: "calibration" | "evaluation";
+	imported: number;
+	updated: number;
+	skipped_empty: number;
+	total_for_type: number;
+}
+
+export interface GoldEvalRunDTO {
+	eval_id: string;
+	export_id: string;
+	manga_id?: string | null;
+	split: "calibration" | "evaluation";
+	sample_counts: Record<string, number>;
+	metrics: {
+		panels?: {
+			n: number;
+			exact: number;
+			ci95: [number, number];
+			mae: number;
+			under: number;
+			over: number;
+		};
+		ocr?: {
+			n: number;
+			cer: number;
+			wer: number;
+			cer_no_space_punct: number;
+		};
+		emotion?: {
+			n_labeled: number;
+			unclear_gold: number;
+			model_unknown_rate: number;
+			accuracy_on_non_unknown: number | null;
+			ci95: [number, number] | null;
+			majority_class: string;
+			majority_class_baseline: number;
+			delta_over_baseline: number | null;
+		};
+		speaker?: {
+			n: number;
+			top1: number;
+			top1_ci95: [number, number];
+			top3: number;
+		};
+	};
+	created_at: string;
 }

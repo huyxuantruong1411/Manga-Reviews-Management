@@ -630,7 +630,7 @@ class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
                 r_dq = await client.post(f"/api/semantic/exports/{cmp_doc['export_id']}/dq-report")
                 self.assertEqual(r_dq.status_code, 200)
                 dq_body = r_dq.json()
-                self.assertEqual(dq_body["schema"], "sf-dq-report/1")
+                self.assertEqual(dq_body["schema"], "sf-dq-report/2")
                 self.assertEqual(dq_body["record_count"], 1)
                 self.assertIn("results", dq_body)
                 # Persisted on sf_exports.dq_report

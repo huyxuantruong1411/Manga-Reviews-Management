@@ -9,6 +9,7 @@ from scripts.semantic.data_quality_report import (
     REMEDIATIONS,
     THRESHOLDS,
     build_dq_report_payload,
+    compare_dq_reports,
     run,
 )
 
@@ -31,15 +32,23 @@ def evaluate_export_dq(
     records: list[dict[str, Any]],
     *,
     manifest: dict[str, Any] | None = None,
+    baseline_report: dict[str, Any] | None = None,
+    baseline_export_id: str | None = None,
 ) -> dict[str, Any]:
-    """Run the canonical DQ gate (`scripts/semantic/data_quality_report.py`) over export records."""
-    return build_dq_report_payload(records, manifest=manifest)
+    """Run the canonical DQ v2 gate (`scripts/semantic/data_quality_report.py`) over export records."""
+    return build_dq_report_payload(
+        records,
+        manifest=manifest,
+        baseline_report=baseline_report,
+        baseline_export_id=baseline_export_id,
+    )
 
 
 __all__ = [
     "REMEDIATIONS",
     "THRESHOLDS",
     "build_dq_report_payload",
+    "compare_dq_reports",
     "evaluate_export_dq",
     "parse_jsonl_records",
     "run",

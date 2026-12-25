@@ -2018,7 +2018,7 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 			.getByRole("button", { name: "Báo cáo chất lượng dữ liệu" })
 			.click();
 		await expect(
-			page.getByText("Báo cáo chất lượng dữ liệu (DQ-01…15)"),
+			page.getByText("Báo cáo chất lượng dữ liệu (DQ-01…20)"),
 		).toBeVisible();
 		await expect(page.getByText("DQ-01", { exact: true })).toBeVisible();
 		await assertNoHorizontalOverflowAndAccessibleControls(page);
