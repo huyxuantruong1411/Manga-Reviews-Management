@@ -556,6 +556,17 @@ def handle_chr_emotion_zeroshot(
 
     min_face_px = int((env.config or {}).get("min_face_px", 28))
     margin_tau = float((env.config or {}).get("unknown_margin_tau", 0.05))
+    cal_table = (env.config or {}).get("calibration_table")
+    cal_temp: float | None = None
+    cal_bias: np.ndarray | None = None
+    cal_active = False
+    if isinstance(cal_table, dict) and cal_table.get("promoted_tier") == "T0":
+        raw_t = float(cal_table.get("temperature") or 1.0)
+        raw_b = cal_table.get("bias")
+        if raw_t > 0 and isinstance(raw_b, list) and len(raw_b) == len(EMOTION_CLASSES_8):
+            cal_temp = raw_t
+            cal_bias = np.array([float(x) for x in raw_b], dtype=np.float32)
+            cal_active = True
 
     ok = failed = skipped = 0
     for u in env.units:
@@ -628,6 +639,8 @@ def handle_chr_emotion_zeroshot(
         else:
             eff_prior = prior_logits
         cal_matrix = raw_matrix - eff_prior[np.newaxis, :]
+        if cal_active and cal_temp is not None and cal_bias is not None:
+            cal_matrix = (cal_matrix / cal_temp) + cal_bias[np.newaxis, :]
 
         chars_out = []
         for idx, ent in enumerate(entities):
@@ -695,8 +708,8 @@ def handle_chr_emotion_zeroshot(
                     "manpu": manpu_list,
                     "q": {
                         "raw_conf": top_p,
-                        "calibrated_conf": None,
-                        "conf_status": "uncalibrated",
+                        "calibrated_conf": top_p if cal_active else None,
+                        "conf_status": "calibrated" if cal_active else "uncalibrated",
                     },
                 }
             )

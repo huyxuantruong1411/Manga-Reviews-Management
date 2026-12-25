@@ -44,14 +44,20 @@ TAG_TO_EMOTION_MAP: dict[str, tuple[str, float]] = {
 
 TAG_TO_MANPU_MAP: dict[str, str] = {
     "anger_vein": "popping_vein",
+    "vein": "popping_vein",
     "sweatdrop": "sweat_drop",
     "sweat": "sweat_drop",
+    "teardrop": "sweat_drop",
     "heart": "heart",
     "flower": "flower_bg",
     "sparkles": "sparkles",
     "blush_stickers": "blush_lines",
     "shock": "shock_lines",
     "gloom_(expression)": "gloom_lines",
+    "exclamation_mark": "exclamation",
+    "question_mark": "question",
+    "musical_note": "music_note",
+    "steam": "steam",
 }
 
 EMOTION_TO_VA: dict[str, tuple[float, float]] = {

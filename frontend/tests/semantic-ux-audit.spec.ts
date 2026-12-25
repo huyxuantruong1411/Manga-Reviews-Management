@@ -349,6 +349,9 @@ async function setupAuditRoutes(
 			if (p === "/api/semantic/qa/golden/labels") {
 				return reply(route, { items: [], total: 0 });
 			}
+			if (p === "/api/semantic/qa/gold/eval-runs") {
+				return reply(route, { items: [], total: 0 });
+			}
 			if (p === "/api/semantic/settings") {
 				return reply(route, {
 					enabled: true,
@@ -717,10 +720,31 @@ test.describe("Semantic Lab UX Audit (§1 Protocol)", () => {
 
 					// Run axe-core on 1280 (light & dark) and 375 (dark) for every tab
 					if (vp.name === "1280" || (vp.name === "375" && dark)) {
+						const hasAxe = await page.evaluate(
+							() =>
+								typeof (window as unknown as { axe?: unknown }).axe ===
+								"object",
+						);
+						if (!hasAxe) {
+							await page.addScriptTag({ content: getAxeSource() });
+						}
+						await page
+							.waitForFunction(
+								() => {
+									const root = document.querySelector("main") ?? document.body;
+									return !root.querySelector('[data-slot="skeleton"]');
+								},
+								undefined,
+								{ timeout: 3000 },
+							)
+							.catch(() => {});
 						// Wait for finite CSS/Web/Motion entrance animations (TabsContent fade-in-0,
 						// Button transitions, AnimatedTabPanel) to settle at steady-state opacity=1
 						// before measuring WCAG contrast.
 						await page.evaluate(async () => {
+							await new Promise((r) =>
+								requestAnimationFrame(() => requestAnimationFrame(r)),
+							);
 							const root = document.querySelector("main") ?? document.body;
 							const anims = root
 								.getAnimations({ subtree: true })
@@ -737,14 +761,6 @@ test.describe("Semantic Lab UX Audit (§1 Protocol)", () => {
 								new Promise((resolve) => setTimeout(resolve, 800)),
 							]);
 						});
-						const hasAxe = await page.evaluate(
-							() =>
-								typeof (window as unknown as { axe?: unknown }).axe ===
-								"object",
-						);
-						if (!hasAxe) {
-							await page.addScriptTag({ content: getAxeSource() });
-						}
 						const axeViol = await page.evaluate(async () => {
 							const w = window as unknown as {
 								axe: {

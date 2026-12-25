@@ -357,6 +357,95 @@ class IsotonicScaler:
         return {"x_knots": self.x_knots, "y_knots": self.y_knots}
 
 
+class MulticlassTemperaturePriorScaler:
+    """Joint Temperature + L2-regularized class-prior bias calibrator for multiclass logits (`NX-04`)."""
+
+    def __init__(
+        self,
+        temperature: float = 1.0,
+        bias: list[float] | None = None,
+        *,
+        l2_reg: float = 0.05,
+    ) -> None:
+        self.temperature = float(temperature)
+        self.bias = list(bias or [])
+        self.l2_reg = float(l2_reg)
+
+    def _apply_logits(self, logits: np.ndarray, t: float, b: np.ndarray) -> np.ndarray:
+        return (logits / max(EPS, t)) + b[np.newaxis, :]
+
+    def fit(
+        self, logits: np.ndarray, labels: np.ndarray, *, max_iters: int = 250, lr: float = 0.15
+    ) -> "MulticlassTemperaturePriorScaler":
+        z = np.asarray(logits, dtype=np.float64)
+        y = np.asarray(labels, dtype=np.int64).reshape(-1)
+        if z.ndim != 2 or len(y) == 0:
+            self.temperature = 1.0
+            self.bias = [0.0] * (z.shape[1] if z.ndim == 2 else 0)
+            return self
+        n, k = z.shape
+        one_hot = np.zeros((n, k), dtype=np.float64)
+        one_hot[np.arange(n), np.clip(y, 0, k - 1)] = 1.0
+
+        log_t = 0.0
+        b = np.zeros(k, dtype=np.float64)
+        m_lt = 0.0
+        v_lt = 0.0
+        m_b = np.zeros(k, dtype=np.float64)
+        v_b = np.zeros(k, dtype=np.float64)
+        beta1, beta2, adam_eps = 0.9, 0.999, 1e-8
+
+        for step in range(1, max_iters + 1):
+            t = math.exp(max(-3.0, min(3.0, log_t)))
+            scaled = self._apply_logits(z, t, b)
+            p = _softmax(scaled)
+            diff = (p - one_hot) / float(n)
+
+            # Gradients w.r.t. bias b and log(T)
+            g_b = np.sum(diff, axis=0) + self.l2_reg * b / float(n)
+            g_lt = float(np.sum(diff * (-z / t))) + 0.01 * log_t / float(n)
+
+            # Adam update
+            m_lt = beta1 * m_lt + (1.0 - beta1) * g_lt
+            v_lt = beta2 * v_lt + (1.0 - beta2) * (g_lt * g_lt)
+            mh_lt = m_lt / (1.0 - beta1**step)
+            vh_lt = v_lt / (1.0 - beta2**step)
+            log_t = max(-3.0, min(3.0, log_t - lr * mh_lt / (math.sqrt(vh_lt) + adam_eps)))
+
+            m_b = beta1 * m_b + (1.0 - beta1) * g_b
+            v_b = beta2 * v_b + (1.0 - beta2) * (g_b * g_b)
+            mh_b = m_b / (1.0 - beta1**step)
+            vh_b = v_b / (1.0 - beta2**step)
+            b -= lr * mh_b / (np.sqrt(vh_b) + adam_eps)
+            # Zero-center bias to eliminate redundant shift invariance
+            b -= float(np.mean(b))
+
+        self.temperature = round(math.exp(log_t), 6)
+        self.bias = [round(float(x), 6) for x in b]
+        return self
+
+    def transform(self, logits: np.ndarray) -> np.ndarray:
+        z = np.asarray(logits, dtype=np.float64)
+        b = np.asarray(self.bias if len(self.bias) == z.shape[1] else [0.0] * z.shape[1], dtype=np.float64)
+        return _softmax(self._apply_logits(z, self.temperature, b))
+
+    def to_params(self) -> dict[str, Any]:
+        return {"temperature": self.temperature, "bias": self.bias}
+
+
+def should_promote_calibration_tier(
+    ece_after: float,
+    n_heldout: int,
+    *,
+    threshold: float = 0.05,
+    min_samples: int = 30,
+) -> tuple[str, str]:
+    """Promote out of `T0_UNCALIBRATED` ONLY when held-out ECE <= 0.05 on >= 30 real samples."""
+    if int(n_heldout) >= int(min_samples) and float(ece_after) <= float(threshold):
+        return ("T0", "calibrated")
+    return ("T0_UNCALIBRATED", "uncalibrated")
+
+
 class CalibrationTableRepository:
     """Versioned store for `sf_calibration_tables` (`03 §3`, `07D §2`)."""
 

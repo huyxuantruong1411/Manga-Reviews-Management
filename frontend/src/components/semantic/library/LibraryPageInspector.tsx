@@ -73,38 +73,63 @@ export const LibraryPageInspector: React.FC<LibraryPageInspectorProps> = ({
 							</div>
 						)}
 
-						{Object.entries(displayRec.features).map(([stageKey, feat]) => (
-							<div
-								key={stageKey}
-								className="rounded-lg border border-border p-3 space-y-2 text-xs"
-							>
-								<div className="flex flex-wrap items-center justify-between gap-1.5">
-									<span className="font-mono font-semibold">{stageKey}</span>
-									<div className="flex flex-wrap items-center gap-1">
-										{feat.mode && <ModeBadge mode={feat.mode} />}
-										{feat.is_stale && (
-											<Badge
-												variant="outline"
-												className="text-xs border-destructive/40 bg-destructive/10 text-destructive-foreground"
-											>
-												Cũ ({feat.stale_reason ?? "stale"})
-											</Badge>
-										)}
-										{feat.q_summary?.qa_gate_tier && (
-											<Badge variant="outline" className="text-xs">
-												{feat.q_summary.qa_gate_tier}
-											</Badge>
-										)}
-									</div>
-								</div>
+						{Object.entries(displayRec.features).map(([stageKey, feat]) => {
+							const isExperimentalUncal =
+								(stageKey === "chr.emotion_manpu" ||
+									feat.payload?.experimental === true) &&
+								(feat.q_summary?.qa_gate_tier === "T0_UNCALIBRATED" ||
+									!feat.q_summary?.qa_gate_tier);
 
-								{feat.payload && (
-									<pre className="whitespace-pre-wrap break-words rounded bg-muted/50 p-2 font-mono text-xs">
-										{JSON.stringify(feat.payload, null, 2)}
-									</pre>
-								)}
-							</div>
-						))}
+							return (
+								<div
+									key={stageKey}
+									className="rounded-lg border border-border p-3 space-y-2 text-xs"
+								>
+									<div className="flex flex-wrap items-center justify-between gap-1.5">
+										<span className="font-mono font-semibold">{stageKey}</span>
+										<div className="flex flex-wrap items-center gap-1">
+											{feat.mode && <ModeBadge mode={feat.mode} />}
+											{isExperimentalUncal && (
+												<Badge
+													variant="outline"
+													className="text-xs bg-warning-subtle text-warning-foreground border-warning-border"
+												>
+													Thử nghiệm (chưa hiệu chuẩn)
+												</Badge>
+											)}
+											{feat.is_stale && (
+												<Badge
+													variant="outline"
+													className="text-xs border-destructive/40 bg-destructive/10 text-destructive-foreground"
+												>
+													Cũ ({feat.stale_reason ?? "stale"})
+												</Badge>
+											)}
+											{feat.q_summary?.qa_gate_tier && (
+												<Badge variant="outline" className="text-xs">
+													{feat.q_summary.qa_gate_tier}
+												</Badge>
+											)}
+										</div>
+									</div>
+
+									{feat.payload && isExperimentalUncal ? (
+										<details className="rounded bg-muted/40 p-2">
+											<summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">
+												Chi tiết kỹ thuật (thử nghiệm — chưa kiểm định bộ vàng)
+											</summary>
+											<pre className="mt-2 whitespace-pre-wrap break-words font-mono text-xs">
+												{JSON.stringify(feat.payload, null, 2)}
+											</pre>
+										</details>
+									) : feat.payload ? (
+										<pre className="whitespace-pre-wrap break-words rounded bg-muted/50 p-2 font-mono text-xs">
+											{JSON.stringify(feat.payload, null, 2)}
+										</pre>
+									) : null}
+								</div>
+							);
+						})}
 					</>
 				) : (
 					<p className="text-xs text-muted-foreground">

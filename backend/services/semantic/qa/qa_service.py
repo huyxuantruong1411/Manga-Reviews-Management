@@ -13,11 +13,13 @@ from backend.services.semantic.config import SemanticSettings, get_semantic_sett
 from backend.services.semantic.qa.calibration import (
     CalibrationTableRepository,
     IsotonicScaler,
+    MulticlassTemperaturePriorScaler,
     PlattScaler,
     TemperatureScaler,
     build_reliability_diagram,
     compute_brier,
     compute_nll,
+    should_promote_calibration_tier,
 )
 from backend.services.semantic.qa.drift import is_publish_locked
 from backend.services.semantic.store.artifact_store import get_collection
@@ -224,3 +226,261 @@ class QaService:
             "needs_refit": False,
             "active": True,
         }
+
+    async def fit_calibration_from_gold_labels(
+        self,
+        *,
+        stage_key: str,
+        label_type: str = "gold_panels",
+        field_name: str = "raw_conf",
+        method: Literal["temperature", "platt", "isotonic"] = "temperature",
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        """Fit calibration from real `sf_labels` (`calibration` split), evaluated on `evaluation` split (`NX-04`/`NX-10`)."""
+        labels_col = get_collection(self.db, "sf_labels")
+        features_col = get_collection(self.db, "sf_features")
+        if labels_col is None or features_col is None:
+            raise ValueError("Database collections sf_labels / sf_features unavailable")
+
+        cal_docs = await labels_col.find({"label_type": label_type, "split": "calibration"}).to_list(20000)
+        eval_docs = await labels_col.find({"label_type": label_type, "split": "evaluation"}).to_list(20000)
+
+        # Dedicated multiclass temperature+prior calibration for `gold_emotion` (`NX-04`)
+        if label_type == "gold_emotion":
+            emotion_classes = (
+                "neutral",
+                "happy",
+                "sad",
+                "angry",
+                "surprised",
+                "scared",
+                "disgusted",
+                "embarrassed",
+            )
+            cls_to_idx = {c: i for i, c in enumerate(emotion_classes)}
+
+            async def _pair_emotion_logits(docs: list[dict[str, Any]]) -> tuple[list[list[float]], list[int]]:
+                zs: list[list[float]] = []
+                ys: list[int] = []
+                for d in docs:
+                    uid = str(d.get("page_uid") or "")
+                    eid = str(d.get("item_key") or (d.get("payload") or {}).get("entity_id") or "")
+                    g_emo = str((d.get("payload") or {}).get("gold_emotion") or "").strip().lower()
+                    if not uid or not eid or g_emo not in cls_to_idx:
+                        continue
+                    feat_docs = (
+                        await features_col.find({"page_uid": uid, "stage_key": stage_key, "publish_state": "published"})
+                        .limit(1)
+                        .to_list(1)
+                    )
+                    if not feat_docs:
+                        continue
+                    chars = ((feat_docs[0].get("payload") or {}).get("characters")) or []
+                    ch = next((c for c in chars if isinstance(c, dict) and str(c.get("entity_id") or "") == eid), None)
+                    probs_map = ((ch or {}).get("emotion") or {}).get("probs") or {}
+                    if not isinstance(probs_map, dict) or not probs_map:
+                        continue
+                    probs_vec = [max(1e-6, float(probs_map.get(c, 1e-6))) for c in emotion_classes]
+                    zs.append([math.log(pv) for pv in probs_vec])
+                    ys.append(cls_to_idx[g_emo])
+                return zs, ys
+
+            cal_z, cal_y = await _pair_emotion_logits(cal_docs)
+            eval_z, eval_y = await _pair_emotion_logits(eval_docs)
+            if len(cal_z) < 20:
+                raise ValueError(
+                    f"Insufficient gold_emotion calibration labels for {stage_key} (need >=20, got {len(cal_z)})"
+                )
+            if len(eval_z) >= 10:
+                tr_z, tr_y = cal_z, cal_y
+                va_z, va_y = eval_z, eval_y
+                eval_source = "evaluation"
+            else:
+                tr_z = [cal_z[i] for i in range(len(cal_z)) if i % 10 not in {2, 5, 8}]
+                tr_y = [cal_y[i] for i in range(len(cal_y)) if i % 10 not in {2, 5, 8}]
+                va_z = [cal_z[i] for i in range(len(cal_z)) if i % 10 in {2, 5, 8}]
+                va_y = [cal_y[i] for i in range(len(cal_y)) if i % 10 in {2, 5, 8}]
+                eval_source = "calibration_holdout"
+
+            z_tr = np.asarray(tr_z, dtype=np.float64)
+            y_tr = np.asarray(tr_y, dtype=np.int64)
+            z_va = np.asarray(va_z, dtype=np.float64)
+            y_va = np.asarray(va_y, dtype=np.int64)
+            p_va_before = np.exp(z_va - np.max(z_va, axis=1, keepdims=True))
+            p_va_before /= np.sum(p_va_before, axis=1, keepdims=True)
+            scaler_mc = MulticlassTemperaturePriorScaler().fit(z_tr, y_tr)
+            p_va_after = scaler_mc.transform(z_va)
+
+            ece_before = round(float(build_reliability_diagram(p_va_before, y_va)["ece"]), 6)
+            ece_after = round(float(build_reliability_diagram(p_va_after, y_va)["ece"]), 6)
+            brier_before = round(float(compute_brier(p_va_before, y_va)), 6)
+            brier_after = round(float(compute_brier(p_va_after, y_va)), 6)
+            nll_before = round(float(compute_nll(p_va_before, y_va)), 6)
+            nll_after = round(float(compute_nll(p_va_after, y_va)), 6)
+            acc_before = round(float(np.mean(np.argmax(p_va_before, axis=1) == y_va)), 6)
+            acc_after = round(float(np.mean(np.argmax(p_va_after, axis=1) == y_va)), 6)
+            counts_va = np.bincount(y_va, minlength=len(emotion_classes))
+            maj_baseline = round(float(np.max(counts_va) / max(1, len(y_va))), 6)
+            promoted_tier, conf_status = should_promote_calibration_tier(ece_after, len(va_y))
+            params_mc = {
+                **scaler_mc.to_params(),
+                "classes": list(emotion_classes),
+                "promoted_tier": promoted_tier,
+                "conf_status": conf_status,
+            }
+            out_mc: dict[str, Any] = {
+                "stage_key": stage_key,
+                "label_type": label_type,
+                "field_name": "emotion.probs",
+                "method": "temperature_prior",
+                "params": params_mc,
+                "n_samples": len(tr_y),
+                "n_heldout": len(va_y),
+                "eval_split_source": eval_source,
+                "ece_before": ece_before,
+                "ece_after": ece_after,
+                "brier_before": brier_before,
+                "brier_after": brier_after,
+                "accuracy_before": acc_before,
+                "accuracy_after": acc_after,
+                "majority_class_baseline": maj_baseline,
+                "promoted_tier": promoted_tier,
+                "conf_status": conf_status,
+                "dry_run": dry_run,
+            }
+            if not dry_run:
+                repo = CalibrationTableRepository(self.db)
+                saved = await repo.save_table(
+                    stage_key=stage_key,
+                    field_name="emotion.probs",
+                    method="temperature",
+                    params=params_mc,
+                    n_samples=len(tr_y),
+                    metrics_before={"ece": ece_before, "brier": brier_before, "nll": nll_before, "acc": acc_before},
+                    metrics_after={"ece": ece_after, "brier": brier_after, "nll": nll_after, "acc": acc_after},
+                )
+                out_mc["table_id"] = saved["table_id"]
+                out_mc["version"] = int(saved["version"])
+            return out_mc
+
+        async def _pair_scores_labels(docs: list[dict[str, Any]]) -> tuple[list[float], list[int]]:
+            scores: list[float] = []
+            ys: list[int] = []
+            for d in docs:
+                uid = str(d.get("page_uid") or "")
+                if not uid:
+                    continue
+                feat_docs = (
+                    await features_col.find({"page_uid": uid, "stage_key": stage_key, "publish_state": "published"})
+                    .limit(1)
+                    .to_list(1)
+                )
+                if not feat_docs:
+                    continue
+                feat = feat_docs[0]
+                payload = d.get("payload") or {}
+                if label_type == "gold_speaker":
+                    tid = str(d.get("item_key") or payload.get("text_id") or "")
+                    g_spk = str(payload.get("gold_speaker") or "").strip()
+                    if not tid or not g_spk or g_spk.upper() == "UNKNOWN":
+                        continue
+                    edges = (((feat.get("payload") or {}).get("graph_edges") or {}).get("text_to_speaker")) or []
+                    edge = next((e for e in edges if isinstance(e, dict) and str(e.get("text_id") or "") == tid), None)
+                    if not edge:
+                        continue
+                    cands = edge.get("speaker_candidates") or []
+                    top_score = float((cands[0] or {}).get("score", 0.5)) if cands else 0.5
+                    pred_top1 = str(edge.get("speaker_id") or ((cands[0] or {}).get("target") if cands else ""))
+                    ys.append(1 if pred_top1 == g_spk else 0)
+                    scores.append(max(1e-6, min(1.0 - 1e-6, top_score)))
+                elif label_type == "gold_panels":
+                    raw_conf = float(((feat.get("quality") or {}).get(field_name)) or 0.5)
+                    g_val = str(payload.get("gold_panels") or "").strip()
+                    if not g_val.isdigit():
+                        continue
+                    pred_n = len(((feat.get("payload") or {}).get("panels")) or [])
+                    ys.append(1 if pred_n == int(g_val) else 0)
+                    scores.append(raw_conf)
+                else:
+                    raw_conf = float(((feat.get("quality") or {}).get(field_name)) or 0.5)
+                    ys.append(int(payload.get("correct", 1)))
+                    scores.append(raw_conf)
+            return scores, ys
+
+        cal_scores, cal_y = await _pair_scores_labels(cal_docs)
+        eval_scores, eval_y = await _pair_scores_labels(eval_docs)
+        if len(cal_scores) < 20:
+            raise ValueError(
+                f"Insufficient gold calibration labels for {stage_key}/{label_type} (need >=20, got {len(cal_scores)})"
+            )
+
+        if len(eval_scores) >= 10:
+            tr_s, tr_y = cal_scores, cal_y
+            va_s, va_y = eval_scores, eval_y
+            eval_source = "evaluation"
+        else:
+            tr_s = [cal_scores[i] for i in range(len(cal_scores)) if i % 10 not in {2, 5, 8}]
+            tr_y = [cal_y[i] for i in range(len(cal_y)) if i % 10 not in {2, 5, 8}]
+            va_s = [cal_scores[i] for i in range(len(cal_scores)) if i % 10 in {2, 5, 8}]
+            va_y = [cal_y[i] for i in range(len(cal_y)) if i % 10 in {2, 5, 8}]
+            eval_source = "calibration_holdout"
+
+        p_tr = np.clip(np.array(tr_s, dtype=np.float64), 1e-6, 1.0 - 1e-6)
+        y_tr = np.array(tr_y, dtype=np.int64)
+        p_va = np.clip(np.array(va_s, dtype=np.float64), 1e-6, 1.0 - 1e-6)
+        y_va = np.array(va_y, dtype=np.int64)
+        z_tr = np.log(p_tr / (1.0 - p_tr))
+        z_va = np.log(p_va / (1.0 - p_va))
+
+        if method == "temperature":
+            scaler = TemperatureScaler().fit(z_tr, y_tr)
+            cal_va = scaler.transform(z_va)
+            params: dict[str, Any] = scaler.to_params()
+        elif method == "platt":
+            scaler_p = PlattScaler().fit(z_tr, y_tr)
+            cal_va = scaler_p.transform(z_va)
+            params = scaler_p.to_params()
+        else:
+            scaler_i = IsotonicScaler().fit(p_tr, y_tr)
+            cal_va = scaler_i.transform(p_va)
+            params = scaler_i.to_params()
+
+        ece_before = round(float(build_reliability_diagram(p_va, y_va)["ece"]), 6)
+        ece_after = round(float(build_reliability_diagram(cal_va, y_va)["ece"]), 6)
+        brier_before = round(float(compute_brier(p_va, y_va)), 6)
+        brier_after = round(float(compute_brier(cal_va, y_va)), 6)
+        nll_before = round(float(compute_nll(p_va, y_va)), 6)
+        nll_after = round(float(compute_nll(cal_va, y_va)), 6)
+        promoted_tier, conf_status = should_promote_calibration_tier(ece_after, len(va_y))
+
+        result: dict[str, Any] = {
+            "stage_key": stage_key,
+            "label_type": label_type,
+            "field_name": field_name,
+            "method": method,
+            "params": params,
+            "n_samples": len(tr_y),
+            "n_heldout": len(va_y),
+            "eval_split_source": eval_source,
+            "ece_before": ece_before,
+            "ece_after": ece_after,
+            "brier_before": brier_before,
+            "brier_after": brier_after,
+            "promoted_tier": promoted_tier,
+            "conf_status": conf_status,
+            "dry_run": dry_run,
+        }
+        if not dry_run:
+            repo = CalibrationTableRepository(self.db)
+            saved = await repo.save_table(
+                stage_key=stage_key,
+                field_name=field_name,
+                method=method,
+                params={**params, "promoted_tier": promoted_tier, "conf_status": conf_status},
+                n_samples=len(tr_y),
+                metrics_before={"ece": ece_before, "brier": brier_before, "nll": nll_before},
+                metrics_after={"ece": ece_after, "brier": brier_after, "nll": nll_after},
+            )
+            result["table_id"] = saved["table_id"]
+            result["version"] = int(saved["version"])
+        return result
