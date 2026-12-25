@@ -1,6 +1,6 @@
 # Semantic Feature Extraction — Implementation Ledger
 
-> Authoritative progress tracker for the Semantic Feature Extraction subsystem (`SF-000` -> `SF-702`), Audit Fixes (`AF-01` -> `AF-17`), and Post-Audit Upgrades (`UP-01` -> `UP-11`).
+> Authoritative progress tracker for the Semantic Feature Extraction subsystem (`SF-000` -> `SF-702`), Audit Fixes (`AF-01` -> `AF-17`), Post-Audit Upgrades (`UP-01` -> `UP-11`), and Audit v4 Upgrades (`NX-01` -> `NX-10`).
 > Principle: `Verified` applies only when all acceptance criteria pass; synthetic/mock-only checks are marked `Verified (synthetic only)`, `Verified (tooling)`, or `Partial: contract-verified, model-unverified`.
 
 ---
@@ -114,6 +114,23 @@
 | RD-10 | P0 | Machine-checked I/O contracts (`io_contracts.py`, AST read scan across all 41 stages), fixed orphan reads (`cin.transition`, `txt.affect`, `txt.ocr`), 30 scrubbed real-shape fixtures (`extract_real_shapes.py`, `<20`-char leak check) | **Verified** | `test_stage_io_contracts.py` `4 passed`; `30` scrubbed fixtures refreshed from `exp-c554104b3b0d` (`0` copyright leaks) |
 | RD-11 | P0 | Real-Data Quality Gate (`scripts/semantic/data_quality_report.py`, `dq_report.py`, `POST/GET /exports/{id}/dq-report`, `ExportDqReportPanel.tsx`, `data-quality-baseline.md`) | **Verified (real 30p DQ)** | `exp-1d77f43f5ca8`: **`15 PASS / 0 WARN / 0 FAIL`** (up from `9 FAIL / 5 WARN / 1 PASS`) |
 | RD-12 | P1 | Model-first `cur.t2_layout` (`v1.1.0`, local ONNX `yolo_onnx.py`), `bubbles_in_panel_ratio=None` on `panel_count<=1`, 30p curation re-run & diff logged in `calibration-log.md` | **Verified (real 30p DQ)** | `DQ-04=0.0` (`SPLASH_PAGE` `8/30 -> 0/30`); `2` non-narrative pages excluded cleanly (`28` eligible); `UP-02` human labels remain `Deferred(user)` |
+
+### Audit v4 Quality, Calibration & Ops Ledger (`NX-01` -> `NX-10`, `2026-12-25`)
+
+> Detailed multi-title measurements (98 pages across 4 chapters) and GPU memory profile: see [`data-quality-baseline.md`](data-quality-baseline.md), [`performance-baseline.md`](performance-baseline.md), and [`calibration-log.md`](calibration-log.md).
+
+| ID | Pri | Work | Status | Evidence |
+|---|---|---|---|---|
+| NX-01 | P0 | `txt.ocr` (`v1.2.0`): contraction-aware Viterbi splitting (`wordninja._WORDCOST`), versioned comic-font rules, VI/CJK protection, balloon-grouped ordering + JA vertical RTL, low-plausibility orientation/flip retry | **Verified (real 4-title GPU DQ)** | *Mushroom* `DQ-18: 0.09 -> 0.0`, `DQ-19: 0.03 -> 0.0`, `DQ-07: 0.03 -> 0.01`; *Kaguya* `DQ-18/19=0.0`; JA vertical RTL verified via unit tests (`0` raw JA chapters in local DB); VI PP-OCR diacritic stripping logged on *Chainsaw Man* `vi` |
+| NX-02 | P0 | Expressive exclamation/SFX routing (`txt.sfx v1.1.0`, `rag.page_doc v1.2.0` `[SFX]` section); SFX-only page fallback leak (`6e7d82bf`) fixed | **Verified (real 4-title GPU DQ)** | *Mushroom* `valid_sfx=8`, `leaked_to_dialogue=0`, `routed_to_rag_sfx=8`; `test_txt_bubble_sfx` + `test_rag_page_doc` passed |
+| NX-03 | P0 | Golden CSV Eval Kit (`make_gold_template.py`, `score_gold.py`, `.gitignore` `gold*/`, `sf_eval_runs` #23 + Up/Down migration, `GoldCsvService`, 3 APIs, Tab 6 `GoldCsvImportCard.tsx`) | **Tooling & UI Verified; User Labeling Pending (`.local/gold-template/`)** | Live Mongo migration applied (`4` indexes); `check_consistency.py` OK (`collections=23`); templates ready (`25` pages, `40` texts, `60` faces, `40` speakers) |
+| NX-04 | P1 | `MulticlassTemperaturePriorScaler`, `should_promote_calibration_tier` (`ECE<=0.05`, `N>=30`), `fit_calibration.py`, optional `calibration_table` in `siglip2.py` | **Tooling Verified; Live Calibration Fit Deferred (`0` real labels)** | `test_calibration_multiclass.py` passed; `fit_calibration.py --dry-run` exits 0 (`deferred_insufficient_labels`); never synthesize fake labels |
+| NX-05 | P0 | DQ Gate v2 (`sf-dq-report/2`, `DQ-01..DQ-20` + `DQ-09b` + `--baseline` diff + auto-attached `baseline_diff` + UI `"Δ so với export trước"`) | **Verified** | `test_data_quality_report.py` passed; *Mushroom* `21/21 PASS (0 WARN, 0 FAIL)` |
+| NX-06 | P0 | Multi-title real-GPU `full_local_gpu` sweep (`4` chapters / `98` pages) | **Verified** | *Mushroom* `21/21 PASS`, *Chainsaw Man* `vi` `19 PASS / 2 WARN`, *Kaguya* `en` `20 PASS / 1 WARN`, *Psyren* `en` `19 PASS / 1 WARN / 1 FAIL` (`DQ-09=angry 0.45` genre-skew waiver documented; `0.40` threshold preserved) |
+| NX-07 | P1 | Post-YOLO `calibrate_curation.py --sample 200 --dry-run` + exclusion audit of *Mushroom Bamboo Shoot* pages 1 & 30 | **Dry-Run Refreshed; Pages 1 & 30 Awaiting User Visual Sign-off** | `cal-2469b2ee8a89` (`sample_size=200`, `excluded_or_review_ratio=0.21`, `what_if_changed=0`, `0/100` labels) |
+| NX-08 | P1 | App Shell v2 (`3d8d3e7`) regression sweep (`vite build`, `check_ui_debt.py`, Playwright E2E/UX/axe, `visual_responsive_check.py`), `ADR-003`, `CHANGELOG v0.21.0` | **Verified** | `check_ui_debt.py +0`, `semantic-ux-audit 2/2` (`0` axe serious/critical), `ux-audit 12/12`, `semantic-lab 36/36`, `visual_responsive_check` `30/30` `0px` overflow after `PageHeader.tsx` `768px` fix |
+| NX-09 | P1 | GTX 1660 Ti (`6,144 MiB`) real `full_local_gpu` VRAM peak/post-unload & stage latency profile | **Verified** | Peak `5,641–5,729 MiB` (`<= 5.8 GiB`), post-unload `1,033–1,717 MiB`, `0` OOM, `0` orphan processes |
+| NX-10 | P1 | `TAG_TO_MANPU_MAP` 15-entry parity + `LibraryPageInspector.tsx` experimental/T0_UNCALIBRATED collapse guard | **Verified (code & UI guard; promotion deferred on `NX-03`/`NX-04` labels)** | `test_chr_stages.py` passed; experimental emotion collapses behind `<details>` until calibrated |
 
 ---
 

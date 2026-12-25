@@ -5,7 +5,9 @@
 | Component | Primary Metrics | Reference / Oracle Target | Current Status |
 |---|---|---|---|
 | **Curation (`cur.fusion`)** | Precision@ELIGIBLE, Recall@STORY, F1 | Calibrated threshold F1 >= 0.90 (`calibration-log.md`) | Verified (Phase 1); user calibration labels `Deferred (user)` |
-| **OCR (`txt.ocr`)** | Raw CER, Normalized CER (NFKC + ruby strip) | Oracle verified: raw `0.800` -> norm `0.100` (`11 §8`) | RapidOCR ONNX active; `manga_ocr_base` `not_installed` |
+| **OCR (`txt.ocr`)** | Raw CER, Normalized CER, DQ-18/19 | Oracle verified: raw `0.800` -> norm `0.100`; real `DQ-18=0.0`, `DQ-19=0.0` | `txt.ocr` `v1.2.0` (`NX-01/02`, contraction Viterbi + comic-font rules + `valid_sfx`); live CER awaits user `NX-03` CSV |
+| **DQ Gate (`data_quality_report.py`)** | `DQ-01..DQ-20`, `DQ-09b`, `--baseline` diff | *Mushroom* `21/21 PASS`, 4-title sweep `0` unexplained FAILs | Verified (`NX-05/06`, `docs/semantic/data-quality-baseline.md`) |
+| **Golden Eval Kit (`sf_eval_runs`)** | Panel MAE/Exact, OCR CER/WER, Emotion vs Majority, Speaker Top-1/3 + Wilson CI95 | Hand-calculated unit tests + Tab 6 CSV import UI | Tooling & UI verified (`NX-03`); `.local/gold-template/` ready for user labeling |
 | **Retrieval (`/search`)** | Macro Recall@5, MRR, NDCG@5 | Oracle verified (`0.8889 / 0.5833`, full-pool IDCG) | Dense + Tag + Text + MNKG Hybrid RRF verified (`SF-604`) |
 | **Confidence Calibration** | Held-out ECE, Brier Score, NLL | `heldout_ece <= 0.05` (distorted oracle `0.12 -> <0.04`) | Active fit via `/qa/calibration/fit`; PSI `>=0.25` lock active |
 | **VLM Consistency & Grounding** | Contradiction recall, Selective accuracy, Visual sensitivity delta | Selective accuracy `>= 95%` at `alpha = 0.05`; black-crop delta `>= 0.25` | `qa.vlm_consistency` & `qa.grounding` verified (`SF-402`, `SF-602`) |

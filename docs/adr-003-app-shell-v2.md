@@ -1,0 +1,49 @@
+# ADR-003: App Shell v2 & Design System v2
+
+> **Status**: Accepted — Implemented (`3d8d3e7`) & Regression-Verified (`NX-08`)  
+> **Date**: 2026-12-21 (recorded 2026-12-25)  
+> **Scope**: Global frontend shell, navigation, command palette, settings dialog, design tokens, and CI UI debt ratchet.
+
+---
+
+## 1. Context & Problem Statement
+
+As the application expanded across Manga Library, Reviews, Vision V3, Translation Studio, Analytics, Insight Studio (`/insights`), and Semantic Lab (`/semantic-lab`), the legacy `Layout.tsx` shell accumulated:
+- Fragmented navigation and redundant top-bar chrome that compressed vertical workspace area on `375px` mobile and `1280px` laptop viewports.
+- Mixed ad-hoc styling (raw palette utilities, arbitrary font sizes, inline styles) without a guardrail preventing regressions.
+- Missing global command search (`Ctrl+K`) and centralized settings access.
+
+## 2. Key Architectural Decisions
+
+1. **Unified App Shell (`Layout.tsx` + `navigation.ts`)**:
+   - Collapsible desktop sidebar + mobile `Sheet` drawer driven from a single typed navigation catalog (`navigation.ts`).
+   - Added `CommandPalette` (`Ctrl+K`), `GlobalSettingsDialog`, `/settings` (`SettingsPage.tsx`), `/design-system` (`DesignSystemPage.tsx`), and `NotFoundPage`.
+   - Integrated `LiveActivityPill` in the shell header for non-blocking background job telemetry.
+2. **Design System v2 (`shadcn/ui` + Pattern Primitives)**:
+   - Expanded `frontend/src/components/ui/` with standard `radix-nova` primitives (`accordion`, `alert`, `breadcrumb`, `command`, `dropdown-menu`, `hover-card`, `input-group`, `kbd`, `label`, `radio-group`, `sheet`, `slider`, `sonner`, `switch`, `table`, `textarea`, `toggle`, `toggle-group`).
+   - Added reusable domain-agnostic pattern components in `frontend/src/components/patterns/` (`PageShell`, `Workbench`, `ChartCard`, `StatCard`, `DataState`, `FilterBar`, `MangaCover`, `StatusBadge`).
+   - Standardized semantic CSS tokens (`bg-background`, `text-foreground`, `bg-success-subtle`, `bg-warning-subtle`, `bg-destructive-subtle`, `brand-orange`) supporting both light and dark modes with WCAG 2.1 AA contrast.
+3. **CI UI Debt Ratchet Guard (`scripts/ci/check_ui_debt.py`)**:
+   - Tracks 13 UI debt metrics against `frontend/ui-debt-baseline.json` (raw HTML controls, legacy CSS vars, raw gray/zinc/slate classes, tiny text `<=11px`, hex literals, inline `style={{}}`, arbitrary `z-[n]`, `animate-spin` spinners, native `confirm/alert/prompt`, largest TSX line count).
+   - Blocks any PR or commit that increases any metric (`delta > 0`), allowing gradual incremental migration without blocking feature delivery.
+
+## 3. Verification & Guardrails
+
+- **Production Bundle Sizes (`vite build`, 2026-12-25)**:
+  - `index`: `773.76 kB` (gzip `247.36 kB`)
+  - `index.css`: `346.17 kB` (gzip `48.59 kB`)
+  - `SemanticLabPage`: `158.81 kB` (gzip `38.86 kB`) — `ReviewTab` `50.76 kB`, `RunsTab` `44.44 kB`, `ExportsTab` `29.74 kB`, `LibraryTab` `29.42 kB`
+  - `InsightsPage`: `443.94 kB` (gzip `111.07 kB`); lazy `OlapExplorerView`: `628.90 kB` (gzip `186.15 kB`)
+- **Automated `NX-08` Verification Results**:
+  - `scripts/ci/check_ui_debt.py`: **PASS (`+0` delta across all 13 metrics)**.
+  - `tests/semantic-ux-audit.spec.ts` (`--project=desktop-chrome --workers=1`): **2/2 passed** (`axe_serious_critical: 0`, `axe_color_contrast: 0`, `max_nodes_below_12px: 0`, `max_horizontal_overflow_375_px: 0`, `silent_mutations_count: 0`, `reduced_motion_max_duration_ms: 0`, `settings_initial_requests: 3`, `tour_axe_serious_critical: 0`).
+  - `tests/ux-audit-semantic.spec.ts` + `tests/ux-audit-pages.spec.ts` (`--workers=2`): **12/12 passed** (`desktop-chrome` + `mobile-chrome`, covering all 13 non-Semantic-Lab routes + Semantic Lab stress cases).
+  - `tests/semantic-lab.spec.ts` (`--workers=2`): **36/36 passed** (`desktop-chrome` + `mobile-chrome`).
+  - `scripts/visual_responsive_check.py`: **30/30 snapshots** across 5 routes (`/`, `semantic-lab?tab=exports|review|library`, `insights`) × 6 viewports (`375..1920px`) with **`0px` horizontal overflow** and `0` broken images after fixing `PageHeader.tsx` (`sm:flex-row` → `lg:flex-row` and `min-w-0 max-w-full lg:shrink-0` on `actions`, which resolved a `28px` horizontal overflow & title-crush regression on `/insights` at `768px` tablet with the persistent sidebar open).
+
+## 4. Rollback Plan
+
+If a critical shell-level regression appears that cannot be hot-fixed forward:
+1. Revert commit `3d8d3e7` on a dedicated rollback branch (`git revert 3d8d3e7`) — `backend/` APIs and MongoDB schemas are untouched by App Shell v2.
+2. Restore previous `frontend/src/components/layout/Layout.tsx` and `frontend/src/App.tsx` while keeping any subsequent semantic or analytics feature commits (`ffc49c1`, `71b678a..771b5bd`) isolated.
+3. Note that removing `scripts/ci/check_ui_debt.py` from `.github/workflows/ci.yml` is only permitted during an emergency rollback and must be restored in the follow-up fix.

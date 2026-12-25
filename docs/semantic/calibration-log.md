@@ -28,3 +28,21 @@
   - `bec949ef-6f61-4791-935a-628d2d46f291` (low-information page): `ELIGIBLE` -> `EXCLUDED_LOW_INFO`
   - Remaining narrative pages: **`28 / 30 ELIGIBLE`** (0 `REVIEW`, 2 `EXCLUDED_*`).
 - **Thresholds & labeled acceptance (`UP-02`)**: Default YAML thresholds unchanged (no auto-apply); `sf_labels = 0 / 100` remains honestly `Deferred(user)` until human labels are collected.
+
+## Audit v4 Post-YOLO Calibration Dry-Run & Exclusion Audit (`NX-07`, 2026-12-25)
+
+- **Command**: `uv run --project backend python scripts/semantic/calibrate_curation.py --sample 200 --dry-run`
+- **Run ID**: `cal-2469b2ee8a89` (`sample_size = 200`, read-only dry-run, zero DB writes)
+- **Observed `EXCLUDED_*` + `REVIEW` ratio**: **`21.0%`** (`THRESHOLD_TOO_STRICT_WARNING` at `0.21 > 0.15`; stratified sample intentionally enriches front/end chapter edge pages)
+- **`what_if_changed`**: `0` pages changed under proposed unsupervised thresholds (defaults untouched)
+- **Labeled acceptance**: `uncalibrated_insufficient_labels` (`n_labels = 0 / 100`, `n_junk = 0 / 30`, `accepted = false`) — awaits real user labels (`NX-03`)
+
+### Exclusion Audit on *Mushroom Bamboo Shoot* (`6aa56bcc357b828efcc01d9e`, 30 pages)
+
+| Page | `page_uid` prefix | Status | Flags | `panels` | Exact Reasons | Review Status |
+|---:|---|---|---|---:|---|---|
+| `1` | `a21c89d3` | `EXCLUDED_NON_NARRATIVE_COVER` | `['COLOR_PAGE']` | `0` | `R_COVER_PROMO` (`cur.t2_ocr_lexicon`) + `R_STRUCT_NO_PANEL` (`cur.t2_layout`) | **Awaiting user visual sign-off in Tab 1 Curation** |
+| `30` | `bec949ef` | `EXCLUDED_LOW_INFO` | `['COLOR_PAGE']` | `0` | `R_STRUCT_NO_PANEL` (`cur.t2_layout`) | **Awaiting user visual sign-off in Tab 1 Curation** |
+| `2..29` | *(28 pages)* | `ELIGIBLE` | — | `2..8` | `R_NARRATIVE_OK` | Active |
+
+*(Neither excluded page was dropped merely for `COLOR_PAGE`; both returned `panels=0` from `cur.t2_layout` v1.1.0. Please confirm visually in Semantic Lab -> Tab 1 Curation.)*

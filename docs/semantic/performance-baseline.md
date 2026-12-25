@@ -181,3 +181,42 @@
   - `calibrate_curation.py --sample 200 --dry-run`: `cal-e9963279eb0c`, `sample_size = 200`, `excluded_or_review_ratio = 0.165`, `acceptance.status = "uncalibrated_insufficient_labels"` (`n_labels = 0 / 100`).
   - `build_golden_set.py --dry-run`: `split_id = "gold-92f0e61084"`, `population_size = 233`, `selected_count = 146`, `unseen_authors = 1`, `persisted = false`.
   - `pilot_vlm.py --backend fake --pages 30` (post-`BF-04` `hand_object_overlap_evaluated` sync): `30 / 30` schema valid, **`10 / 10`** traps caught (`contradiction_catch_rate = 1.0`), `held_count = 10`, `published_after_consistency = 20`, `hitl_enqueued_count = 10`, `prod_db_untouched = true`.
+
+---
+
+## 12. Audit v4 Real End-to-End `full_local_gpu` Resource Profile (`NX-09`, `2026-12-25`)
+
+> Measured on `NVIDIA GeForce GTX 1660 Ti` (`6,144 MiB` VRAM, Windows WDDM) during the 4 real-chapter `full_local_gpu` sweep (`NX-06`). Continuous `nvidia-smi` sampling at `1 Hz` captured peak VRAM; `close_warm_runtime_sessions()` ran immediately after pipeline completion.
+
+### 12.1 GPU VRAM & Orphan-Process Hygiene
+
+| Title (`pipeline_id` / `job_id`) | Pages | Wall Elapsed (`s`) | Start VRAM (`MiB`) | Peak VRAM (`MiB`) | Post-Unload VRAM (`MiB`) | Orphan Processes |
+|---|---:|---:|---:|---:|---:|---:|
+| *Mushroom Bamboo Shoot* (`sfjob-ee92ced7a890`) | `28` | `2644.18`\* | `1212` | `1581`+ | — | `0` |
+| *Chainsaw Man* Ch.2 `vi` (`sfjob-86cc0251a9cf`) | `25` | `2294.98` | `4053` | **`5641`** (`91.8%`) | **`1717`** | `0` |
+| *Kaguya Doujin* Ch.1 `en` (`sfjob-479264d75351`) | `20` | `2369.62` | `1784` | **`5695`** (`92.7%`) | `3722`† | `0` |
+| *Psyren* Ch.2 `en` (`sfjob-e24bb1a1fc55`) | `25` | `10866.96`‡ | `3722` | **`5729`** (`93.2%`) | **`1033`** | **`0`** |
+
+*\*Mushroom run overlapped transiently with frontend `tsc -b` and initial curation dry-run; peak GPU sampler coroutine omitted `await` on unload (verified `0` orphans afterward).*  
+*†Desktop WDDM shared VRAM briefly retained driver cache before dropping to `1,033 MiB` after the final unload.*  
+*‡Two dense *Psyren* pages hit `vis.dino` `RETRYABLE_FAILED` runtime timeout (`mean=188.6 s/p` on `23` completed pages); **0** CUDA OOM errors occurred across all `98` pages.*
+
+### 12.2 Real Per-Stage Latencies (`mean_ms / p50_ms / p95_ms`)
+
+| Stage | *Mushroom* (`28p`, `en`) | *Chainsaw Man* (`25p`, `vi`) | *Kaguya* (`20p`, `en`) | *Psyren* (`25p`, `en`) | Notes |
+|---|---:|---:|---:|---:|---|
+| `bun.layout` (`manga109_yolo`) | — (reused) | `300 / 168 / 182` | `301 / 161 / 181` | `3268 / 2731 / 3381` | CPU ONNX |
+| `bun.layers` | `1353 / 1324 / 1584` | `415 / 391 / 567` | `397 / 344 / 571` | `939 / 861 / 1251` | OpenCV CPU |
+| `txt.ocr` (`v1.2.0`) | `45662 / 41836 / 99925`\* | **`2803 / 2738 / 5413`** | **`4422 / 3560 / 10916`** | `70665 / 66580 / 124811` | Bottleneck when `low_plausibility` retries fire |
+| `txt.bubble_type` (`v1.2.0`) | `37 / 32 / 86` | `17 / 16 / 23` | `14 / 13 / 30` | `40 / 40 / 72` | CPU heuristic |
+| `txt.sfx` (`v1.1.0`) | `6.3 / 6.3 / 7.2` | `9.6 / 9.3 / 10.7` | `5.4 / 2.4 / 30.1` | `6.3 / 5.8 / 10.0` | CPU |
+| `rag.page_doc` (`v1.2.0`) | `0.5 / 0.5 / 0.7` | `0.5 / 0.5 / 0.5` | `0.8 / 0.6 / 1.3` | `0.5 / 0.5 / 0.6` | Compose |
+| `chr.pose` (`dwpose_onnx`) | `177 / 174 / 343` | `298 / 203 / 319` | `6010 / 6263 / 9214` | `5288 / 4712 / 7342` | CPU ONNX |
+| `chr.emotion_manpu` (`siglip2`) | `960 / 1001 / 1921` | `935 / 998 / 1558` | `2556 / 2671 / 3917` | `1029 / 984 / 1500` | CUDA FP16 |
+| `cin.depth` (`depth_anything_v2`) | `900 / 914 / 1084` | `882 / 879 / 1169` | `2468 / 1750 / 5335` | `800 / 805 / 1156` | CUDA FP16 |
+| `txt.embed` (`bge_m3`) | `967 / 463 / 3263` | `278 / 197 / 771` | `810 / 540 / 1872` | `1007 / 781 / 2659` | CUDA FP16 |
+| `vis.siglip2` | `2317 / 2362 / 2943` | `2602 / 2594 / 3145` | `2043 / 2046 / 2872` | `17319 / 9390 / 42100` | CUDA FP16 |
+| `vis.dino` | `23098 / 21962 / 43397` | `24325 / 25452 / 36608` | `28752 / 28511 / 55822` | `188564 / 122018 / 423315` | Top GPU bottleneck (`2` timeout outliers on *Psyren*) |
+| `ctx.tags` (`wd_swinv2_v3`) | `6932 / 6449 / 12617` | `35210 / 39880 / 48328` | `44703 / 49792 / 66902` | `40490 / 38339 / 60851` | Top CPU bottleneck (ONNX CPU EP) |
+
+- **Process Hygiene Verification**: `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'semantic_rt|adapter\.runner' }` returned **0 orphan worker processes**.

@@ -24,7 +24,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 		<div
 			data-slot="page-header"
 			className={cn(
-				"flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-center sm:justify-between",
+				"flex flex-col gap-4 border-b border-border pb-5 lg:flex-row lg:items-center lg:justify-between",
 				className,
 			)}
 		>
@@ -54,7 +54,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 				</div>
 			</div>
 			{actions && (
-				<div className="flex shrink-0 flex-wrap items-center gap-2.5">
+				<div className="flex min-w-0 max-w-full flex-wrap items-center gap-2.5 lg:shrink-0">
 					{actions}
 				</div>
 			)}
