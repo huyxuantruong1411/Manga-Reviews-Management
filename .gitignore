@@ -104,3 +104,5 @@ semantic_*.local.yaml
 backend/semantic_*.local.yaml
 services/semantic-runtime/.venv/
 services/semantic-runtime/.pytest_cache/
+gold*/
+*.gold.csv

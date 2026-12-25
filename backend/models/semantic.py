@@ -558,3 +558,18 @@ class PipelineResumeRequest(StrictRequestModel):
 
 class PipelineRecoverRequest(StrictRequestModel):
     restart: bool = True
+
+
+GoldLabelType = Literal["gold_panels", "gold_text", "gold_emotion", "gold_speaker"]
+
+
+class GoldCsvImportRequest(StrictRequestModel):
+    label_type: GoldLabelType
+    csv_text: str = Field(min_length=1, max_length=2_000_000)
+    split: Literal["calibration", "evaluation"] = "evaluation"
+    annotator: str = Field(default="user", min_length=1, max_length=128)
+
+
+class GoldScoreRequest(StrictRequestModel):
+    export_id: str = Field(min_length=1, max_length=128)
+    split: Literal["calibration", "evaluation"] = "evaluation"

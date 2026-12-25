@@ -75,6 +75,7 @@ def run_consistency_checks(
     if index_tuples is None:
         from backend.database.indexes import (
             SEMANTIC_CORE_INDEXES,
+            SEMANTIC_EVAL_INDEXES,
             SEMANTIC_GRAPH_INDEXES,
             SEMANTIC_LABEL_SPLIT_INDEXES,
             SEMANTIC_OPS_INDEXES,
@@ -89,6 +90,7 @@ def run_consistency_checks(
             + SEMANTIC_LABEL_SPLIT_INDEXES
             + SEMANTIC_PIPELINE_INDEXES
             + SEMANTIC_OPS_INDEXES
+            + SEMANTIC_EVAL_INDEXES
         )
 
     if vlm_classes is None:
@@ -173,6 +175,9 @@ def run_consistency_checks(
         "/qa/calibration",
         "/qa/drift",
         "/qa/publish-hold",
+        "/qa/gold/import-csv",
+        "/qa/gold/score",
+        "/qa/gold/eval-runs",
         "/graph/characters",
         "/graph/neighbors",
     }
@@ -188,6 +193,7 @@ def run_consistency_checks(
         "sf_artifacts",
         "sf_curation_runs",
         "sf_drift_snapshots",
+        "sf_eval_runs",
         "sf_exports",
         "sf_feature_heads",
         "sf_features",

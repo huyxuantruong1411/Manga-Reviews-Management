@@ -18,8 +18,11 @@ import type {
 	ExportFormat,
 	ExtractedPageListItem,
 	FeatureHeadItem,
+	GoldCsvImportResponse,
+	GoldEvalRunDTO,
 	GoldenLabelItemDTO,
 	GoldenSummaryDTO,
+	GoldLabelType,
 	GraphCharactersResponse,
 	GraphNeighborsResponse,
 	HitlClaimItem,
@@ -949,6 +952,41 @@ export const semanticApi = {
 		const res = await client.post<GoldenLabelItemDTO>(
 			"/api/semantic/qa/golden/labels",
 			body,
+		);
+		return res.data;
+	},
+
+	importGoldCsv: async (body: {
+		label_type: GoldLabelType;
+		csv_text: string;
+		split?: "calibration" | "evaluation";
+		annotator?: string;
+	}): Promise<GoldCsvImportResponse> => {
+		const res = await client.post<GoldCsvImportResponse>(
+			"/api/semantic/qa/gold/import-csv",
+			body,
+		);
+		return res.data;
+	},
+
+	scoreGoldExport: async (body: {
+		export_id: string;
+		split?: "calibration" | "evaluation";
+	}): Promise<GoldEvalRunDTO> => {
+		const res = await client.post<GoldEvalRunDTO>(
+			"/api/semantic/qa/gold/score",
+			body,
+		);
+		return res.data;
+	},
+
+	listGoldEvalRuns: async (params?: {
+		export_id?: string;
+		limit?: number;
+	}): Promise<{ items: GoldEvalRunDTO[]; total: number }> => {
+		const res = await client.get<{ items: GoldEvalRunDTO[]; total: number }>(
+			"/api/semantic/qa/gold/eval-runs",
+			{ params },
 		);
 		return res.data;
 	},

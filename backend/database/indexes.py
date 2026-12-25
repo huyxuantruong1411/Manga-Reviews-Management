@@ -185,6 +185,14 @@ SEMANTIC_OPS_INDEXES = (
     ("sf_ops_tasks", [("created_at", -1)], "sf_ops_tasks_created", {}),
 )
 
+# Golden evaluation runs (`sf_eval_runs`, NX-03).
+SEMANTIC_EVAL_INDEXES = (
+    ("sf_eval_runs", [("eval_id", 1)], "sf_eval_runs_id_uniq", {"unique": True}),
+    ("sf_eval_runs", [("export_id", 1), ("created_at", -1)], "sf_eval_runs_export_created", {}),
+    ("sf_eval_runs", [("manga_id", 1), ("created_at", -1)], "sf_eval_runs_manga_created", {"sparse": True}),
+    ("sf_eval_runs", [("created_at", -1)], "sf_eval_runs_created", {}),
+)
+
 
 async def ensure_semantic_indexes(db):
     all_semantic = (
@@ -194,6 +202,7 @@ async def ensure_semantic_indexes(db):
         + SEMANTIC_LABEL_SPLIT_INDEXES
         + SEMANTIC_PIPELINE_INDEXES
         + SEMANTIC_OPS_INDEXES
+        + SEMANTIC_EVAL_INDEXES
     )
     for collection, keys, name, kwargs in all_semantic:
         await db[collection].create_index(keys, name=name, **kwargs)

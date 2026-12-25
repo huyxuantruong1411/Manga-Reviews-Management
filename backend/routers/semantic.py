@@ -35,8 +35,10 @@ from backend.models.semantic import (
     ExportUpdateRequest,
     FeatureHeadDTO,
     FeatureInvalidateRequest,
+    GoldCsvImportRequest,
     GoldenBuildRequest,
     GoldenLabelRequest,
+    GoldScoreRequest,
     HitlBulkResolveRequest,
     HitlResolveRequest,
     HitlUndoRequest,
@@ -77,6 +79,7 @@ from backend.services.semantic.curation.thresholds import (
     load_effective_thresholds,
     save_local_thresholds,
 )
+from backend.services.semantic.evaluation.gold_csv_service import GoldCsvService
 from backend.services.semantic.evaluation.golden_service import GoldenService
 from backend.services.semantic.export.record_assembler import (
     ExportValidationError,
@@ -1650,6 +1653,52 @@ async def add_golden_label(body: GoldenLabelRequest) -> dict[str, Any]:
         split=body.split,
         payload=body.payload,
     )
+
+
+def _gold_csv_svc() -> GoldCsvService:
+    db = get_db_safe()
+    if db is None:
+        raise semantic_error(503, "DB_UNAVAILABLE", "Không kết nối được cơ sở liệu.")
+    return GoldCsvService(
+        db=db,
+        minio=minio_service,
+        sem_settings=SemanticSettings.from_app_settings(settings),
+    )
+
+
+@router.post("/qa/gold/import-csv")
+async def import_gold_csv(body: GoldCsvImportRequest) -> dict[str, Any]:
+    """Import human-annotated gold CSV rows into `sf_labels` (`NX-03`)."""
+    try:
+        return await _gold_csv_svc().import_csv(
+            label_type=body.label_type,
+            csv_text=body.csv_text,
+            split=body.split,
+            annotator=body.annotator,
+        )
+    except ValueError as exc:
+        raise semantic_error(422, "GOLD_CSV_INVALID", str(exc)) from exc
+
+
+@router.post("/qa/gold/score")
+async def score_gold_export(body: GoldScoreRequest) -> dict[str, Any]:
+    """Score an export against imported gold CSV labels and persist into `sf_eval_runs` (`NX-03`)."""
+    try:
+        return await _gold_csv_svc().score_export(export_id=body.export_id, split=body.split)
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "EXPORT_NOT_FOUND", str(exc)) from exc
+    except ValueError as exc:
+        raise semantic_error(422, "GOLD_SCORE_ERROR", str(exc)) from exc
+
+
+@router.get("/qa/gold/eval-runs")
+async def list_gold_eval_runs(
+    export_id: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    """List persisted golden evaluation runs from `sf_eval_runs` (`NX-03`)."""
+    items = await _gold_csv_svc().list_eval_runs(export_id=export_id, limit=limit)
+    return {"items": items, "total": len(items)}
 
 
 def _mnkg_svc() -> MnkgService:

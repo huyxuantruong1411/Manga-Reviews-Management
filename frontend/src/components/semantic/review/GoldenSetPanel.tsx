@@ -17,6 +17,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GoldCsvImportCard } from "./GoldCsvImportCard";
 import { GoldenSetEvalCard } from "./GoldenSetEvalCard";
 
 export const GoldenSetPanel: React.FC = () => {
@@ -504,6 +505,8 @@ export const GoldenSetPanel: React.FC = () => {
 					</CardContent>
 				</Card>
 			</div>
+
+			<GoldCsvImportCard />
 
 			<GoldenSetEvalCard
 				l1Count={l1Count}

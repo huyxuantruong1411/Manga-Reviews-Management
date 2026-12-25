@@ -17,8 +17,8 @@ class ConsistencyScriptTests(unittest.TestCase):
         self.assertEqual(stats["stages"], 41)
         self.assertEqual(stats["runners"], 41)
         self.assertGreaterEqual(stats["models"], 8)
-        self.assertGreaterEqual(stats["routes"], 19)
-        self.assertEqual(stats["collections"], 22)
+        self.assertGreaterEqual(stats["routes"], 22)
+        self.assertEqual(stats["collections"], 23)
         self.assertEqual(main([]), 0)
 
     def test_consistency_checks_detect_cycle_mismatch_dup_index_and_public_vlm(self) -> None:
