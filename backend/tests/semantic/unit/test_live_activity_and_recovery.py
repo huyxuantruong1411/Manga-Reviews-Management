@@ -183,7 +183,9 @@ class _FakeDb:
             "sf_page_sets",
             "sf_page_set_items",
             "sf_jobs",
+            "sf_job_pages",
             "sf_job_chunks",
+            "sf_stage_runs",
             "sf_ops_tasks",
         ):
             self.cols[cname] = _FakeCollection(cname)
@@ -557,3 +559,268 @@ def test_activity_and_recover_router_endpoints() -> None:
         assert rec_res.status_code == 200
         assert rec_res.json()["state"] == "queued"
         mock_pipe_svc.recover_pipeline.assert_awaited_once_with("pipe-1", restart=True)
+
+
+@pytest.mark.anyio
+async def test_worker_startup_recover_stuck_chunks_cleans_orphaned_jobs_and_inflight_stage_runs() -> None:
+    db = _FakeDb()
+    redis = _FakeRedis()
+    dead_job_arq = "deadsemanticjob123"
+    redis.kv[f"arq:in-progress:{dead_job_arq}"] = b"1"
+    redis.kv[f"arq:job:{dead_job_arq}"] = pickle.dumps({"f": "run_semantic_job", "a": ("job-standalone-dead",)})
+    redis.zsets["arq:semantic"] = {dead_job_arq.encode(): 100.0}
+
+    old_ts = datetime.now(timezone.utc) - timedelta(minutes=10)
+    fresh_ts = datetime.now(timezone.utc)
+    past_lease = datetime.now(timezone.utc) - timedelta(minutes=5)
+    future_lease = datetime.now(timezone.utc) + timedelta(minutes=5)
+
+    # (a) Orphaned pipeline with active child job
+    await db["sf_pipeline_runs"].insert_one(
+        {
+            "pipeline_id": "pipe-dead-j",
+            "state": "running",
+            "worker_pid": 99999999,
+            "heartbeat_at": old_ts,
+            "updated_at": old_ts,
+            "refs": {"job_ids": ["job-child-dead"], "active_job_id": "job-child-dead"},
+            "phases": {"extract": {"state": "running", "progress_pct": 10}},
+            "logs": [],
+            "log_seq": 0,
+        }
+    )
+    await db["sf_jobs"].insert_one(
+        {
+            "job_id": "job-child-dead",
+            "name": "Child Dead Job",
+            "state": "running",
+            "active_stage": "bun.layout",
+            "active_page_uid": "p-1",
+            "heartbeat_at": old_ts,
+            "started_at": old_ts,
+        }
+    )
+    # (b) Standalone stalled running job
+    await db["sf_jobs"].insert_one(
+        {
+            "job_id": "job-standalone-dead",
+            "name": "Standalone Dead Job",
+            "state": "running",
+            "worker_pid": 99999999,
+            "active_stage": "txt.ocr",
+            "active_page_uid": "p-2",
+            "heartbeat_at": old_ts,
+            "started_at": old_ts,
+        }
+    )
+    # (c) Alive running job
+    await db["sf_jobs"].insert_one(
+        {
+            "job_id": "job-alive",
+            "name": "Alive Job",
+            "state": "running",
+            "worker_pid": os.getpid(),
+            "active_stage": "bun.layout",
+            "active_page_uid": "p-3",
+            "heartbeat_at": fresh_ts,
+            "started_at": fresh_ts,
+        }
+    )
+    # (d) Expired IN_FLIGHT stage run for dead job + active IN_FLIGHT for alive job
+    await db["sf_stage_runs"].insert_one(
+        {
+            "job_id": "job-standalone-dead",
+            "stage_key": "txt.ocr",
+            "unit_id": "p-2",
+            "state": "IN_FLIGHT",
+            "lease_until": past_lease,
+            "updated_at": old_ts,
+        }
+    )
+    await db["sf_stage_runs"].insert_one(
+        {
+            "job_id": "job-alive",
+            "stage_key": "bun.layout",
+            "unit_id": "p-3",
+            "state": "IN_FLIGHT",
+            "lease_until": future_lease,
+            "updated_at": fresh_ts,
+        }
+    )
+
+    rep = await recover_stuck_chunks(db=db, staged_ttl_min=60, redis_client=redis)
+    assert rep["recovered_jobs"] == 2
+    assert rep["recovered_stage_runs"] >= 1
+    assert f"arq:in-progress:{dead_job_arq}" not in redis.kv
+
+    for dead_jid in ("job-child-dead", "job-standalone-dead"):
+        jdoc = await db["sf_jobs"].find_one({"job_id": dead_jid})
+        assert jdoc is not None
+        assert jdoc["state"] == "failed"
+        assert jdoc.get("active_stage") is None
+        assert jdoc.get("worker_pid") is None
+        assert jdoc.get("finished_at") is not None
+
+    pipe_after = await db["sf_pipeline_runs"].find_one({"pipeline_id": "pipe-dead-j"})
+    assert pipe_after is not None
+    assert pipe_after["refs"].get("active_job_id") is None
+
+    alive_after = await db["sf_jobs"].find_one({"job_id": "job-alive"})
+    assert alive_after is not None and alive_after["state"] == "running"
+
+    dead_sr = await db["sf_stage_runs"].find_one({"job_id": "job-standalone-dead", "unit_id": "p-2"})
+    assert dead_sr is not None and dead_sr["state"] == "RETRYABLE_FAILED"
+    alive_sr = await db["sf_stage_runs"].find_one({"job_id": "job-alive", "unit_id": "p-3"})
+    assert alive_sr is not None and alive_sr["state"] == "IN_FLIGHT"
+
+
+@pytest.mark.anyio
+async def test_executor_cancel_job_force_cancels_stalled_running_job_and_keeps_cooperative_for_live() -> None:
+    from backend.services.semantic.orchestrator.executor import SemanticJobExecutor
+
+    db = _FakeDb()
+    old_ts = datetime.now(timezone.utc) - timedelta(minutes=10)
+    fresh_ts = datetime.now(timezone.utc)
+
+    await db["sf_jobs"].insert_one(
+        {
+            "job_id": "job-stalled",
+            "state": "running",
+            "worker_pid": 99999999,
+            "active_stage": "bun.layout",
+            "active_page_uid": "p-1",
+            "heartbeat_at": old_ts,
+            "started_at": old_ts,
+        }
+    )
+    await db["sf_job_chunks"].insert_one(
+        {"job_id": "job-stalled", "chunk_id": "c-1", "state": "running", "worker_id": "w-dead"}
+    )
+    await db["sf_stage_runs"].insert_one(
+        {"job_id": "job-stalled", "stage_key": "bun.layout", "unit_id": "p-1", "state": "IN_FLIGHT"}
+    )
+
+    await db["sf_jobs"].insert_one(
+        {
+            "job_id": "job-live",
+            "state": "running",
+            "worker_pid": os.getpid(),
+            "active_stage": "bun.layout",
+            "active_page_uid": "p-2",
+            "heartbeat_at": fresh_ts,
+            "started_at": fresh_ts,
+        }
+    )
+
+    executor = SemanticJobExecutor(db=db, minio_svc=_FakeMinio({}))
+    res_stalled = await executor.cancel_job("job-stalled")
+    assert res_stalled["state"] == "cancelled"
+    assert res_stalled.get("finished_at") is not None
+    assert res_stalled.get("active_stage") is None
+    assert res_stalled.get("worker_pid") is None
+    chk = await db["sf_job_chunks"].find_one({"chunk_id": "c-1"})
+    assert chk is not None and chk["state"] == "cancelled"
+    sr = await db["sf_stage_runs"].find_one({"job_id": "job-stalled"})
+    assert sr is not None and sr["state"] == "FAILED"
+
+    # Live healthy running job stays cooperative unless force=True
+    res_live = await executor.cancel_job("job-live")
+    assert res_live["state"] == "running"
+    assert res_live["cancel_requested"] is True
+
+    res_live_forced = await executor.cancel_job("job-live", force=True)
+    assert res_live_forced["state"] == "cancelled"
+
+
+@pytest.mark.anyio
+async def test_executor_retry_recovers_stalled_job_and_blocks_live_running_job() -> None:
+    from backend.services.semantic.orchestrator.executor import JobStateError, SemanticJobExecutor
+
+    db = _FakeDb()
+    old_ts = datetime.now(timezone.utc) - timedelta(minutes=10)
+    fresh_ts = datetime.now(timezone.utc)
+
+    await db["sf_jobs"].insert_one(
+        {
+            "job_id": "job-retry-stalled",
+            "state": "running",
+            "worker_pid": 99999999,
+            "active_stage": "bun.layout",
+            "active_page_uid": "p-1",
+            "error": "previous crash",
+            "heartbeat_at": old_ts,
+            "started_at": old_ts,
+        }
+    )
+    await db["sf_job_chunks"].insert_one(
+        {"job_id": "job-retry-stalled", "chunk_id": "c-r1", "state": "running", "worker_id": "w-dead"}
+    )
+    await db["sf_stage_runs"].insert_one(
+        {"job_id": "job-retry-stalled", "stage_key": "bun.layout", "unit_id": "p-1", "state": "IN_FLIGHT"}
+    )
+    await db["sf_jobs"].insert_one(
+        {
+            "job_id": "job-retry-live",
+            "state": "running",
+            "worker_pid": os.getpid(),
+            "heartbeat_at": fresh_ts,
+            "started_at": fresh_ts,
+        }
+    )
+
+    executor = SemanticJobExecutor(db=db, minio_svc=_FakeMinio({}))
+    with pytest.raises(JobStateError):
+        await executor.retry_failed_units("job-retry-live")
+
+    retried = await executor.retry_failed_units("job-retry-stalled")
+    assert retried["state"] == "queued"
+    assert retried.get("worker_pid") is None
+    assert retried.get("active_stage") is None
+    assert retried.get("error") is None
+    chk = await db["sf_job_chunks"].find_one({"chunk_id": "c-r1"})
+    assert chk is not None and chk["state"] == "queued"
+    sr = await db["sf_stage_runs"].find_one({"job_id": "job-retry-stalled"})
+    assert sr is not None and sr["state"] == "PENDING"
+
+
+@pytest.mark.anyio
+async def test_activity_service_annotates_stalled_active_jobs() -> None:
+    from backend.services.semantic.activity_service import SemanticActivityService
+
+    db = _FakeDb()
+    old_ts = datetime.now(timezone.utc) - timedelta(minutes=8)
+    fresh_ts = datetime.now(timezone.utc)
+
+    await db["sf_jobs"].insert_one(
+        {
+            "job_id": "job-act-stale",
+            "name": "Stale Job",
+            "state": "running",
+            "heartbeat_at": old_ts,
+            "started_at": old_ts,
+            "created_at": old_ts,
+        }
+    )
+    await db["sf_jobs"].insert_one(
+        {
+            "job_id": "job-act-live",
+            "name": "Live Job",
+            "state": "running",
+            "worker_pid": os.getpid(),
+            "heartbeat_at": fresh_ts,
+            "started_at": fresh_ts,
+            "created_at": fresh_ts,
+        }
+    )
+
+    fake_wm = SimpleNamespace(get_status=AsyncMock(return_value={"running": True, "effective_running": True}))
+    svc = SemanticActivityService(db=db, sem_settings=SemanticSettings(enabled=True), worker_manager=fake_wm)
+    snap = await svc.get_snapshot(event_limit=10)
+    by_id = {j["job_id"]: j for j in snap["active_jobs"]}
+    assert by_id["job-act-stale"]["is_stalled"] is True
+    assert by_id["job-act-stale"]["stall_reason"]
+    assert by_id["job-act-stale"]["seconds_since_heartbeat"] >= 180
+    assert by_id["job-act-stale"]["heartbeat_at"].endswith("+00:00") or by_id["job-act-stale"]["heartbeat_at"].endswith(
+        "Z"
+    )
+    assert by_id["job-act-live"]["is_stalled"] is False

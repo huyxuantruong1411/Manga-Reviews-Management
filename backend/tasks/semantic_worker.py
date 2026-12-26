@@ -20,6 +20,10 @@ from backend.database.connection import close_mongo_connection, connect_to_mongo
 from backend.services.minio_service import minio_service
 from backend.services.semantic.config import SemanticSettings, get_semantic_settings
 from backend.services.semantic.orchestrator.executor import SemanticJobExecutor
+from backend.services.semantic.orchestrator.liveness import (
+    annotate_job_stall,
+    clear_orphan_arq_locks,
+)
 from backend.services.semantic.orchestrator.pipeline_service import (
     STALE_HEARTBEAT_SECONDS,
     SemanticPipelineService,
@@ -95,12 +99,18 @@ async def recover_stuck_chunks(
 
     recovered_pipelines = 0
     recovered_curations = 0
+    recovered_jobs = 0
+    recovered_stage_runs = 0
     cleared_redis_locks = 0
     recovered_curation_ids: set[str] = set()
     alive_curation_ids: set[str] = set()
+    recovered_job_ids: set[str] = set()
+    alive_job_ids: set[str] = set()
 
     pipe_col = get_collection(db, "sf_pipeline_runs")
     cur_col = get_collection(db, "sf_curation_runs")
+    jobs_col = get_collection(db, "sf_jobs")
+    runs_col = get_collection(db, "sf_stage_runs")
 
     if pipe_col is not None:
         running_pipes = await pipe_col.find({"state": "running"}).to_list(length=500)
@@ -108,7 +118,11 @@ async def recover_stuck_chunks(
             pid_val = pdoc.get("worker_pid")
             hb_dt = _parse_utc(pdoc.get("heartbeat_at") or pdoc.get("updated_at") or pdoc.get("started_at"))
             stale_hb = hb_dt is None or (now - hb_dt) >= timedelta(seconds=STALE_HEARTBEAT_SECONDS)
-            cur_id = (pdoc.get("refs") or {}).get("curation_run_id")
+            refs = pdoc.get("refs") or {}
+            cur_id = refs.get("curation_run_id")
+            child_jids = {str(j) for j in (refs.get("job_ids") or []) if j}
+            if refs.get("active_job_id"):
+                child_jids.add(str(refs["active_job_id"]))
 
             # A running pipeline is orphaned when its recorded worker PID is missing/dead
             # (or different dead PID after restart) OR its heartbeat is stale.
@@ -118,10 +132,11 @@ async def recover_stuck_chunks(
             if not pid_dead and not stale_hb:
                 if cur_id:
                     alive_curation_ids.add(str(cur_id))
+                alive_job_ids.update(child_jids)
                 continue
 
             pipe_id = str(pdoc.get("pipeline_id") or "")
-            arq_jid = (pdoc.get("refs") or {}).get("arq_job_id")
+            arq_jid = refs.get("arq_job_id")
             cleared_redis_locks += await SemanticPipelineService.clear_orphan_redis_locks(
                 pipe_id,
                 str(arq_jid) if arq_jid else None,
@@ -137,6 +152,9 @@ async def recover_stuck_chunks(
                         "finished_at": now,
                         "message": "Worker khởi động lại giữa chừng.",
                     }
+
+            updated_refs = dict(refs)
+            updated_refs["active_job_id"] = None
 
             logs = list(pdoc.get("logs") or [])
             seq = int(pdoc.get("log_seq") or 0) + 1
@@ -155,6 +173,7 @@ async def recover_stuck_chunks(
                     "$set": {
                         "state": "failed",
                         "phases": phases,
+                        "refs": updated_refs,
                         "worker_pid": None,
                         "error": "Tiến trình bị gián đoạn do Worker khởi động lại — bấm 'Khôi phục & Chạy lại' để tiếp tục.",
                         "finished_at": now,
@@ -166,6 +185,34 @@ async def recover_stuck_chunks(
                 },
             )
             recovered_pipelines += 1
+
+            if jobs_col is not None and child_jids:
+                for cjid in child_jids:
+                    j_res = await jobs_col.update_one(
+                        {"job_id": cjid, "state": {"$in": ["queued", "running"]}},
+                        {
+                            "$set": {
+                                "state": "failed",
+                                "worker_pid": None,
+                                "active_stage": None,
+                                "active_page_uid": None,
+                                "error": "Tiến trình bị gián đoạn do Worker khởi động lại — bấm 'Khôi phục & Chạy lại' để tiếp tục.",
+                                "finished_at": now,
+                                "heartbeat_at": now,
+                            }
+                        },
+                    )
+                    if int(getattr(j_res, "modified_count", 0)) > 0:
+                        recovered_jobs += 1
+                        recovered_job_ids.add(cjid)
+                        if chunks_col is not None:
+                            await chunks_col.update_many(
+                                {"job_id": cjid, "state": "running"},
+                                {"$set": {"state": "queued", "worker_id": None, "lease_until": None}},
+                            )
+                        cleared_redis_locks += await clear_orphan_arq_locks(
+                            "run_semantic_job", cjid, redis_client=redis_client
+                        )
 
             if cur_id and cur_col is not None:
                 c_res = await cur_col.update_one(
@@ -183,6 +230,82 @@ async def recover_stuck_chunks(
                 )
                 recovered_curation_ids.add(str(cur_id))
                 recovered_curations += int(getattr(c_res, "modified_count", 0))
+
+    # Dedicated sweep for standalone or already-unlinked orphaned `sf_jobs`
+    if jobs_col is not None:
+        running_jobs = await jobs_col.find({"state": {"$in": ["running", "queued"]}}).to_list(length=500)
+        for jdoc in running_jobs:
+            jid = str(jdoc.get("job_id") or "")
+            if not jid or jid in recovered_job_ids or jid in alive_job_ids:
+                continue
+            j_state = str(jdoc.get("state") or "")
+            j_pid = jdoc.get("worker_pid")
+            j_hb = _parse_utc(jdoc.get("heartbeat_at") or jdoc.get("updated_at") or jdoc.get("started_at"))
+            stale_j_hb = j_hb is None or (now - j_hb) >= timedelta(seconds=STALE_HEARTBEAT_SECONDS)
+            stalled = bool(annotate_job_stall(dict(jdoc), now=now).get("is_stalled"))
+            pid_mismatch_stale = j_state == "running" and j_pid != os.getpid() and stale_j_hb
+
+            parent_terminal = False
+            if pipe_col is not None:
+                parent_doc = await pipe_col.find_one({"refs.job_ids": jid})
+                if isinstance(parent_doc, dict) and str(parent_doc.get("state") or "") in {
+                    "failed",
+                    "cancelled",
+                    "completed",
+                }:
+                    parent_terminal = True
+
+            if not (stalled or pid_mismatch_stale or parent_terminal):
+                continue
+
+            j_res = await jobs_col.update_one(
+                {"job_id": jid, "state": {"$in": ["queued", "running"]}},
+                {
+                    "$set": {
+                        "state": "failed",
+                        "worker_pid": None,
+                        "active_stage": None,
+                        "active_page_uid": None,
+                        "error": "Tiến trình bị gián đoạn do Worker khởi động lại — bấm 'Khôi phục & Chạy lại' để tiếp tục.",
+                        "finished_at": now,
+                        "heartbeat_at": now,
+                    }
+                },
+            )
+            if int(getattr(j_res, "modified_count", 0)) > 0:
+                recovered_jobs += 1
+                recovered_job_ids.add(jid)
+                if chunks_col is not None:
+                    await chunks_col.update_many(
+                        {"job_id": jid, "state": "running"},
+                        {"$set": {"state": "queued", "worker_id": None, "lease_until": None}},
+                    )
+                cleared_redis_locks += await clear_orphan_arq_locks("run_semantic_job", jid, redis_client=redis_client)
+
+    # Clean expired or orphaned IN_FLIGHT `sf_stage_runs`
+    if runs_col is not None:
+        in_flight_runs = await runs_col.find({"state": "IN_FLIGHT"}).to_list(length=1000)
+        for sr in in_flight_runs:
+            sr_jid = str(sr.get("job_id") or "")
+            lease_dt = _parse_utc(sr.get("lease_until"))
+            lease_expired = lease_dt is not None and lease_dt < now
+            if sr_jid in recovered_job_ids or lease_expired:
+                filt = (
+                    {"_id": sr["_id"]}
+                    if sr.get("_id") is not None
+                    else {"job_id": sr_jid, "unit_id": sr.get("unit_id"), "stage_key": sr.get("stage_key")}
+                )
+                sr_res = await runs_col.update_one(
+                    filt,
+                    {
+                        "$set": {
+                            "state": "RETRYABLE_FAILED",
+                            "error": "Worker restarted mid-stage",
+                            "updated_at": now,
+                        }
+                    },
+                )
+                recovered_stage_runs += int(getattr(sr_res, "modified_count", 0))
 
     if cur_col is not None:
         running_curs = await cur_col.find({"state": {"$in": ["queued", "running"]}}).to_list(length=500)
@@ -221,10 +344,12 @@ async def recover_stuck_chunks(
         ctx["warm_reaper_task"] = asyncio.create_task(_warm_reaper_loop(interval_s=10.0))
 
     logger.info(
-        "Semantic worker started; recovered %d chunks, %d pipelines, %d curations, %d ops, cleared %d Redis locks, rejected %d staged.",
+        "Semantic worker started; recovered %d chunks, %d pipelines, %d curations, %d jobs, %d stage_runs, %d ops, cleared %d Redis locks, rejected %d staged.",
         recovered,
         recovered_pipelines,
         recovered_curations,
+        recovered_jobs,
+        recovered_stage_runs,
         recovered_ops,
         cleared_redis_locks,
         expired_staged,
@@ -234,6 +359,8 @@ async def recover_stuck_chunks(
         "expired_staged": expired_staged,
         "recovered_pipelines": recovered_pipelines,
         "recovered_curations": recovered_curations,
+        "recovered_jobs": recovered_jobs,
+        "recovered_stage_runs": recovered_stage_runs,
         "recovered_ops": recovered_ops,
         "cleared_redis_locks": cleared_redis_locks,
     }

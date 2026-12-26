@@ -544,6 +544,13 @@ export interface SemanticJobDTO {
 	created_at?: string;
 	started_at?: string | null;
 	finished_at?: string | null;
+	worker_pid?: number | null;
+	heartbeat_at?: string | null;
+	active_stage?: string | null;
+	active_page_uid?: string | null;
+	is_stalled?: boolean;
+	stall_reason?: string | null;
+	seconds_since_heartbeat?: number | null;
 }
 
 export interface SemanticJobEvent {

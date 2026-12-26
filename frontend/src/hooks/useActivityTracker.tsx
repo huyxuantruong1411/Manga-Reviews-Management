@@ -373,6 +373,8 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 		const jobs = snapshot?.active_jobs ?? [];
 		const ops = snapshot?.active_ops ?? [];
 		const stalledPipelines = pipelines.filter((p) => p.is_stalled);
+		const stalledJobs = jobs.filter((j) => j.is_stalled);
+		const totalStalled = stalledPipelines.length + stalledJobs.length;
 		const pendingActionsCount = actions.filter(
 			(a) => a.status === "pending",
 		).length;
@@ -383,20 +385,37 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 			ops.length +
 			pendingActionsCount;
 
-		if (stalledPipelines.length > 0) {
-			const first = stalledPipelines[0];
+		if (totalStalled > 0) {
+			if (stalledPipelines.length > 0) {
+				const first = stalledPipelines[0];
+				const age = formatHeartbeatAge(
+					first.seconds_since_heartbeat,
+					first.heartbeat_at,
+				);
+				return {
+					mode: "stalled",
+					activeCount,
+					stalledCount: totalStalled,
+					pendingActionsCount,
+					headline: `Treo (${age}): ${first.name}`,
+					subline:
+						first.stall_reason ?? "Bấm để mở Console và giải phóng khóa Redis.",
+				};
+			}
+			const firstJob = stalledJobs[0];
 			const age = formatHeartbeatAge(
-				first.seconds_since_heartbeat,
-				first.heartbeat_at,
+				firstJob.seconds_since_heartbeat,
+				firstJob.heartbeat_at,
 			);
 			return {
 				mode: "stalled",
 				activeCount,
-				stalledCount: stalledPipelines.length,
+				stalledCount: totalStalled,
 				pendingActionsCount,
-				headline: `Treo (${age}): ${first.name}`,
+				headline: `Treo (${age}): ${firstJob.name || firstJob.job_id}`,
 				subline:
-					first.stall_reason ?? "Bấm để mở Console và giải phóng khóa Redis.",
+					firstJob.stall_reason ??
+					"Bấm để mở Console để khôi phục hoặc hủy job.",
 			};
 		}
 

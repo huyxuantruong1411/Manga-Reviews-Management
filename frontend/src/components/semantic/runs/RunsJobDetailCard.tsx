@@ -1,10 +1,18 @@
-import { AlertCircle, Pause, Play, RotateCcw, XCircle } from "lucide-react";
+import {
+	AlertCircle,
+	AlertTriangle,
+	Pause,
+	Play,
+	RotateCcw,
+	XCircle,
+} from "lucide-react";
 import type React from "react";
 import { ModeBadge } from "@/components/semantic/ModeBadge";
 import { SemanticProgressBar } from "@/components/semantic/SemanticProgressBar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatHeartbeatAge } from "@/hooks/useActivityTracker";
 import type {
 	JobState,
 	SemanticJobDTO,
@@ -57,6 +65,15 @@ export const RunsJobDetailCard: React.FC<RunsJobDetailCardProps> = ({
 								{activeJob.name || activeJob.job_id}
 							</CardTitle>
 							{renderJobStateBadge(activeJob.state)}
+							{activeJob.is_stalled && (
+								<Badge
+									variant="outline"
+									className="gap-1 border-warning-border bg-warning-subtle text-warning-foreground"
+								>
+									<AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+									<span>Đang treo</span>
+								</Badge>
+							)}
 							{!isTerminalJob && (
 								<Badge variant="outline" className="gap-1">
 									<span>
@@ -112,7 +129,8 @@ export const RunsJobDetailCard: React.FC<RunsJobDetailCardProps> = ({
 							</Button>
 						)}
 						{(activeJob.state === "failed" ||
-							activeJob.state === "partial") && (
+							activeJob.state === "partial" ||
+							Boolean(activeJob.is_stalled)) && (
 							<Button
 								type="button"
 								size="sm"
@@ -121,7 +139,7 @@ export const RunsJobDetailCard: React.FC<RunsJobDetailCardProps> = ({
 								onClick={() => onControl("retry")}
 							>
 								<RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-								Thử lại lỗi
+								{activeJob.is_stalled ? "Khôi phục & Chạy lại" : "Thử lại lỗi"}
 							</Button>
 						)}
 					</div>
@@ -129,6 +147,30 @@ export const RunsJobDetailCard: React.FC<RunsJobDetailCardProps> = ({
 			</CardHeader>
 
 			<CardContent className="space-y-4">
+				{activeJob.is_stalled && (
+					<div
+						role="alert"
+						data-testid="job-stalled-banner"
+						className="rounded-lg border border-warning-border bg-warning-subtle p-3 text-xs text-warning-foreground space-y-1"
+					>
+						<div className="flex flex-wrap items-center gap-2 font-semibold">
+							<AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+							<span>Job có dấu hiệu bị treo / Worker ngừng phản hồi</span>
+						</div>
+						{activeJob.stall_reason && <p>{activeJob.stall_reason}</p>}
+						{(activeJob.seconds_since_heartbeat != null ||
+							activeJob.heartbeat_at) && (
+							<p className="font-mono">
+								Nhịp tim cuối:{" "}
+								{formatHeartbeatAge(
+									activeJob.seconds_since_heartbeat,
+									activeJob.heartbeat_at,
+								)}
+							</p>
+						)}
+					</div>
+				)}
+
 				{!isTerminalJob && sseFallback && (
 					<div
 						className="rounded-lg border border-warning-border bg-warning-subtle p-2.5 text-xs text-foreground"

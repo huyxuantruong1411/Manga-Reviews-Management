@@ -763,6 +763,8 @@ async def retry_semantic_job(job_id: str) -> dict[str, Any]:
         doc.pop("_id", None)
     except JobNotFoundError as exc:
         raise semantic_error(404, "JOB_NOT_FOUND", f"Không tìm thấy job '{job_id}'.") from exc
+    except JobStateError as exc:
+        raise semantic_error(409, "INVALID_JOB_STATE", str(exc)) from exc
     arq_id = await enqueue_semantic_task("run_semantic_job", job_id)
     if arq_id is None:
         raise semantic_error(503, "REDIS_UNAVAILABLE", "Hàng đợi Redis không khả dụng để chạy lại job.")

@@ -89,6 +89,7 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 	const [autoScroll, setAutoScroll] = useState(true);
 	const [copied, setCopied] = useState(false);
 	const [recoveringId, setRecoveringId] = useState<string | null>(null);
+	const [jobActingId, setJobActingId] = useState<string | null>(null);
 	const [workerActing, setWorkerActing] = useState(false);
 	const logBottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -100,6 +101,28 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 			window.dispatchEvent(new CustomEvent("semantic:pipelines-changed"));
 		} finally {
 			setRecoveringId(null);
+		}
+	};
+
+	const handleRecoverJob = async (jobId: string) => {
+		setJobActingId(jobId);
+		try {
+			await semanticApi.retryJob(jobId);
+			await refreshSnapshot();
+			window.dispatchEvent(new CustomEvent("semantic:pipelines-changed"));
+		} finally {
+			setJobActingId(null);
+		}
+	};
+
+	const handleCancelJob = async (jobId: string) => {
+		setJobActingId(jobId);
+		try {
+			await semanticApi.cancelJob(jobId);
+			await refreshSnapshot();
+			window.dispatchEvent(new CustomEvent("semantic:pipelines-changed"));
+		} finally {
+			setJobActingId(null);
 		}
 	};
 
@@ -583,24 +606,77 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 										(j.progress?.done ?? 0) + (j.progress?.reused ?? 0);
 									const total = Math.max(1, j.totals?.units_total ?? 1);
 									const pct = Math.min(100, Math.round((done / total) * 100));
+									const busy = jobActingId === j.job_id;
 									return (
 										<div
 											key={j.job_id}
-											className="rounded-xl border border-border bg-background/70 p-3 space-y-2"
+											className={`rounded-xl border p-3 space-y-2 ${
+												j.is_stalled
+													? "border-warning-border bg-warning-subtle"
+													: "border-border bg-background/70"
+											}`}
 										>
 											<div className="flex flex-wrap items-center justify-between gap-2">
-												<span className="font-semibold">
-													{j.name || j.job_id}
-												</span>
-												<Badge variant="outline">
-													{j.state} · {done}/{total} đơn vị ({pct}%)
-												</Badge>
+												<div className="flex flex-wrap items-center gap-2 min-w-0">
+													<span className="font-semibold truncate">
+														{j.name || j.job_id}
+													</span>
+													<Badge variant="outline">
+														{j.state} · {done}/{total} đơn vị ({pct}%)
+													</Badge>
+													{j.is_stalled && (
+														<Badge
+															variant="outline"
+															className="border-warning-border bg-warning-subtle text-warning-foreground gap-1"
+														>
+															<AlertTriangle
+																className="h-3 w-3"
+																aria-hidden="true"
+															/>
+															Đang treo
+														</Badge>
+													)}
+												</div>
+												<div className="flex flex-wrap items-center gap-1.5">
+													{j.is_stalled && (
+														<Button
+															type="button"
+															size="sm"
+															disabled={busy}
+															onClick={() => void handleRecoverJob(j.job_id)}
+														>
+															<RotateCcw
+																className="mr-1.5 h-3.5 w-3.5"
+																aria-hidden="true"
+															/>
+															Khôi phục &amp; Chạy lại
+														</Button>
+													)}
+													<Button
+														type="button"
+														size="sm"
+														variant="outline"
+														disabled={busy}
+														onClick={() => void handleCancelJob(j.job_id)}
+													>
+														<XCircle
+															className="mr-1.5 h-3.5 w-3.5"
+															aria-hidden="true"
+														/>
+														Hủy job
+													</Button>
+												</div>
 											</div>
+											{j.stall_reason && (
+												<p className="text-xs font-medium text-warning-foreground">
+													{j.stall_reason}
+												</p>
+											)}
 											<Progress
 												value={pct}
 												aria-label={`Tiến độ ${j.job_id}`}
 											/>
-											<div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+											<div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
 												<span>
 													Stage hiện tại:{" "}
 													<strong className="font-mono text-foreground">
@@ -612,6 +688,18 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 														Trang:{" "}
 														<strong className="font-mono text-foreground">
 															{j.active_page_uid}
+														</strong>
+													</span>
+												)}
+												{(j.seconds_since_heartbeat != null ||
+													j.heartbeat_at) && (
+													<span>
+														Nhịp tim:{" "}
+														<strong className="font-mono text-foreground">
+															{formatHeartbeatAge(
+																j.seconds_since_heartbeat,
+																j.heartbeat_at,
+															)}
 														</strong>
 													</span>
 												)}

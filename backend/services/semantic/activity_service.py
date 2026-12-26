@@ -8,6 +8,7 @@ from backend.config import settings
 from backend.services.semantic.config import SemanticSettings
 from backend.services.semantic.ops_service import semantic_ops_runner
 from backend.services.semantic.orchestrator.events import get_event_broker
+from backend.services.semantic.orchestrator.liveness import annotate_curation_stall, annotate_job_stall
 from backend.services.semantic.orchestrator.pipeline_service import (
     SemanticPipelineService,
     _clean_doc,
@@ -63,7 +64,7 @@ class SemanticActivityService:
                 hb_dt = _parse_utc(cdoc.get("heartbeat_at") or cdoc.get("started_at"))
                 if hb_dt is not None:
                     cleaned["heartbeat_at"] = hb_dt.isoformat()
-                active_curations.append(cleaned)
+                active_curations.append(annotate_curation_stall(cleaned))
 
         active_jobs: list[dict[str, Any]] = []
         jobs_col = get_collection(self.db, "sf_jobs")
@@ -75,7 +76,11 @@ class SemanticActivityService:
                 .to_list(length=10)
             )
             for jdoc in jdocs:
-                active_jobs.append(_clean_doc(jdoc))
+                cleaned = _clean_doc(jdoc)
+                hb_dt = _parse_utc(jdoc.get("heartbeat_at") or jdoc.get("started_at") or jdoc.get("created_at"))
+                if hb_dt is not None and cleaned.get("heartbeat_at"):
+                    cleaned["heartbeat_at"] = hb_dt.isoformat()
+                active_jobs.append(annotate_job_stall(cleaned))
 
         ops_tasks = [t for t in semantic_ops_runner.list_tasks(limit=20) if t.get("state") in {"queued", "running"}]
         events = await get_event_broker().get_recent_activity(limit=event_limit)

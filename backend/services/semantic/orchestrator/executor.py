@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import logging
+import os
 import statistics
 import time
 from datetime import datetime, timedelta, timezone
@@ -17,6 +18,7 @@ from pymongo.errors import DuplicateKeyError
 from backend.services.semantic.config import SemanticSettings, get_semantic_settings
 from backend.services.semantic.orchestrator.events import SemanticEventBroker, get_event_broker
 from backend.services.semantic.orchestrator.gpu_lock import GpuBusyError
+from backend.services.semantic.orchestrator.liveness import annotate_job_stall
 from backend.services.semantic.qa.contract import build_provenance_facet, validate_quality_contract
 from backend.services.semantic.qa.escalation import run_qa_escalation
 from backend.services.semantic.qa.gate import evaluate_qa_gate
@@ -1019,7 +1021,15 @@ class SemanticJobExecutor:
         now = datetime.now(timezone.utc)
         await jobs_col.update_one(
             {"job_id": job_id},
-            {"$set": {"state": "running", "started_at": job_doc.get("started_at") or now}},
+            {
+                "$set": {
+                    "state": "running",
+                    "started_at": job_doc.get("started_at") or now,
+                    "worker_pid": os.getpid(),
+                    "heartbeat_at": now,
+                    "error": None,
+                }
+            },
         )
         await self.events.emit(job_id, "job_state", state="running")
 
@@ -1278,7 +1288,12 @@ class SemanticJobExecutor:
         else:
             next_state = "completed"
 
-        finish_fields: dict[str, Any] = {"state": next_state, "active_stage": None, "active_page_uid": None}
+        finish_fields: dict[str, Any] = {
+            "state": next_state,
+            "active_stage": None,
+            "active_page_uid": None,
+            "worker_pid": None,
+        }
         if next_state in {"completed", "partial", "failed", "cancelled"}:
             finish_fields["finished_at"] = datetime.now(timezone.utc)
 
@@ -1313,27 +1328,59 @@ class SemanticJobExecutor:
         await self.events.emit(job_id, "job_state", state="queued")
         return await jobs_col.find_one({"job_id": job_id}) or doc
 
-    async def cancel_job(self, job_id: str) -> dict[str, Any]:
+    async def cancel_job(self, job_id: str, *, force: bool = False) -> dict[str, Any]:
         jobs_col = get_collection(self.db, "sf_jobs")
         chunks_col = get_collection(self.db, "sf_job_chunks")
+        runs_col = get_collection(self.db, "sf_stage_runs")
         if jobs_col is None:
             raise JobNotFoundError(job_id)
         doc = await jobs_col.find_one({"job_id": job_id})
         if doc is None:
             raise JobNotFoundError(job_id)
+
+        now = datetime.now(timezone.utc)
+        stalled = bool(annotate_job_stall(dict(doc), now=now).get("is_stalled"))
+        immediate = force or doc.get("state") in {"queued", "paused"} or stalled
+
+        if immediate:
+            if chunks_col is not None:
+                await chunks_col.update_many(
+                    {"job_id": job_id, "state": {"$in": ["queued", "running"]}},
+                    {"$set": {"state": "cancelled", "worker_id": None, "lease_until": None, "finished_at": now}},
+                )
+            if runs_col is not None:
+                await runs_col.update_many(
+                    {"job_id": job_id, "state": "IN_FLIGHT"},
+                    {"$set": {"state": "FAILED", "error": "Job cancelled", "updated_at": now}},
+                )
+            await jobs_col.update_one(
+                {"job_id": job_id},
+                {
+                    "$set": {
+                        "cancel_requested": True,
+                        "state": "cancelled",
+                        "active_stage": None,
+                        "active_page_uid": None,
+                        "worker_pid": None,
+                        "finished_at": now,
+                    }
+                },
+            )
+            await self.events.emit(job_id, "job_state", state="cancelled")
+            return await jobs_col.find_one({"job_id": job_id}) or doc
+
         if chunks_col is not None:
             await chunks_col.update_many(
                 {"job_id": job_id, "state": "queued"},
-                {"$set": {"state": "cancelled", "finished_at": datetime.now(timezone.utc)}},
+                {"$set": {"state": "cancelled", "finished_at": now}},
             )
-        new_state = "cancelled" if doc.get("state") in {"queued", "paused"} else doc.get("state")
+        new_state = doc.get("state")
         await jobs_col.update_one(
             {"job_id": job_id},
             {
                 "$set": {
                     "cancel_requested": True,
                     "state": new_state,
-                    **({"finished_at": datetime.now(timezone.utc)} if new_state == "cancelled" else {}),
                 }
             },
         )
@@ -1341,7 +1388,7 @@ class SemanticJobExecutor:
         return await jobs_col.find_one({"job_id": job_id}) or doc
 
     async def retry_failed_units(self, job_id: str) -> dict[str, Any]:
-        """Reset failed / DLQ units & failed chunks back to `pending` / `queued` (`08 §3.5`)."""
+        """Reset failed / DLQ / stalled units & chunks back to `pending` / `queued` (`08 §3.5`)."""
         jobs_col = get_collection(self.db, "sf_jobs")
         jp_col = get_collection(self.db, "sf_job_pages")
         chunks_col = get_collection(self.db, "sf_job_chunks")
@@ -1351,6 +1398,11 @@ class SemanticJobExecutor:
         doc = await jobs_col.find_one({"job_id": job_id})
         if doc is None:
             raise JobNotFoundError(job_id)
+
+        now = datetime.now(timezone.utc)
+        stall_info = annotate_job_stall(dict(doc), now=now)
+        if doc.get("state") == "running" and not stall_info.get("is_stalled"):
+            raise JobStateError("Job đang chạy bình thường; hãy tạm dừng hoặc hủy trước khi chạy lại.")
 
         failed_pairs: list[tuple[str, str]] = []
         if jp_col is not None:
@@ -1365,33 +1417,49 @@ class SemanticJobExecutor:
                 if changed:
                     await jp_col.update_one({"_id": jp["_id"]}, {"$set": {"stages": stages_map}})
 
-        if runs_col is not None and failed_pairs:
-            terminal_fail_states = ["FAILED", "RETRYABLE_FAILED", "QUARANTINED_DLQ"]
-            for uid, sk in failed_pairs:
-                await runs_col.update_many(
-                    {
-                        "unit_id": uid,
-                        "stage_key": sk,
-                        "$or": [
-                            {"state": {"$in": terminal_fail_states}},
-                            {"status": {"$in": terminal_fail_states}},
-                        ],
-                    },
-                    {
-                        "$set": {"state": "PENDING", "attempt": 0, "next_retry_at": None, "error": None},
-                        "$unset": {"status": ""},
-                    },
-                )
+        if runs_col is not None:
+            await runs_col.update_many(
+                {"job_id": job_id, "state": "IN_FLIGHT"},
+                {"$set": {"state": "PENDING", "error": None, "updated_at": now}},
+            )
+            if failed_pairs:
+                terminal_fail_states = ["FAILED", "RETRYABLE_FAILED", "QUARANTINED_DLQ"]
+                for uid, sk in failed_pairs:
+                    await runs_col.update_many(
+                        {
+                            "unit_id": uid,
+                            "stage_key": sk,
+                            "$or": [
+                                {"state": {"$in": terminal_fail_states}},
+                                {"status": {"$in": terminal_fail_states}},
+                            ],
+                        },
+                        {
+                            "$set": {"state": "PENDING", "attempt": 0, "next_retry_at": None, "error": None},
+                            "$unset": {"status": ""},
+                        },
+                    )
 
         if chunks_col is not None:
             await chunks_col.update_many(
-                {"job_id": job_id, "state": "failed"},
+                {"job_id": job_id, "state": {"$in": ["failed", "running", "cancelled"]}},
                 {"$set": {"state": "queued", "worker_id": None, "lease_until": None, "finished_at": None}},
             )
 
         await jobs_col.update_one(
             {"job_id": job_id},
-            {"$set": {"state": "queued", "finished_at": None, "cancel_requested": False}},
+            {
+                "$set": {
+                    "state": "queued",
+                    "finished_at": None,
+                    "cancel_requested": False,
+                    "worker_pid": None,
+                    "active_stage": None,
+                    "active_page_uid": None,
+                    "error": None,
+                    "heartbeat_at": now,
+                }
+            },
         )
         await self._recompute_job_progress(job_id)
         await self.events.emit(job_id, "job_state", state="queued")
@@ -1429,7 +1497,7 @@ class SemanticJobExecutor:
                         break
         if failed_units:
             out["failed_units"] = failed_units
-        return out
+        return annotate_job_stall(out)
 
     async def list_jobs(self, *, state: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         jobs_col = get_collection(self.db, "sf_jobs")
@@ -1441,7 +1509,7 @@ class SemanticJobExecutor:
         for d in docs:
             cp = dict(d)
             cp.pop("_id", None)
-            out.append(cp)
+            out.append(annotate_job_stall(cp))
         return out
 
     async def get_stage_metrics(self) -> dict[str, Any]:

@@ -8,7 +8,6 @@ import copy
 import inspect
 import logging
 import os
-import pickle
 from datetime import datetime, timezone
 from typing import Any, Callable
 from uuid import uuid4
@@ -22,6 +21,15 @@ from backend.services.semantic.config import SemanticSettings
 from backend.services.semantic.curation.service import CurationService
 from backend.services.semantic.export.record_assembler import PageRecordAndExportService
 from backend.services.semantic.orchestrator.executor import SemanticJobExecutor
+from backend.services.semantic.orchestrator.liveness import (
+    STALE_HEARTBEAT_SECONDS,
+    STALE_QUEUED_SECONDS,
+    clear_orphan_arq_locks,
+    is_pid_alive,
+)
+from backend.services.semantic.orchestrator.liveness import (
+    parse_utc as _parse_utc,
+)
 from backend.services.semantic.orchestrator.planner import SemanticJobPlanner
 from backend.services.semantic.registry.capabilities import evaluate_capabilities_from_db
 from backend.services.semantic.registry.stage_registry import get_stage_registry
@@ -44,8 +52,6 @@ VLM_STAGE_KEYS: frozenset[str] = frozenset(
     {"vlm.page", "qa.vlm_consistency", "qa.grounding", "seq.coref", "seq.memory"}
 )
 MAX_PIPELINE_LOGS = 400
-STALE_HEARTBEAT_SECONDS = 90
-STALE_QUEUED_SECONDS = 45
 PHASE_KEYS: tuple[str, ...] = ("curation", "page_set", "extract", "export")
 PHASE_WEIGHTS: dict[str, int] = {
     "curation": 20,
@@ -176,55 +182,6 @@ def _serialize_value(val: Any) -> Any:
     if isinstance(val, list):
         return [_serialize_value(v) for v in val]
     return val
-
-
-def _parse_utc(val: Any) -> datetime | None:
-    if isinstance(val, datetime):
-        return val if val.tzinfo is not None else val.replace(tzinfo=timezone.utc)
-    if isinstance(val, str) and val.strip():
-        s = val.strip()
-        if s.endswith("Z"):
-            s = s[:-1] + "+00:00"
-        try:
-            dt = datetime.fromisoformat(s)
-            return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
-        except ValueError:
-            return None
-    return None
-
-
-def is_pid_alive(pid: int | None) -> bool:
-    if not pid or int(pid) <= 0:
-        return False
-    pid_i = int(pid)
-    if pid_i == os.getpid():
-        return True
-    if os.name == "nt":
-        try:
-            import ctypes
-
-            k32 = ctypes.windll.kernel32
-            handle = k32.OpenProcess(0x1000, False, pid_i)
-            if not handle:
-                return False
-            try:
-                exit_code = ctypes.c_ulong()
-                if not k32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
-                    return False
-                return int(exit_code.value) == 259
-            finally:
-                k32.CloseHandle(handle)
-        except Exception:
-            return False
-    try:
-        os.kill(pid_i, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
 
 
 def _clean_doc(doc: dict[str, Any]) -> dict[str, Any]:
@@ -1702,28 +1659,42 @@ class SemanticPipelineService:
         if state in {"completed", "cancelled"}:
             raise PipelineError(409, "INVALID_STATE", f"Pipeline đã ở trạng thái '{state}'.")
 
-        active_jid = (doc.get("refs") or {}).get("active_job_id")
-        if active_jid:
+        is_stalled_running = state == "running" and bool(self._annotate_stall(_clean_doc(doc)).get("is_stalled"))
+        refs = dict(doc.get("refs") or {})
+        child_jids: set[str] = {str(j) for j in (refs.get("job_ids") or []) if j}
+        if refs.get("active_job_id"):
+            child_jids.add(str(refs["active_job_id"]))
+
+        if child_jids and (is_stalled_running or refs.get("active_job_id")):
             executor = self._executor_factory(db=self.db, minio_svc=self.minio)
-            try:
-                await executor.cancel_job(str(active_jid))
-            except Exception as exc:
-                logger.warning("Cancel active job %s skipped: %s", active_jid, exc)
+            target_jids = child_jids if is_stalled_running else {str(refs["active_job_id"])}
+            for jid in target_jids:
+                try:
+                    await executor.cancel_job(jid, force=is_stalled_running)
+                except TypeError:
+                    with contextlib.suppress(Exception):
+                        await executor.cancel_job(jid)
+                except Exception as exc:
+                    logger.warning("Cancel child job %s skipped: %s", jid, exc)
 
         updates: dict[str, Any] = {"control_signal": "cancel"}
-        if state != "running":
+        if state != "running" or is_stalled_running:
             phases = copy.deepcopy(doc.get("phases") or {})
             for pk in PHASE_KEYS:
-                if (phases.get(pk) or {}).get("state") in {"queued", "paused", "waiting_review"}:
+                if (phases.get(pk) or {}).get("state") in {"queued", "running", "paused", "waiting_review"}:
                     phases[pk]["state"] = "cancelled"
             updates.update(
                 {
                     "state": "cancelled",
                     "phases": phases,
                     "control_signal": None,
+                    "worker_pid": None,
                     "finished_at": _now_utc(),
                 }
             )
+            if is_stalled_running:
+                refs["active_job_id"] = None
+                updates["refs"] = refs
         await self._update_doc(pipeline_id, updates)
         await self._append_log(pipeline_id, "system", "warn", "Đã yêu cầu hủy pipeline.")
         return await self.get_pipeline(pipeline_id)
@@ -1830,69 +1801,12 @@ class SemanticPipelineService:
         redis_client: Any | None = None,
     ) -> int:
         """Delete stale `arq:in-progress:*`, `arq:retry:*`, `arq:job:*`, and queued zset entries for `pipeline_id`."""
-        client = redis_client
-        if client is None:
-            try:
-                from backend.core.redis import get_redis_client
-
-                client = await get_redis_client()
-            except Exception:
-                client = None
-        if client is None:
-            return 0
-
-        cleared = 0
-        target_jids: set[str] = set()
-        if arq_job_id:
-            target_jids.add(str(arq_job_id))
-
-        try:
-            job_keys = await client.keys("arq:job:*")
-        except Exception:
-            job_keys = []
-
-        for jk in job_keys or []:
-            jk_str = jk.decode() if isinstance(jk, (bytes, bytearray)) else str(jk)
-            jid = jk_str.split("arq:job:", 1)[-1]
-            if not jid:
-                continue
-            try:
-                raw = await client.get(jk)
-            except Exception:
-                continue
-            matched = False
-            if isinstance(raw, (bytes, bytearray)):
-                try:
-                    decoded = pickle.loads(raw)
-                    if (
-                        isinstance(decoded, dict)
-                        and decoded.get("f") == "run_semantic_pipeline"
-                        and tuple(decoded.get("a") or ())[:1] == (pipeline_id,)
-                    ):
-                        matched = True
-                except Exception:
-                    matched = False
-            elif isinstance(raw, str) and pipeline_id in raw:
-                matched = True
-            if matched:
-                target_jids.add(jid)
-
-        for jid in target_jids:
-            try:
-                cleared += int(
-                    await client.delete(
-                        f"arq:in-progress:{jid}",
-                        f"arq:retry:{jid}",
-                        f"arq:job:{jid}",
-                    )
-                    or 0
-                )
-            except Exception:
-                pass
-            if callable(getattr(client, "zrem", None)):
-                with contextlib.suppress(Exception):
-                    cleared += int(await client.zrem("arq:semantic", jid) or 0)
-        return cleared
+        return await clear_orphan_arq_locks(
+            "run_semantic_pipeline",
+            pipeline_id,
+            arq_job_id,
+            redis_client=redis_client,
+        )
 
     async def recover_pipeline(
         self,
@@ -1940,11 +1854,19 @@ class SemanticPipelineService:
                     },
                 )
 
-        active_jid = refs.get("active_job_id")
-        if active_jid:
+        child_jids: set[str] = {str(j) for j in (refs.get("job_ids") or []) if j}
+        if refs.get("active_job_id"):
+            child_jids.add(str(refs["active_job_id"]))
+        if child_jids:
             executor = self._executor_factory(db=self.db, minio_svc=self.minio)
-            with contextlib.suppress(Exception):
-                await executor.cancel_job(str(active_jid))
+            for jid in child_jids:
+                try:
+                    await executor.cancel_job(jid, force=True)
+                except TypeError:
+                    with contextlib.suppress(Exception):
+                        await executor.cancel_job(jid)
+                except Exception:
+                    pass
             refs["active_job_id"] = None
 
         phases = copy.deepcopy(doc.get("phases") or {})
