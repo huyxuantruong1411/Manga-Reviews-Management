@@ -577,6 +577,15 @@ test.describe("Stream-Safe Covers (I6 & I7)", () => {
 				}),
 		);
 
+		await page.route("http://localhost:9000/manga-library/**", (route) =>
+			route.fulfill({
+				status: 200,
+				contentType: "image/svg+xml",
+				headers: CORS_HEADERS,
+				body: SAFE_SVG,
+			}),
+		);
+
 		await page.route(
 			(url) =>
 				url.pathname.startsWith("/api/") && url.pathname !== "/api/covers/safe",
@@ -703,6 +712,15 @@ test.describe("Stream-Safe Covers (I6 & I7)", () => {
 					headers: { ...CORS_HEADERS, "Cache-Control": "private, no-cache" },
 					body: SAFE_SVG,
 				}),
+		);
+
+		await page.route("http://localhost:9000/manga-library/**", (route) =>
+			route.fulfill({
+				status: 200,
+				contentType: "image/svg+xml",
+				headers: CORS_HEADERS,
+				body: SAFE_SVG,
+			}),
 		);
 
 		await page.route(
@@ -855,6 +873,15 @@ test.describe("Stream-Safe Covers (I6 & I7)", () => {
 					headers: { ...CORS_HEADERS, "Cache-Control": "private, no-cache" },
 					body: SAFE_SVG,
 				}),
+		);
+
+		await page.route("http://localhost:9000/manga-library/**", (route) =>
+			route.fulfill({
+				status: 200,
+				contentType: "image/svg+xml",
+				headers: CORS_HEADERS,
+				body: SAFE_SVG,
+			}),
 		);
 
 		await page.route(
