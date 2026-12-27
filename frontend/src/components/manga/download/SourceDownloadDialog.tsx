@@ -26,6 +26,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import client from "../../../api/client";
 import { useAlert } from "../../../hooks/useAlert";
 import { useDownload } from "../../../hooks/useDownload";
+import { useMangaBlur } from "../../../hooks/useMangaBlur";
 import {
 	extractMangadexId,
 	fetchMangadexReleasesClientSide,
@@ -39,6 +40,7 @@ import type {
 	SourceRelease,
 	SourceWork,
 } from "../../../types/datasource";
+import { BlurredCover } from "../../ui/BlurredCover";
 import { SessionVerificationBanner } from "./SessionVerificationBanner";
 
 export interface ResolveStepInfo {
@@ -113,6 +115,7 @@ export const SourceDownloadDialog: React.FC<SourceDownloadDialogProps> = ({
 }) => {
 	const { showToast } = useAlert();
 	const { registerNewTask } = useDownload();
+	const { shouldBlur } = useMangaBlur();
 
 	// Datasource providers
 	const [providers, setProviders] = useState<ProviderCapability[]>([]);
@@ -1116,11 +1119,20 @@ export const SourceDownloadDialog: React.FC<SourceDownloadDialogProps> = ({
 									{activeWork ? (
 										<div className="flex items-center space-x-3 min-w-0 flex-1">
 											{activeWork.cover_url ? (
-												<img
-													src={activeWork.cover_url}
-													alt={activeWork.title}
-													className="w-10 h-14 object-cover rounded-lg shadow-sm border border-[var(--border-primary)] shrink-0"
-												/>
+												<div className="w-10 h-14 overflow-hidden rounded-lg shadow-sm border border-[var(--border-primary)] shrink-0">
+													<BlurredCover
+														src={activeWork.cover_url}
+														alt={activeWork.title}
+														censored={activeWork.cover_censored}
+														contentRating={activeWork.content_rating}
+														shouldBlur={
+															Boolean(activeWork.cover_censored) ||
+															shouldBlur(activeWork)
+														}
+														showCensoredTitle={false}
+														className="w-full h-full object-cover"
+													/>
+												</div>
 											) : (
 												<div className="w-10 h-14 rounded-lg bg-[var(--bg-secondary)] flex items-center justify-center shrink-0 border border-[var(--border-primary)]">
 													<Layers className="w-4 h-4 text-[var(--text-secondary)]" />

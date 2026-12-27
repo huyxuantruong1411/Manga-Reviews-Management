@@ -2,6 +2,8 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Path, Query, Response
 
+from backend.routers import stream_mode
+from backend.services.cover_guard import decide_level, encode_ref
 from backend.services.mangadex_service import mangadex_service
 
 router = APIRouter(prefix="/api/mangadex", tags=["MangaDex Proxy"])
@@ -61,6 +63,30 @@ async def proxy_mangadex_cover(url: str = Query(..., min_length=1)):
     ):
         raise HTTPException(status_code=400, detail="Only https://uploads.mangadex.org/covers/ URLs are allowed")
 
+    rules = await stream_mode.rules_cache.get()
+    if rules.enabled:
+        from backend.services.cover_guard import decide_strength, strength_to_level
+
+        ref = ("u", url.strip())
+        facts = await stream_mode.cover_guard.get_facts([ref])
+        strength = decide_strength(rules, None, facts.get(ref))
+        if strength is not None:
+            if strength > 0:
+                return await stream_mode.safe_cover_response(
+                    encode_ref(ref),
+                    max(1, strength_to_level(strength)),
+                    rules.style,
+                    rules.mute_skin,
+                    strength=strength,
+                    no_store=True,
+                )
+        else:
+            level = decide_level(rules, None, facts.get(ref))
+            if level > 0:
+                return await stream_mode.safe_cover_response(
+                    encode_ref(ref), level, rules.style, rules.mute_skin, no_store=True
+                )
+
     image_bytes = await mangadex_service.download_image_bytes(url.strip())
     if not image_bytes and not url.strip().endswith((".512.jpg", ".256.jpg")):
         image_bytes = await mangadex_service.download_cover_with_fallback(url.strip())
@@ -70,5 +96,5 @@ async def proxy_mangadex_cover(url: str = Query(..., min_length=1)):
     return Response(
         content=image_bytes,
         media_type=_detect_image_media_type(image_bytes),
-        headers={"Cache-Control": "public, max-age=86400"},
+        headers={"Cache-Control": "no-store"},
     )

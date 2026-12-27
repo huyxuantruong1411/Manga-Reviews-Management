@@ -1,15 +1,16 @@
 import { ArrowUpRight, Info, Save, Settings } from "lucide-react";
 import type React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { toast } from "sonner";
 import client from "@/api/client";
 import { semanticApi } from "@/api/semantic";
-import { CollapsiblePanel } from "@/components/motion/MotionPrimitives";
+import type { StreamModeRules } from "@/api/streamMode";
 import {
 	readStoredHintsEnabled,
 	writeStoredHintsEnabled,
 } from "@/components/semantic/guide/useSemanticGuide";
+import { StreamModeSettingsFields } from "@/components/settings/StreamModeSettingsFields";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -20,13 +21,12 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { GroupedTagSelector } from "@/components/ui/GroupedTagSelector";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useAlert } from "@/hooks/useAlert";
-import { type BlurSettings, useMangaBlur } from "@/hooks/useMangaBlur";
+import { useMangaBlur } from "@/hooks/useMangaBlur";
 
 export interface GlobalSettingsDialogProps {
 	open: boolean;
@@ -47,6 +47,30 @@ export function sanitizeBasePath(val: string): string {
 	return cleaned;
 }
 
+function serializeRules(rules: StreamModeRules): string {
+	return JSON.stringify({
+		enabled: Boolean(rules.enabled),
+		levels: {
+			suggestive: rules.levels.suggestive,
+			erotica: rules.levels.erotica,
+			pornographic: rules.levels.pornographic,
+			unknown: rules.levels.unknown,
+		},
+		strengths: {
+			suggestive: rules.strengths.suggestive,
+			erotica: rules.strengths.erotica,
+			pornographic: rules.strengths.pornographic,
+			unknown: rules.strengths.unknown,
+		},
+		tag_ids: [...rules.tag_ids].sort(),
+		tag_groups: [...rules.tag_groups].sort(),
+		tag_level: rules.tag_level,
+		tag_strength: rules.tag_strength,
+		style: rules.style,
+		mute_skin: Boolean(rules.mute_skin),
+	});
+}
+
 export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 	open,
 	onOpenChange,
@@ -55,12 +79,16 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 }) => {
 	const { showAlert } = useAlert();
 	const {
-		settings: blurSettings,
-		updateSettings,
+		rules: streamRules,
+		loaded: streamLoaded,
+		hideRating,
+		saveStreamMode,
+		setHideRating,
 		tags: allTags,
 	} = useMangaBlur();
 
 	const [basePath, setBasePath] = useState("");
+	const initialBasePathRef = useRef("");
 	const [savingSettings, setSavingSettings] = useState(false);
 	const [semanticDraftEnabled, setSemanticDraftEnabled] = useState<
 		boolean | null
@@ -68,28 +96,46 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 	const [semanticGuideDraft, setSemanticGuideDraft] = useState<boolean>(() =>
 		readStoredHintsEnabled(),
 	);
-	const [tempBlurSettings, setTempBlurSettings] = useState<BlurSettings | null>(
-		null,
-	);
+	const [streamDraft, setStreamDraft] = useState<StreamModeRules>(streamRules);
+	const [hideRatingDraft, setHideRatingDraft] = useState<boolean>(hideRating);
+	const wasOpenRef = useRef(false);
+	const syncedLoadedOnOpenRef = useRef(false);
 
 	useEffect(() => {
-		if (!open) return;
+		const justOpened = open && !wasOpenRef.current;
+		wasOpenRef.current = open;
+		if (!justOpened) return;
+
+		syncedLoadedOnOpenRef.current = streamLoaded;
 		client
 			.get("/api/downloads/base-path")
-			.then((res) => setBasePath(res.data.base_path || ""))
+			.then((res) => {
+				const fetched = res.data.base_path || "";
+				initialBasePathRef.current = fetched;
+				setBasePath(fetched);
+			})
 			.catch((err) => console.error("Failed to fetch base path:", err));
 
-		setTempBlurSettings(blurSettings);
+		setStreamDraft(streamRules);
+		setHideRatingDraft(hideRating);
 		setSemanticGuideDraft(readStoredHintsEnabled());
 		semanticApi
 			.getGuiSettings()
 			.then((cfg) => setSemanticDraftEnabled(cfg.enabled))
 			.catch(() => setSemanticDraftEnabled(null));
-	}, [open, blurSettings]);
+	}, [open, streamLoaded, streamRules, hideRating]);
+
+	useEffect(() => {
+		if (!open || syncedLoadedOnOpenRef.current || !streamLoaded) return;
+		syncedLoadedOnOpenRef.current = true;
+		setStreamDraft(streamRules);
+	}, [open, streamLoaded, streamRules]);
 
 	const handleSaveSettings = async (e: React.FormEvent) => {
 		e.preventDefault();
-		if (!basePath.trim()) {
+		const trimmedPath = basePath.trim();
+		const pathChanged = trimmedPath !== initialBasePathRef.current.trim();
+		if (pathChanged && !trimmedPath) {
 			showAlert({
 				title: "Thiếu thông tin",
 				message: "Đường dẫn tải xuống mặc định không được để trống.",
@@ -99,9 +145,12 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 		}
 		try {
 			setSavingSettings(true);
-			await client.put("/api/downloads/base-path", {
-				base_path: basePath.trim(),
-			});
+			if (pathChanged && trimmedPath) {
+				await client.put("/api/downloads/base-path", {
+					base_path: trimmedPath,
+				});
+				initialBasePathRef.current = trimmedPath;
+			}
 
 			if (
 				semanticDraftEnabled !== null &&
@@ -115,9 +164,19 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 			}
 
 			writeStoredHintsEnabled(semanticGuideDraft);
+			if (hideRatingDraft !== hideRating) {
+				setHideRating(hideRatingDraft);
+			}
 
-			if (tempBlurSettings) {
-				updateSettings(tempBlurSettings);
+			const rulesChanged =
+				serializeRules(streamDraft) !== serializeRules(streamRules);
+			if (rulesChanged) {
+				toast.success("Đang áp dụng chế độ stream và tải lại trang...");
+				await saveStreamMode(streamDraft, {
+					hideRating: hideRatingDraft,
+					reload: true,
+				});
+				return;
 			}
 
 			toast.success("Đã lưu cài đặt hệ thống.");
@@ -132,7 +191,7 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 					?.data?.detail === "string"
 					? (err as { response: { data: { detail: string } } }).response.data
 							.detail
-					: "Không thể cập nhật cài đặt đường dẫn tải xuống.";
+					: "Không thể cập nhật cài đặt hệ thống.";
 			showAlert({
 				title: "Lưu thất bại",
 				message: detail,
@@ -143,293 +202,144 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 		}
 	};
 
-	const safeTags = Array.isArray(allTags) ? allTags : [];
-	const uniqueTagGroups = Array.from(
-		new Set(safeTags.map((t) => t.group).filter(Boolean) as string[]),
-	).sort();
-
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-lg p-0 overflow-hidden gap-0">
-				<DialogHeader className="border-b border-border px-6 py-4">
-					<DialogTitle className="flex items-center gap-2 text-lg">
-						<Settings className="size-5 text-primary" />
-						<span>Cài đặt nhanh hệ thống</span>
-					</DialogTitle>
-					<DialogDescription>
-						Thư mục tải mặc định, chế độ Livestream làm mờ bìa và bật/tắt Phòng
-						đặc trưng.
-					</DialogDescription>
+			<DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl lg:max-w-5xl">
+				<DialogHeader className="shrink-0 border-b border-border bg-card/60 px-5 py-4 pr-12 sm:px-6 sm:pr-12">
+					<div className="flex items-start gap-3">
+						<div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+							<Settings className="size-5" aria-hidden="true" />
+						</div>
+						<div className="min-w-0 space-y-1">
+							<DialogTitle className="text-lg font-bold tracking-tight">
+								Cài đặt nhanh hệ thống
+							</DialogTitle>
+							<DialogDescription>
+								Thư mục tải mặc định, Phòng đặc trưng và chế độ stream che bìa
+								trên server.
+							</DialogDescription>
+						</div>
+					</div>
 				</DialogHeader>
 
-				<form onSubmit={handleSaveSettings}>
-					<div className="max-h-[60vh] space-y-5 overflow-y-auto px-6 py-5">
-						{/* Default download path */}
-						<div className="space-y-2">
-							<Label
-								htmlFor="global-base-path"
-								className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-							>
-								Thư mục tải xuống mặc định
-							</Label>
-							<Input
-								id="global-base-path"
-								type="text"
-								value={basePath}
-								onChange={(e) => setBasePath(sanitizeBasePath(e.target.value))}
-								placeholder="Ví dụ: D:\Downloads\Manga"
-								className="h-9 font-mono text-sm"
-							/>
-							<p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-								<Info className="mt-0.5 size-3.5 shrink-0 text-primary" />
-								<span>
-									Thư mục lưu mặc định cho mọi tác vụ tải chương; hệ thống sẽ
-									kiểm tra quyền ghi trước khi lưu.
-								</span>
-							</p>
-						</div>
-
-						<Separator />
-
-						{/* Livestream Mode */}
-						<div className="space-y-4">
-							<div className="flex items-center justify-between gap-4">
-								<div className="space-y-0.5">
-									<Label
-										htmlFor="global-livestream-toggle"
-										className="text-xs font-semibold uppercase tracking-wider"
-									>
-										Chế độ Livestream (Làm mờ bìa)
-									</Label>
-									<p className="text-xs text-muted-foreground">
-										Tự động làm mờ bìa NSFW hoặc các thẻ đã chọn khi duyệt thư
-										viện.
-									</p>
-								</div>
-								<Switch
-									id="global-livestream-toggle"
-									checked={Boolean(tempBlurSettings?.enabled)}
-									onCheckedChange={(checked) =>
-										setTempBlurSettings((prev) =>
-											prev ? { ...prev, enabled: checked } : null,
-										)
+				<form
+					onSubmit={handleSaveSettings}
+					className="flex min-h-0 flex-1 flex-col overflow-hidden"
+				>
+					<div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+						{/* Top System Bento Row */}
+						<div className="grid gap-4 md:grid-cols-2">
+							{/* Default download path */}
+							<div className="space-y-2.5 rounded-xl border border-border bg-muted/20 p-4">
+								<Label
+									htmlFor="global-base-path"
+									className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+								>
+									Thư mục tải xuống mặc định
+								</Label>
+								<Input
+									id="global-base-path"
+									type="text"
+									value={basePath}
+									onChange={(e) =>
+										setBasePath(sanitizeBasePath(e.target.value))
 									}
+									placeholder="Ví dụ: D:\Downloads\Manga"
+									className="h-9 font-mono text-sm"
 								/>
+								<p className="flex items-start gap-1.5 text-xs leading-relaxed text-muted-foreground">
+									<Info
+										className="mt-0.5 size-3.5 shrink-0 text-primary"
+										aria-hidden="true"
+									/>
+									<span>
+										Thư mục lưu mặc định cho tác vụ tải chương; kiểm tra quyền
+										ghi trước khi lưu.
+									</span>
+								</p>
 							</div>
 
-							<CollapsiblePanel isOpen={Boolean(tempBlurSettings?.enabled)}>
-								{tempBlurSettings && (
-									<div className="space-y-4 border-l-2 border-border pl-4 pt-1">
-										<div className="flex items-center justify-between gap-4 pb-2 border-b border-border/60">
-											<div className="space-y-0.5">
-												<Label
-													htmlFor="global-hide-rating-toggle"
-													className="text-xs font-semibold"
-												>
-													Ẩn điểm đánh giá cá nhân
-												</Label>
-												<p className="text-xs text-muted-foreground">
-													Che điểm số cá nhân khi trình chiếu màn hình.
-												</p>
-											</div>
-											<Switch
-												id="global-hide-rating-toggle"
-												checked={Boolean(tempBlurSettings.hideRating)}
+							{/* Semantic Lab */}
+							<div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
+								<div className="flex items-start justify-between gap-4">
+									<div className="min-w-0 space-y-1">
+										<Label
+											htmlFor="global-semantic-toggle"
+											className="text-xs font-semibold uppercase tracking-wider"
+										>
+											Phòng đặc trưng ngữ nghĩa (Semantic Lab)
+										</Label>
+										<p className="text-xs leading-relaxed text-muted-foreground">
+											Hiển thị mục điều hướng và công cụ tinh tuyển/trích xuất
+											trên GUI.
+										</p>
+									</div>
+									<Switch
+										id="global-semantic-toggle"
+										checked={semanticDraftEnabled ?? semanticEnabled}
+										disabled={semanticDraftEnabled === null}
+										onCheckedChange={(checked) =>
+											setSemanticDraftEnabled(checked)
+										}
+										className="mt-0.5 shrink-0"
+									/>
+								</div>
+
+								{(semanticDraftEnabled ?? semanticEnabled) && (
+									<div className="space-y-2 border-t border-border/70 pt-2.5">
+										<div className="flex items-center justify-between gap-3">
+											<Label
+												htmlFor="global-semantic-guide-toggle"
+												className="text-xs font-medium text-muted-foreground"
+											>
+												Hướng dẫn trực quan trên Phòng đặc trưng
+											</Label>
+											<Checkbox
+												id="global-semantic-guide-toggle"
+												checked={semanticGuideDraft}
 												onCheckedChange={(checked) =>
-													setTempBlurSettings((prev) =>
-														prev ? { ...prev, hideRating: checked } : null,
-													)
+													setSemanticGuideDraft(Boolean(checked))
 												}
 											/>
 										</div>
-
-										<div className="space-y-2">
-											<span className="block text-xs font-semibold text-muted-foreground">
-												Phân loại nội dung cần làm mờ
-											</span>
-											<div className="flex flex-wrap gap-4">
-												<div className="flex items-center gap-2">
-													<Checkbox
-														id="blur-suggestive"
-														checked={tempBlurSettings.blurSuggestive}
-														onCheckedChange={(checked) =>
-															setTempBlurSettings((prev) =>
-																prev
-																	? {
-																			...prev,
-																			blurSuggestive: Boolean(checked),
-																		}
-																	: null,
-															)
-														}
-													/>
-													<Label htmlFor="blur-suggestive" className="text-xs">
-														Suggestive
-													</Label>
-												</div>
-												<div className="flex items-center gap-2">
-													<Checkbox
-														id="blur-erotica"
-														checked={tempBlurSettings.blurErotica}
-														onCheckedChange={(checked) =>
-															setTempBlurSettings((prev) =>
-																prev
-																	? { ...prev, blurErotica: Boolean(checked) }
-																	: null,
-															)
-														}
-													/>
-													<Label htmlFor="blur-erotica" className="text-xs">
-														Erotica
-													</Label>
-												</div>
-												<div className="flex items-center gap-2">
-													<Checkbox
-														id="blur-pornographic"
-														checked={tempBlurSettings.blurPornographic}
-														onCheckedChange={(checked) =>
-															setTempBlurSettings((prev) =>
-																prev
-																	? {
-																			...prev,
-																			blurPornographic: Boolean(checked),
-																		}
-																	: null,
-															)
-														}
-													/>
-													<Label
-														htmlFor="blur-pornographic"
-														className="text-xs"
-													>
-														Pornographic
-													</Label>
-												</div>
-											</div>
-										</div>
-
-										{uniqueTagGroups.length > 0 && (
-											<div className="space-y-2">
-												<span className="block text-xs font-semibold text-muted-foreground">
-													Làm mờ cả nhóm thẻ
-												</span>
-												<div className="flex flex-wrap gap-1.5">
-													{uniqueTagGroups.map((g) => {
-														const groupLower = g.toLowerCase();
-														const isSelected =
-															tempBlurSettings.blurGroups.includes(groupLower);
-														return (
-															<Button
-																type="button"
-																key={groupLower}
-																size="xs"
-																variant={isSelected ? "default" : "outline"}
-																onClick={() =>
-																	setTempBlurSettings((prev) => {
-																		if (!prev) return null;
-																		const groups = isSelected
-																			? prev.blurGroups.filter(
-																					(x) => x !== groupLower,
-																				)
-																			: [...prev.blurGroups, groupLower];
-																		return { ...prev, blurGroups: groups };
-																	})
-																}
-															>
-																{g}
-															</Button>
-														);
-													})}
-												</div>
-											</div>
-										)}
-
-										{allTags.length > 0 && (
-											<div className="space-y-1.5">
-												<span className="block text-xs font-semibold text-muted-foreground">
-													Làm mờ theo thẻ cụ thể
-												</span>
-												<GroupedTagSelector
-													allTags={allTags}
-													selectedTags={tempBlurSettings.blurTags}
-													onChange={(tags) =>
-														setTempBlurSettings((prev) =>
-															prev ? { ...prev, blurTags: tags } : null,
-														)
-													}
-													placeholder="Chọn thẻ cần làm mờ..."
-												/>
-											</div>
-										)}
+										<NavLink
+											to="/semantic-lab?tab=settings"
+											onClick={() => onOpenChange(false)}
+											className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+										>
+											<span>Mở Cài đặt chi tiết Phòng đặc trưng →</span>
+										</NavLink>
 									</div>
 								)}
-							</CollapsiblePanel>
+							</div>
 						</div>
 
 						<Separator />
 
-						{/* Semantic Lab */}
-						<div className="space-y-3">
-							<div className="flex items-center justify-between gap-4">
-								<div className="space-y-0.5">
-									<Label
-										htmlFor="global-semantic-toggle"
-										className="text-xs font-semibold uppercase tracking-wider"
-									>
-										Phòng đặc trưng ngữ nghĩa (Semantic Lab)
-									</Label>
-									<p className="text-xs text-muted-foreground">
-										Bật để hiển thị mục điều hướng và tinh tuyển/trích xuất trên
-										GUI.
-									</p>
-								</div>
-								<Switch
-									id="global-semantic-toggle"
-									checked={semanticDraftEnabled ?? semanticEnabled}
-									disabled={semanticDraftEnabled === null}
-									onCheckedChange={(checked) =>
-										setSemanticDraftEnabled(checked)
-									}
-								/>
-							</div>
-
-							{(semanticDraftEnabled ?? semanticEnabled) && (
-								<div className="space-y-2 pt-1">
-									<div className="flex items-center justify-between gap-3">
-										<Label
-											htmlFor="global-semantic-guide-toggle"
-											className="text-xs font-medium text-muted-foreground"
-										>
-											Hướng dẫn trực quan trên Phòng đặc trưng
-										</Label>
-										<Checkbox
-											id="global-semantic-guide-toggle"
-											checked={semanticGuideDraft}
-											onCheckedChange={(checked) =>
-												setSemanticGuideDraft(Boolean(checked))
-											}
-										/>
-									</div>
-									<NavLink
-										to="/semantic-lab?tab=settings"
-										onClick={() => onOpenChange(false)}
-										className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-									>
-										<span>Mở Cài đặt chi tiết Phòng đặc trưng →</span>
-									</NavLink>
-								</div>
-							)}
+						{/* Stream Mode Studio */}
+						<div className="space-y-3.5">
+							<span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+								Chế độ Stream &amp; Che bìa an toàn
+							</span>
+							<StreamModeSettingsFields
+								draft={streamDraft}
+								onChange={setStreamDraft}
+								hideRating={hideRatingDraft}
+								onHideRatingChange={setHideRatingDraft}
+								allTags={allTags}
+								idPrefix="global"
+							/>
 						</div>
 					</div>
 
-					<DialogFooter className="flex-col-reverse gap-2 border-t border-border bg-muted/40 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+					<DialogFooter className="mx-0 mb-0 shrink-0 flex-col-reverse gap-2 border-t border-border bg-muted/40 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
 						<NavLink
 							to="/settings"
 							onClick={() => onOpenChange(false)}
 							className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
 						>
 							<span>Trang Cài đặt đầy đủ</span>
-							<ArrowUpRight className="size-3.5" />
+							<ArrowUpRight className="size-3.5" aria-hidden="true" />
 						</NavLink>
 						<div className="flex items-center justify-end gap-2">
 							<Button
@@ -440,7 +350,7 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 								Hủy
 							</Button>
 							<Button type="submit" disabled={savingSettings}>
-								<Save className="size-4" />
+								<Save className="size-4" aria-hidden="true" />
 								<span>{savingSettings ? "Đang lưu..." : "Lưu cài đặt"}</span>
 							</Button>
 						</div>

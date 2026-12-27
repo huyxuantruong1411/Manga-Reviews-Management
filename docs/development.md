@@ -1,7 +1,7 @@
 # Development Setup & Verification Guide
 
 > **Source Reference**: [`docs/ai-context.md`](./ai-context.md)  
-> **Source Commit Verified**: `2026-12-25` (`main`)
+> **Source Commit Verified**: `2026-12-27` (`main`)
 
 ---
 
@@ -149,6 +149,10 @@ uv run --project backend python scripts/semantic/check_consistency.py
 uv run --project backend python -m pytest backend/tests/semantic services/semantic-runtime/tests
 uv run --project backend python -m pytest backend/tests/semantic -m real_mongo -q
 uv run --project backend python scripts/semantic/data_quality_report.py <records.jsonl> --manifest <manifest.json>
+
+# Stream-Safe Covers (abstraction invariants, ASGI guard, safe-cover cache, API & offline preview CLI)
+uv run --project backend python -m pytest backend/tests/test_cover_abstraction.py backend/tests/test_cover_guard.py backend/tests/test_cover_guard_wiring.py backend/tests/test_safe_cover_service.py backend/tests/test_stream_mode_api.py
+uv run --project backend python scripts/preview_covers.py <covers_dir> <out.png> --hide-original
 ```
 
 Semantic GPU Lock (`semantic:gpu_lock`): all GPU subprocess stages (`min_profile >= gpu6`) acquire `semantic:gpu_lock` via `SemanticGpuLock.hold` with heartbeat (`lease_seconds_gpu / 3`), honoring `SEMANTIC_GPU_CONCURRENCY`, `SEMANTIC_GPU_LOCK_TIMEOUT_S`, and `SEMANTIC_RESPECT_TRANSLATION_GPU` (active `translation_jobs` trigger `GPU_BUSY`); CPU stages skip the lock.
@@ -169,8 +173,11 @@ pnpm --dir frontend run typecheck
 # Production bundle build
 pnpm --dir frontend run build
 
-# Playwright E2E suite (full 13-spec regression + geometry audit)
+# Playwright E2E suite (full 14-spec regression + Stream-Safe Covers + geometry audit)
 pnpm --dir frontend run test:e2e
+
+# Stream-Safe Covers E2E (Settings Studio, safe zoom + Escape, PNG export, BroadcastChannel reload)
+pnpm --dir frontend exec playwright test tests/stream-safe-covers.spec.ts --workers=4
 
 # Targeted UX/UI geometry invariants & Semantic Lab stress audit
 pnpm --dir frontend run test:ux-audit

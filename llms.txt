@@ -6,7 +6,7 @@
 
 - [AI Context & Orientation](docs/ai-context.md): Primary entry point covering system purpose, tech stack truth, entrypoints, and the two async OCR mechanisms.
 - [Architecture & Data Flow](docs/architecture.md): Visual topology diagrams, in-process vs ARQ async sequence flows, and MongoDB collection relationships.
-- [Code Map & File Directory](docs/code-map.md): Task-to-files lookup across 26 routers, 41 services, `analytics/`, and frontend pages.
+- [Code Map & File Directory](docs/code-map.md): Task-to-files lookup across 27 routers, 45 services, `analytics/`, and frontend pages.
 - [Development & Operations](docs/development.md): Step-by-step local setup, Docker dependencies, test execution commands, and troubleshooting.
 - [CI/CD & Guardian](docs/ci-cd.md): GitHub Actions pipeline, Gitleaks secret scan, docs/route integrity checks, and local verification commands.
 - [Medallion Analytics Runbook](analytics/RUNBOOK.md): Offline DuckDB/dbt (23 Silver, 13 Gold), Arrow IPC, zero-CLI UI runner & `/insights`.

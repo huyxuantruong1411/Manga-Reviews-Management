@@ -296,6 +296,7 @@ class TierlistService:
                         year=str(manga.get("year")) if manga.get("year") else None,
                         status=manga.get("status"),
                         content_rating=manga.get("content_rating"),
+                        tag_ids=[str(t) for t in (manga.get("tag_ids") or [])],
                         creator_role=manga.get("creator_role", "both"),
                         is_newly_discovered=False,
                     )
@@ -340,6 +341,7 @@ class TierlistService:
                 year=str(manga.get("year")) if manga.get("year") else None,
                 status=manga.get("status"),
                 content_rating=manga.get("content_rating"),
+                tag_ids=[str(t) for t in (manga.get("tag_ids") or [])],
                 creator_role=manga.get("creator_role", "both"),
                 is_newly_discovered=is_new,
             )
@@ -722,6 +724,8 @@ class TierlistService:
             manga = manga_map.get(mid, {})
             title = manga.get("title") or "Unknown Manga"
             cover_url = manga.get("default_cover_url")
+            content_rating = manga.get("content_rating")
+            tag_ids = [str(t) for t in (manga.get("tag_ids") or [])]
 
             b_info = base_pos.get(mid)
             t_info = target_pos.get(mid)
@@ -741,6 +745,8 @@ class TierlistService:
                         manga_id=mid,
                         title=title,
                         cover_url=cover_url,
+                        content_rating=content_rating,
+                        tag_ids=tag_ids,
                         from_tier_label=b_label,
                         to_tier_label=t_label,
                         from_tier_index=b_idx,
@@ -757,6 +763,8 @@ class TierlistService:
                         manga_id=mid,
                         title=title,
                         cover_url=cover_url,
+                        content_rating=content_rating,
+                        tag_ids=tag_ids,
                         from_tier_label=None,
                         to_tier_label=t_label,
                         from_tier_index=None,
@@ -773,6 +781,8 @@ class TierlistService:
                         manga_id=mid,
                         title=title,
                         cover_url=cover_url,
+                        content_rating=content_rating,
+                        tag_ids=tag_ids,
                         from_tier_label=b_label,
                         to_tier_label=None,
                         from_tier_index=b_idx,

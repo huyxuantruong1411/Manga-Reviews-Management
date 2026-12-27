@@ -16,12 +16,14 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import client from "@/api/client";
 import { semanticApi } from "@/api/semantic";
+import type { StreamModeRules } from "@/api/streamMode";
 import { sanitizeBasePath } from "@/components/layout/GlobalSettingsDialog";
 import { PageShell, StatusBadge } from "@/components/patterns";
 import {
 	readStoredHintsEnabled,
 	writeStoredHintsEnabled,
 } from "@/components/semantic/guide/useSemanticGuide";
+import { StreamModeSettingsFields } from "@/components/settings/StreamModeSettingsFields";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -30,21 +32,20 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { GroupedTagSelector } from "@/components/ui/GroupedTagSelector";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { type BlurSettings, useMangaBlur } from "@/hooks/useMangaBlur";
+import { useMangaBlur } from "@/hooks/useMangaBlur";
 import { useTheme } from "@/hooks/useTheme";
 
 export const SettingsPage: React.FC = () => {
 	const { theme, setTheme } = useTheme();
 	const {
-		settings: blurSettings,
-		updateSettings: updateBlurSettings,
+		rules: streamRules,
+		hideRating,
+		saveStreamMode,
 		tags: allTags,
 	} = useMangaBlur();
 
@@ -52,7 +53,9 @@ export const SettingsPage: React.FC = () => {
 	const [loadingPath, setLoadingPath] = useState(true);
 	const [savingPath, setSavingPath] = useState(false);
 
-	const [blurDraft, setBlurDraft] = useState<BlurSettings>(blurSettings);
+	const [streamDraft, setStreamDraft] = useState<StreamModeRules>(streamRules);
+	const [hideRatingDraft, setHideRatingDraft] = useState<boolean>(hideRating);
+	const [savingStream, setSavingStream] = useState(false);
 	const [semanticEnabled, setSemanticEnabled] = useState<boolean | null>(null);
 	const [savingSemantic, setSavingSemantic] = useState(false);
 	const [guideHints, setGuideHints] = useState<boolean>(() =>
@@ -60,8 +63,12 @@ export const SettingsPage: React.FC = () => {
 	);
 
 	useEffect(() => {
-		setBlurDraft(blurSettings);
-	}, [blurSettings]);
+		setStreamDraft(streamRules);
+	}, [streamRules]);
+
+	useEffect(() => {
+		setHideRatingDraft(hideRating);
+	}, [hideRating]);
 
 	useEffect(() => {
 		let mounted = true;
@@ -119,9 +126,19 @@ export const SettingsPage: React.FC = () => {
 		}
 	};
 
-	const handleSaveBlur = () => {
-		updateBlurSettings(blurDraft);
-		toast.success("Đã lưu cấu hình Chế độ Livestream.");
+	const handleSaveStream = async () => {
+		try {
+			setSavingStream(true);
+			await saveStreamMode(streamDraft, {
+				hideRating: hideRatingDraft,
+				reload: true,
+			});
+			toast.success("Đã lưu cấu hình Chế độ stream.");
+		} catch {
+			toast.error("Không thể lưu cấu hình Chế độ stream lên server.");
+		} finally {
+			setSavingStream(false);
+		}
 	};
 
 	const handleToggleSemantic = async (next: boolean) => {
@@ -151,17 +168,12 @@ export const SettingsPage: React.FC = () => {
 		);
 	};
 
-	const safeTags = Array.isArray(allTags) ? allTags : [];
-	const uniqueTagGroups = Array.from(
-		new Set(safeTags.map((t) => t.group).filter(Boolean) as string[]),
-	).sort();
-
 	return (
 		<PageShell
 			eyebrow="Hệ thống"
 			icon={<Settings className="size-5" />}
 			title="Cài Đặt Hệ Thống"
-			description="Quản lý giao diện, chế độ Livestream làm mờ bìa, đường dẫn lưu trữ và cấu hình các phân hệ mở rộng."
+			description="Quản lý giao diện, chế độ stream che bìa trên server, đường dẫn lưu trữ và cấu hình các phân hệ mở rộng."
 			actions={
 				<Button type="button" variant="outline" asChild>
 					<Link to="/design-system">
@@ -251,170 +263,49 @@ export const SettingsPage: React.FC = () => {
 					</Card>
 				</TabsContent>
 
-				{/* Livestream / Blur */}
+				{/* Livestream / Stream Mode */}
 				<TabsContent value="livestream" className="space-y-4">
 					<Card>
 						<CardHeader>
 							<CardTitle className="flex items-center gap-2">
 								<EyeOff className="size-5 text-primary" />
-								<span>Chế độ Livestream & Làm mờ bìa</span>
+								<span>Chế độ Stream & Che bìa an toàn</span>
+								<StatusBadge
+									tone={streamRules.enabled ? "destructive" : "neutral"}
+								>
+									{streamRules.enabled ? "Đang BẬT" : "Đang TẮT"}
+								</StatusBadge>
 							</CardTitle>
 							<CardDescription>
-								Tự động ẩn điểm số và làm mờ các bìa nhạy cảm theo phân loại
-								hoặc danh sách thẻ.
+								Cấu hình lưu trực tiếp trên server: chặn URL gốc của bìa nhạy
+								cảm, sinh ảnh trừu tượng lưới nhỏ và đồng bộ mọi tab đang mở.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-5">
-							<div className="flex items-center justify-between gap-4">
-								<div className="space-y-0.5">
-									<Label
-										htmlFor="settings-blur-enabled"
-										className="font-semibold"
-									>
-										Kích hoạt làm mờ bìa
-									</Label>
-									<p className="text-xs text-muted-foreground">
-										Áp dụng ngay trên lưới Thư viện và các trang liên quan.
-									</p>
-								</div>
-								<Switch
-									id="settings-blur-enabled"
-									checked={blurDraft.enabled}
-									onCheckedChange={(checked) =>
-										setBlurDraft((prev) => ({ ...prev, enabled: checked }))
-									}
-								/>
-							</div>
+							<StreamModeSettingsFields
+								draft={streamDraft}
+								onChange={setStreamDraft}
+								hideRating={hideRatingDraft}
+								onHideRatingChange={setHideRatingDraft}
+								allTags={allTags}
+								idPrefix="settings"
+							/>
 
-							<Separator />
-
-							<div className="flex items-center justify-between gap-4">
-								<div className="space-y-0.5">
-									<Label
-										htmlFor="settings-hide-rating"
-										className="font-semibold"
-									>
-										Ẩn điểm đánh giá cá nhân
-									</Label>
-									<p className="text-xs text-muted-foreground">
-										Không hiển thị điểm số cá nhân khi chia sẻ màn hình.
-									</p>
-								</div>
-								<Switch
-									id="settings-hide-rating"
-									checked={blurDraft.hideRating}
-									disabled={!blurDraft.enabled}
-									onCheckedChange={(checked) =>
-										setBlurDraft((prev) => ({ ...prev, hideRating: checked }))
-									}
-								/>
-							</div>
-
-							<div className="space-y-2">
-								<span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-									Phân loại nội dung cần làm mờ
-								</span>
-								<div className="flex flex-wrap gap-5">
-									<div className="flex items-center gap-2">
-										<Checkbox
-											id="settings-blur-suggestive"
-											checked={blurDraft.blurSuggestive}
-											disabled={!blurDraft.enabled}
-											onCheckedChange={(checked) =>
-												setBlurDraft((prev) => ({
-													...prev,
-													blurSuggestive: Boolean(checked),
-												}))
-											}
-										/>
-										<Label htmlFor="settings-blur-suggestive">Suggestive</Label>
-									</div>
-									<div className="flex items-center gap-2">
-										<Checkbox
-											id="settings-blur-erotica"
-											checked={blurDraft.blurErotica}
-											disabled={!blurDraft.enabled}
-											onCheckedChange={(checked) =>
-												setBlurDraft((prev) => ({
-													...prev,
-													blurErotica: Boolean(checked),
-												}))
-											}
-										/>
-										<Label htmlFor="settings-blur-erotica">Erotica</Label>
-									</div>
-									<div className="flex items-center gap-2">
-										<Checkbox
-											id="settings-blur-pornographic"
-											checked={blurDraft.blurPornographic}
-											disabled={!blurDraft.enabled}
-											onCheckedChange={(checked) =>
-												setBlurDraft((prev) => ({
-													...prev,
-													blurPornographic: Boolean(checked),
-												}))
-											}
-										/>
-										<Label htmlFor="settings-blur-pornographic">
-											Pornographic
-										</Label>
-									</div>
-								</div>
-							</div>
-
-							{uniqueTagGroups.length > 0 && (
-								<div className="space-y-2">
-									<span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-										Làm mờ theo nhóm thẻ
+							<div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+								<p className="text-xs text-muted-foreground">
+									Thay đổi sẽ tự đồng bộ và tải lại các tab đang mở.
+								</p>
+								<Button
+									type="button"
+									disabled={savingStream}
+									onClick={() => void handleSaveStream()}
+								>
+									<Save className="size-4" aria-hidden="true" />
+									<span>
+										{savingStream
+											? "Đang lưu..."
+											: "Lưu cấu hình Chế độ stream"}
 									</span>
-									<div className="flex flex-wrap gap-2">
-										{uniqueTagGroups.map((g) => {
-											const lower = g.toLowerCase();
-											const selected = blurDraft.blurGroups.includes(lower);
-											return (
-												<Button
-													key={lower}
-													type="button"
-													size="xs"
-													disabled={!blurDraft.enabled}
-													variant={selected ? "default" : "outline"}
-													onClick={() =>
-														setBlurDraft((prev) => ({
-															...prev,
-															blurGroups: selected
-																? prev.blurGroups.filter((x) => x !== lower)
-																: [...prev.blurGroups, lower],
-														}))
-													}
-												>
-													{g}
-												</Button>
-											);
-										})}
-									</div>
-								</div>
-							)}
-
-							{allTags.length > 0 && (
-								<div className="space-y-2 max-w-lg">
-									<span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-										Làm mờ theo thẻ cụ thể
-									</span>
-									<GroupedTagSelector
-										allTags={allTags}
-										selectedTags={blurDraft.blurTags}
-										onChange={(tags) =>
-											setBlurDraft((prev) => ({ ...prev, blurTags: tags }))
-										}
-										placeholder="Chọn thẻ cần làm mờ..."
-									/>
-								</div>
-							)}
-
-							<div className="pt-2">
-								<Button type="button" onClick={handleSaveBlur}>
-									<Save className="size-4" />
-									<span>Lưu cấu hình Livestream</span>
 								</Button>
 							</div>
 						</CardContent>
@@ -435,7 +326,7 @@ export const SettingsPage: React.FC = () => {
 							</CardDescription>
 						</CardHeader>
 						<CardContent>
-							<form onSubmit={handleSavePath} className="space-y-4 max-w-xl">
+							<form onSubmit={handleSavePath} className="max-w-xl space-y-4">
 								<div className="space-y-2">
 									<Label htmlFor="settings-base-path">Đường dẫn gốc</Label>
 									<Input

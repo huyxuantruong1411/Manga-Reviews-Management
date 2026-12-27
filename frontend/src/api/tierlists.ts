@@ -152,10 +152,16 @@ export async function fetchMangaCoverOptions(
 export function getMangaCoverImageUrl(
 	mangaId: string,
 	minioKey?: string | null,
+	safe = false,
 ): string {
 	const path = `/api/tierlists/manga/${mangaId}/cover-image`;
+	const params = new URLSearchParams();
 	if (minioKey) {
-		return `${apiUrl(path)}?minio_key=${encodeURIComponent(minioKey)}`;
+		params.set("minio_key", minioKey);
 	}
-	return apiUrl(path);
+	if (safe) {
+		params.set("safe", "1");
+	}
+	const qs = params.toString();
+	return qs ? `${apiUrl(path)}?${qs}` : apiUrl(path);
 }

@@ -6,6 +6,8 @@ import {
 	PanelLeftOpen,
 	Search,
 	Settings,
+	Shield,
+	ShieldAlert,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import React, {
@@ -49,11 +51,13 @@ import {
 } from "@/components/ui/tooltip";
 import { getVisibleNavGroups, resolveRouteMeta } from "@/config/navigation";
 import { useDownload } from "@/hooks/useDownload";
+import { useMangaBlur } from "@/hooks/useMangaBlur";
 import { requestDesktopNotificationPermission } from "@/services/notificationService";
 
 export const Layout: React.FC = () => {
 	const location = useLocation();
 	const { activeTasksCount } = useDownload();
+	const { rules: streamRules, toggleStreamMode } = useMangaBlur();
 
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
 	const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
@@ -385,6 +389,46 @@ export const Layout: React.FC = () => {
 								<Kbd>K</Kbd>
 							</span>
 						</Button>
+
+						<Tooltip>
+							<TooltipTrigger asChild>
+								{streamRules.enabled ? (
+									<Button
+										type="button"
+										variant="destructive"
+										size="sm"
+										data-testid="stream-mode-header-toggle"
+										aria-label="Chế độ stream: BẬT — Bấm để tắt"
+										onClick={() => void toggleStreamMode(false)}
+										className="h-9 shrink-0 gap-1.5 rounded-xl px-2.5 text-xs font-bold shadow-xs"
+									>
+										<ShieldAlert
+											className="size-4 shrink-0"
+											aria-hidden="true"
+										/>
+										<span className="hidden sm:inline">Chế độ stream: BẬT</span>
+										<span className="sm:hidden">Stream</span>
+									</Button>
+								) : (
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon"
+										data-testid="stream-mode-header-toggle"
+										aria-label="Bật Chế độ stream"
+										onClick={() => void toggleStreamMode(true)}
+										className="size-9 shrink-0 rounded-xl text-muted-foreground hover:text-foreground"
+									>
+										<Shield className="size-5" aria-hidden="true" />
+									</Button>
+								)}
+							</TooltipTrigger>
+							<TooltipContent side="bottom">
+								{streamRules.enabled
+									? "Chế độ stream đang BẬT (che bìa ở server). Bấm để tắt."
+									: "Bật chế độ stream (che bìa 18+ ở server)"}
+							</TooltipContent>
+						</Tooltip>
 
 						<LiveActivityPill />
 						<ThemeToggle />

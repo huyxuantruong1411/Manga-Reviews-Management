@@ -10,6 +10,7 @@ import type React from "react";
 import { useEffect, useState } from "react";
 import client, { apiUrl } from "../../api/client";
 import { useAlert } from "../../hooks/useAlert";
+import { useMangaBlur } from "../../hooks/useMangaBlur";
 import { BlurredCover } from "../ui/BlurredCover";
 
 interface RecommendedManga {
@@ -19,6 +20,9 @@ interface RecommendedManga {
 	author: string;
 	artist: string;
 	cover_url: string | null;
+	cover_censored?: boolean;
+	content_rating?: string | null;
+	tag_ids?: string[];
 	status: string | null;
 	year: string | null;
 	local_manga_id: string | null;
@@ -54,6 +58,7 @@ export const RecommendationsPanel: React.FC<RecommendationsPanelProps> = ({
 		[],
 	);
 	const { showAlert } = useAlert();
+	const { shouldBlur } = useMangaBlur();
 
 	const addLog = (msg: string) => {
 		const timestamp = new Date().toLocaleTimeString();
@@ -359,7 +364,9 @@ export const RecommendationsPanel: React.FC<RecommendationsPanelProps> = ({
 				fallbackSrc={fallbackSrc}
 				alt={rec.title}
 				className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-				shouldBlur={false}
+				censored={rec.cover_censored}
+				contentRating={rec.content_rating}
+				shouldBlur={Boolean(rec.cover_censored) || shouldBlur(rec)}
 			/>
 		);
 	};

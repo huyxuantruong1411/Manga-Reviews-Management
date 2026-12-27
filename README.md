@@ -75,6 +75,7 @@ See the [operational runbook](docs/translation/operational-runbook.md) for readi
 - **TipTap WYSIWYG Editor**: Slash commands, resizable media, `@manga` mentions, and Gemini Flash review rewriting/ideas assistance.
 - **Creator Profiles & Tierlists**: Author/artist detail pages (`/author/:id/:slug`) with drag-and-drop Creator Tier List Maker and snapshots.
 - **External Reviews Hub**: Scrape and compare MAL reviews/metadata alongside personal scores.
+- **Stream-Safe Covers**: Server-side CoverGuard middleware with continuous 0–100% blur studio, safe tierlist PNG export, and safe lightbox zoom.
 
 ### 7. ⚡ Caching, Async Workers & ELK Observability
 - **Redis & ARQ**: Sub-millisecond caching with MongoDB fallback plus decoupled ARQ workers (`ocr`, `translation`, `semantic`).

@@ -29,6 +29,7 @@ import {
 	fetchTierlistDetail,
 	updateTierlist,
 } from "../../api/tierlists";
+import { useMangaBlur } from "../../hooks/useMangaBlur";
 import type {
 	CardSize,
 	HydratedTierItem,
@@ -40,6 +41,7 @@ import type {
 	TierlistSummary,
 } from "../../types/tierlist";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -48,6 +50,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "../ui/dialog";
+import { Label } from "../ui/label";
 import { TierItemCustomizeModal } from "./TierItemCustomizeModal";
 import {
 	exportTierlistToJson,
@@ -108,6 +111,7 @@ interface CreatorTierlistWorkspaceProps {
 export const CreatorTierlistWorkspace: React.FC<
 	CreatorTierlistWorkspaceProps
 > = ({ creatorName, activeTierlistId, onSelectTierlistId, onDirtyChange }) => {
+	const { rules: streamRules, shouldBlur } = useMangaBlur();
 	// Main states
 	const [summaries, setSummaries] = useState<TierlistSummary[]>([]);
 	const [activeTierlist, setActiveTierlist] = useState<TierlistDetail | null>(
@@ -140,7 +144,14 @@ export const CreatorTierlistWorkspace: React.FC<
 
 	const [showExportMenu, setShowExportMenu] = useState(false);
 	const [exportingPng, setExportingPng] = useState(false);
+	const [safeExportPng, setSafeExportPng] = useState(true);
 	const [copiedMarkdown, setCopiedMarkdown] = useState(false);
+
+	useEffect(() => {
+		if (streamRules.enabled) {
+			setSafeExportPng(true);
+		}
+	}, [streamRules.enabled]);
 
 	// Feedback Dialogs (professional replacements for window.confirm & alert)
 	const [confirmModal, setConfirmModal] = useState<{
@@ -1058,7 +1069,16 @@ export const CreatorTierlistWorkspace: React.FC<
 		if (!activeTierlist) return;
 		try {
 			setExportingPng(true);
-			await exportTierlistToPng(activeTierlist);
+			const useSafe = safeExportPng || streamRules.enabled;
+			await exportTierlistToPng(activeTierlist, {
+				safeExport: useSafe,
+				streaming: streamRules.enabled,
+				isCensored: (it) =>
+					streamRules.enabled
+						? Boolean(it.cover_censored || shouldBlur(it))
+						: shouldBlur(it) ||
+							(it.content_rating ?? "unknown").toLowerCase() !== "safe",
+			});
 		} catch (err: any) {
 			console.error("Export PNG failed", err);
 			setNoticeModal({
@@ -1425,7 +1445,23 @@ export const CreatorTierlistWorkspace: React.FC<
 										className="fixed inset-0 z-40 cursor-default bg-transparent border-0"
 										onClick={() => setShowExportMenu(false)}
 									/>
-									<div className="absolute right-0 top-full mt-1 w-52 rounded-2xl bg-popover text-popover-foreground border border-border shadow-xl p-1.5 z-50 flex flex-col gap-1 text-xs animate-in fade-in-50 zoom-in-95">
+									<div className="absolute right-0 top-full mt-1 w-60 rounded-2xl bg-popover text-popover-foreground border border-border shadow-xl p-1.5 z-50 flex flex-col gap-1 text-xs animate-in fade-in-50 zoom-in-95">
+										<div className="flex items-center gap-2 px-3 py-2 rounded-xl border-b border-border/60">
+											<Checkbox
+												id="tierlist-safe-export-toggle"
+												checked={safeExportPng || streamRules.enabled}
+												disabled={streamRules.enabled}
+												onCheckedChange={(checked) =>
+													setSafeExportPng(Boolean(checked))
+												}
+											/>
+											<Label
+												htmlFor="tierlist-safe-export-toggle"
+												className="text-xs font-medium cursor-pointer"
+											>
+												Xuất bản an toàn (che 18+)
+											</Label>
+										</div>
 										<button
 											type="button"
 											disabled={exportingPng}

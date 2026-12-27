@@ -1103,6 +1103,7 @@ class MangaDexService:
                     "cover_url": None,
                     "status": m_attr.get("status"),
                     "year": str(m_attr.get("year")) if m_attr.get("year") else "N/A",
+                    "content_rating": m_attr.get("contentRating"),
                 }
             )
 
@@ -1158,6 +1159,7 @@ class MangaDexService:
             "cover_url": cover_url,
             "status": attr.get("status"),
             "year": str(attr.get("year")) if attr.get("year") else "N/A",
+            "content_rating": attr.get("contentRating"),
             "description": attr.get("description", {}).get("en") or attr.get("description", {}).get("vi") or "",
         }
 

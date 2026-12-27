@@ -38,11 +38,13 @@ import {
 import { ConnectorGatewayModal } from "../components/datalake/ConnectorGatewayModal";
 import { ContractTemplateModal } from "../components/datalake/ContractTemplateModal";
 import { PoolMangaWorkspaceModal } from "../components/datalake/PoolMangaWorkspaceModal";
+import { BlurredCover } from "../components/ui/BlurredCover";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { useAlert } from "../hooks/useAlert";
 import { useConfirm } from "../hooks/useConfirm";
+import { useMangaBlur } from "../hooks/useMangaBlur";
 import type {
 	PoolCandidateItem,
 	PoolCreatorCatalogItem,
@@ -54,6 +56,7 @@ export const DataLakePoolPage: React.FC = () => {
 	const navigate = useNavigate();
 	const { showToast } = useAlert();
 	const { confirm } = useConfirm();
+	const { shouldBlur } = useMangaBlur();
 	const [activeTab, setActiveTab] = useState<
 		"repository" | "creators" | "candidates"
 	>("repository");
@@ -618,11 +621,24 @@ export const DataLakePoolPage: React.FC = () => {
 										{/* Cover Banner */}
 										<div className="relative h-44 w-full bg-zinc-950 overflow-hidden">
 											{m.primary_cover?.url ? (
-												<img
+												<BlurredCover
 													src={m.primary_cover.url}
 													alt={m.title}
-													loading="lazy"
-													decoding="async"
+													censored={
+														m.cover_censored ||
+														Boolean(
+															(
+																m.primary_cover as {
+																	cover_censored?: boolean;
+																}
+															)?.cover_censored,
+														)
+													}
+													contentRating={m.content_rating}
+													shouldBlur={
+														Boolean(m.cover_censored) ||
+														shouldBlur({ content_rating: m.content_rating })
+													}
 													className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
 												/>
 											) : (
@@ -1185,10 +1201,16 @@ export const DataLakePoolPage: React.FC = () => {
 
 												<div className="w-12 h-16 rounded-lg bg-zinc-950 overflow-hidden shrink-0">
 													{c.cover_url ? (
-														<img
+														<BlurredCover
 															src={c.cover_url}
 															alt={c.title}
-															loading="lazy"
+															censored={c.cover_censored}
+															contentRating={c.content_rating}
+															shouldBlur={
+																Boolean(c.cover_censored) ||
+																shouldBlur({ content_rating: c.content_rating })
+															}
+															showCensoredTitle={false}
 															className="w-full h-full object-cover"
 														/>
 													) : (

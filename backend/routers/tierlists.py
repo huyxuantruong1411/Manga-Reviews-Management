@@ -2,7 +2,7 @@ import io
 import logging
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException, Path, Query
+from fastapi import APIRouter, Body, HTTPException, Path, Query
 from fastapi.responses import Response, StreamingResponse
 
 from backend.models.tierlist import (
@@ -14,6 +14,8 @@ from backend.models.tierlist import (
     TierlistSummaryItem,
     TierlistUpdateRequest,
 )
+from backend.routers import stream_mode
+from backend.services.cover_guard import decide_level, decide_strength, encode_ref, strength_to_level
 from backend.services.tierlist_service import (
     TierlistAccessDeniedError,
     TierlistNotFoundError,
@@ -47,18 +49,42 @@ async def get_manga_cover_options(manga_id: str = Path(...)):
 async def stream_cover_image(
     manga_id: str = Path(...),
     minio_key: Optional[str] = Query(None, description="Optional volume cover key belonging to this manga"),
+    safe: bool = Query(False, description="Force the stream-safe variant"),
 ):
     """
     Stream cover image bytes directly with same-origin policy.
     Prevents CORS tainted canvas issues when exporting Tierlist boards to PNG.
     """
     try:
+        key = await tierlist_service.validate_and_resolve_cover_key(manga_id, minio_key)
+        rules = await stream_mode.rules_cache.get()
+        if safe or rules.enabled:
+            ref = ("k", key)
+            facts = await stream_mode.cover_guard.get_facts([ref])
+            strength = decide_strength(rules, None, facts.get(ref))
+            if strength is not None:
+                if strength > 0:
+                    return await stream_mode.safe_cover_response(
+                        encode_ref(ref),
+                        max(1, strength_to_level(strength)),
+                        rules.style,
+                        rules.mute_skin,
+                        strength=strength,
+                        no_store=True,
+                    )
+            else:
+                level = decide_level(rules, None, facts.get(ref))
+                if level > 0:
+                    return await stream_mode.safe_cover_response(
+                        encode_ref(ref), level, rules.style, rules.mute_skin, no_store=True
+                    )
+
         data_bytes, content_type = await tierlist_service.stream_cover_image_bytes(manga_id, minio_key)
         return StreamingResponse(
             io.BytesIO(data_bytes),
             media_type=content_type,
             headers={
-                "Cache-Control": "public, max-age=86400",
+                "Cache-Control": "no-store",
                 "Content-Length": str(len(data_bytes)),
             },
         )
@@ -117,7 +143,7 @@ async def list_creator_tierlists(creator_name: str = Path(...)):
 )
 async def create_creator_tierlist(
     creator_name: str = Path(...),
-    payload: TierlistCreateRequest = ...,
+    payload: TierlistCreateRequest = Body(...),
 ):
     """Create a new tierlist board for a creator."""
     try:
@@ -147,7 +173,7 @@ async def get_tierlist(tierlist_id: str = Path(...)):
 @router.put("/api/tierlists/{tierlist_id}", response_model=TierlistDetailResponse)
 async def update_tierlist(
     tierlist_id: str = Path(...),
-    payload: TierlistUpdateRequest = ...,
+    payload: TierlistUpdateRequest = Body(...),
 ):
     """Update tierlist configuration, settings, or tiers with optimistic locking."""
     try:
@@ -168,7 +194,7 @@ async def update_tierlist(
 )
 async def clone_tierlist(
     tierlist_id: str = Path(...),
-    payload: TierlistCloneRequest = ...,
+    payload: TierlistCloneRequest = Body(...),
 ):
     """Clone an existing tierlist into a new version."""
     try:

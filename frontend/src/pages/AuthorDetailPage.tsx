@@ -26,6 +26,7 @@ import { CreatorTierlistWorkspace } from "../components/tierlist/CreatorTierlist
 import { ConfirmModal } from "../components/tierlist/TierlistFeedbackModal";
 import { BlurredCover } from "../components/ui/BlurredCover";
 import { useMangaBlur } from "../hooks/useMangaBlur";
+import { getZoomableCoverUrl } from "../lib/coverSafety";
 
 interface AuthorWork {
 	id: string;
@@ -43,6 +44,7 @@ interface AuthorWork {
 	personal_rating: number | null;
 	content_rating?: string | null;
 	tag_ids?: string[];
+	cover_censored?: boolean;
 }
 
 export const AuthorDetailPage: React.FC = () => {
@@ -54,7 +56,7 @@ export const AuthorDetailPage: React.FC = () => {
 	const identifier = id || name || "";
 	const navigate = useNavigate();
 	const [searchParams, setSearchParams] = useSearchParams();
-	const { settings, shouldBlur } = useMangaBlur();
+	const { rules, settings, shouldBlur } = useMangaBlur();
 	const isRatingHidden = settings.enabled && settings.hideRating;
 
 	// Tab and Tierlist synchronization
@@ -105,6 +107,18 @@ export const AuthorDetailPage: React.FC = () => {
 	});
 	const [sortMode, setSortMode] = useState<string>("none");
 	const [zoomedCoverUrl, setZoomedCoverUrl] = useState<string | null>(null);
+
+	useEffect(() => {
+		if (!zoomedCoverUrl) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				setZoomedCoverUrl(null);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [zoomedCoverUrl]);
 
 	// Clean biography & extract Native Name
 	const parseBiography = (biographyText: string) => {
@@ -279,6 +293,7 @@ export const AuthorDetailPage: React.FC = () => {
 					personal_rating: w.personal_rating ?? null,
 					content_rating: w.content_rating ?? null,
 					tag_ids: w.tag_ids || [],
+					cover_censored: Boolean(w.cover_censored),
 				};
 			});
 
@@ -721,14 +736,30 @@ export const AuthorDetailPage: React.FC = () => {
 														<BlurredCover
 															src={manga.coverUrl}
 															alt={manga.title}
-															className="w-full h-full object-cover group-hover:scale-105 transition duration-300 cursor-pointer"
-															shouldBlur={shouldBlur({
-																content_rating: manga.content_rating,
-																tag_ids: manga.tag_ids,
-															})}
+															className={`w-full h-full object-cover group-hover:scale-105 transition duration-300 ${manga.cover_censored || shouldBlur({ content_rating: manga.content_rating, tag_ids: manga.tag_ids }) ? "cursor-default" : "cursor-pointer"}`}
+															censored={manga.cover_censored}
+															contentRating={manga.content_rating}
+															shouldBlur={
+																Boolean(manga.cover_censored) ||
+																shouldBlur({
+																	content_rating: manga.content_rating,
+																	tag_ids: manga.tag_ids,
+																})
+															}
 															onClick={(e: React.MouseEvent) => {
 																e.stopPropagation();
-																setZoomedCoverUrl(manga.coverUrl);
+																const zoomUrl = getZoomableCoverUrl(
+																	manga.coverUrl,
+																	manga.content_rating,
+																	Boolean(manga.cover_censored) ||
+																		shouldBlur({
+																			content_rating: manga.content_rating,
+																			tag_ids: manga.tag_ids,
+																		}),
+																	rules.enabled,
+																);
+																if (!zoomUrl) return;
+																setZoomedCoverUrl(zoomUrl);
 															}}
 														/>
 													) : (
@@ -800,13 +831,31 @@ export const AuthorDetailPage: React.FC = () => {
 																			src={manga.coverUrl}
 																			alt={manga.title}
 																			className="w-full h-full object-cover cursor-pointer"
-																			shouldBlur={shouldBlur({
-																				content_rating: manga.content_rating,
-																				tag_ids: manga.tag_ids,
-																			})}
+																			censored={manga.cover_censored}
+																			contentRating={manga.content_rating}
+																			showCensoredTitle={false}
+																			shouldBlur={
+																				Boolean(manga.cover_censored) ||
+																				shouldBlur({
+																					content_rating: manga.content_rating,
+																					tag_ids: manga.tag_ids,
+																				})
+																			}
 																			onClick={(e: React.MouseEvent) => {
 																				e.stopPropagation();
-																				setZoomedCoverUrl(manga.coverUrl);
+																				const zoomUrl = getZoomableCoverUrl(
+																					manga.coverUrl,
+																					manga.content_rating,
+																					Boolean(manga.cover_censored) ||
+																						shouldBlur({
+																							content_rating:
+																								manga.content_rating,
+																							tag_ids: manga.tag_ids,
+																						}),
+																					rules.enabled,
+																				);
+																				if (!zoomUrl) return;
+																				setZoomedCoverUrl(zoomUrl);
 																			}}
 																		/>
 																	) : (
@@ -880,20 +929,35 @@ export const AuthorDetailPage: React.FC = () => {
 											>
 												{/* Cover (Larger) */}
 												<div
-													className="w-32 md:w-36 aspect-[3/4] rounded-2xl overflow-hidden bg-zinc-200 dark:bg-zinc-800 shadow-md flex-shrink-0 mx-auto md:mx-0 cursor-pointer"
-													onClick={() =>
-														manga.coverUrl && setZoomedCoverUrl(manga.coverUrl)
-													}
+													className={`w-32 md:w-36 aspect-[3/4] rounded-2xl overflow-hidden bg-zinc-200 dark:bg-zinc-800 shadow-md flex-shrink-0 mx-auto md:mx-0 ${getZoomableCoverUrl(manga.coverUrl, manga.content_rating, Boolean(manga.cover_censored) || shouldBlur({ content_rating: manga.content_rating, tag_ids: manga.tag_ids }), rules.enabled) ? "cursor-zoom-in" : "cursor-default"}`}
+													onClick={() => {
+														const zoomUrl = getZoomableCoverUrl(
+															manga.coverUrl,
+															manga.content_rating,
+															Boolean(manga.cover_censored) ||
+																shouldBlur({
+																	content_rating: manga.content_rating,
+																	tag_ids: manga.tag_ids,
+																}),
+															rules.enabled,
+														);
+														if (zoomUrl) setZoomedCoverUrl(zoomUrl);
+													}}
 												>
 													{manga.coverUrl ? (
 														<BlurredCover
 															src={manga.coverUrl}
 															alt={manga.title}
-															className="w-full h-full object-cover hover:scale-105 transition duration-300 cursor-pointer"
-															shouldBlur={shouldBlur({
-																content_rating: manga.content_rating,
-																tag_ids: manga.tag_ids,
-															})}
+															className="w-full h-full object-cover hover:scale-105 transition duration-300"
+															censored={manga.cover_censored}
+															contentRating={manga.content_rating}
+															shouldBlur={
+																Boolean(manga.cover_censored) ||
+																shouldBlur({
+																	content_rating: manga.content_rating,
+																	tag_ids: manga.tag_ids,
+																})
+															}
 														/>
 													) : (
 														<div className="w-full h-full flex flex-col items-center justify-center text-zinc-400 text-xs">
@@ -1025,6 +1089,10 @@ export const AuthorDetailPage: React.FC = () => {
 			<AnimatePresence>
 				{zoomedCoverUrl && (
 					<motion.div
+						role="dialog"
+						aria-modal="true"
+						aria-label="Zoomed cover preview"
+						data-testid="author-cover-lightbox"
 						initial={{ opacity: 0 }}
 						animate={{ opacity: 1 }}
 						exit={{ opacity: 0 }}
@@ -1046,7 +1114,7 @@ export const AuthorDetailPage: React.FC = () => {
 							/>
 							{/* Close instruction */}
 							<span className="absolute -bottom-8 left-1/2 -translate-x-1/2 text-xs font-semibold text-zinc-400 bg-zinc-900/60 px-3 py-1.5 rounded-full pointer-events-none">
-								Click anywhere to close
+								Click anywhere or press Esc to close
 							</span>
 						</motion.div>
 					</motion.div>

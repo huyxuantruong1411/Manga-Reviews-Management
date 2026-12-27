@@ -9,10 +9,12 @@ import {
 import type React from "react";
 import { useEffect, useState } from "react";
 import { compareTierlists } from "../../api/tierlists";
+import { useMangaBlur } from "../../hooks/useMangaBlur";
 import type {
 	TierlistComparisonResponse,
 	TierlistSummary,
 } from "../../types/tierlist";
+import { BlurredCover } from "../ui/BlurredCover";
 import { Button } from "../ui/button";
 import {
 	Dialog,
@@ -39,6 +41,7 @@ export const TierlistVersionCompareModal: React.FC<
 	isOpen,
 	onClose,
 }) => {
+	const { shouldBlur } = useMangaBlur();
 	const [baseId, setBaseId] = useState<string>(currentTierlistId);
 	const [targetId, setTargetId] = useState<string>("");
 	const [comparison, setComparison] =
@@ -240,12 +243,24 @@ export const TierlistVersionCompareModal: React.FC<
 											>
 												<div className="flex items-center gap-2.5 min-w-0">
 													{diff.cover_url ? (
-														<img
-															src={diff.cover_url}
-															alt={diff.title}
-															className="w-8 h-11 object-cover rounded-md flex-shrink-0"
-															loading="lazy"
-														/>
+														<div className="w-8 h-11 rounded-md overflow-hidden flex-shrink-0">
+															<BlurredCover
+																src={diff.cover_url}
+																alt={diff.title}
+																censored={diff.cover_censored}
+																contentRating={diff.content_rating}
+																shouldBlur={
+																	Boolean(diff.cover_censored) ||
+																	shouldBlur({
+																		content_rating: diff.content_rating,
+																		tag_ids: diff.tag_ids,
+																		cover_censored: diff.cover_censored,
+																	})
+																}
+																showCensoredTitle={false}
+																className="w-full h-full object-cover"
+															/>
+														</div>
 													) : (
 														<div className="w-8 h-11 rounded-md bg-muted flex-shrink-0" />
 													)}

@@ -140,6 +140,7 @@ class HydratedTierItem(TierItemEntry):
     year: Optional[str] = None
     status: Optional[str] = None
     content_rating: Optional[str] = None
+    tag_ids: List[str] = Field(default_factory=list)
     creator_role: Literal["author", "artist", "both"] = "both"
     is_newly_discovered: bool = False
 
@@ -219,6 +220,8 @@ class TierlistComparisonItemDiff(BaseModel):
     manga_id: str
     title: str
     cover_url: Optional[str] = None
+    content_rating: Optional[str] = None
+    tag_ids: List[str] = Field(default_factory=list)
     from_tier_label: Optional[str] = None
     to_tier_label: Optional[str] = None
     from_tier_index: Optional[int] = None

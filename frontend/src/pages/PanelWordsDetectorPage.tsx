@@ -33,8 +33,10 @@ import { FullPageModal } from "../components/manga/FullPageModal";
 import { PanelCard } from "../components/manga/PanelCard";
 import { PanelDetailModal } from "../components/manga/PanelDetailModal";
 import { WordPopover } from "../components/manga/WordPopover";
+import { BlurredCover } from "../components/ui/BlurredCover";
 import { Skeleton } from "../components/ui/skeleton";
 import { useAlert } from "../hooks/useAlert";
+import { useMangaBlur } from "../hooks/useMangaBlur";
 import { notifyTaskCompleted } from "../services/notificationService";
 import type { Chapter } from "../types/chapter";
 import type {
@@ -67,6 +69,7 @@ const SKELETON_SLOTS = [
 export const PanelWordsDetectorPage: React.FC = () => {
 	const { showAlert } = useAlert();
 	const navigate = useNavigate();
+	const { settings: streamSettings } = useMangaBlur();
 	const [semanticEnabled, setSemanticEnabled] = useState(false);
 
 	useEffect(() => {
@@ -1308,9 +1311,15 @@ export const PanelWordsDetectorPage: React.FC = () => {
 												<div className="flex items-center gap-2.5 min-w-0">
 													<div className="w-5 h-7 rounded bg-zinc-800 overflow-hidden shrink-0">
 														{m.cover_url ? (
-															<img
+															<BlurredCover
 																src={m.cover_url}
-																alt=""
+																alt={m.title}
+																censored={m.cover_censored}
+																shouldBlur={
+																	Boolean(m.cover_censored) ||
+																	streamSettings.enabled
+																}
+																showCensoredTitle={false}
 																className="w-full h-full object-cover"
 															/>
 														) : null}

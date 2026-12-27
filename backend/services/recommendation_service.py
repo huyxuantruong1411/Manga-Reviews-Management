@@ -24,7 +24,7 @@ class RecommendationService:
         db = get_db()
         cursor = db.mangas.find(
             {"mangadex_id": {"$in": mangadex_ids}},
-            {"_id": 1, "mangadex_id": 1, "read_status": 1, "minio_cover_key": 1},
+            {"_id": 1, "mangadex_id": 1, "read_status": 1, "minio_cover_key": 1, "content_rating": 1, "tag_ids": 1},
         )
         mapping = {}
         async for doc in cursor:
@@ -32,6 +32,8 @@ class RecommendationService:
                 "local_manga_id": str(doc["_id"]),
                 "read_status": doc.get("read_status", "unread"),
                 "minio_cover_key": doc.get("minio_cover_key"),
+                "content_rating": doc.get("content_rating"),
+                "tag_ids": [str(t) for t in (doc.get("tag_ids") or [])],
             }
         return mapping
 
@@ -104,6 +106,9 @@ class RecommendationService:
             if local_info:
                 item["local_manga_id"] = local_info["local_manga_id"]
                 item["local_read_status"] = local_info["read_status"]
+                if local_info.get("content_rating"):
+                    item["content_rating"] = local_info["content_rating"]
+                item["tag_ids"] = local_info.get("tag_ids", [])
                 if local_info.get("minio_cover_key"):
                     local_url = minio_service.get_presigned_url(local_info["minio_cover_key"])
                     if local_url:
@@ -170,6 +175,8 @@ class RecommendationService:
                     "cover_url": r.get("cover_url"),
                     "status": r.get("status"),
                     "year": r.get("year"),
+                    "content_rating": (local_info.get("content_rating") if local_info else None)
+                    or r.get("content_rating"),
                     "local_manga_id": local_info["local_manga_id"] if local_info else None,
                     "local_read_status": local_info["read_status"] if local_info else None,
                 }

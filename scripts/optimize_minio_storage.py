@@ -238,8 +238,8 @@ def step_clean_orphans(mc: MongoClient, backup_dir: Path) -> dict[str, Any]:
         if obj.is_dir:
             continue
         key = obj.object_name
-        # Keep translation fonts/assets and chapter revision manifests
-        if key.startswith("translation/") or key.endswith("/manifest.json"):
+        # Keep translation fonts/assets, stream-safe cover cache, and chapter revision manifests
+        if key.startswith(("translation/", "safe-covers/")) or key.endswith("/manifest.json"):
             continue
         if key not in ref_keys:
             orphan_objs.append((key, obj.size))

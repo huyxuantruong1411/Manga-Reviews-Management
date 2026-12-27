@@ -60,9 +60,13 @@ export const TierItemCard: React.FC<TierItemCardProps> = ({
 	const [isDragging, setIsDragging] = useState(false);
 	const cardRef = useRef<HTMLDivElement>(null);
 
-	const isCoverBlurred = shouldBlur({
-		content_rating: item.content_rating,
-	});
+	const isCoverBlurred =
+		Boolean(item.cover_censored) ||
+		shouldBlur({
+			content_rating: item.content_rating,
+			tag_ids: item.tag_ids,
+			cover_censored: item.cover_censored,
+		});
 
 	// Size classes
 	const sizeClasses = {
@@ -127,6 +131,8 @@ export const TierItemCard: React.FC<TierItemCardProps> = ({
 					src={item.cover_url || item.default_cover_url}
 					alt={item.title}
 					shouldBlur={isCoverBlurred}
+					censored={item.cover_censored}
+					contentRating={item.content_rating}
 					className="w-full h-full object-cover transition-transform duration-300 group-hover/card:scale-105"
 				/>
 

@@ -38,6 +38,28 @@ function getAxeSource(): string {
 	return cachedAxeSource;
 }
 
+async function waitForRouteTransitionSettled(page: Page): Promise<void> {
+	await page
+		.waitForFunction(
+			() => {
+				if (document.querySelector('main [aria-label="Đang tải trang..."]')) {
+					return false;
+				}
+				const mainChild = document.querySelector("main > *");
+				if (
+					mainChild &&
+					Number.parseFloat(getComputedStyle(mainChild).opacity || "1") < 0.99
+				) {
+					return false;
+				}
+				return true;
+			},
+			undefined,
+			{ timeout: 1500 },
+		)
+		.catch(() => {});
+}
+
 export async function runAxeWcagCheck(
 	page: Page,
 	label: string,
@@ -49,6 +71,7 @@ export async function runAxeWcagCheck(
 	if (!hasAxe) {
 		await page.addScriptTag({ content: getAxeSource() });
 	}
+	await waitForRouteTransitionSettled(page);
 	const violations = await page.evaluate(async (includes) => {
 		const w = window as unknown as {
 			axe: {
@@ -91,6 +114,7 @@ export async function collectUxInvariants(
 	page: Page,
 	options: UxAuditOptions = {},
 ): Promise<UxViolation[]> {
+	await waitForRouteTransitionSettled(page);
 	const {
 		label = page.url(),
 		checkOverlays = true,

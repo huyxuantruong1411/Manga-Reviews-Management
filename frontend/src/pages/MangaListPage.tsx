@@ -44,6 +44,7 @@ import { GroupedTagSelector } from "../components/ui/GroupedTagSelector";
 import { useAlert } from "../hooks/useAlert";
 import { useConfirm } from "../hooks/useConfirm";
 import { useMangaBlur } from "../hooks/useMangaBlur";
+import { getZoomableCoverUrl } from "../lib/coverSafety";
 import {
 	fetchMangadexDetailsForImportClientSide,
 	searchMangadexClientSide,
@@ -64,6 +65,7 @@ interface Manga {
 	author: string;
 	artist: string;
 	cover_url: string | null;
+	cover_censored?: boolean;
 	read_status: string;
 	personal_rating: number | null;
 	tag_ids: string[];
@@ -81,7 +83,7 @@ export const MangaListPage: React.FC = () => {
 	const { showAlert, showToast } = useAlert();
 	const { confirm } = useConfirm();
 	const searchInputRef = useRef<HTMLInputElement>(null);
-	const { settings, shouldBlur } = useMangaBlur();
+	const { rules, settings, shouldBlur } = useMangaBlur();
 	const isRatingHidden = settings.enabled && settings.hideRating;
 
 	const getArrayParam = (key: string): string[] => {
@@ -105,6 +107,18 @@ export const MangaListPage: React.FC = () => {
 		return (localStorage.getItem("library_view_mode") as any) || "grid";
 	});
 	const [zoomedCoverUrl, setZoomedCoverUrl] = useState<string | null>(null);
+
+	useEffect(() => {
+		if (!zoomedCoverUrl) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				setZoomedCoverUrl(null);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [zoomedCoverUrl]);
 
 	const [selectedReadStatuses, setSelectedReadStatuses] = useState<string[]>(
 		() => {
@@ -2043,13 +2057,18 @@ export const MangaListPage: React.FC = () => {
 									>
 										{/* Cover Frame */}
 										<div
-											className="aspect-[3/4] relative overflow-hidden bg-zinc-200 dark:bg-zinc-800 cursor-zoom-in"
+											className={`aspect-[3/4] relative overflow-hidden bg-zinc-200 dark:bg-zinc-800 ${getZoomableCoverUrl(manga.cover_url, manga.content_rating, Boolean(manga.cover_censored) || shouldBlur(manga), rules.enabled) ? "cursor-zoom-in" : "cursor-default"}`}
 											onClick={(e) => {
-												if (manga.cover_url) {
-													e.stopPropagation();
-													e.preventDefault();
-													setZoomedCoverUrl(manga.cover_url);
-												}
+												const zoomUrl = getZoomableCoverUrl(
+													manga.cover_url,
+													manga.content_rating,
+													Boolean(manga.cover_censored) || shouldBlur(manga),
+													rules.enabled,
+												);
+												if (!zoomUrl) return;
+												e.stopPropagation();
+												e.preventDefault();
+												setZoomedCoverUrl(zoomUrl);
 											}}
 										>
 											{manga.cover_url ? (
@@ -2057,7 +2076,11 @@ export const MangaListPage: React.FC = () => {
 													src={manga.cover_url}
 													alt={manga.title}
 													className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-													shouldBlur={shouldBlur(manga)}
+													censored={manga.cover_censored}
+													contentRating={manga.content_rating}
+													shouldBlur={
+														Boolean(manga.cover_censored) || shouldBlur(manga)
+													}
 												/>
 											) : (
 												<div className="w-full h-full flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-600 text-xs">
@@ -2277,13 +2300,19 @@ export const MangaListPage: React.FC = () => {
 											>
 												<td className="py-3 px-6 text-center">
 													<div
-														className="w-12 h-16 rounded overflow-hidden bg-zinc-200 dark:bg-zinc-800 mx-auto flex-shrink-0 cursor-zoom-in border border-[var(--border-primary)] shadow-sm"
+														className={`w-12 h-16 rounded overflow-hidden bg-zinc-200 dark:bg-zinc-800 mx-auto flex-shrink-0 border border-[var(--border-primary)] shadow-sm ${getZoomableCoverUrl(manga.cover_url, manga.content_rating, Boolean(manga.cover_censored) || shouldBlur(manga), rules.enabled) ? "cursor-zoom-in" : "cursor-default"}`}
 														onClick={(e) => {
-															if (manga.cover_url) {
-																e.stopPropagation();
-																e.preventDefault();
-																setZoomedCoverUrl(manga.cover_url);
-															}
+															const zoomUrl = getZoomableCoverUrl(
+																manga.cover_url,
+																manga.content_rating,
+																Boolean(manga.cover_censored) ||
+																	shouldBlur(manga),
+																rules.enabled,
+															);
+															if (!zoomUrl) return;
+															e.stopPropagation();
+															e.preventDefault();
+															setZoomedCoverUrl(zoomUrl);
 														}}
 													>
 														{manga.cover_url ? (
@@ -2291,7 +2320,13 @@ export const MangaListPage: React.FC = () => {
 																src={manga.cover_url}
 																alt={manga.title}
 																className="w-full h-full object-cover"
-																shouldBlur={shouldBlur(manga)}
+																censored={manga.cover_censored}
+																contentRating={manga.content_rating}
+																showCensoredTitle={false}
+																shouldBlur={
+																	Boolean(manga.cover_censored) ||
+																	shouldBlur(manga)
+																}
 															/>
 														) : (
 															<span className="text-[9px] text-zinc-400 flex items-center justify-center h-full">
@@ -2543,13 +2578,18 @@ export const MangaListPage: React.FC = () => {
 									>
 										{/* Cover Frame (larger) */}
 										<div
-											className="w-full md:w-48 aspect-[3/4] md:aspect-auto md:h-64 relative overflow-hidden bg-zinc-200 dark:bg-zinc-800 flex-shrink-0 cursor-zoom-in"
+											className={`w-full md:w-48 aspect-[3/4] md:aspect-auto md:h-64 relative overflow-hidden bg-zinc-200 dark:bg-zinc-800 flex-shrink-0 ${getZoomableCoverUrl(manga.cover_url, manga.content_rating, Boolean(manga.cover_censored) || shouldBlur(manga), rules.enabled) ? "cursor-zoom-in" : "cursor-default"}`}
 											onClick={(e) => {
-												if (manga.cover_url) {
-													e.stopPropagation();
-													e.preventDefault();
-													setZoomedCoverUrl(manga.cover_url);
-												}
+												const zoomUrl = getZoomableCoverUrl(
+													manga.cover_url,
+													manga.content_rating,
+													Boolean(manga.cover_censored) || shouldBlur(manga),
+													rules.enabled,
+												);
+												if (!zoomUrl) return;
+												e.stopPropagation();
+												e.preventDefault();
+												setZoomedCoverUrl(zoomUrl);
 											}}
 										>
 											{manga.cover_url ? (
@@ -2557,7 +2597,11 @@ export const MangaListPage: React.FC = () => {
 													src={manga.cover_url}
 													alt={manga.title}
 													className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-													shouldBlur={shouldBlur(manga)}
+													censored={manga.cover_censored}
+													contentRating={manga.content_rating}
+													shouldBlur={
+														Boolean(manga.cover_censored) || shouldBlur(manga)
+													}
 												/>
 											) : (
 												<div className="w-full h-full flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-600 text-xs">
@@ -3110,7 +3154,18 @@ export const MangaListPage: React.FC = () => {
 																	}
 																	alt={m.title}
 																	className="w-full h-full object-cover"
-																	shouldBlur={shouldBlur(m)}
+																	censored={
+																		(m as { cover_censored?: boolean })
+																			.cover_censored
+																	}
+																	contentRating={m.content_rating}
+																	showCensoredTitle={false}
+																	shouldBlur={
+																		Boolean(
+																			(m as { cover_censored?: boolean })
+																				.cover_censored,
+																		) || shouldBlur(m)
+																	}
 																/>
 															)}
 														</div>
@@ -3387,15 +3442,20 @@ export const MangaListPage: React.FC = () => {
 												onChange={handleCoverChange}
 											/>
 										</label>
-										{manualCoverPreview && (
-											<div className="w-12 h-16 rounded overflow-hidden bg-zinc-100 border border-[var(--border-primary)]">
-												<img
-													src={manualCoverPreview}
-													alt="Preview"
-													className="w-full h-full object-cover"
-												/>
-											</div>
-										)}
+										{manualCoverPreview &&
+											(settings.enabled ? (
+												<div className="px-3 py-2 rounded-lg border border-border bg-muted text-xs text-muted-foreground">
+													Đã ẩn ảnh xem trước khi bật chế độ stream
+												</div>
+											) : (
+												<div className="w-12 h-16 rounded overflow-hidden bg-muted border border-border">
+													<img
+														src={manualCoverPreview}
+														alt="Preview"
+														className="w-full h-full object-cover"
+													/>
+												</div>
+											))}
 									</div>
 								</div>
 
@@ -3426,6 +3486,10 @@ export const MangaListPage: React.FC = () => {
 			<AnimatePresence>
 				{zoomedCoverUrl && (
 					<motion.div
+						role="dialog"
+						aria-modal="true"
+						aria-label="Zoomed cover preview"
+						data-testid="manga-list-cover-lightbox"
 						initial={{ opacity: 0 }}
 						animate={{ opacity: 1 }}
 						exit={{ opacity: 0 }}

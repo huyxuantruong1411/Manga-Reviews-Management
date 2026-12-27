@@ -31,6 +31,8 @@ export interface HydratedTierItem extends TierItemEntry {
 	year?: string | null;
 	status?: string | null;
 	content_rating?: string | null;
+	tag_ids?: string[];
+	cover_censored?: boolean;
 	creator_role: "author" | "artist" | "both";
 	is_newly_discovered: boolean;
 }
@@ -108,6 +110,9 @@ export interface TierlistComparisonItemDiff {
 	manga_id: string;
 	title: string;
 	cover_url?: string | null;
+	content_rating?: string | null;
+	tag_ids?: string[];
+	cover_censored?: boolean;
 	from_tier_label?: string | null;
 	to_tier_label?: string | null;
 	from_tier_index?: number | null;
@@ -129,6 +134,7 @@ export interface MangaCoverOption {
 	cover_art_id?: string | null;
 	minio_key: string;
 	cover_url: string;
+	cover_censored?: boolean;
 	volume?: string | null;
 	locale?: string | null;
 	is_default: boolean;

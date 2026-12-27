@@ -6,6 +6,7 @@ import {
 	summarizePayload,
 	updateClientAction,
 } from "@/lib/activityBus";
+import { rewriteSafeUrlsInPayload } from "@/lib/coverSafety";
 
 const API_BASE_URL =
 	import.meta.env.VITE_API_BASE_URL ??
@@ -122,6 +123,9 @@ client.interceptors.response.use(
 				requestId: reqId,
 			});
 		}
+		if (response.data && typeof response.data === "object") {
+			response.data = rewriteSafeUrlsInPayload(response.data);
+		}
 		return response;
 	},
 	(error) => {
@@ -152,7 +156,7 @@ client.interceptors.response.use(
 				httpStatus === 503 && detailCode === "SEMANTIC_DISABLED";
 			const isBackgroundProbe =
 				method === "GET" &&
-				/\/api\/(semantic\/(activity\/|capabilities|settings|worker\/status)|downloads\/tasks)/i.test(
+				/\/api\/(stream-mode|semantic\/(activity\/|capabilities|settings|worker\/status)|downloads\/tasks)/i.test(
 					url,
 				);
 			const dur =

@@ -21,6 +21,7 @@ export interface SourceWork {
 	author?: string | null;
 	artist?: string | null;
 	cover_url?: string | null;
+	cover_censored?: boolean;
 	status?: string | null;
 	year?: string | null;
 	description?: string;

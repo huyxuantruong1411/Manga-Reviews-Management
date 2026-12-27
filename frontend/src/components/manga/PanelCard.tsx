@@ -9,7 +9,9 @@ import {
 import React, { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiUrl } from "../../api/client";
+import { useMangaBlur } from "../../hooks/useMangaBlur";
 import type { PanelResult } from "../../types/panel";
+import { BlurredCover } from "../ui/BlurredCover";
 import { MediaImage } from "../ui/MediaImage";
 
 interface PanelCardProps {
@@ -28,6 +30,7 @@ export const PanelCard: React.FC<PanelCardProps> = ({
 	onOpenDetail,
 }) => {
 	const navigate = useNavigate();
+	const { settings: streamSettings } = useMangaBlur();
 	const cropUrl = apiUrl(`/api/panels/${panel.panel_id}/crop`);
 
 	// Tokenize text into words while keeping punctuation and whitespace
@@ -82,12 +85,15 @@ export const PanelCard: React.FC<PanelCardProps> = ({
 						title={`Đi đến trang manga ${panel.manga_title}`}
 					>
 						{panel.manga_cover_url ? (
-							<MediaImage
+							<BlurredCover
 								src={panel.manga_cover_url}
 								alt={panel.manga_title}
+								censored={panel.cover_censored}
+								shouldBlur={
+									Boolean(panel.cover_censored) || streamSettings.enabled
+								}
+								showCensoredTitle={false}
 								className="w-full h-full object-cover"
-								containerClassName="w-full h-full"
-								loading="lazy"
 							/>
 						) : (
 							<div className="w-full h-full flex items-center justify-center text-[10px] text-zinc-400 font-bold bg-zinc-800">

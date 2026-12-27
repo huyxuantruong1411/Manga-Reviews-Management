@@ -1,7 +1,7 @@
 # AI Context & Project Orientation
 
 > **Target Audience**: AI Coding Assistants (Claude, GPT, Gemini, Cursor, Copilot) & External Contributors.  
-> **Source Updated**: `2026-12-25` (`main`)  
+> **Source Updated**: `2026-12-27` (`main`)  
 > **Primary Rule**: Code, manifests, and test fixtures are the authoritative ground truth. This document is an orientation guide.
 
 ---
@@ -19,6 +19,7 @@
 - **Data Lake Pool & Connector**: `manga-reader-package:2.0` served via [`backend/connector_app.py`](../backend/connector_app.py) (`:8001`, `/api/connector/v1/*`) with HMAC-SHA256 webhooks.
 - **Medallion OLAP & Insight Studio** ([`analytics/`](../analytics/)): Bronze Parquet, DuckDB/dbt 23 Silver & 13 Gold Arrow IPC marts (`v2.0`) -> `/insights` (10 views incl. lazy Perspective WASM `/insights?view=explorer`, zero-CLI UI pipeline runner & custom X-axis cohort slicing).
 - **Semantic Feature Extraction Lab** (`/semantic-lab`, default `SEMANTIC_ENABLED=false`): 8-tab GUI, 41 stages (AST I/O contracts + 15-check real-data DQ gate in [`data-quality-baseline.md`](./semantic/data-quality-baseline.md)), Page Bundle v1, ARQ Auto-Pipeline, LanceDB RRF, MNKG, QA/HITL & tour ([`adr-002`](semantic/adr-002-semantic-feature-extraction.md)).
+- **Stream-Safe Covers** (`/api/stream-mode`, `/api/covers/safe`): Server-side `CoverGuardMiddleware` with irreversible `0–100%` grid-first cover abstraction, safe tierlist PNG export, and safe lightbox zoom.
 
 ---
 
@@ -66,12 +67,12 @@ Always refer to project manifests and lockfiles rather than assumptions:
   - `manga_panels`: Extracted panels, normalized bounding boxes, OCR text, dialogue tokens, linguistic lemmas.
   - `reviews`: Rich reviews stored in TipTap JSON format (`content_json`).
   - `reading_progress`: User last-read chapter and page positions.
-  - `tags`, `creators`, `audit_logs`: Auxiliary categorization and operational logs.
+  - `tags`, `creators`, `audit_logs`, `settings` (`_id: "stream_mode"`), optional `cover_safety`: Auxiliary categorization, logs, and stream-mode policy.
   - `translation_profiles`, `translation_providers`, `translation_font_packs`, `translation_assets`, `translation_jobs`, `translation_job_pages`, `translation_results`, `translation_page_bindings`: Translation Studio entities.
   - *Note*: Relationships are application-level logical references, not SQL foreign keys.
 - **MinIO S3 (`manga-library` bucket)**:
   - Page keys: `pages/{manga_id}/{chapter_id}/{filename}` (Immutable raw images)
-  - Cover keys: `covers/{manga_id}/{filename}`
+  - Cover keys: `covers/{manga_id}/{filename}`, `cover-arts/`, `safe-covers/v3/...` (abstracted WebP cache)
   - Translation keys: `translation/outputs/` (composites), `translation/clean/` (inpainted), `translation/demo_inputs/`, `translation/fonts/`
   - The API streams cropped panel bytes in-memory or generates presigned URLs for client viewing.
 - **Redis Caching**:

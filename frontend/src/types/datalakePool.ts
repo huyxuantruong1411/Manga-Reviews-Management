@@ -124,6 +124,7 @@ export interface PoolMangaItem {
 	links: Array<{ title: string; url: string }>;
 	tracker_metadata?: Record<string, unknown> | null;
 	primary_cover?: PoolMediaPointer | null;
+	cover_censored?: boolean;
 	cover_arts: PoolCoverArtEmbedded[];
 	pool_state: "published" | "draft" | "archived";
 	is_etl_ready: boolean;
@@ -161,6 +162,8 @@ export interface PoolCandidateItem {
 	source_manga_id: string;
 	title: string;
 	cover_url?: string | null;
+	content_rating?: string | null;
+	cover_censored?: boolean;
 	author?: string | null;
 	status?: string | null;
 	ready_chapters_count: number;

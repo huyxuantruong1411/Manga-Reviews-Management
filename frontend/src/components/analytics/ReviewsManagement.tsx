@@ -22,12 +22,15 @@ import { Link, useNavigate } from "react-router-dom";
 import client from "../../api/client";
 import { useAlert } from "../../hooks/useAlert";
 import { useConfirm } from "../../hooks/useConfirm";
+import { useMangaBlur } from "../../hooks/useMangaBlur";
+import { BlurredCover } from "../ui/BlurredCover";
 
 export interface ReviewManagementItem {
 	id: string;
 	manga_id: string;
 	manga_title: string;
 	manga_cover_url?: string | null;
+	cover_censored?: boolean;
 	manga_rating?: number | null;
 	manga_read_status?: string | null;
 	review_title: string;
@@ -71,6 +74,7 @@ export const ReviewsManagement: React.FC = () => {
 	const navigate = useNavigate();
 	const { showToast } = useAlert();
 	const { confirm } = useConfirm();
+	const { settings: streamSettings } = useMangaBlur();
 
 	const [reviews, setReviews] = useState<ReviewManagementItem[]>([]);
 	const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -354,11 +358,15 @@ export const ReviewsManagement: React.FC = () => {
 								<div className="flex items-start space-x-4 flex-1 min-w-0">
 									<div className="w-14 h-20 rounded-xl overflow-hidden shrink-0 border border-[var(--border-primary)] bg-[var(--bg-primary)] relative shadow-xs">
 										{rev.manga_cover_url ? (
-											<img
+											<BlurredCover
 												src={rev.manga_cover_url}
 												alt={rev.manga_title}
+												censored={rev.cover_censored}
+												shouldBlur={
+													Boolean(rev.cover_censored) || streamSettings.enabled
+												}
+												showCensoredTitle={false}
 												className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-												loading="lazy"
 											/>
 										) : (
 											<div className="w-full h-full flex items-center justify-center text-zinc-400">
@@ -481,9 +489,15 @@ export const ReviewsManagement: React.FC = () => {
 							<div className="flex items-center space-x-3 min-w-0">
 								<div className="w-10 h-14 rounded-lg overflow-hidden shrink-0 border border-[var(--border-primary)] bg-[var(--bg-card)]">
 									{previewReview.manga_cover_url ? (
-										<img
+										<BlurredCover
 											src={previewReview.manga_cover_url}
 											alt={previewReview.manga_title}
+											censored={previewReview.cover_censored}
+											shouldBlur={
+												Boolean(previewReview.cover_censored) ||
+												streamSettings.enabled
+											}
+											showCensoredTitle={false}
 											className="w-full h-full object-cover"
 										/>
 									) : (

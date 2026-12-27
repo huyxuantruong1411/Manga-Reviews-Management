@@ -1,6 +1,83 @@
 import { getMangaCoverImageUrl } from "../../api/tierlists";
-import type { TierlistDetail } from "../../types/tierlist";
+import type { HydratedTierItem, TierlistDetail } from "../../types/tierlist";
 import { TIER_COLOR_THEMES } from "../../types/tierlist";
+
+export interface ExportTierlistPngOptions {
+	safeExport?: boolean;
+	streaming?: boolean;
+	isCensored?: (item: HydratedTierItem) => boolean;
+	isHidden?: (item: HydratedTierItem) => boolean;
+}
+
+function wrapCanvasText(
+	ctx: CanvasRenderingContext2D,
+	text: string,
+	maxWidth: number,
+	maxLines: number,
+): string[] {
+	const words = (text || "").trim().split(/\s+/).filter(Boolean);
+	if (words.length === 0) return [""];
+	const lines: string[] = [];
+	let current = words[0];
+	for (let i = 1; i < words.length; i++) {
+		const candidate = `${current} ${words[i]}`;
+		if (ctx.measureText(candidate).width <= maxWidth) {
+			current = candidate;
+		} else {
+			lines.push(current);
+			if (lines.length === maxLines) {
+				const last = lines[maxLines - 1];
+				lines[maxLines - 1] = last.length > 1 ? `${last.slice(0, -1)}…` : "…";
+				return lines;
+			}
+			current = words[i];
+		}
+	}
+	lines.push(current);
+	return lines.slice(0, maxLines);
+}
+
+function drawWrappedCardTitle(
+	ctx: CanvasRenderingContext2D,
+	title: string,
+	cardX: number,
+	cardY: number,
+	cardWidth: number,
+	cardHeight: number,
+	asBottomBand: boolean,
+): void {
+	const paddingX = 6;
+	const lineHeight = 12;
+	ctx.font = "bold 10px sans-serif";
+	const maxLines = asBottomBand
+		? 2
+		: Math.max(2, Math.floor((cardHeight - 16) / lineHeight));
+	const lines = wrapCanvasText(ctx, title, cardWidth - paddingX * 2, maxLines);
+
+	ctx.save();
+	ctx.beginPath();
+	ctx.roundRect(cardX, cardY, cardWidth, cardHeight, 8);
+	ctx.clip();
+
+	if (asBottomBand) {
+		const bandHeight = lines.length * lineHeight + 10;
+		ctx.fillStyle = "rgba(9, 9, 11, 0.86)";
+		ctx.fillRect(cardX, cardY + cardHeight - bandHeight, cardWidth, bandHeight);
+		ctx.fillStyle = "#ffffff";
+		const startY = cardY + cardHeight - bandHeight + 14;
+		for (let idx = 0; idx < lines.length; idx++) {
+			ctx.fillText(lines[idx], cardX + paddingX, startY + idx * lineHeight);
+		}
+	} else {
+		ctx.fillStyle = "#e4e4e7";
+		const totalHeight = lines.length * lineHeight;
+		const startY = cardY + Math.max(16, (cardHeight - totalHeight) / 2 + 8);
+		for (let idx = 0; idx < lines.length; idx++) {
+			ctx.fillText(lines[idx], cardX + paddingX, startY + idx * lineHeight);
+		}
+	}
+	ctx.restore();
+}
 
 /**
  * Helper to load an image element asynchronously.
@@ -21,6 +98,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
  */
 export async function exportTierlistToPng(
 	tierlist: TierlistDetail,
+	options?: ExportTierlistPngOptions,
 ): Promise<void> {
 	const canvas = document.createElement("canvas");
 	const ctx = canvas.getContext("2d");
@@ -140,25 +218,63 @@ export async function exportTierlistToPng(
 			ctx.roundRect(cardX, cardY, cardWidth, cardHeight, 8);
 			ctx.fill();
 
-			// Load & Draw Cover Image
-			try {
-				const coverUrl = getMangaCoverImageUrl(
-					item.manga_id,
-					item.selected_minio_key,
-				);
-				const img = await loadImage(coverUrl);
+			// Load & Draw Cover Image (skip completely when item is hidden)
+			const itemHidden = Boolean(options?.isHidden?.(item));
+			const safeExport = Boolean(options?.safeExport);
+			const itemCensored = options?.isCensored
+				? options.isCensored(item)
+				: options?.streaming
+					? Boolean(item.cover_censored)
+					: (item.content_rating ?? "unknown").toLowerCase() !== "safe";
 
-				ctx.save();
-				ctx.beginPath();
-				ctx.roundRect(cardX, cardY, cardWidth, cardHeight, 8);
-				ctx.clip();
-				ctx.drawImage(img, cardX, cardY, cardWidth, cardHeight);
-				ctx.restore();
-			} catch (_err) {
-				// Failed to draw image, keep dark placeholder with title
-				ctx.fillStyle = "#ffffff";
-				ctx.font = "normal 10px sans-serif";
-				ctx.fillText(item.title.slice(0, 15), cardX + 6, cardY + 20);
+			if (itemHidden) {
+				drawWrappedCardTitle(
+					ctx,
+					item.title,
+					cardX,
+					cardY,
+					cardWidth,
+					cardHeight,
+					false,
+				);
+			} else {
+				try {
+					const coverUrl = getMangaCoverImageUrl(
+						item.manga_id,
+						item.selected_minio_key,
+						safeExport,
+					);
+					const img = await loadImage(coverUrl);
+
+					ctx.save();
+					ctx.beginPath();
+					ctx.roundRect(cardX, cardY, cardWidth, cardHeight, 8);
+					ctx.clip();
+					ctx.drawImage(img, cardX, cardY, cardWidth, cardHeight);
+					ctx.restore();
+
+					if (safeExport && itemCensored) {
+						drawWrappedCardTitle(
+							ctx,
+							item.title,
+							cardX,
+							cardY,
+							cardWidth,
+							cardHeight,
+							true,
+						);
+					}
+				} catch (_err) {
+					drawWrappedCardTitle(
+						ctx,
+						item.title,
+						cardX,
+						cardY,
+						cardWidth,
+						cardHeight,
+						false,
+					);
+				}
 			}
 
 			// Draw card border

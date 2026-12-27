@@ -1,7 +1,7 @@
 # System Architecture & Technical Flow
 
 > **Source Reference**: [`docs/ai-context.md`](./ai-context.md)  
-> **Source Updated**: `2026-12-23` (`main` release candidate)
+> **Source Updated**: `2026-12-27` (`main` release candidate)
 
 ---
 
@@ -44,6 +44,7 @@ flowchart TD
 - **Subprocess Translator Runtime** ([`services/translator-runtime/`](../services/translator-runtime/)): Isolated execution plane exchanging JSONL envelopes to avoid loading heavy ML dependencies inside FastAPI.
 - **Cache Layer** ([`backend/core/redis.py`](../backend/core/redis.py)): Thread-safe Redis connection pool with automatic fallback to database reads if Redis is offline.
 - **External Source Connector Gateway** ([`backend/connector_app.py`](../backend/connector_app.py) & [`backend/routers/connector.py`](../backend/routers/connector.py)): Isolated ASGI surface exposing published `manga_datalake_pool` packages (`manga-reader-package:2.0`), Zero-Copy MinIO media streams, and HMAC-SHA256 CDC events to external downstream readers (details in [`docs/contracts/external-source-connector.md`](./contracts/external-source-connector.md) and [`docs/contracts/reader-contract-v2.md`](./contracts/reader-contract-v2.md)).
+- **Stream-Safe Cover Guard** ([`backend/services/cover_guard.py`](../backend/services/cover_guard.py), [`backend/services/cover_abstraction.py`](../backend/services/cover_abstraction.py), [`backend/services/safe_cover_service.py`](../backend/services/safe_cover_service.py)): Pure ASGI `CoverGuardMiddleware` placed innermost before `CORSMiddleware` so every JSON/SSE response (including Redis-cached payloads) fails closed with `Cache-Control: no-store`, rewriting sensitive/unknown cover URLs to irreversible `0–100%` grid-first WebP variants served from `/api/covers/safe` and enforcing the same policy on direct byte endpoints (`cover-image`, `cover-proxy`).
 
 ---
 
@@ -249,6 +250,7 @@ erDiagram
 | `analytics:{endpoint}:{hash}`<br>`analytics:review-corpus:summary` | Redis | 180s (3 min) | Manga/review/tag mutations, metadata merge, source binding (`delete_cache_pattern("analytics:*")`) | Consolidated MongoDB `$facet` + `asyncio.gather()` pipelines |
 | `task:ocr:{task_id}` | Redis | 3,600s (queued/running)<br>86,400s (finished) | Natural TTL expiration | Returns ARQ job status or 404 |
 | `trans:job:{job_id}` | Redis | 86,400s (24h) | Job completion or cancellation | Direct read from MongoDB `translation_jobs` |
+| `safe-covers/v{ALGO_VERSION}/{sha1(ref)}/{tag}-{style}-{l\|s}[-s].webp` | MinIO S3 | Persistent (exempt from orphan GC) | Source ETag change or `ALGO_VERSION` bump | Regenerated on demand via `cover_abstraction.py` (neutral placeholder with `no-store` on error) |
 
 ---
 

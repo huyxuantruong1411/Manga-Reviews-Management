@@ -17,6 +17,7 @@ interface MangaData {
 	_id: string;
 	title: string;
 	cover_url: string | null;
+	cover_censored?: boolean;
 	author?: string;
 	status?: string;
 	personal_rating?: number | null;
@@ -110,8 +111,11 @@ export const MangaReferenceTooltip: React.FC<MangaReferenceTooltipProps> = ({
 						<BlurredCover
 							src={data.cover_url}
 							alt={data.title}
+							censored={data.cover_censored}
+							contentRating={data.content_rating}
+							showCensoredTitle={false}
 							className="w-16 h-24 object-cover rounded-lg shadow-sm border border-[var(--border-primary)] shrink-0"
-							shouldBlur={shouldBlur(data)}
+							shouldBlur={Boolean(data.cover_censored) || shouldBlur(data)}
 						/>
 					) : (
 						<div className="w-16 h-24 bg-gray-100 dark:bg-zinc-800 rounded-lg flex items-center justify-center border border-[var(--border-primary)] shrink-0">

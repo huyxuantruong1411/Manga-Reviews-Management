@@ -37,6 +37,7 @@ from backend.routers import (
     recommendations,
     reviews,
     semantic,
+    stream_mode,
     sync_manager,
     system_logs,
     tags,
@@ -45,6 +46,7 @@ from backend.routers import (
     translation,
     vision,
 )
+from backend.services.cover_guard import CoverGuardMiddleware
 
 # Configure Centralized Structured Logging (ECS)
 setup_logging("api", replace_uvicorn_access=True)
@@ -143,6 +145,9 @@ for _lab_origin in (settings.analytics_lab_allowed_origins or "").split(","):
     if _clean_lab_origin and _clean_lab_origin not in origins:
         origins.append(_clean_lab_origin)
 
+# Place CoverGuardMiddleware BEFORE CORSMiddleware so it sits innermost (closest to routers).
+app.add_middleware(CoverGuardMiddleware, guard=stream_mode.cover_guard)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -193,6 +198,7 @@ app.include_router(metadata.router)
 app.include_router(system_logs.router)
 app.include_router(semantic.config_router)
 app.include_router(semantic.router)
+app.include_router(stream_mode.router)
 
 
 @app.get("/health")

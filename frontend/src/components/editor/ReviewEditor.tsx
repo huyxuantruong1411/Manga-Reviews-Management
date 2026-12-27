@@ -2223,8 +2223,13 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 											<BlurredCover
 												src={item.cover_url}
 												alt={item.title}
+												censored={item.cover_censored}
+												contentRating={item.content_rating}
+												showCensoredTitle={false}
 												className="w-10 h-14 object-cover rounded-lg border border-[var(--border-primary)] shadow-sm shrink-0"
-												shouldBlur={shouldBlur(item)}
+												shouldBlur={
+													Boolean(item.cover_censored) || shouldBlur(item)
+												}
 											/>
 										) : (
 											<div className="w-10 h-14 bg-gray-50 dark:bg-zinc-800 rounded-lg flex items-center justify-center border border-[var(--border-primary)] shrink-0">

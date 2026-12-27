@@ -53,6 +53,7 @@ import { CoverArtGallery } from "../components/manga/CoverArtGallery";
 import { SourceDownloadDialog } from "../components/manga/download/SourceDownloadDialog";
 import { ExternalReviewsManagerPanel } from "../components/manga/ExternalReviewsManagerPanel";
 import { MALExtendedMetadataPanel } from "../components/manga/MALExtendedMetadataPanel";
+import { MangaEditCoverPreview } from "../components/manga/MangaEditCoverPreview";
 import { MetadataComparisonDrawer } from "../components/manga/MetadataComparisonDrawer";
 import { PanelLexisTab } from "../components/manga/PanelLexisTab";
 import { RecommendationsPanel } from "../components/manga/RecommendationsPanel";
@@ -65,6 +66,7 @@ import { useAlert } from "../hooks/useAlert";
 import { useConfirm } from "../hooks/useConfirm";
 import { useDownload } from "../hooks/useDownload";
 import { useMangaBlur } from "../hooks/useMangaBlur";
+import { getZoomableCoverUrl } from "../lib/coverSafety";
 import {
 	fetchMangadexChaptersClientSide,
 	fetchMangadexLanguagesClientSide,
@@ -163,6 +165,7 @@ export interface Manga {
 	added_at: string;
 	updated_at: string;
 	cover_url: string | null;
+	cover_censored?: boolean;
 	content_rating?: string | null;
 	publication_demographic?: string | null;
 	original_language?: string | null;
@@ -932,7 +935,7 @@ export const MangaDetailPage: React.FC = () => {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const { showAlert, showToast } = useAlert();
 	const { confirm } = useConfirm();
-	const { settings, shouldBlur } = useMangaBlur();
+	const { rules, settings, shouldBlur } = useMangaBlur();
 	const isRatingHidden = settings.enabled && settings.hideRating;
 
 	// Core States
@@ -3026,24 +3029,32 @@ export const MangaDetailPage: React.FC = () => {
 
 				{/* Cover */}
 				{(() => {
-					const isCoverBlurred = shouldBlur(manga);
+					const isCoverBlurred =
+						Boolean(manga.cover_censored) || shouldBlur(manga);
+					const zoomUrl = getZoomableCoverUrl(
+						manga.cover_url,
+						manga.content_rating,
+						isCoverBlurred,
+						rules.enabled,
+					);
 					return (
 						<div
 							onClick={() => {
-								if (isCoverBlurred) return;
-								if (manga.cover_url) setZoomedCoverUrl(manga.cover_url);
+								if (zoomUrl) setZoomedCoverUrl(zoomUrl);
 							}}
-							className={`w-48 md:w-56 aspect-[3/4] rounded-2xl overflow-hidden bg-zinc-200 dark:bg-zinc-800 shadow-lg flex-shrink-0 mx-auto md:mx-0 ${manga.cover_url && !isCoverBlurred ? "cursor-zoom-in" : ""}`}
+							className={`w-48 md:w-56 aspect-[3/4] rounded-2xl overflow-hidden bg-muted shadow-lg flex-shrink-0 mx-auto md:mx-0 ${zoomUrl ? "cursor-zoom-in" : ""}`}
 						>
 							{manga.cover_url ? (
 								<BlurredCover
 									src={manga.cover_url}
 									alt={manga.title}
 									className="w-full h-full object-cover"
+									censored={manga.cover_censored}
+									contentRating={manga.content_rating}
 									shouldBlur={isCoverBlurred}
 								/>
 							) : (
-								<div className="w-full h-full flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-650 text-xs">
+								<div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground text-xs">
 									<span>No Cover Image</span>
 								</div>
 							)}
@@ -4233,6 +4244,8 @@ export const MangaDetailPage: React.FC = () => {
 								<CoverArtGallery
 									key={`${id}-${manga.updated_at}`}
 									mangaId={id!}
+									contentRating={manga.content_rating}
+									tagIds={manga.tag_ids}
 									onCoversCountChange={setCoversCount}
 									onCoversSynced={(syncRes) => {
 										if (syncRes?.primary_cover_updated && syncRes?.cover_url) {
@@ -5221,31 +5234,16 @@ export const MangaDetailPage: React.FC = () => {
 											onChange={handleEditCoverChange}
 										/>
 									</label>
-									{editCoverPreview ? (
-										<div className="flex items-center space-x-2 text-xs text-[var(--text-secondary)]">
-											<div className="w-12 h-16 rounded-lg overflow-hidden bg-zinc-100 border border-[var(--border-primary)] shadow-sm">
-												<img
-													src={editCoverPreview}
-													alt="Preview"
-													className="w-full h-full object-cover"
-												/>
-											</div>
-											<span>New cover selected</span>
-										</div>
-									) : (
-										manga?.cover_url && (
-											<div className="flex items-center space-x-2 text-xs text-[var(--text-secondary)]">
-												<div className="w-10 h-14 rounded-lg overflow-hidden bg-zinc-100 border border-[var(--border-primary)] opacity-80">
-													<img
-														src={manga.cover_url}
-														alt="Current"
-														className="w-full h-full object-cover"
-													/>
-												</div>
-												<span>Current cover active</span>
-											</div>
-										)
-									)}
+									<MangaEditCoverPreview
+										editCoverPreview={editCoverPreview}
+										currentCoverUrl={manga?.cover_url}
+										coverCensored={manga?.cover_censored}
+										contentRating={manga?.content_rating}
+										streaming={settings.enabled}
+										isBlurred={
+											Boolean(manga?.cover_censored) || shouldBlur(manga)
+										}
+									/>
 								</div>
 							</div>
 						</div>

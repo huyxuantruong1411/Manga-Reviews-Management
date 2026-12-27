@@ -3,6 +3,7 @@ export interface PanelResult {
 	manga_id: string;
 	manga_title: string;
 	manga_cover_url?: string | null;
+	cover_censored?: boolean;
 	chapter_id: string;
 	chapter_number: string;
 	chapter_title?: string;
@@ -75,6 +76,7 @@ export interface ScannedMangaItem {
 	manga_id: string;
 	title: string;
 	cover_url?: string | null;
+	cover_censored?: boolean;
 	chapters_count: number;
 	panels_count: number;
 }

@@ -135,11 +135,11 @@
 	--popover: #ffffff;
 	--popover-foreground: #111827;
 
-	/* Fiery manga vermilion-coral (#c2410c vs #fff = 5.18:1, vs #f1f3f5 = 4.66:1) */
-	--primary: #c2410c;
+	/* Fiery manga vermilion-coral (#b4380a vs #fff = 5.85:1, >= 4.60:1 on tinted badges) */
+	--primary: #b4380a;
 	--primary-foreground: #ffffff;
-	--brand-orange: #c2410c;
-	--brand-coral: #d9480f;
+	--brand-orange: #b4380a;
+	--brand-coral: #c23d0c;
 
 	--secondary: #f1f3f8;
 	--secondary-foreground: #111827;
@@ -167,19 +167,19 @@
 
 	--border: #e5e7eb;
 	--input: #d1d5db;
-	--ring: #c2410c;
+	--ring: #b4380a;
 	--surface-input: #ffffff;
 	--radius: 0.625rem;
 
 	/* Sidebar */
 	--sidebar: #ffffff;
 	--sidebar-foreground: #111827;
-	--sidebar-primary: #c2410c;
+	--sidebar-primary: #b4380a;
 	--sidebar-primary-foreground: #ffffff;
 	--sidebar-accent: #f3f4f8;
 	--sidebar-accent-foreground: #111827;
 	--sidebar-border: #e5e7eb;
-	--sidebar-ring: #c2410c;
+	--sidebar-ring: #b4380a;
 
 	/* Colorblind-friendly chart palette (Light) */
 	--chart-1: #ea580c;

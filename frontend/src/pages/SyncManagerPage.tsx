@@ -45,10 +45,12 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PaginationBar } from "@/components/ui/PaginationBar";
 import client from "../api/client";
 import { TableRowsSkeleton } from "../components/loading/PageSkeletons";
+import { BlurredCover } from "../components/ui/BlurredCover";
 import { GroupedTagSelector } from "../components/ui/GroupedTagSelector";
 import { Skeleton } from "../components/ui/skeleton";
 import { useAlert } from "../hooks/useAlert";
 import { useConfirm } from "../hooks/useConfirm";
+import { useMangaBlur } from "../hooks/useMangaBlur";
 
 interface SyncPool {
 	_id: string;
@@ -136,6 +138,8 @@ interface LocalManga {
 	mangadex_id: string | null;
 	status?: string;
 	read_status?: string;
+	content_rating?: string | null;
+	cover_censored?: boolean;
 	cover_url?: string | null;
 }
 
@@ -171,6 +175,7 @@ const RESOLUTION_OPTIONS = [
 export const SyncManagerPage: React.FC = () => {
 	const { showAlert } = useAlert();
 	const { confirm } = useConfirm();
+	const { shouldBlur } = useMangaBlur();
 
 	// Workspace navigation state
 	const [activeWorkspaceTab, setActiveWorkspaceTab] =
@@ -2224,12 +2229,20 @@ export const SyncManagerPage: React.FC = () => {
 																className="flex items-center gap-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-2.5"
 															>
 																{manga.cover_url ? (
-																	<img
-																		src={manga.cover_url}
-																		alt={manga.title}
-																		className="h-11 w-8 rounded-md object-cover shrink-0 border border-[var(--border-primary)]"
-																		loading="lazy"
-																	/>
+																	<div className="h-11 w-8 rounded-md overflow-hidden shrink-0 border border-[var(--border-primary)]">
+																		<BlurredCover
+																			src={manga.cover_url}
+																			alt={manga.title}
+																			censored={manga.cover_censored}
+																			contentRating={manga.content_rating}
+																			shouldBlur={
+																				Boolean(manga.cover_censored) ||
+																				shouldBlur(manga)
+																			}
+																			showCensoredTitle={false}
+																			className="h-full w-full object-cover"
+																		/>
+																	</div>
 																) : (
 																	<div className="flex h-11 w-8 shrink-0 items-center justify-center rounded-md bg-zinc-100 dark:bg-zinc-800 text-[var(--text-secondary)]">
 																		<Layers size={14} />
@@ -4077,11 +4090,20 @@ export const SyncManagerPage: React.FC = () => {
 						{runnerStatus === "running" || runnerStatus === "paused" ? (
 							<div className="flex items-center gap-4 p-4 border border-[var(--border-primary)] bg-[var(--bg-primary)] rounded-2xl">
 								{runnerMangas[runnerIndex]?.cover_url ? (
-									<img
-										src={runnerMangas[runnerIndex].cover_url!}
-										alt="Current cover"
-										className="w-10 h-14 rounded object-cover shrink-0 border border-[var(--border-primary)]"
-									/>
+									<div className="w-10 h-14 rounded overflow-hidden shrink-0 border border-[var(--border-primary)]">
+										<BlurredCover
+											src={runnerMangas[runnerIndex].cover_url!}
+											alt={runnerMangas[runnerIndex].title || "Current cover"}
+											censored={runnerMangas[runnerIndex].cover_censored}
+											contentRating={runnerMangas[runnerIndex].content_rating}
+											shouldBlur={
+												Boolean(runnerMangas[runnerIndex].cover_censored) ||
+												shouldBlur(runnerMangas[runnerIndex])
+											}
+											showCensoredTitle={false}
+											className="w-full h-full object-cover"
+										/>
+									</div>
 								) : (
 									<div className="w-10 h-14 rounded bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center shrink-0 text-[var(--text-secondary)] border border-[var(--border-primary)]">
 										<Layers size={16} />

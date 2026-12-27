@@ -2,7 +2,9 @@ import { Check, Image as ImageIcon, Sparkles } from "lucide-react";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { fetchMangaCoverOptions } from "../../api/tierlists";
+import { useMangaBlur } from "../../hooks/useMangaBlur";
 import type { HydratedTierItem, MangaCoverOption } from "../../types/tierlist";
+import { BlurredCover } from "../ui/BlurredCover";
 import { Button } from "../ui/button";
 import {
 	Dialog,
@@ -30,6 +32,7 @@ export const TierItemCustomizeModal: React.FC<TierItemCustomizeModalProps> = ({
 	onClose,
 	onApply,
 }) => {
+	const { shouldBlur } = useMangaBlur();
 	const [coverOptions, setCoverOptions] = useState<MangaCoverOption[]>([]);
 	const [selectedOption, setSelectedOption] = useState<MangaCoverOption | null>(
 		null,
@@ -164,11 +167,21 @@ export const TierItemCustomizeModal: React.FC<TierItemCustomizeModalProps> = ({
 													: "border-transparent hover:border-primary/50 opacity-80 hover:opacity-100"
 											}`}
 										>
-											<img
+											<BlurredCover
 												src={opt.cover_url}
 												alt={opt.volume ? `Tập ${opt.volume}` : "Bìa gốc"}
+												censored={opt.cover_censored}
+												contentRating={item.content_rating}
+												shouldBlur={
+													Boolean(opt.cover_censored) ||
+													shouldBlur({
+														content_rating: item.content_rating,
+														tag_ids: item.tag_ids,
+														cover_censored: opt.cover_censored,
+													})
+												}
+												showCensoredTitle={false}
 												className="w-full h-full object-cover"
-												loading="lazy"
 											/>
 
 											{/* Volume / Default Label */}
