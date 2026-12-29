@@ -8,217 +8,144 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { AnimatedTabPill } from "@/components/motion/MotionPrimitives";
+import { Badge } from "@/components/ui/badge";
+import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMangaDetailContext } from "./MangaDetailContext";
+import type { MangaDetailTabKey } from "./types";
+
+interface TabItemDef {
+	value: MangaDetailTabKey;
+	label: string;
+	icon: React.FC<{ size?: number; className?: string }>;
+	count?: number;
+	accent?: "ai";
+	requiresDex?: boolean;
+}
 
 export const MangaDetailTabNav: React.FC = () => {
 	const {
 		manga,
 		activeTab,
-		setActiveTab,
 		storageChaptersCount,
 		reviews,
 		coversCount,
 		recsCount,
 		history,
 	} = useMangaDetailContext();
+
+	const tabs: TabItemDef[] = [
+		{ value: "details", label: "Chi tiết & Thông tin", icon: Info },
+		{
+			value: "chapters",
+			label: "Chapters & Lưu trữ",
+			icon: BookOpen,
+			count: storageChaptersCount,
+		},
+		{
+			value: "panels",
+			label: "Panel & Hội thoại",
+			icon: Sparkles,
+			accent: "ai",
+		},
+		{
+			value: "reviews",
+			label: "Bài đánh giá",
+			icon: FileText,
+			count: reviews.length,
+		},
+		{
+			value: "art",
+			label: "Art & Bìa truyện",
+			icon: ImageIcon,
+			count: coversCount,
+			requiresDex: true,
+		},
+		{
+			value: "recommendations",
+			label: "Truyện tương tự",
+			icon: Sparkles,
+			count: recsCount,
+			requiresDex: true,
+		},
+		{
+			value: "logs",
+			label: "Nhật ký & Hoạt động",
+			icon: History,
+			count: history.length,
+		},
+	];
+
+	const visibleTabs = tabs.filter((t) => !t.requiresDex || manga.mangadex_id);
+
 	return (
 		<aside className="w-full xl:w-72 shrink-0 xl:sticky xl:top-24 space-y-4">
-			<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-4 shadow-sm space-y-2">
-				<div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-[var(--text-secondary)] font-spartan">
-					Danh mục truyện (Navigation)
+			<div className="bg-card border border-border rounded-3xl p-4 shadow-sm space-y-2">
+				<div className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+					Danh mục truyện
 				</div>
 
-				<div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-1 gap-1.5">
-					{/* Details */}
-					<button
-						type="button"
-						onClick={() => setActiveTab("details")}
-						className={`relative w-full p-3 rounded-2xl font-bold text-xs flex items-center justify-between transition-colors cursor-pointer text-left ${
-							activeTab === "details"
-								? "text-[var(--brand-orange)]"
-								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)]"
-						}`}
-					>
-						{activeTab === "details" && (
-							<AnimatedTabPill
-								layoutId="manga-detail-nav-pill"
-								className="rounded-2xl bg-[var(--brand-orange)]/15 border border-[var(--brand-orange)]/30 shadow-xs"
-							/>
-						)}
-						<div className="relative z-10 flex items-center gap-2.5">
-							<Info size={16} />
-							<span>Chi tiết & Thông tin</span>
-						</div>
-					</button>
-
-					{/* Chapters & Storage */}
-					<button
-						type="button"
-						onClick={() => setActiveTab("chapters")}
-						className={`relative w-full p-3 rounded-2xl font-bold text-xs flex items-center justify-between transition-colors cursor-pointer text-left ${
-							activeTab === "chapters"
-								? "text-[var(--brand-orange)]"
-								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)]"
-						}`}
-					>
-						{activeTab === "chapters" && (
-							<AnimatedTabPill
-								layoutId="manga-detail-nav-pill"
-								className="rounded-2xl bg-[var(--brand-orange)]/15 border border-[var(--brand-orange)]/30 shadow-xs"
-							/>
-						)}
-						<div className="relative z-10 flex items-center gap-2.5 truncate">
-							<BookOpen size={16} />
-							<span>Chapters & Lưu trữ</span>
-						</div>
-						{storageChaptersCount > 0 && (
-							<span className="relative z-10 text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
-								{storageChaptersCount}
-							</span>
-						)}
-					</button>
-
-					{/* Panels & Lexis (Golden Accent) */}
-					<button
-						type="button"
-						onClick={() => setActiveTab("panels")}
-						className={`relative w-full p-3 rounded-2xl font-bold text-xs flex items-center justify-between transition-colors cursor-pointer text-left ${
-							activeTab === "panels"
-								? "text-amber-500"
-								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)]"
-						}`}
-					>
-						{activeTab === "panels" && (
-							<AnimatedTabPill
-								layoutId="manga-detail-nav-pill"
-								className="rounded-2xl bg-amber-500/15 border border-amber-500/30 shadow-xs"
-							/>
-						)}
-						<div className="relative z-10 flex items-center gap-2.5">
-							<Sparkles
-								size={16}
+				<TabsList
+					aria-label="Danh mục trang chi tiết manga"
+					className="grid h-auto w-full grid-cols-2 sm:grid-cols-3 xl:grid-cols-1 gap-1.5 bg-transparent p-0"
+				>
+					{visibleTabs.map((tab) => {
+						const Icon = tab.icon;
+						const isActive = activeTab === tab.value;
+						const isAi = tab.accent === "ai";
+						return (
+							<TabsTrigger
+								key={tab.value}
+								value={tab.value}
 								className={
-									activeTab === "panels" ? "text-amber-500" : "text-amber-400"
+									isActive
+										? isAi
+											? "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-amber-500 shadow-none after:hidden data-active:bg-transparent data-active:text-amber-500 data-active:shadow-none"
+											: "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-primary shadow-none after:hidden data-active:bg-transparent data-active:text-primary data-active:shadow-none"
+										: "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-muted-foreground shadow-none after:hidden hover:bg-muted/60 hover:text-foreground"
 								}
-							/>
-							<span>Panel & Hội thoại</span>
-						</div>
-						<span className="relative z-10 text-[9px] px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-500 font-extrabold font-mono">
-							AI
-						</span>
-					</button>
-
-					{/* Personal Reviews */}
-					<button
-						type="button"
-						onClick={() => setActiveTab("reviews")}
-						className={`relative w-full p-3 rounded-2xl font-bold text-xs flex items-center justify-between transition-colors cursor-pointer text-left ${
-							activeTab === "reviews"
-								? "text-[var(--brand-orange)]"
-								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)]"
-						}`}
-					>
-						{activeTab === "reviews" && (
-							<AnimatedTabPill
-								layoutId="manga-detail-nav-pill"
-								className="rounded-2xl bg-[var(--brand-orange)]/15 border border-[var(--brand-orange)]/30 shadow-xs"
-							/>
-						)}
-						<div className="relative z-10 flex items-center gap-2.5">
-							<FileText size={16} />
-							<span>Bài đánh giá</span>
-						</div>
-						{reviews.length > 0 && (
-							<span className="relative z-10 text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
-								{reviews.length}
-							</span>
-						)}
-					</button>
-
-					{/* Art & Covers */}
-					{manga.mangadex_id && (
-						<>
-							<button
-								type="button"
-								onClick={() => setActiveTab("art")}
-								className={`relative w-full p-3 rounded-2xl font-bold text-xs flex items-center justify-between transition-colors cursor-pointer text-left ${
-									activeTab === "art"
-										? "text-[var(--brand-orange)]"
-										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)]"
-								}`}
 							>
-								{activeTab === "art" && (
+								{isActive && (
 									<AnimatedTabPill
 										layoutId="manga-detail-nav-pill"
-										className="rounded-2xl bg-[var(--brand-orange)]/15 border border-[var(--brand-orange)]/30 shadow-xs"
+										className={
+											isAi
+												? "rounded-2xl border border-amber-500/30 bg-amber-500/15 shadow-xs"
+												: "rounded-2xl border border-primary/30 bg-primary/15 shadow-xs"
+										}
 									/>
 								)}
-								<div className="relative z-10 flex items-center gap-2.5">
-									<ImageIcon size={16} />
-									<span>Art & Bìa truyện</span>
-								</div>
-								{coversCount > 0 && (
-									<span className="relative z-10 text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
-										{coversCount}
-									</span>
-								)}
-							</button>
-
-							<button
-								type="button"
-								onClick={() => setActiveTab("recommendations")}
-								className={`relative w-full p-3 rounded-2xl font-bold text-xs flex items-center justify-between transition-colors cursor-pointer text-left ${
-									activeTab === "recommendations"
-										? "text-[var(--brand-orange)]"
-										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)]"
-								}`}
-							>
-								{activeTab === "recommendations" && (
-									<AnimatedTabPill
-										layoutId="manga-detail-nav-pill"
-										className="rounded-2xl bg-[var(--brand-orange)]/15 border border-[var(--brand-orange)]/30 shadow-xs"
+								<span className="relative z-10 flex min-w-0 items-center gap-2.5 truncate">
+									<Icon
+										size={16}
+										className={
+											isAi
+												? isActive
+													? "shrink-0 text-amber-500"
+													: "shrink-0 text-amber-400"
+												: "shrink-0"
+										}
 									/>
-								)}
-								<div className="relative z-10 flex items-center gap-2.5">
-									<Sparkles size={16} />
-									<span>Truyện tương tự</span>
-								</div>
-								{recsCount > 0 && (
-									<span className="relative z-10 text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
-										{recsCount}
-									</span>
-								)}
-							</button>
-						</>
-					)}
-
-					{/* Logs & Activities */}
-					<button
-						type="button"
-						onClick={() => setActiveTab("logs")}
-						className={`relative w-full p-3 rounded-2xl font-bold text-xs flex items-center justify-between transition-colors cursor-pointer text-left ${
-							activeTab === "logs"
-								? "text-[var(--brand-orange)]"
-								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)]"
-						}`}
-					>
-						{activeTab === "logs" && (
-							<AnimatedTabPill
-								layoutId="manga-detail-nav-pill"
-								className="rounded-2xl bg-[var(--brand-orange)]/15 border border-[var(--brand-orange)]/30 shadow-xs"
-							/>
-						)}
-						<div className="relative z-10 flex items-center gap-2.5">
-							<History size={16} />
-							<span>Nhật ký & Hoạt động</span>
-						</div>
-						{history.length > 0 && (
-							<span className="relative z-10 text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
-								{history.length}
-							</span>
-						)}
-					</button>
-				</div>
+									<span className="truncate">{tab.label}</span>
+								</span>
+								{isAi ? (
+									<Badge
+										variant="outline"
+										className="relative z-10 border-amber-500/30 bg-amber-500/10 px-1.5 py-0 font-mono text-2xs font-extrabold text-amber-500"
+									>
+										AI
+									</Badge>
+								) : tab.count && tab.count > 0 ? (
+									<Badge
+										variant="secondary"
+										className="relative z-10 px-2 py-0 font-mono text-xs tabular-nums"
+									>
+										{tab.count}
+									</Badge>
+								) : null}
+							</TabsTrigger>
+						);
+					})}
+				</TabsList>
 			</div>
 		</aside>
 	);

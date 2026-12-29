@@ -4,6 +4,7 @@ import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AnimatedTabPanel } from "@/components/motion/MotionPrimitives";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import client from "../api/client";
 import { ReviewEditor } from "../components/editor/ReviewEditor";
 import { MangaDetailSkeleton } from "../components/loading/PageSkeletons";
@@ -40,6 +41,7 @@ import { useAlert } from "../hooks/useAlert";
 import { useConfirm } from "../hooks/useConfirm";
 import { useDownload } from "../hooks/useDownload";
 import { useMangaBlur } from "../hooks/useMangaBlur";
+import { useRegisterShortcuts, useShortcutScope } from "../hooks/useShortcuts";
 
 export {
 	ALT_TITLE_LANGUAGES,
@@ -305,6 +307,160 @@ export const MangaDetailPage: React.FC = () => {
 		return () => detailRequestRef.current?.abort();
 	}, [id]);
 
+	const isEditingReview = Boolean(
+		actions.selectedReview || actions.isCreatingReview,
+	);
+	const detailShortcutsActive = Boolean(manga && !isEditingReview);
+	useShortcutScope("detail", detailShortcutsActive);
+
+	const detailShortcuts = useMemo(() => {
+		if (!manga) return [];
+		const hasDex = Boolean(manga.mangadex_id);
+		const availableTabs: MangaDetailTabKey[] = hasDex
+			? [
+					"details",
+					"chapters",
+					"panels",
+					"reviews",
+					"art",
+					"recommendations",
+					"logs",
+				]
+			: ["details", "chapters", "panels", "reviews", "logs"];
+
+		const stepTab = (delta: number) => {
+			const idx = availableTabs.indexOf(activeTab);
+			const nextIdx =
+				(idx + delta + availableTabs.length) % availableTabs.length;
+			setActiveTab(availableTabs[nextIdx]);
+		};
+
+		return [
+			{
+				id: "detail.tab.details",
+				scope: "detail" as const,
+				keys: "1",
+				label: "Tab Chi tiết",
+				group: "Trang này" as const,
+				handler: () => setActiveTab("details"),
+			},
+			{
+				id: "detail.tab.chapters",
+				scope: "detail" as const,
+				keys: "2",
+				label: "Tab Chapters",
+				group: "Trang này" as const,
+				handler: () => setActiveTab("chapters"),
+			},
+			{
+				id: "detail.tab.panels",
+				scope: "detail" as const,
+				keys: "3",
+				label: "Tab Panel & Hội thoại",
+				group: "Trang này" as const,
+				handler: () => setActiveTab("panels"),
+			},
+			{
+				id: "detail.tab.reviews",
+				scope: "detail" as const,
+				keys: "4",
+				label: "Tab Reviews",
+				group: "Trang này" as const,
+				handler: () => setActiveTab("reviews"),
+			},
+			{
+				id: "detail.tab.art",
+				scope: "detail" as const,
+				keys: "5",
+				label: "Tab Bìa & Art",
+				group: "Trang này" as const,
+				enabled: hasDex,
+				disabledReason: "Cần liên kết MangaDex",
+				handler: () => setActiveTab("art"),
+			},
+			{
+				id: "detail.tab.recommendations",
+				scope: "detail" as const,
+				keys: "6",
+				label: "Tab Gợi ý",
+				group: "Trang này" as const,
+				enabled: hasDex,
+				disabledReason: "Cần liên kết MangaDex",
+				handler: () => setActiveTab("recommendations"),
+			},
+			{
+				id: "detail.tab.logs",
+				scope: "detail" as const,
+				keys: "7",
+				label: "Tab Nhật ký",
+				group: "Trang này" as const,
+				handler: () => setActiveTab("logs"),
+			},
+			{
+				id: "detail.tab.prev",
+				scope: "detail" as const,
+				keys: ",",
+				label: "Tab trước",
+				group: "Trang này" as const,
+				handler: () => stepTab(-1),
+			},
+			{
+				id: "detail.tab.next",
+				scope: "detail" as const,
+				keys: ".",
+				label: "Tab sau",
+				group: "Trang này" as const,
+				handler: () => stepTab(1),
+			},
+			{
+				id: "detail.read",
+				scope: "detail" as const,
+				keys: "r",
+				label: "Đọc tiếp",
+				group: "Trang này" as const,
+				handler: () => {
+					const progress = dlState.lastReadProgress;
+					if (progress?.last_read_chapter_id) {
+						navigate(
+							`/manga/${manga._id}/read/${progress.last_read_chapter_id}?page=${progress.last_read_page || 1}`,
+						);
+					} else {
+						setActiveTab("chapters");
+					}
+				},
+			},
+			{
+				id: "detail.new-review",
+				scope: "detail" as const,
+				keys: "n",
+				label: "Viết review mới",
+				group: "Trang này" as const,
+				handler: () => {
+					setActiveTab("reviews");
+					actions.handleStartCreateReview();
+				},
+			},
+			{
+				id: "detail.edit-metadata",
+				scope: "detail" as const,
+				keys: "e",
+				label: "Sửa metadata",
+				group: "Trang này" as const,
+				handler: () => editForm.handleOpenEdit(),
+			},
+			{
+				id: "detail.back-library",
+				scope: "detail" as const,
+				keys: "u",
+				label: "Về thư viện",
+				group: "Điều hướng" as const,
+				handler: () => navigate("/"),
+			},
+		];
+	}, [manga, activeTab, dlState.lastReadProgress, navigate, actions, editForm]);
+
+	useRegisterShortcuts(detailShortcuts, detailShortcutsActive);
+
 	if (detailError && !loading) {
 		return (
 			<div role="alert" className="p-8 text-center space-y-4">
@@ -421,11 +577,17 @@ export const MangaDetailPage: React.FC = () => {
 				<MangaMetadataShowcase />
 				<ActiveDownloadBanner />
 
-				<div className="flex flex-col xl:flex-row items-start gap-8">
+				<Tabs
+					value={activeTab}
+					onValueChange={(v) => setActiveTab(v as MangaDetailTabKey)}
+					className="flex flex-col xl:flex-row items-start gap-8"
+				>
 					<div className="flex-1 min-w-0 w-full space-y-8">
 						<AnimatedTabPanel tabKey={activeTab}>
-							{activeTab === "details" && <DetailsOverviewTab />}
-							{activeTab === "chapters" && (
+							<TabsContent value="details" className="mt-0">
+								<DetailsOverviewTab />
+							</TabsContent>
+							<TabsContent value="chapters" className="mt-0">
 								<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
 									<ChapterStorageManager
 										mangaId={manga._id}
@@ -446,56 +608,65 @@ export const MangaDetailPage: React.FC = () => {
 										onChaptersCountChange={setStorageChaptersCount}
 									/>
 								</div>
-							)}
-							{activeTab === "panels" && (
+							</TabsContent>
+							<TabsContent value="panels" className="mt-0">
 								<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
 									<PanelLexisTab mangaId={manga._id} mangaTitle={manga.title} />
 								</div>
+							</TabsContent>
+							<TabsContent value="reviews" className="mt-0">
+								<ReviewsTabPanel />
+							</TabsContent>
+							{manga.mangadex_id && id && (
+								<TabsContent value="art" className="mt-0">
+									<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
+										<CoverArtGallery
+											key={`${id}-${manga.updated_at}`}
+											mangaId={id}
+											contentRating={manga.content_rating}
+											tagIds={manga.tag_ids}
+											onCoversCountChange={setCoversCount}
+											onCoversSynced={(syncRes) => {
+												if (
+													syncRes?.primary_cover_updated &&
+													syncRes?.cover_url
+												) {
+													setManga((prev) =>
+														prev
+															? {
+																	...prev,
+																	cover_url:
+																		syncRes.cover_url || prev.cover_url,
+																}
+															: prev,
+													);
+												} else if (syncRes?.primary_cover_updated) {
+													void fetchMangaDetails();
+												}
+											}}
+										/>
+									</div>
+								</TabsContent>
 							)}
-							{activeTab === "reviews" && <ReviewsTabPanel />}
-							{activeTab === "art" && manga.mangadex_id && id && (
-								<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
-									<CoverArtGallery
-										key={`${id}-${manga.updated_at}`}
-										mangaId={id}
-										contentRating={manga.content_rating}
-										tagIds={manga.tag_ids}
-										onCoversCountChange={setCoversCount}
-										onCoversSynced={(syncRes) => {
-											if (
-												syncRes?.primary_cover_updated &&
-												syncRes?.cover_url
-											) {
-												setManga((prev) =>
-													prev
-														? {
-																...prev,
-																cover_url: syncRes.cover_url || prev.cover_url,
-															}
-														: prev,
-												);
-											} else if (syncRes?.primary_cover_updated) {
-												void fetchMangaDetails();
-											}
-										}}
-									/>
-								</div>
+							{manga.mangadex_id && id && (
+								<TabsContent value="recommendations" className="mt-0">
+									<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
+										<RecommendationsPanel
+											key={`${id}-${manga.updated_at}`}
+											mangaId={id}
+											onRecommendationsCountChange={setRecsCount}
+										/>
+									</div>
+								</TabsContent>
 							)}
-							{activeTab === "recommendations" && manga.mangadex_id && id && (
-								<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
-									<RecommendationsPanel
-										key={`${id}-${manga.updated_at}`}
-										mangaId={id}
-										onRecommendationsCountChange={setRecsCount}
-									/>
-								</div>
-							)}
-							{activeTab === "logs" && <LogsActivityTab />}
+							<TabsContent value="logs" className="mt-0">
+								<LogsActivityTab />
+							</TabsContent>
 						</AnimatedTabPanel>
 					</div>
 
 					<MangaDetailTabNav />
-				</div>
+				</Tabs>
 
 				<SyncProgressModal />
 				<EditMetadataModal />

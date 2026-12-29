@@ -453,7 +453,7 @@ test.describe("UI/UX Overhaul & Redesign Verification", () => {
 		await expect(lightbox).toBeHidden();
 
 		// Verify Logs tab search, action filter, sort, and PaginationBar
-		await page.getByRole("button", { name: /Nhật ký & Hoạt động/i }).click();
+		await page.getByRole("tab", { name: /Nhật ký & Hoạt động/i }).click();
 		await expect(
 			page.getByText(/Review & Metadata Activity History \(22\)/),
 		).toBeVisible();

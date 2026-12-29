@@ -247,7 +247,7 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 		});
 		await expect(page).toHaveURL(/\/manga\/m-berserk$/);
 		await expect(page.locator("header")).not.toContainText("Tổng quan");
-		const chaptersBtn = page.getByRole("button", { name: /Chapters/i }).first();
+		const chaptersBtn = page.getByRole("tab", { name: /Chapters/i }).first();
 		await expect(chaptersBtn).toBeVisible();
 		await page.waitForTimeout(150);
 
