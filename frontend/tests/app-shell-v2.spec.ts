@@ -292,4 +292,37 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 			page.getByRole("dialog").getByText("Phòng đặc trưng", { exact: true }),
 		).toBeVisible();
 	});
+
+	test("keeps .animate-spin active while suppressing other animations under prefers-reduced-motion (T0.7)", async ({
+		page,
+	}) => {
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await setupShellMocks(page);
+		await page.goto("/settings", { waitUntil: "domcontentloaded" });
+
+		const metrics = await page.evaluate(() => {
+			const spin = document.createElement("div");
+			spin.className = "animate-spin";
+			const pulse = document.createElement("div");
+			pulse.className = "animate-pulse";
+			document.body.appendChild(spin);
+			document.body.appendChild(pulse);
+			const spinStyle = getComputedStyle(spin);
+			const pulseStyle = getComputedStyle(pulse);
+			const result = {
+				spinDuration: spinStyle.animationDuration,
+				spinIterations: spinStyle.animationIterationCount,
+				pulseDurationSec: Number.parseFloat(pulseStyle.animationDuration),
+				pulseIterations: pulseStyle.animationIterationCount,
+			};
+			spin.remove();
+			pulse.remove();
+			return result;
+		});
+
+		expect(metrics.spinDuration).toBe("1.5s");
+		expect(metrics.spinIterations).toBe("infinite");
+		expect(metrics.pulseDurationSec).toBeLessThanOrEqual(0.001);
+		expect(metrics.pulseIterations).toBe("1");
+	});
 });

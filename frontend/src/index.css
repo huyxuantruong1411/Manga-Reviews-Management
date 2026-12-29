@@ -765,6 +765,10 @@ svg.recharts-surface:focus {
 		transition-duration: 0.001ms !important;
 		scroll-behavior: auto !important;
 	}
+	.animate-spin {
+		animation-duration: 1.5s !important;
+		animation-iteration-count: infinite !important;
+	}
 }
 
 /* Insight Studio heatmap hatched pattern for low-support / immature cells (avoids inline styles) */
