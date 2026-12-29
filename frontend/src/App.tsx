@@ -17,6 +17,7 @@ import {
 	DefaultPageSkeleton,
 	ReaderPageSkeleton,
 } from "./components/loading/PageSkeletons";
+import { ShortcutHelp } from "./components/shortcuts/ShortcutHelp";
 import { ActivityProvider } from "./hooks/useActivityTracker";
 import { AlertProvider } from "./hooks/useAlert";
 import { ConfirmProvider } from "./hooks/useConfirm";
@@ -188,6 +189,7 @@ export const App: React.FC = () => {
 												</Routes>
 											</Suspense>
 											<Toaster position="bottom-right" richColors closeButton />
+											<ShortcutHelp />
 										</ErrorBoundary>
 									</ActivityProvider>
 								</ShortcutProvider>

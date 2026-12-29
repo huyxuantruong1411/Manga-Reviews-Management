@@ -52,11 +52,13 @@ import {
 import { getVisibleNavGroups, resolveRouteMeta } from "@/config/navigation";
 import { useDownload } from "@/hooks/useDownload";
 import { useMangaBlur } from "@/hooks/useMangaBlur";
+import { useShortcuts } from "@/hooks/useShortcuts";
 
 export const Layout: React.FC = () => {
 	const location = useLocation();
 	const { activeTasksCount } = useDownload();
 	const { rules: streamRules, toggleStreamMode } = useMangaBlur();
+	const { setHelpOpen } = useShortcuts();
 
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
 	const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
@@ -262,17 +264,20 @@ export const Layout: React.FC = () => {
 				{/* Sidebar Footer */}
 				<div
 					className={cn(
-						"border-t border-sidebar-border px-4 py-3 text-xs text-muted-foreground",
+						"border-t border-sidebar-border px-3 py-2.5 text-xs text-muted-foreground",
 						sidebarCollapsed && "md:hidden",
 					)}
 				>
-					<div className="flex items-center justify-between gap-2">
-						<span className="truncate font-medium">Manga Reviews Manager</span>
-						<span className="flex items-center gap-1 shrink-0">
-							<Kbd>Ctrl</Kbd>
-							<Kbd>K</Kbd>
-						</span>
-					</div>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						onClick={() => setHelpOpen(true)}
+						className="h-8 w-full justify-between px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+					>
+						<span className="truncate">Nhấn ? để xem phím tắt</span>
+						<Kbd>?</Kbd>
+					</Button>
 				</div>
 			</aside>
 
@@ -299,31 +304,38 @@ export const Layout: React.FC = () => {
 							<Menu className="size-5" />
 						</Button>
 
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon"
-							aria-label={
-								sidebarCollapsed
-									? "Mở rộng thanh điều hướng"
-									: "Thu gọn thanh điều hướng"
-							}
-							aria-controls="main-navigation"
-							aria-expanded={!sidebarCollapsed}
-							title={
-								sidebarCollapsed
-									? "Mở rộng thanh điều hướng"
-									: "Thu gọn thanh điều hướng"
-							}
-							onClick={toggleSidebarCollapsed}
-							className="hidden size-9 shrink-0 rounded-xl text-muted-foreground hover:text-foreground md:inline-flex"
-						>
-							{sidebarCollapsed ? (
-								<PanelLeftOpen className="size-5" />
-							) : (
-								<PanelLeftClose className="size-5" />
-							)}
-						</Button>
+						<Tooltip>
+							<TooltipTrigger asChild>
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon"
+									aria-label={
+										sidebarCollapsed
+											? "Mở rộng thanh điều hướng"
+											: "Thu gọn thanh điều hướng"
+									}
+									aria-controls="main-navigation"
+									aria-expanded={!sidebarCollapsed}
+									onClick={toggleSidebarCollapsed}
+									className="hidden size-9 shrink-0 rounded-xl text-muted-foreground hover:text-foreground md:inline-flex"
+								>
+									{sidebarCollapsed ? (
+										<PanelLeftOpen className="size-5" />
+									) : (
+										<PanelLeftClose className="size-5" />
+									)}
+								</Button>
+							</TooltipTrigger>
+							<TooltipContent side="bottom" className="flex items-center gap-2">
+								<span>
+									{sidebarCollapsed
+										? "Mở rộng thanh điều hướng"
+										: "Thu gọn thanh điều hướng"}
+								</span>
+								<Kbd>\</Kbd>
+							</TooltipContent>
+						</Tooltip>
 
 						{/* Breadcrumb (sm+) and compact current title (mobile) */}
 						<div className="min-w-0 flex-1">
