@@ -1,0 +1,260 @@
+import { expect, type Page, type Route, test } from "@playwright/test";
+
+const CORS_HEADERS = {
+	"Access-Control-Allow-Origin": "*",
+	"Access-Control-Allow-Headers": "Content-Type, Authorization",
+	"Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+};
+
+const reply = (route: Route, json: unknown, status = 200) =>
+	route.fulfill({ headers: CORS_HEADERS, json, status });
+
+async function setupReviewMocks(
+	page: Page,
+	options: { failSave?: boolean } = {},
+) {
+	await page.route(
+		(url) => url.pathname.startsWith("/api/"),
+		async (route) => {
+			const req = route.request();
+			if (req.method() === "OPTIONS") {
+				return route.fulfill({ status: 204, headers: CORS_HEADERS });
+			}
+			const url = new URL(req.url());
+			const path = url.pathname;
+
+			if (path === "/api/manga/m-draft") {
+				return reply(route, {
+					_id: "m-draft",
+					id: "m-draft",
+					title: "Draft Test Manga",
+					alt_titles: [],
+					author: "Author A",
+					artist: "Artist A",
+					authors: ["Author A"],
+					artists: ["Artist A"],
+					description: "A manga for testing review draft recovery.",
+					read_status: "reading",
+					publish_status: "ongoing",
+					tag_ids: [],
+					links: [],
+					chapters_count: 0,
+				});
+			}
+			if (path === "/api/manga/m-draft/reviews") {
+				if (req.method() === "POST") {
+					if (options.failSave) {
+						return reply(route, { detail: "Server error" }, 500);
+					}
+					const body = req.postDataJSON() as {
+						title: string;
+						content_json: unknown;
+					};
+					return reply(route, {
+						_id: "rev-created-1",
+						manga_id: "m-draft",
+						title: body.title,
+						content_json: body.content_json,
+						created_at: new Date().toISOString(),
+						updated_at: new Date().toISOString(),
+					});
+				}
+				return reply(route, []);
+			}
+			if (path === "/api/manga/m-draft/reviews/rev-created-1") {
+				if (req.method() === "PUT") {
+					if (options.failSave) {
+						return reply(route, { detail: "Server error" }, 500);
+					}
+					const body = req.postDataJSON() as {
+						title: string;
+						content_json: unknown;
+					};
+					return reply(route, {
+						_id: "rev-created-1",
+						manga_id: "m-draft",
+						title: body.title,
+						content_json: body.content_json,
+						created_at: new Date().toISOString(),
+						updated_at: new Date().toISOString(),
+					});
+				}
+			}
+			if (path === "/api/manga/m-draft/chapters") {
+				return reply(route, { chapters: [] });
+			}
+			if (
+				path === "/api/manga/m-draft/audit-logs" ||
+				path === "/api/manga/m-draft/history"
+			) {
+				return reply(route, []);
+			}
+			if (path === "/api/tags" || path === "/api/tags/") {
+				return reply(route, []);
+			}
+			if (path === "/api/downloads/tasks") {
+				return reply(route, []);
+			}
+			if (path === "/api/semantic/settings") {
+				return reply(route, { enabled: false });
+			}
+			if (path === "/api/activity/snapshot") {
+				return reply(route, {
+					active_jobs: [],
+					recent_events: [],
+					worker: { alive: false },
+				});
+			}
+			return reply(route, {});
+		},
+	);
+}
+
+test.describe("T0.2 Review draft autosave, recovery, and exit guards", () => {
+	test("preserves draft across sidebar navigation and offers recovery", async ({
+		page,
+	}, testInfo) => {
+		test.skip(
+			testInfo.project.name === "mobile-chrome",
+			"Desktop sidebar navigation check",
+		);
+		await setupReviewMocks(page);
+		await page.goto("/manga/m-draft?tab=reviews", {
+			waitUntil: "domcontentloaded",
+		});
+
+		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
+		const titleInput = page.getByPlaceholder("Untitled Review");
+		await expect(titleInput).toBeVisible();
+		await titleInput.fill("Cảm nhận tuyệt vời");
+		const prose = page.locator(".ProseMirror");
+		await prose.click();
+		await page.keyboard.type("Đây là đoạn nháp chưa kịp lưu lên server.");
+
+		// Verify unsaved indicator appears
+		await expect(page.getByText("Chưa lưu")).toBeVisible();
+
+		// Navigate away via sidebar link before 1s debounce expires (flush on unmount)
+		await page
+			.locator("nav[aria-label='Điều hướng chính']")
+			.getByRole("link", { name: "Quản lý Thẻ" })
+			.click();
+		await expect(page).toHaveURL(/\/tags$/);
+
+		// Draft must be flushed to localStorage on unmount (allow exit transition to complete)
+		await expect
+			.poll(() =>
+				page.evaluate(() => localStorage.getItem("review-draft:m-draft:new")),
+			)
+			.toBeTruthy();
+
+		// Return to manga reviews and open editor again
+		await page.goto("/manga/m-draft?tab=reviews", {
+			waitUntil: "domcontentloaded",
+		});
+		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
+		await expect(
+			page.getByText(/Khôi phục bản nháp lúc \d{2}:\d{2}/),
+		).toBeVisible();
+
+		await page.getByRole("button", { name: "Khôi phục" }).click();
+		await expect(page.getByPlaceholder("Untitled Review")).toHaveValue(
+			"Cảm nhận tuyệt vời",
+		);
+		await expect(page.locator(".ProseMirror")).toContainText(
+			"Đây là đoạn nháp chưa kịp lưu lên server.",
+		);
+	});
+
+	test("triggers beforeunload when dirty and confirms when clicking Back", async ({
+		page,
+	}) => {
+		await setupReviewMocks(page);
+		await page.goto("/manga/m-draft?tab=reviews", {
+			waitUntil: "domcontentloaded",
+		});
+
+		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
+		await page.getByPlaceholder("Untitled Review").fill("Review đang dở");
+
+		const prevented = await page.evaluate(() => {
+			const evt = new Event("beforeunload", { cancelable: true });
+			window.dispatchEvent(evt);
+			return evt.defaultPrevented;
+		});
+		expect(prevented).toBe(true);
+
+		// Clicking Back button shows confirm dialog
+		await page.getByRole("button", { name: "Back to Manga Info" }).click();
+		const dialog = page.getByRole("alertdialog");
+		await expect(dialog).toBeVisible();
+		await expect(dialog).toContainText("Chưa lưu thay đổi");
+		await dialog.getByRole("button", { name: "Ở lại" }).click();
+		await expect(dialog).toBeHidden();
+		await expect(page.getByPlaceholder("Untitled Review")).toBeVisible();
+	});
+
+	test("clears draft on save success and keeps draft on save failure", async ({
+		page,
+	}) => {
+		await setupReviewMocks(page, { failSave: true });
+		await page.goto("/manga/m-draft?tab=reviews", {
+			waitUntil: "domcontentloaded",
+		});
+
+		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
+		await page.getByPlaceholder("Untitled Review").fill("Bài thất bại");
+		await page.waitForTimeout(1150);
+		expect(
+			await page.evaluate(() =>
+				localStorage.getItem("review-draft:m-draft:new"),
+			),
+		).toBeTruthy();
+
+		await page.getByRole("button", { name: "Save Review" }).click();
+		await page.waitForTimeout(300);
+		// Failed save must preserve draft
+		expect(
+			await page.evaluate(() =>
+				localStorage.getItem("review-draft:m-draft:new"),
+			),
+		).toBeTruthy();
+
+		// Now allow save to succeed
+		await page.unrouteAll({ behavior: "ignoreErrors" });
+		await setupReviewMocks(page, { failSave: false });
+		await page.getByRole("button", { name: "Save Review" }).click();
+		await expect(page.getByText(/Đã lưu \d{2}:\d{2}/)).toBeVisible();
+		expect(
+			await page.evaluate(() =>
+				localStorage.getItem("review-draft:m-draft:new"),
+			),
+		).toBeNull();
+	});
+
+	test("keeps working when localStorage throws QuotaExceededError", async ({
+		page,
+	}) => {
+		await page.addInitScript(() => {
+			const originalSetItem = Storage.prototype.setItem;
+			Storage.prototype.setItem = function (key: string, value: string) {
+				if (key.startsWith("review-draft:")) {
+					throw new DOMException("Quota exceeded", "QuotaExceededError");
+				}
+				return originalSetItem.call(this, key, value);
+			};
+		});
+		await setupReviewMocks(page);
+		await page.goto("/manga/m-draft?tab=reviews", {
+			waitUntil: "domcontentloaded",
+		});
+
+		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
+		await page.getByPlaceholder("Untitled Review").fill("Không lỗi storage");
+		await page.locator(".ProseMirror").click();
+		await page.keyboard.type("Vẫn soạn và lưu bình thường.");
+		await page.waitForTimeout(1100);
+		await page.getByRole("button", { name: "Save Review" }).click();
+		await expect(page.getByText(/Đã lưu \d{2}:\d{2}/)).toBeVisible();
+	});
+});

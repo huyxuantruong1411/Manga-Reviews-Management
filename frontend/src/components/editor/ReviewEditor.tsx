@@ -39,8 +39,11 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import client from "../../api/client";
 import { useAlert } from "../../hooks/useAlert";
+import { useConfirm } from "../../hooks/useConfirm";
+import { formatTimeHHMM, useDraft } from "../../hooks/useDraft";
 import { useMangaBlur } from "../../hooks/useMangaBlur";
 import { BlurredCover } from "../ui/BlurredCover";
 import { AIConfirmModal } from "./AIConfirmModal.tsx";
@@ -341,7 +344,7 @@ interface ReviewEditorProps {
 	initialContent?: any;
 	reviewTitle: string;
 	onTitleChange: (title: string) => void;
-	onSave: (contentJson: any) => Promise<void>;
+	onSave: (contentJson: any) => Promise<boolean>;
 	onBack: () => void;
 	onCleanup: () => Promise<void>;
 	lastUpdated?: string;
@@ -360,6 +363,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 	lastUpdated,
 }) => {
 	const { showToast } = useAlert();
+	const { confirm } = useConfirm();
 	const [editorWidth, setEditorWidth] = useState<EditorWidth>("standard");
 	const [isSaving, setIsSaving] = useState(false);
 	const { shouldBlur } = useMangaBlur();
@@ -1448,18 +1452,76 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 		onSaveRef.current = onSave;
 	}, [onSave]);
 
+	const draftStorageKey = `review-draft:${mangaId}:${reviewId || "new"}`;
+	const {
+		isDirty,
+		lastSavedAt,
+		restorableDraft,
+		markSaved,
+		restoreDraft,
+		discardDraft,
+		notifyContentChange,
+	} = useDraft({
+		storageKey: draftStorageKey,
+		title: reviewTitle,
+		contentJson: editor ? editor.getJSON() : (initialContent ?? {}),
+		initialTitle: reviewTitle,
+		initialContent: initialContent ?? {},
+		serverUpdatedAt: lastUpdated,
+	});
+
+	useEffect(() => {
+		if (!editor) return;
+		const onDocUpdate = () => {
+			notifyContentChange(editor.getJSON());
+		};
+		editor.on("update", onDocUpdate);
+		return () => {
+			editor.off("update", onDocUpdate);
+		};
+	}, [editor, notifyContentChange]);
+
 	const isSavingRef = useRef(false);
 	const handleSave = useCallback(async () => {
 		if (!editor || isSavingRef.current || isSaving || uploadingMedia) return;
 		isSavingRef.current = true;
 		setIsSaving(true);
 		try {
-			await onSaveRef.current(editor.getJSON());
+			const snapshot = editor.getJSON();
+			const ok = await onSaveRef.current(snapshot);
+			if (ok !== false) {
+				markSaved(reviewTitle, snapshot);
+			}
 		} finally {
 			isSavingRef.current = false;
 			setIsSaving(false);
 		}
-	}, [editor, isSaving, uploadingMedia]);
+	}, [editor, isSaving, uploadingMedia, markSaved, reviewTitle]);
+
+	const handleBack = useCallback(async () => {
+		if (isDirty) {
+			const accepted = await confirm({
+				title: "Chưa lưu thay đổi",
+				message:
+					"Bài review đang có thay đổi chưa lưu. Bạn có muốn rời khỏi trình soạn thảo không? (Bản nháp cục bộ vẫn được lưu tự động)",
+				confirmLabel: "Rời khỏi",
+				cancelLabel: "Ở lại",
+				variant: "warning",
+			});
+			if (!accepted) return;
+		}
+		onBack();
+	}, [isDirty, confirm, onBack]);
+
+	const handleRestoreDraft = useCallback(() => {
+		const draft = restoreDraft();
+		if (!draft) return;
+		onTitleChange(draft.title);
+		if (editor && draft.contentJson) {
+			editor.commands.setContent(draft.contentJson as Record<string, unknown>);
+		}
+		showToast("Đã khôi phục bản nháp cục bộ.", "success");
+	}, [restoreDraft, onTitleChange, editor, showToast]);
 
 	// Keyboard shortcut Ctrl+S / Cmd+S to save
 	useEffect(() => {
@@ -1524,12 +1586,13 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 			{/* Editor Header / Action Bar */}
 			<div
 				ref={headerRef}
-				className="sticky top-[64px] z-30 flex items-center justify-between gap-4 border-b border-[var(--border-primary)] pb-4 pt-2 bg-[var(--bg-primary)]/95 backdrop-blur-md"
+				className="sticky top-[64px] z-30 flex flex-wrap items-center justify-between gap-2 sm:gap-4 border-b border-[var(--border-primary)] pb-3 sm:pb-4 pt-2 bg-[var(--bg-primary)]/95 backdrop-blur-md"
 			>
 				{/* Left Action Group: Back to Manga Info + Word Counter */}
-				<div className="flex items-center space-x-3 shrink-0">
+				<div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
 					<button
-						onClick={onBack}
+						type="button"
+						onClick={() => void handleBack()}
 						className="flex items-center space-x-2 text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition py-1.5 px-3 rounded-xl hover:bg-gray-100 dark:hover:bg-zinc-800 shrink-0"
 					>
 						<svg
@@ -1553,9 +1616,9 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 				</div>
 
 				{/* Right Action Group: Width Presets + Clean + Guide + Save Review */}
-				<div className="flex items-center space-x-2.5 shrink-0">
+				<div className="flex flex-wrap items-center gap-2 min-w-0">
 					{/* Width presets */}
-					<div className="flex items-center border border-[var(--border-primary)] rounded-xl overflow-hidden text-xs font-semibold shrink-0 bg-[var(--bg-card)] shadow-xs">
+					<div className="hidden sm:flex items-center border border-[var(--border-primary)] rounded-xl overflow-hidden text-xs font-semibold shrink-0 bg-[var(--bg-card)] shadow-xs">
 						{(["compact", "standard", "wide", "full"] as EditorWidth[]).map(
 							(w) => (
 								<button
@@ -1610,7 +1673,20 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 						<span>Guide</span>
 					</button>
 
+					<span
+						className="text-xs font-medium text-muted-foreground whitespace-nowrap"
+						aria-live="polite"
+					>
+						{isSaving
+							? "Đang lưu…"
+							: isDirty
+								? "Chưa lưu"
+								: lastSavedAt
+									? `Đã lưu ${formatTimeHHMM(lastSavedAt)}`
+									: null}
+					</span>
 					<button
+						type="button"
 						onClick={handleSave}
 						disabled={isSaving || uploadingMedia}
 						className="px-4 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm transition disabled:opacity-60 shrink-0 whitespace-nowrap"
@@ -1639,6 +1715,31 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 					</button>
 				</div>
 			</div>
+
+			{/* Draft recovery banner */}
+			{restorableDraft && (
+				<div
+					role="status"
+					className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning-border bg-warning-subtle px-4 py-3 text-sm text-foreground"
+				>
+					<span className="font-medium">
+						Khôi phục bản nháp lúc {formatTimeHHMM(restorableDraft.savedAt)}
+					</span>
+					<div className="flex items-center gap-2">
+						<Button type="button" size="sm" onClick={handleRestoreDraft}>
+							Khôi phục
+						</Button>
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							onClick={discardDraft}
+						>
+							Bỏ
+						</Button>
+					</div>
+				</div>
+			)}
 
 			{/* AI Loading indicator */}
 			{aiLoading && (

@@ -2780,39 +2780,38 @@ export const MangaDetailPage: React.FC = () => {
 				onSave={async (contentJson) => {
 					if (!reviewTitle.trim()) {
 						showToast("Review title is required.", "warning");
-						return;
+						return false;
 					}
-					if (isSavingReviewRef.current) return;
+					if (isSavingReviewRef.current) return false;
 					isSavingReviewRef.current = true;
 					try {
 						if (selectedReview) {
 							const res = await client.put(
 								`/api/manga/${manga._id}/reviews/${selectedReview._id}`,
-								{
-									title: reviewTitle,
-									content_json: contentJson,
-								},
+								{ title: reviewTitle, content_json: contentJson },
 							);
 							setReviews((prev) =>
 								prev.map((r) => (r._id === selectedReview._id ? res.data : r)),
 							);
 							setSelectedReview(res.data);
 							showToast("Review updated successfully!", "success");
-						} else {
-							const res = await client.post(`/api/manga/${manga._id}/reviews`, {
-								title: reviewTitle,
-								content_json: contentJson,
-							});
-							setReviews((prev) => [
-								res.data,
-								...prev.filter((r) => r._id !== res.data._id),
-							]);
-							setSelectedReview(res.data);
-							setIsCreatingReview(false);
-							showToast("Review saved successfully!", "success");
+							return true;
 						}
-					} catch (err) {
+						const res = await client.post(`/api/manga/${manga._id}/reviews`, {
+							title: reviewTitle,
+							content_json: contentJson,
+						});
+						setReviews((prev) => [
+							res.data,
+							...prev.filter((r) => r._id !== res.data._id),
+						]);
+						setSelectedReview(res.data);
+						setIsCreatingReview(false);
+						showToast("Review saved successfully!", "success");
+						return true;
+					} catch {
 						showToast("Failed to save review.", "error");
+						return false;
 					} finally {
 						isSavingReviewRef.current = false;
 					}
