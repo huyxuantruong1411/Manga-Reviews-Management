@@ -1075,7 +1075,7 @@ export const SourceDownloadDialog: React.FC<SourceDownloadDialogProps> = ({
 										onClick={() => setSelectedProvider(p.name)}
 										className={`px-4 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
 											isSelected
-												? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-md ring-2 ring-[var(--brand-orange)]/30"
+												? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-md ring-2 ring-[var(--brand-orange)]/30"
 												: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400 hover:text-[var(--text-primary)]"
 										}`}
 									>
@@ -1203,7 +1203,7 @@ export const SourceDownloadDialog: React.FC<SourceDownloadDialogProps> = ({
 													type="button"
 													onClick={handleResolveUrl}
 													disabled={resolvingWork || !sourceUrlInput.trim()}
-													className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+													className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
 												>
 													{resolvingWork ? (
 														<Loader2 size={13} className="animate-spin" />
@@ -1429,7 +1429,7 @@ export const SourceDownloadDialog: React.FC<SourceDownloadDialogProps> = ({
 													onClick={() => setSelectedLang(lang)}
 													className={`px-3.5 py-1.5 text-xs font-bold rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 ${
 														isSelected
-															? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm ring-2 ring-[var(--brand-orange)]/30"
+															? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm ring-2 ring-[var(--brand-orange)]/30"
 															: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400 hover:text-[var(--text-primary)]"
 													}`}
 												>
@@ -1482,7 +1482,7 @@ export const SourceDownloadDialog: React.FC<SourceDownloadDialogProps> = ({
 											onClick={handleSelectAllGroups}
 											className={`px-3 py-1.5 text-xs font-bold rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 shadow-xs ${
 												selectedGroups.includes("all")
-													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm ring-2 ring-[var(--brand-orange)]/30"
+													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm ring-2 ring-[var(--brand-orange)]/30"
 													: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400 hover:text-[var(--text-primary)]"
 											}`}
 											title="Gộp toàn bộ bản dịch của tất cả các nhóm dịch để hoàn thiện danh sách chương"
@@ -1701,7 +1701,7 @@ export const SourceDownloadDialog: React.FC<SourceDownloadDialogProps> = ({
 													setVerifyResult(null);
 												}}
 												title="Select and append manga title or alternative title as subfolder"
-												className="px-4 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] border border-[var(--brand-orange)] rounded-xl text-xs font-bold text-white shadow-sm hover:shadow transition flex items-center space-x-1.5 whitespace-nowrap cursor-pointer"
+												className="px-4 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] border border-[var(--brand-orange)] rounded-xl text-xs font-bold text-primary-foreground shadow-sm hover:shadow transition flex items-center space-x-1.5 whitespace-nowrap cursor-pointer"
 											>
 												<Plus size={14} className="stroke-[3]" />
 												<span>Append Title</span>
@@ -2020,7 +2020,7 @@ export const SourceDownloadDialog: React.FC<SourceDownloadDialogProps> = ({
 											<div
 												className={`w-4 h-4 mt-0.5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
 													isSelected
-														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 														: isDuplicate
 															? "border-amber-500/60 group-hover:border-[var(--brand-orange)]"
 															: "border-zinc-400/50 dark:border-zinc-600 group-hover:border-[var(--brand-orange)]"
@@ -2192,7 +2192,7 @@ export const SourceDownloadDialog: React.FC<SourceDownloadDialogProps> = ({
 							type="button"
 							onClick={handleStartDownload}
 							disabled={executing || selectedReleaseIds.size === 0}
-							className="px-6 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl shadow-lg transition disabled:opacity-50 flex items-center space-x-2 cursor-pointer disabled:cursor-not-allowed"
+							className="px-6 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl shadow-lg transition disabled:opacity-50 flex items-center space-x-2 cursor-pointer disabled:cursor-not-allowed"
 						>
 							{executing ? (
 								<>

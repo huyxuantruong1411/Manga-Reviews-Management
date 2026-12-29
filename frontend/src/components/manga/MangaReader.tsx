@@ -395,7 +395,7 @@ export const MangaReader: React.FC<MangaReaderProps> = ({
 							title="Cuộn dọc vô tận (Long Strip / Webtoon)"
 							className={`p-1.5 rounded-lg text-xs font-bold transition ${
 								readingMode === "long_strip"
-									? "bg-[var(--brand-orange)] text-white shadow-sm"
+									? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 									: "text-zinc-400 hover:text-white"
 							}`}
 						>
@@ -406,7 +406,7 @@ export const MangaReader: React.FC<MangaReaderProps> = ({
 							title="Trang đơn (Single Page)"
 							className={`p-1.5 rounded-lg text-xs font-bold transition ${
 								readingMode === "single"
-									? "bg-[var(--brand-orange)] text-white shadow-sm"
+									? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 									: "text-zinc-400 hover:text-white"
 							}`}
 						>
@@ -417,7 +417,7 @@ export const MangaReader: React.FC<MangaReaderProps> = ({
 							title="Trang đôi Manga (Phải sang trái - RTL)"
 							className={`p-1.5 rounded-lg text-xs font-bold transition ${
 								readingMode === "double_rtl"
-									? "bg-[var(--brand-orange)] text-white shadow-sm"
+									? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 									: "text-zinc-400 hover:text-white"
 							}`}
 						>
@@ -593,7 +593,7 @@ export const MangaReader: React.FC<MangaReaderProps> = ({
 							{nextChapter ? (
 								<button
 									onClick={handleNextChapter}
-									className="w-full py-3 rounded-2xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] font-bold text-sm text-white shadow-lg transition flex items-center justify-center space-x-2"
+									className="w-full py-3 rounded-2xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] font-bold text-sm text-primary-foreground shadow-lg transition flex items-center justify-center space-x-2"
 								>
 									<span>Đọc tiếp Chapter {nextChapter.chapter_number}</span>
 									<ArrowRight size={16} />
@@ -756,7 +756,7 @@ export const MangaReader: React.FC<MangaReaderProps> = ({
 						title="Mở thanh xem trước trang (Thumbnail strip)"
 						className={`p-1.5 rounded-xl border transition ${
 							showThumbnails
-								? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+								? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 								: "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white"
 						}`}
 					>

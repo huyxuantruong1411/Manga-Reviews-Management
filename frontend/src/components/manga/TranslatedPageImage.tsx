@@ -169,7 +169,7 @@ const PageImageState: React.FC<TranslatedPageImageProps> = ({
 						className="absolute inset-y-0 w-0.5 bg-[var(--brand-orange)] shadow-[0_0_10px_rgba(249,115,22,0.8)] pointer-events-none"
 						style={{ left: `${compareSplit}%` }}
 					>
-						<div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-[var(--brand-orange)] text-white shadow-lg flex items-center justify-center">
+						<div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-[var(--brand-orange)] text-primary-foreground shadow-lg flex items-center justify-center">
 							<Columns2 size={12} />
 						</div>
 					</div>
@@ -219,7 +219,7 @@ const PageImageState: React.FC<TranslatedPageImageProps> = ({
 											onTranslateRequest(page.page_uid);
 										}
 									}}
-									className="px-3 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl transition cursor-pointer"
+									className="px-3 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl transition cursor-pointer"
 								>
 									Dịch ngay trang {page.page_number}
 								</button>

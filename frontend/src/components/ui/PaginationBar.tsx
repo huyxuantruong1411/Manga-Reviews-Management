@@ -139,7 +139,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
 								aria-current={isCurrent ? "page" : undefined}
 								className={`${btnSizeClass} px-2 flex items-center justify-center rounded-xl font-bold tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)] ${
 									isCurrent
-										? "cursor-default bg-[var(--brand-orange)] text-white shadow-sm"
+										? "cursor-default bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 										: "cursor-pointer border border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400 hover:text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800"
 								}`}
 							>

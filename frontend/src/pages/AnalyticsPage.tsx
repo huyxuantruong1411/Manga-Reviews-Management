@@ -1363,7 +1363,7 @@ export const AnalyticsPage: React.FC = () => {
 											}}
 											className={`px-3 py-1.5 rounded-lg text-xs font-semibold border capitalize transition ${
 												isSel
-													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 													: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 											}`}
 										>
@@ -1396,7 +1396,7 @@ export const AnalyticsPage: React.FC = () => {
 												}}
 												className={`px-3 py-1.5 rounded-lg text-xs font-semibold border capitalize transition ${
 													isSel
-														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 														: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 												}`}
 											>
@@ -1429,7 +1429,7 @@ export const AnalyticsPage: React.FC = () => {
 											}}
 											className={`px-3 py-1.5 rounded-lg text-xs font-semibold border capitalize transition ${
 												isSel
-													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 													: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 											}`}
 										>
@@ -1468,7 +1468,7 @@ export const AnalyticsPage: React.FC = () => {
 											}}
 											className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
 												isSel
-													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 													: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 											}`}
 										>
@@ -1529,7 +1529,7 @@ export const AnalyticsPage: React.FC = () => {
 									onClick={() => setTagMode("all")}
 									className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition ${
 										tagMode === "all"
-											? "bg-[var(--brand-orange)] text-white shadow-sm"
+											? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 											: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 									}`}
 								>
@@ -1540,7 +1540,7 @@ export const AnalyticsPage: React.FC = () => {
 									onClick={() => setTagMode("any")}
 									className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition ${
 										tagMode === "any"
-											? "bg-[var(--brand-orange)] text-white shadow-sm"
+											? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 											: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 									}`}
 								>
@@ -1859,7 +1859,7 @@ export const AnalyticsPage: React.FC = () => {
 			{/* Title & Global Utilities Header */}
 			<div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
 				<div className="flex items-center space-x-3">
-					<div className="p-3 bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] text-white rounded-2xl shadow-md">
+					<div className="p-3 bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] text-primary-foreground rounded-2xl shadow-md">
 						<BarChart3 size={24} />
 					</div>
 					<div>
@@ -2162,7 +2162,7 @@ export const AnalyticsPage: React.FC = () => {
 													onClick={() => setYearChartMode(mode)}
 													className={`px-2.5 sm:px-3 py-1.5 text-xs font-bold rounded-lg transition capitalize focus:outline-none cursor-pointer ${
 														yearChartMode === mode
-															? "bg-[var(--brand-orange)] text-white shadow-sm"
+															? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 															: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 													}`}
 												>
@@ -2625,7 +2625,7 @@ export const AnalyticsPage: React.FC = () => {
 															onClick={() => setTimelineGroupBy(unit)}
 															className={`px-2.5 sm:px-3 py-1 text-xs font-bold rounded-lg transition capitalize ${
 																timelineGroupBy === unit
-																	? "bg-[var(--brand-orange)] text-white shadow-sm"
+																	? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 																	: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 															}`}
 														>
@@ -2686,7 +2686,7 @@ export const AnalyticsPage: React.FC = () => {
 															onClick={() => setTimelineLookback(n)}
 															className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
 																isActive
-																	? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+																	? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 																	: "bg-[var(--bg-card)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:text-[var(--brand-orange)] hover:border-[var(--brand-orange)]"
 															}`}
 														>
@@ -2794,7 +2794,7 @@ export const AnalyticsPage: React.FC = () => {
 																onClick={() => setTimelineGroupSize(g)}
 																className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
 																	timelineGroupSize === g
-																		? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+																		? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 																		: "bg-[var(--bg-card)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-[var(--brand-orange)]"
 																}`}
 															>
@@ -3194,7 +3194,7 @@ export const AnalyticsPage: React.FC = () => {
 											onClick={() => setShowAllCreators(!showAllCreators)}
 											className={`px-4 py-2 rounded-xl text-xs font-bold border transition duration-200 ${
 												showAllCreators
-													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-md shadow-orange-500/20"
+													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-md shadow-orange-500/20"
 													: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 											}`}
 										>
@@ -3339,7 +3339,7 @@ export const AnalyticsPage: React.FC = () => {
 														}}
 														className={`px-4 py-1.5 text-xs font-bold rounded-lg transition ${
 															creatorTab === "authors"
-																? "bg-[var(--brand-orange)] text-white shadow-sm"
+																? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 																: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 														}`}
 													>
@@ -3352,7 +3352,7 @@ export const AnalyticsPage: React.FC = () => {
 														}}
 														className={`px-4 py-1.5 text-xs font-bold rounded-lg transition ${
 															creatorTab === "artists"
-																? "bg-[var(--brand-orange)] text-white shadow-sm"
+																? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 																: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 														}`}
 													>
@@ -3913,7 +3913,7 @@ export const AnalyticsPage: React.FC = () => {
 										onClick={() => setShowAllTagDetails(!showAllTagDetails)}
 										className={`px-4 py-2 rounded-xl text-xs font-bold border transition duration-200 ${
 											showAllTagDetails
-												? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-md shadow-orange-500/20"
+												? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-md shadow-orange-500/20"
 												: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 										}`}
 									>

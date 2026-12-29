@@ -1627,7 +1627,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 									title={`${w.charAt(0).toUpperCase() + w.slice(1)} width (${w === "compact" ? "640px" : w === "standard" ? "768px" : w === "wide" ? "1024px" : "100%"})`}
 									className={`px-2.5 py-1.5 transition whitespace-nowrap ${
 										editorWidth === w
-											? "bg-[var(--brand-orange)] text-white shadow-xs font-bold"
+											? "bg-[var(--brand-orange)] text-primary-foreground shadow-xs font-bold"
 											: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
 									}`}
 								>
@@ -1689,7 +1689,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 						type="button"
 						onClick={handleSave}
 						disabled={isSaving || uploadingMedia}
-						className="px-4 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm transition disabled:opacity-60 shrink-0 whitespace-nowrap"
+						className="px-4 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm transition disabled:opacity-60 shrink-0 whitespace-nowrap"
 					>
 						<svg
 							width="14"
@@ -1827,7 +1827,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 						<div className="flex space-x-1.5">
 							<button
 								onClick={() => confirmMangaReference()}
-								className="px-2 py-1 bg-[var(--brand-orange)] text-white font-bold rounded-lg hover:bg-[var(--brand-coral)] transition text-[10px]"
+								className="px-2 py-1 bg-[var(--brand-orange)] text-primary-foreground font-bold rounded-lg hover:bg-[var(--brand-coral)] transition text-[10px]"
 							>
 								Chèn liên kết
 							</button>
@@ -2247,7 +2247,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 							</button>
 							<button
 								onClick={handleInsertYoutube}
-								className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl shadow-sm transition"
+								className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl shadow-sm transition"
 							>
 								Chèn Video
 							</button>
@@ -2394,7 +2394,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 									onClick={() => setActiveHelpTab(tab.id as any)}
 									className={`px-4 py-2 text-xs font-bold rounded-xl transition ${
 										activeHelpTab === tab.id
-											? "bg-[var(--brand-orange)] text-white shadow-sm"
+											? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 											: "text-[var(--text-secondary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
 									}`}
 								>
@@ -2847,7 +2847,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 			<button
 				onClick={handleSave}
 				disabled={isSaving}
-				className="fixed bottom-20 right-6 z-[100] w-12 h-12 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white rounded-full flex items-center justify-center shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-110 active:scale-95 group focus:outline-none disabled:opacity-60"
+				className="fixed bottom-20 right-6 z-[100] w-12 h-12 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground rounded-full flex items-center justify-center shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-110 active:scale-95 group focus:outline-none disabled:opacity-60"
 				title="Lưu bài viết (Ctrl + S)"
 			>
 				{isSaving ? (
@@ -2876,7 +2876,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 			{/* Floating Help Button at the bottom-right of the screen */}
 			<button
 				onClick={() => setShowHelpModal(true)}
-				className="fixed bottom-6 right-6 z-[100] w-12 h-12 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white rounded-full flex items-center justify-center shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-110 active:scale-95 group focus:outline-none"
+				className="fixed bottom-6 right-6 z-[100] w-12 h-12 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground rounded-full flex items-center justify-center shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-110 active:scale-95 group focus:outline-none"
 				title="Hướng dẫn sử dụng Editor"
 			>
 				<HelpCircle size={22} className="animate-pulse-subtle" />

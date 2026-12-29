@@ -142,7 +142,7 @@ export const ReaderTranslationPanel: React.FC<ReaderTranslationPanelProps> = ({
 						onClick={() => onDisplayModeChange("translated")}
 						className={`py-1.5 rounded-lg flex items-center justify-center space-x-1 font-semibold transition ${
 							displayMode === "translated"
-								? "bg-[var(--brand-orange)] text-white shadow-sm"
+								? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 								: "text-zinc-400 hover:text-zinc-200"
 						}`}
 						title="Xem trang đã dịch"
@@ -155,7 +155,7 @@ export const ReaderTranslationPanel: React.FC<ReaderTranslationPanelProps> = ({
 						onClick={() => onDisplayModeChange("compare")}
 						className={`py-1.5 rounded-lg flex items-center justify-center space-x-1 font-semibold transition ${
 							displayMode === "compare"
-								? "bg-[var(--brand-orange)] text-white shadow-sm"
+								? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 								: "text-zinc-400 hover:text-zinc-200"
 						}`}
 						title="So sánh song song Gốc vs Dịch"
@@ -200,7 +200,7 @@ export const ReaderTranslationPanel: React.FC<ReaderTranslationPanelProps> = ({
 								onClick={() => onTargetLanguageChange(lang)}
 								className={`flex-1 py-1.5 rounded-xl uppercase font-bold text-center border transition ${
 									targetLanguage.toLowerCase() === lang.toLowerCase()
-										? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+										? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 										: "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"
 								}`}
 							>
@@ -238,7 +238,7 @@ export const ReaderTranslationPanel: React.FC<ReaderTranslationPanelProps> = ({
 					type="button"
 					onClick={onTranslateCurrentPage}
 					disabled={isTranslating || !engineReady}
-					className="w-full py-2.5 px-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-40 text-white rounded-xl font-bold flex items-center justify-center space-x-2 shadow-lg transition cursor-pointer"
+					className="w-full py-2.5 px-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-40 text-primary-foreground rounded-xl font-bold flex items-center justify-center space-x-2 shadow-lg transition cursor-pointer"
 				>
 					{isTranslating ? (
 						<Loader2 size={14} className="animate-spin" />

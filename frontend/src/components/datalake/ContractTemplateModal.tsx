@@ -368,7 +368,7 @@ CREATE TABLE IF NOT EXISTS chapter_pages (
 							onClick={() => setActiveTab("schema")}
 							className={`px-3 py-1.5 rounded-lg font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer ${
 								activeTab === "schema"
-									? "bg-[var(--brand-orange)] text-white shadow-xs"
+									? "bg-[var(--brand-orange)] text-primary-foreground shadow-xs"
 									: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 							}`}
 						>
@@ -381,7 +381,7 @@ CREATE TABLE IF NOT EXISTS chapter_pages (
 							onClick={() => setActiveTab("example")}
 							className={`px-3 py-1.5 rounded-lg font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer ${
 								activeTab === "example"
-									? "bg-[var(--brand-orange)] text-white shadow-xs"
+									? "bg-[var(--brand-orange)] text-primary-foreground shadow-xs"
 									: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 							}`}
 						>
@@ -394,7 +394,7 @@ CREATE TABLE IF NOT EXISTS chapter_pages (
 							onClick={() => setActiveTab("sql")}
 							className={`px-3 py-1.5 rounded-lg font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer ${
 								activeTab === "sql"
-									? "bg-[var(--brand-orange)] text-white shadow-xs"
+									? "bg-[var(--brand-orange)] text-primary-foreground shadow-xs"
 									: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 							}`}
 						>
@@ -475,7 +475,7 @@ CREATE TABLE IF NOT EXISTS chapter_pages (
 								}
 							}}
 							disabled={loading || !!error}
-							className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs"
+							className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs"
 						>
 							<Download size={14} className="mr-1.5" />
 							<span>

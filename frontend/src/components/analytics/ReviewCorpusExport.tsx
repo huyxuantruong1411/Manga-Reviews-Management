@@ -292,7 +292,7 @@ export const ReviewCorpusExport: React.FC = () => {
 		return (
 			<Card className="border border-[var(--border-primary)] bg-[var(--bg-card)]">
 				<CardContent className="p-12 text-center space-y-5">
-					<div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] text-white flex items-center justify-center mx-auto shadow-lg">
+					<div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] text-primary-foreground flex items-center justify-center mx-auto shadow-lg">
 						<BookOpen size={32} />
 					</div>
 					<div className="max-w-md mx-auto space-y-2">
@@ -306,7 +306,7 @@ export const ReviewCorpusExport: React.FC = () => {
 						</p>
 					</div>
 					<Link to="/">
-						<Button className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white font-semibold">
+						<Button className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground font-semibold">
 							Khám phá Thư viện Manga
 						</Button>
 					</Link>
@@ -349,7 +349,7 @@ export const ReviewCorpusExport: React.FC = () => {
 						<Button
 							onClick={generateCorpus}
 							disabled={generating}
-							className="rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold gap-2 shadow-md transition disabled:opacity-50"
+							className="rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold gap-2 shadow-md transition disabled:opacity-50"
 						>
 							<Sparkles size={14} />
 							<span>{generating ? "Đang xử lý..." : "Biên soạn lại"}</span>
@@ -481,7 +481,7 @@ export const ReviewCorpusExport: React.FC = () => {
 											onClick={() => setFormat(fmt.id as ExportFormat)}
 											className={`p-3 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1.5 transition ${
 												isSelected
-													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-md"
+													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-md"
 													: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 											}`}
 										>
@@ -564,7 +564,7 @@ export const ReviewCorpusExport: React.FC = () => {
 										}}
 										className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
 											isSelected
-												? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+												? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 												: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 										}`}
 									>
@@ -738,7 +738,7 @@ export const ReviewCorpusExport: React.FC = () => {
 						<Button
 							onClick={handleDownload}
 							disabled={!exportResult || generating}
-							className="rounded-xl bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] text-white text-xs font-bold gap-1.5 shadow-md hover:brightness-110 transition"
+							className="rounded-xl bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] text-primary-foreground text-xs font-bold gap-1.5 shadow-md hover:brightness-110 transition"
 						>
 							<Download size={14} />
 							<span>Tải file xuống</span>

@@ -44,6 +44,7 @@ import {
 	AnimatedTabPanel,
 	AnimatedTabPill,
 } from "@/components/motion/MotionPrimitives";
+import { getTagBadgePresentation } from "@/lib/tagContrast";
 import client from "../api/client";
 import { publishToPool } from "../api/datalakePool";
 import { ReviewEditor } from "../components/editor/ReviewEditor";
@@ -3253,7 +3254,7 @@ export const MangaDetailPage: React.FC = () => {
 								<button
 									type="button"
 									onClick={() => setActiveTab("chapters")}
-									className="flex items-center space-x-2 px-4 py-2 bg-[var(--brand-orange)] text-white hover:bg-[var(--brand-coral)] rounded-xl font-bold text-xs transition shadow-sm whitespace-nowrap cursor-pointer"
+									className="flex items-center space-x-2 px-4 py-2 bg-[var(--brand-orange)] text-primary-foreground hover:bg-[var(--brand-coral)] rounded-xl font-bold text-xs transition shadow-sm whitespace-nowrap cursor-pointer"
 									title="Mở tab quản lý chương & đọc truyện"
 								>
 									<BookOpen size={14} className="shrink-0" />
@@ -3477,17 +3478,18 @@ export const MangaDetailPage: React.FC = () => {
 						</span>
 						<div className="flex flex-wrap gap-1.5">
 							{genres.length > 0 ? (
-								genres.map((tag) => (
-									<span
-										key={tag._id}
-										className="px-2 py-0.5 rounded text-[10px] font-semibold text-white"
-										style={{
-											backgroundColor: tag.color || "var(--text-secondary)",
-										}}
-									>
-										{tag.name.en}
-									</span>
-								))
+								genres.map((tag) => {
+									const badge = getTagBadgePresentation(tag.color);
+									return (
+										<span
+											key={tag._id}
+											className={`px-2 py-0.5 rounded text-[10px] font-semibold ${badge.className}`}
+											style={badge.style}
+										>
+											{tag.name.en}
+										</span>
+									);
+								})
 							) : (
 								<span className="text-xs text-zinc-400 italic">None</span>
 							)}
@@ -3501,17 +3503,18 @@ export const MangaDetailPage: React.FC = () => {
 						</span>
 						<div className="flex flex-wrap gap-1.5">
 							{themes.length > 0 ? (
-								themes.map((tag) => (
-									<span
-										key={tag._id}
-										className="px-2 py-0.5 rounded text-[10px] font-semibold text-white"
-										style={{
-											backgroundColor: tag.color || "var(--text-secondary)",
-										}}
-									>
-										{tag.name.en}
-									</span>
-								))
+								themes.map((tag) => {
+									const badge = getTagBadgePresentation(tag.color);
+									return (
+										<span
+											key={tag._id}
+											className={`px-2 py-0.5 rounded text-[10px] font-semibold ${badge.className}`}
+											style={badge.style}
+										>
+											{tag.name.en}
+										</span>
+									);
+								})
 							) : (
 								<span className="text-xs text-zinc-400 italic">None</span>
 							)}
@@ -3533,17 +3536,18 @@ export const MangaDetailPage: React.FC = () => {
 						</span>
 						<div className="flex flex-wrap gap-1.5">
 							{formats.length > 0 ? (
-								formats.map((tag) => (
-									<span
-										key={tag._id}
-										className="px-2 py-0.5 rounded text-[10px] font-semibold text-white"
-										style={{
-											backgroundColor: tag.color || "var(--text-secondary)",
-										}}
-									>
-										{tag.name.en}
-									</span>
-								))
+								formats.map((tag) => {
+									const badge = getTagBadgePresentation(tag.color);
+									return (
+										<span
+											key={tag._id}
+											className={`px-2 py-0.5 rounded text-[10px] font-semibold ${badge.className}`}
+											style={badge.style}
+										>
+											{tag.name.en}
+										</span>
+									);
+								})
 							) : (
 								<span className="text-xs text-zinc-400 italic">None</span>
 							)}
@@ -4040,7 +4044,7 @@ export const MangaDetailPage: React.FC = () => {
 													<button
 														type="button"
 														onClick={handleAddAltTitle}
-														className="px-3 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white font-bold text-xs rounded-xl flex items-center space-x-1 transition shadow-sm shrink-0 active:scale-95"
+														className="px-3 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground font-bold text-xs rounded-xl flex items-center space-x-1 transition shadow-sm shrink-0 active:scale-95"
 													>
 														<Plus size={13} />
 														<span>Add</span>
@@ -4094,7 +4098,7 @@ export const MangaDetailPage: React.FC = () => {
 										onClick={() => setReviewSubTab("personal")}
 										className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center space-x-2 ${
 											reviewSubTab === "personal"
-												? "bg-[var(--brand-orange)] text-white shadow-xs"
+												? "bg-[var(--brand-orange)] text-primary-foreground shadow-xs"
 												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 										}`}
 									>
@@ -4139,7 +4143,7 @@ export const MangaDetailPage: React.FC = () => {
 											<button
 												type="button"
 												onClick={handleStartCreateReview}
-												className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl flex items-center space-x-2 transition shadow-sm self-start sm:self-auto cursor-pointer"
+												className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl flex items-center space-x-2 transition shadow-sm self-start sm:self-auto cursor-pointer"
 											>
 												<Plus size={15} />
 												<span>Viết bài Review mới</span>
@@ -4162,7 +4166,7 @@ export const MangaDetailPage: React.FC = () => {
 												<button
 													type="button"
 													onClick={handleStartCreateReview}
-													className="mt-2 px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl transition shadow-sm inline-flex items-center space-x-1.5 cursor-pointer"
+													className="mt-2 px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl transition shadow-sm inline-flex items-center space-x-1.5 cursor-pointer"
 												>
 													<Plus size={14} />
 													<span>Bắt đầu viết review</span>
@@ -4708,7 +4712,7 @@ export const MangaDetailPage: React.FC = () => {
 											syncSteps.metadata === "completed"
 												? "bg-green-500 text-white"
 												: syncSteps.metadata === "running"
-													? "bg-[var(--brand-orange)] text-white animate-pulse"
+													? "bg-[var(--brand-orange)] text-primary-foreground animate-pulse"
 													: syncSteps.metadata === "failed"
 														? "bg-red-500 text-white"
 														: "bg-zinc-200 dark:bg-zinc-800 text-zinc-400"
@@ -4752,7 +4756,7 @@ export const MangaDetailPage: React.FC = () => {
 											syncSteps.covers === "completed"
 												? "bg-green-500 text-white"
 												: syncSteps.covers === "running"
-													? "bg-[var(--brand-orange)] text-white animate-pulse"
+													? "bg-[var(--brand-orange)] text-primary-foreground animate-pulse"
 													: syncSteps.covers === "failed"
 														? "bg-red-500 text-white"
 														: "bg-zinc-200 dark:bg-zinc-800 text-zinc-400"
@@ -4798,7 +4802,7 @@ export const MangaDetailPage: React.FC = () => {
 											syncSteps.recommendations === "completed"
 												? "bg-green-500 text-white"
 												: syncSteps.recommendations === "running"
-													? "bg-[var(--brand-orange)] text-white animate-pulse"
+													? "bg-[var(--brand-orange)] text-primary-foreground animate-pulse"
 													: syncSteps.recommendations === "failed"
 														? "bg-red-500 text-white"
 														: "bg-zinc-200 dark:bg-zinc-800 text-zinc-400"
@@ -4891,7 +4895,7 @@ export const MangaDetailPage: React.FC = () => {
 							<button
 								disabled={Object.values(syncSteps).includes("running")}
 								onClick={() => setIsSyncModalOpen(false)}
-								className="px-6 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white font-bold text-xs rounded-xl shadow-lg transition cursor-pointer disabled:opacity-50"
+								className="px-6 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground font-bold text-xs rounded-xl shadow-lg transition cursor-pointer disabled:opacity-50"
 							>
 								Done
 							</button>
@@ -5263,7 +5267,7 @@ export const MangaDetailPage: React.FC = () => {
 								<button
 									type="submit"
 									disabled={updating}
-									className="px-6 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl transition shadow-sm flex items-center space-x-2 cursor-pointer disabled:opacity-50"
+									className="px-6 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl transition shadow-sm flex items-center space-x-2 cursor-pointer disabled:opacity-50"
 								>
 									{updating && <Loader2 size={14} className="animate-spin" />}
 									<span>{updating ? "Saving..." : "Save Changes"}</span>
@@ -5342,7 +5346,7 @@ export const MangaDetailPage: React.FC = () => {
 															}}
 															className={`px-3.5 py-1.5 text-xs font-bold rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 ${
 																isSelected
-																	? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm ring-2 ring-[var(--brand-orange)]/30"
+																	? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm ring-2 ring-[var(--brand-orange)]/30"
 																	: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400 hover:text-[var(--text-primary)]"
 															}`}
 														>
@@ -5393,7 +5397,7 @@ export const MangaDetailPage: React.FC = () => {
 													onClick={handleSelectAllGroups}
 													className={`px-3 py-1.5 text-xs font-bold rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 shadow-xs ${
 														selectedGroups.includes("all")
-															? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm ring-2 ring-[var(--brand-orange)]/30"
+															? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm ring-2 ring-[var(--brand-orange)]/30"
 															: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400 hover:text-[var(--text-primary)]"
 													}`}
 													title="Gộp toàn bộ bản dịch của tất cả các nhóm dịch để hoàn thiện danh sách chương"
@@ -5570,7 +5574,7 @@ export const MangaDetailPage: React.FC = () => {
 														setVerifyResult(null);
 													}}
 													title="Select and append manga title or alternative title as subfolder"
-													className="px-4 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] border border-[var(--brand-orange)] rounded-xl text-xs font-bold text-white shadow-sm hover:shadow transition flex items-center space-x-1.5 whitespace-nowrap cursor-pointer"
+													className="px-4 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] border border-[var(--brand-orange)] rounded-xl text-xs font-bold text-primary-foreground shadow-sm hover:shadow transition flex items-center space-x-1.5 whitespace-nowrap cursor-pointer"
 												>
 													<Plus size={14} className="stroke-[3]" />
 													<span>Append Title</span>
@@ -5931,7 +5935,7 @@ export const MangaDetailPage: React.FC = () => {
 													<div
 														className={`w-4 h-4 mt-0.5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
 															isSelected
-																? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+																? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 																: isDuplicate
 																	? "border-amber-500/60 group-hover:border-[var(--brand-orange)]"
 																	: "border-zinc-400/50 dark:border-zinc-600 group-hover:border-[var(--brand-orange)]"
@@ -6166,7 +6170,7 @@ export const MangaDetailPage: React.FC = () => {
 									type="button"
 									onClick={() => triggerDownload(false)}
 									disabled={downloading || selectedChapters.length === 0}
-									className="px-6 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl shadow-lg transition disabled:opacity-50 flex items-center space-x-2 cursor-pointer disabled:cursor-not-allowed"
+									className="px-6 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl shadow-lg transition disabled:opacity-50 flex items-center space-x-2 cursor-pointer disabled:cursor-not-allowed"
 								>
 									{downloading ? (
 										<>

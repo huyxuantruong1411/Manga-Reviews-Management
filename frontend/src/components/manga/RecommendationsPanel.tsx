@@ -484,7 +484,7 @@ export const RecommendationsPanel: React.FC<RecommendationsPanelProps> = ({
 												}}
 												className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer ${
 													isActive
-														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm font-bold"
+														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm font-bold"
 														: "bg-[var(--bg-card)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-[var(--brand-orange)]"
 												}`}
 											>
@@ -527,7 +527,7 @@ export const RecommendationsPanel: React.FC<RecommendationsPanelProps> = ({
 												}}
 												className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer ${
 													isActive
-														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm font-bold"
+														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm font-bold"
 														: "bg-[var(--bg-card)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-[var(--brand-orange)]"
 												}`}
 											>
@@ -724,7 +724,7 @@ export const RecommendationsPanel: React.FC<RecommendationsPanelProps> = ({
 						className={`px-4 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer shrink-0 border ${
 							showExternal
 								? "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-primary)] hover:bg-[var(--border-primary)]"
-								: "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white hover:bg-[var(--brand-coral)]"
+								: "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground hover:bg-[var(--brand-coral)]"
 						}`}
 					>
 						{showExternal ? "Hide External Titles" : "Show External Titles"}
@@ -807,7 +807,7 @@ export const RecommendationsPanel: React.FC<RecommendationsPanelProps> = ({
 															handleImport(rec.mangadex_id, rec.title)
 														}
 														disabled={isImporting}
-														className="w-full py-2 bg-orange-50 dark:bg-zinc-800 hover:bg-[var(--brand-orange)] border border-orange-200 dark:border-zinc-700 hover:border-[var(--brand-orange)] text-[var(--brand-orange)] hover:text-white font-semibold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+														className="w-full py-2 bg-orange-50 dark:bg-zinc-800 hover:bg-[var(--brand-orange)] border border-orange-200 dark:border-zinc-700 hover:border-[var(--brand-orange)] text-[var(--brand-orange)] hover:text-primary-foreground font-semibold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
 													>
 														{isImporting ? (
 															<>

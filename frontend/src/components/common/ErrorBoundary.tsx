@@ -53,7 +53,7 @@ export class ErrorBoundary extends Component<Props, State> {
 						<div className="pt-2">
 							<Button
 								onClick={this.handleReset}
-								className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-semibold"
+								className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-semibold"
 							>
 								<RefreshCw size={14} className="mr-2" />
 								<span>Tải lại trang</span>

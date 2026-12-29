@@ -109,7 +109,7 @@ export const AIResultPanel: React.FC<AIResultPanelProps> = ({
 				</button>
 				<button
 					onClick={() => onInsert(text)}
-					className="flex items-center space-x-1.5 px-4 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white rounded-lg text-xs font-bold transition shadow-sm"
+					className="flex items-center space-x-1.5 px-4 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground rounded-lg text-xs font-bold transition shadow-sm"
 				>
 					<Check size={13} />
 					<span>{mode === "rewrite" ? "Thay thế" : "Chèn vào bài"}</span>

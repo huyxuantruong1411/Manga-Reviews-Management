@@ -811,7 +811,7 @@ export const MangaReaderPage: React.FC = () => {
 									onClick={() => handleSwitchLanguage(lang)}
 									className={`px-2 py-0.5 rounded-lg uppercase transition cursor-pointer text-[11px] font-bold ${
 										activeLanguage.toLowerCase() === lang.toLowerCase()
-											? "bg-[var(--brand-orange)] text-white shadow-sm"
+											? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 											: "text-zinc-400 hover:text-zinc-200"
 									}`}
 									title={`Đổi sang bản dịch [${lang.toUpperCase()}]`}
@@ -993,7 +993,7 @@ export const MangaReaderPage: React.FC = () => {
 							onClick={() => setReadingMode("long_strip")}
 							className={`px-2.5 py-1 rounded-lg transition ${
 								readingMode === "long_strip"
-									? "bg-[var(--brand-orange)] text-white shadow"
+									? "bg-[var(--brand-orange)] text-primary-foreground shadow"
 									: "text-zinc-400 hover:text-white"
 							}`}
 							title="Cuộn dọc (Long Strip / Webtoon)"
@@ -1004,7 +1004,7 @@ export const MangaReaderPage: React.FC = () => {
 							onClick={() => setReadingMode("single")}
 							className={`px-2.5 py-1 rounded-lg transition ${
 								readingMode === "single"
-									? "bg-[var(--brand-orange)] text-white shadow"
+									? "bg-[var(--brand-orange)] text-primary-foreground shadow"
 									: "text-zinc-400 hover:text-white"
 							}`}
 							title="1 Trang (Single Page)"
@@ -1015,7 +1015,7 @@ export const MangaReaderPage: React.FC = () => {
 							onClick={() => setReadingMode("double_rtl")}
 							className={`px-2.5 py-1 rounded-lg transition ${
 								readingMode === "double_rtl"
-									? "bg-[var(--brand-orange)] text-white shadow"
+									? "bg-[var(--brand-orange)] text-primary-foreground shadow"
 									: "text-zinc-400 hover:text-white"
 							}`}
 							title="2 Trang RTL (Manga Nhật)"
@@ -1064,7 +1064,7 @@ export const MangaReaderPage: React.FC = () => {
 						onClick={() => setShowSidebar(true)}
 						className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer flex items-center space-x-1.5 ${
 							translation.displayMode === "translated"
-								? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+								? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 								: "bg-zinc-900 hover:bg-zinc-800 border-zinc-800 text-zinc-300 hover:text-white"
 						}`}
 						title="Bản dịch Manga AI (Translation Studio)"
@@ -1089,7 +1089,7 @@ export const MangaReaderPage: React.FC = () => {
 						onClick={() => setShowSidebar((prev) => !prev)}
 						className={`p-2 rounded-xl border transition cursor-pointer ${
 							showSidebar
-								? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+								? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 								: "bg-zinc-900 hover:bg-zinc-800 border-zinc-800 text-zinc-300 hover:text-white"
 						}`}
 						title="Cài đặt đọc truyện (MangaDex Reader Settings)"
@@ -1143,7 +1143,7 @@ export const MangaReaderPage: React.FC = () => {
 						</p>
 						<button
 							onClick={handleExit}
-							className="px-4 py-2 bg-[var(--brand-orange)] text-white rounded-xl text-xs font-bold"
+							className="px-4 py-2 bg-[var(--brand-orange)] text-primary-foreground rounded-xl text-xs font-bold"
 						>
 							Quay lại danh sách chương
 						</button>
@@ -1275,7 +1275,7 @@ export const MangaReaderPage: React.FC = () => {
 														nextAltLanguageChapter.language || "vi",
 													)
 												}
-												className="w-full mt-1 py-2.5 px-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white rounded-xl text-xs font-bold shadow flex items-center justify-center space-x-1.5 transition cursor-pointer"
+												className="w-full mt-1 py-2.5 px-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground rounded-xl text-xs font-bold shadow flex items-center justify-center space-x-1.5 transition cursor-pointer"
 											>
 												<span>
 													Chuyển sang [
@@ -1297,14 +1297,14 @@ export const MangaReaderPage: React.FC = () => {
 										{nextChapter ? (
 											<button
 												onClick={() => handleSafeGoToChapter(nextChapter)}
-												className="px-5 py-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold shadow-lg transition cursor-pointer"
+												className="px-5 py-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold shadow-lg transition cursor-pointer"
 											>
 												Đọc Ch. {nextChapter.chapter_number} →
 											</button>
 										) : !nextAltLanguageChapter ? (
 											<button
 												onClick={handleExit}
-												className="px-5 py-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold shadow-lg transition cursor-pointer"
+												className="px-5 py-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold shadow-lg transition cursor-pointer"
 											>
 												Hoàn thành manga! Trở về trang chi tiết →
 											</button>
@@ -1581,7 +1581,7 @@ export const MangaReaderPage: React.FC = () => {
 											onClick={() => handleSwitchLanguage(lang)}
 											className={`px-3 py-1.5 rounded-xl border text-xs font-bold uppercase transition cursor-pointer ${
 												activeLanguage.toLowerCase() === lang.toLowerCase()
-													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 													: "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white"
 											}`}
 										>
@@ -1606,7 +1606,7 @@ export const MangaReaderPage: React.FC = () => {
 									onClick={() => setReadingMode("long_strip")}
 									className={`p-2.5 rounded-xl border font-bold text-left transition ${
 										readingMode === "long_strip"
-											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 											: "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white"
 									}`}
 								>
@@ -1619,7 +1619,7 @@ export const MangaReaderPage: React.FC = () => {
 									onClick={() => setReadingMode("single")}
 									className={`p-2.5 rounded-xl border font-bold text-left transition ${
 										readingMode === "single"
-											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 											: "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white"
 									}`}
 								>
@@ -1632,7 +1632,7 @@ export const MangaReaderPage: React.FC = () => {
 									onClick={() => setReadingMode("double_rtl")}
 									className={`p-2.5 rounded-xl border font-bold text-left transition ${
 										readingMode === "double_rtl"
-											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 											: "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white"
 									}`}
 								>
@@ -1645,7 +1645,7 @@ export const MangaReaderPage: React.FC = () => {
 									onClick={() => setReadingMode("double_ltr")}
 									className={`p-2.5 rounded-xl border font-bold text-left transition ${
 										readingMode === "double_ltr"
-											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 											: "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white"
 									}`}
 								>
@@ -1688,7 +1688,7 @@ export const MangaReaderPage: React.FC = () => {
 										onClick={() => setZoomLevel(pct)}
 										className={`py-1 rounded-lg text-[10px] font-bold transition cursor-pointer border ${
 											zoomLevel === pct
-												? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-xs"
+												? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-xs"
 												: "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white"
 										}`}
 									>
@@ -1711,7 +1711,7 @@ export const MangaReaderPage: React.FC = () => {
 									}}
 									className={`p-2 rounded-xl border font-bold text-center transition cursor-pointer ${
 										fitMode === "width"
-											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 											: "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white"
 									}`}
 								>
@@ -1724,7 +1724,7 @@ export const MangaReaderPage: React.FC = () => {
 									}}
 									className={`p-2 rounded-xl border font-bold text-center transition cursor-pointer ${
 										fitMode === "height"
-											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 											: "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white"
 									}`}
 								>
@@ -1737,7 +1737,7 @@ export const MangaReaderPage: React.FC = () => {
 									}}
 									className={`p-2 rounded-xl border font-bold text-center transition cursor-pointer ${
 										fitMode === "original"
-											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+											? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 											: "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white"
 									}`}
 								>
@@ -1774,7 +1774,7 @@ export const MangaReaderPage: React.FC = () => {
 													}}
 													className={`w-full p-2 rounded-lg text-left text-xs font-semibold flex items-center justify-between transition cursor-pointer ${
 														isCurrent
-															? "bg-[var(--brand-orange)] text-white shadow-sm"
+															? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 															: "text-zinc-400 hover:bg-zinc-800 hover:text-white"
 													}`}
 												>
@@ -1946,7 +1946,7 @@ export const MangaReaderPage: React.FC = () => {
 									setGapWarningModal(null);
 									goToChapter(target.id, page);
 								}}
-								className="w-full sm:flex-1 py-2.5 px-4 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl shadow transition cursor-pointer"
+								className="w-full sm:flex-1 py-2.5 px-4 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl shadow transition cursor-pointer"
 							>
 								Bỏ qua & Đọc Ch. {gapWarningModal.targetChapter.chapter_number}
 							</button>
@@ -2011,7 +2011,7 @@ export const MangaReaderPage: React.FC = () => {
 									setLanguageSwitchModal(null);
 									handleSafeGoToChapter(target);
 								}}
-								className="w-full sm:flex-1 py-2.5 px-4 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl shadow transition cursor-pointer"
+								className="w-full sm:flex-1 py-2.5 px-4 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl shadow transition cursor-pointer"
 							>
 								Đổi sang [
 								{languageSwitchModal.targetChapter.language?.toUpperCase()}] Ch.{" "}

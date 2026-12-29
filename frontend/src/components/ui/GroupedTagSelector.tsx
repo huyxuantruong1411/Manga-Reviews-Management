@@ -105,7 +105,7 @@ export const GroupedTagSelector: React.FC<GroupedTagSelectorProps> = ({
 												onClick={() => handleTagToggle(tag._id)}
 												className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition ${
 													isSelected
-														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white font-bold"
+														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground font-bold"
 														: "bg-transparent border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 												}`}
 											>

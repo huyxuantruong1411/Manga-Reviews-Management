@@ -494,7 +494,7 @@ export const AuditLogsPage: React.FC = () => {
 						<button
 							onClick={handleExportJson}
 							disabled={logs.length === 0}
-							className="flex items-center space-x-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--brand-orange)] text-white hover:opacity-90 transition shadow-sm cursor-pointer disabled:opacity-50"
+							className="flex items-center space-x-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--brand-orange)] text-primary-foreground hover:opacity-90 transition shadow-sm cursor-pointer disabled:opacity-50"
 							title="Export filtered logs as JSON"
 						>
 							<Download size={14} />

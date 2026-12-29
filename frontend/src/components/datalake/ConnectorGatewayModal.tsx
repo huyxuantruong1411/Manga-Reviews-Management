@@ -287,7 +287,7 @@ export const ConnectorGatewayModal: React.FC<ConnectorGatewayModalProps> = ({
 						onClick={() => setActiveTab("connection")}
 						className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none cursor-pointer ${
 							activeTab === "connection"
-								? "bg-[var(--brand-orange)] text-white"
+								? "bg-[var(--brand-orange)] text-primary-foreground"
 								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--bg-card)] border border-[var(--border-primary)]"
 						}`}
 					>
@@ -300,7 +300,7 @@ export const ConnectorGatewayModal: React.FC<ConnectorGatewayModalProps> = ({
 						onClick={() => setActiveTab("subscriptions")}
 						className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none cursor-pointer ${
 							activeTab === "subscriptions"
-								? "bg-[var(--brand-orange)] text-white"
+								? "bg-[var(--brand-orange)] text-primary-foreground"
 								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--bg-card)] border border-[var(--border-primary)]"
 						}`}
 					>
@@ -313,7 +313,7 @@ export const ConnectorGatewayModal: React.FC<ConnectorGatewayModalProps> = ({
 						onClick={() => setActiveTab("activity")}
 						className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none cursor-pointer ${
 							activeTab === "activity"
-								? "bg-[var(--brand-orange)] text-white"
+								? "bg-[var(--brand-orange)] text-primary-foreground"
 								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--bg-card)] border border-[var(--border-primary)]"
 						}`}
 					>

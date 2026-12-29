@@ -605,7 +605,7 @@ export const DataLakePoolPage: React.FC = () => {
 								</div>
 								<Button
 									onClick={() => setActiveTab("candidates")}
-									className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white"
+									className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground"
 								>
 									<Plus size={16} className="mr-1.5" />
 									<span>Tuyển chọn manga ngay</span>
@@ -763,7 +763,7 @@ export const DataLakePoolPage: React.FC = () => {
 													onClick={() =>
 														setSelectedPoolMangaId(m.pool_manga_id)
 													}
-													className="flex-1 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs"
+													className="flex-1 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs"
 												>
 													<Settings2 size={14} className="mr-1.5" />
 													<span>Quản Lý (Workspace)</span>
@@ -1005,7 +1005,7 @@ export const DataLakePoolPage: React.FC = () => {
 														}`,
 													)
 												}
-												className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs"
+												className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs"
 											>
 												<ExternalLink size={13} className="mr-1.5" />
 												<span>Hồ Sơ</span>
@@ -1117,7 +1117,7 @@ export const DataLakePoolPage: React.FC = () => {
 										size="sm"
 										disabled={publishing || selectedCandidateIds.length === 0}
 										onClick={() => handlePublish(selectedCandidateIds)}
-										className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white"
+										className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground"
 									>
 										{publishing ? (
 											<Loader2 size={14} className="animate-spin mr-1.5" />
@@ -1284,7 +1284,7 @@ export const DataLakePoolPage: React.FC = () => {
 													size="sm"
 													disabled={!c.is_eligible || publishing}
 													onClick={() => handlePublish([c.source_manga_id])}
-													className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs shrink-0"
+													className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs shrink-0"
 												>
 													<Plus size={14} className="mr-1" />
 													<span>{c.already_in_pool ? "Đồng bộ" : "Thêm"}</span>

@@ -278,7 +278,7 @@ export const TranslationStudioPage: React.FC = () => {
 					<button
 						type="button"
 						onClick={() => handleTabChange("demo")}
-						className="px-5 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl shadow-lg transition flex items-center justify-center space-x-2 shrink-0 cursor-pointer"
+						className="px-5 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl shadow-lg transition flex items-center justify-center space-x-2 shrink-0 cursor-pointer"
 					>
 						<span>Mở Demo Workspace</span>
 						<ArrowRight size={14} />
@@ -526,7 +526,7 @@ export const TranslationStudioPage: React.FC = () => {
 											onClick={() => setDemoTargetLang(lang)}
 											className={`py-2 rounded-xl text-xs font-bold uppercase border transition ${
 												demoTargetLang === lang
-													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+													? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 													: "bg-gray-50 dark:bg-zinc-950 border-gray-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400"
 											}`}
 										>
@@ -565,7 +565,7 @@ export const TranslationStudioPage: React.FC = () => {
 									demoTranslating ||
 									capabilities?.ready_for_inference !== true
 								}
-								className="w-full py-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-40 text-white rounded-xl text-xs font-bold shadow-lg transition flex items-center justify-center space-x-2 cursor-pointer mt-2"
+								className="w-full py-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-40 text-primary-foreground rounded-xl text-xs font-bold shadow-lg transition flex items-center justify-center space-x-2 cursor-pointer mt-2"
 							>
 								{demoTranslating ? (
 									<>
@@ -718,7 +718,7 @@ export const TranslationStudioPage: React.FC = () => {
 												type="button"
 												onClick={handleRerender}
 												disabled={isRerendering}
-												className="px-3 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow"
+												className="px-3 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 text-primary-foreground rounded-xl text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow"
 											>
 												{isRerendering ? (
 													<Loader2 size={13} className="animate-spin" />
@@ -844,7 +844,7 @@ export const TranslationStudioPage: React.FC = () => {
 							};
 							translationApi.createProfile(newP).then(() => fetchProfiles());
 						}}
-						className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl shadow transition flex items-center space-x-1.5 cursor-pointer"
+						className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl shadow transition flex items-center space-x-1.5 cursor-pointer"
 					>
 						<Plus size={14} />
 						<span>Tạo Profile mới</span>
@@ -1043,7 +1043,7 @@ export const TranslationStudioPage: React.FC = () => {
 					<div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
 						<div className="space-y-1.5">
 							<div className="flex items-center space-x-2">
-								<span className="p-2 rounded-xl bg-[var(--brand-orange)] text-white shadow-sm">
+								<span className="p-2 rounded-xl bg-[var(--brand-orange)] text-primary-foreground shadow-sm">
 									<Type size={16} />
 								</span>
 								<h3 className="text-sm font-bold text-gray-900 dark:text-white">
@@ -1096,7 +1096,7 @@ export const TranslationStudioPage: React.FC = () => {
 								type="button"
 								onClick={() => handleImportLocalFonts(selectedFontCategory)}
 								disabled={importingLocalFonts}
-								className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow transition flex items-center space-x-1.5 cursor-pointer"
+								className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 text-primary-foreground text-xs font-bold rounded-xl shadow transition flex items-center space-x-1.5 cursor-pointer"
 							>
 								{importingLocalFonts ? (
 									<Loader2 size={14} className="animate-spin" />
@@ -1168,7 +1168,7 @@ export const TranslationStudioPage: React.FC = () => {
 					<button
 						type="submit"
 						disabled={uploadingFont || !fontFile || !fontName}
-						className="px-5 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-40 text-white text-xs font-bold rounded-xl shadow transition cursor-pointer flex items-center space-x-2"
+						className="px-5 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-40 text-primary-foreground text-xs font-bold rounded-xl shadow transition cursor-pointer flex items-center space-x-2"
 					>
 						{uploadingFont ? (
 							<Loader2 size={14} className="animate-spin" />
@@ -1288,7 +1288,7 @@ export const TranslationStudioPage: React.FC = () => {
 						<button
 							type="button"
 							onClick={() => handleTabChange("demo")}
-							className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl shadow transition"
+							className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl shadow transition"
 						>
 							Chạy thử nghiệm trong Demo Workspace
 						</button>
@@ -1352,7 +1352,7 @@ export const TranslationStudioPage: React.FC = () => {
 												<button
 													type="button"
 													onClick={() => handleRetryJob(j.job_id)}
-													className="px-3 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white rounded-lg text-xs font-bold transition flex items-center space-x-1"
+													className="px-3 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground rounded-lg text-xs font-bold transition flex items-center space-x-1"
 												>
 													<RotateCw size={12} />
 													<span>Thử lại</span>

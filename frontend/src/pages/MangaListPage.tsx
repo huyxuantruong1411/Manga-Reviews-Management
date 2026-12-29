@@ -30,6 +30,7 @@ import {
 	MOTION_SPRING,
 	ModalMotion,
 } from "@/components/motion/MotionPrimitives";
+import { getTagBadgePresentation } from "@/lib/tagContrast";
 import client, { apiErrorMessage, apiUrl } from "../api/client";
 import {
 	MangaDetailedCardsSkeleton,
@@ -1091,7 +1092,7 @@ export const MangaListPage: React.FC = () => {
 
 				<button
 					onClick={() => setIsAddModalOpen(true)}
-					className="flex items-center justify-center space-x-2 px-5 py-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white font-bold rounded-xl shadow-lg transition duration-200"
+					className="flex items-center justify-center space-x-2 px-5 py-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground font-bold rounded-xl shadow-lg transition duration-200"
 				>
 					<Plus size={18} />
 					<span>Add Manga</span>
@@ -1143,7 +1144,7 @@ export const MangaListPage: React.FC = () => {
 								}}
 								className={`px-3 py-2 rounded-lg transition ${
 									sourceFilter === "all"
-										? "bg-[var(--brand-orange)] text-white shadow-sm"
+										? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 								}`}
 							>
@@ -1173,7 +1174,7 @@ export const MangaListPage: React.FC = () => {
 								}}
 								className={`px-3 py-2 rounded-lg transition ${
 									sourceFilter === "mangadex"
-										? "bg-[var(--brand-orange)] text-white shadow-sm font-bold"
+										? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm font-bold"
 										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 								}`}
 								title="Only show MangaDex imported manga"
@@ -1320,7 +1321,7 @@ export const MangaListPage: React.FC = () => {
 												}}
 												className={`px-3 py-1.5 rounded-lg text-xs font-semibold border capitalize transition ${
 													isSel
-														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 														: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 												}`}
 											>
@@ -1354,7 +1355,7 @@ export const MangaListPage: React.FC = () => {
 													}}
 													className={`px-3 py-1.5 rounded-lg text-xs font-semibold border capitalize transition ${
 														isSel
-															? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+															? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 															: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 													}`}
 												>
@@ -1389,7 +1390,7 @@ export const MangaListPage: React.FC = () => {
 													}}
 													className={`px-3 py-1.5 rounded-lg text-xs font-semibold border capitalize transition ${
 														isSel
-															? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+															? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 															: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 													}`}
 												>
@@ -1430,7 +1431,7 @@ export const MangaListPage: React.FC = () => {
 												}}
 												className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
 													isSel
-														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white shadow-sm"
+														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground shadow-sm"
 														: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 												}`}
 											>
@@ -1518,7 +1519,7 @@ export const MangaListPage: React.FC = () => {
 										}}
 										className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition ${
 											tagMode === "all"
-												? "bg-[var(--brand-orange)] text-white shadow-sm"
+												? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 										}`}
 									>
@@ -1532,7 +1533,7 @@ export const MangaListPage: React.FC = () => {
 										}}
 										className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition ${
 											tagMode === "any"
-												? "bg-[var(--brand-orange)] text-white shadow-sm"
+												? "bg-[var(--brand-orange)] text-primary-foreground shadow-sm"
 												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 										}`}
 									>
@@ -2225,15 +2226,13 @@ export const MangaListPage: React.FC = () => {
 												{manga.tag_ids.slice(0, 2).map((tid) => {
 													const tag = allTags.find((t) => t._id === tid);
 													if (!tag) return null;
+													const badge = getTagBadgePresentation(tag.color);
 													return (
 														<span
 															key={tid}
 															onClick={(e) => e.stopPropagation()}
-															className="px-1.5 py-0.5 rounded text-[9px] font-semibold text-white truncate max-w-[80px]"
-															style={{
-																backgroundColor:
-																	tag.color || "var(--text-secondary)",
-															}}
+															className={`px-1.5 py-0.5 rounded text-[9px] font-semibold truncate max-w-[80px] ${badge.className}`}
+															style={badge.style}
 														>
 															{tag.name.en}
 														</span>
@@ -2766,15 +2765,13 @@ export const MangaListPage: React.FC = () => {
 													{manga.tag_ids.map((tid) => {
 														const tag = allTags.find((t) => t._id === tid);
 														if (!tag) return null;
+														const badge = getTagBadgePresentation(tag.color);
 														return (
 															<span
 																key={tid}
 																onClick={(e) => e.stopPropagation()}
-																className="px-2 py-0.5 rounded text-[10px] font-bold text-white transition hover:brightness-95"
-																style={{
-																	backgroundColor:
-																		tag.color || "var(--text-secondary)",
-																}}
+																className={`px-2 py-0.5 rounded text-[10px] font-bold transition hover:brightness-95 ${badge.className}`}
+																style={badge.style}
 															>
 																{tag.name.en}
 															</span>
@@ -2797,7 +2794,7 @@ export const MangaListPage: React.FC = () => {
 														e.preventDefault();
 														navigate(`/manga/${manga._id}`);
 													}}
-													className="flex-shrink-0 px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white font-bold text-xs rounded-xl shadow transition duration-200"
+													className="flex-shrink-0 px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground font-bold text-xs rounded-xl shadow transition duration-200"
 												>
 													View Details
 												</a>
@@ -3062,7 +3059,7 @@ export const MangaListPage: React.FC = () => {
 									<button
 										type="submit"
 										disabled={dexSearching}
-										className="px-6 py-2 bg-[var(--brand-orange)] text-white font-bold rounded-xl hover:bg-[var(--brand-coral)] transition disabled:opacity-50 flex items-center space-x-2"
+										className="px-6 py-2 bg-[var(--brand-orange)] text-primary-foreground font-bold rounded-xl hover:bg-[var(--brand-coral)] transition disabled:opacity-50 flex items-center space-x-2"
 									>
 										{dexSearching ? "Searching..." : "Search"}
 									</button>
@@ -3471,7 +3468,7 @@ export const MangaListPage: React.FC = () => {
 									<button
 										type="submit"
 										disabled={submittingManual}
-										className="px-6 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white font-bold rounded-xl shadow-lg transition disabled:opacity-50"
+										className="px-6 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground font-bold rounded-xl shadow-lg transition disabled:opacity-50"
 									>
 										{submittingManual ? "Adding..." : "Add Manga"}
 									</button>

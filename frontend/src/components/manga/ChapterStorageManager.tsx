@@ -1759,7 +1759,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 										<button
 											type="button"
 											onClick={handleSelectAllChapters}
-											className="px-2.5 py-1 rounded-lg bg-[var(--brand-orange)] text-white text-xs font-bold shadow-xs transition cursor-pointer"
+											className="px-2.5 py-1 rounded-lg bg-[var(--brand-orange)] text-primary-foreground text-xs font-bold shadow-xs transition cursor-pointer"
 										>
 											Chọn toàn bộ ({totalFilteredCount})
 										</button>
@@ -1889,7 +1889,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 												}}
 												className={`px-2 py-0.5 rounded-lg transition cursor-pointer text-[11px] ${
 													chapterPageSize === size
-														? "bg-[var(--brand-orange)] text-white shadow-xs"
+														? "bg-[var(--brand-orange)] text-primary-foreground shadow-xs"
 														: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 												}`}
 												title={
@@ -1967,7 +1967,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 														<div
 															className={`p-2.5 rounded-xl shrink-0 ${
 																isSelected
-																	? "bg-[var(--brand-orange)] text-white"
+																	? "bg-[var(--brand-orange)] text-primary-foreground"
 																	: "bg-[var(--brand-orange)]/10 text-[var(--brand-orange)]"
 															}`}
 														>
@@ -2114,7 +2114,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 														e.stopPropagation();
 														onOpenReader(chap.id, 1);
 													}}
-													className="flex-1 py-1.5 px-3 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold shadow-sm transition flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0"
+													className="flex-1 py-1.5 px-3 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold shadow-sm transition flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0"
 													title="Đọc chapter này trong trình đọc toàn màn hình"
 												>
 													<Eye size={13} className="shrink-0" />
@@ -2266,7 +2266,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 																	e.stopPropagation();
 																	onOpenReader(chap.id, 1);
 																}}
-																className="px-3 py-1.5 rounded-lg bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold shadow-sm transition shrink-0 inline-flex items-center gap-1.5"
+																className="px-3 py-1.5 rounded-lg bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold shadow-sm transition shrink-0 inline-flex items-center gap-1.5"
 																title="Đọc chương này ngay"
 															>
 																<Eye size={12} />
@@ -2497,7 +2497,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 													onClick={() => handlePageChange(item)}
 													className={`min-w-[34px] h-[34px] rounded-xl text-xs font-bold transition cursor-pointer flex items-center justify-center ${
 														isCurrent
-															? "bg-[var(--brand-orange)] text-white shadow-md font-black"
+															? "bg-[var(--brand-orange)] text-primary-foreground shadow-md font-black"
 															: "border border-[var(--border-primary)] hover:border-zinc-400 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800"
 													}`}
 												>
@@ -2549,7 +2549,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 									/>
 									<button
 										type="submit"
-										className="px-3 py-1.5 rounded-xl bg-zinc-200 dark:bg-zinc-800 hover:bg-[var(--brand-orange)] hover:text-white text-xs font-bold text-[var(--text-primary)] transition cursor-pointer shadow-xs"
+										className="px-3 py-1.5 rounded-xl bg-zinc-200 dark:bg-zinc-800 hover:bg-[var(--brand-orange)] hover:text-primary-foreground text-xs font-bold text-[var(--text-primary)] transition cursor-pointer shadow-xs"
 									>
 										Đi
 									</button>
@@ -2667,7 +2667,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 							<button
 								type="button"
 								onClick={() => onOpenReader(activeChapter.id, 1)}
-								className="px-4 py-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold flex items-center space-x-1.5 transition shadow"
+								className="px-4 py-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold flex items-center space-x-1.5 transition shadow"
 							>
 								<Eye size={14} />
 								<span>Bắt đầu đọc Chapter</span>
@@ -2701,7 +2701,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 							<button
 								type="button"
 								onClick={() => handleOpenChapter(activeChapter)}
-								className="px-4 py-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+								className="px-4 py-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
 							>
 								<RefreshCw size={14} />
 								<span>Thử lại</span>
@@ -2792,7 +2792,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 													onOpenReader(activeChapter.id, page.page_number);
 												}}
 												title="Đọc từ trang này trong trình đọc"
-												className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-black/80 hover:bg-[var(--brand-orange)] text-white text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-all z-20 shadow cursor-pointer flex items-center space-x-1"
+												className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-ocr-surface/90 text-ocr-foreground hover:bg-[var(--brand-orange)] hover:text-primary-foreground text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-all z-20 shadow cursor-pointer flex items-center space-x-1"
 											>
 												<Eye size={11} />
 												<span>Đọc</span>
@@ -3913,7 +3913,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 								type="button"
 								disabled={singleEditSaving}
 								onClick={handleSaveSingleEdit}
-								className="px-5 py-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-md disabled:opacity-50 cursor-pointer"
+								className="px-5 py-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold transition flex items-center space-x-1.5 shadow-md disabled:opacity-50 cursor-pointer"
 							>
 								{singleEditSaving ? (
 									<Loader2 size={14} className="animate-spin" />
@@ -4186,7 +4186,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 						className="px-4 py-3 bg-black/75 border-b border-zinc-800 flex items-center justify-between gap-3 flex-wrap text-white shrink-0"
 					>
 						<div className="flex items-center space-x-2.5 min-w-0">
-							<span className="px-2.5 py-1 rounded-lg bg-[var(--brand-orange)] text-white text-xs font-bold shrink-0">
+							<span className="px-2.5 py-1 rounded-lg bg-[var(--brand-orange)] text-primary-foreground text-xs font-bold shrink-0">
 								{activeChapterPages[previewPageIndex]
 									? `Trang ${activeChapterPages[previewPageIndex].page_number} / ${activeChapterPages.length}`
 									: `Ch. ${activeChapter.chapter_number}`}
@@ -4299,7 +4299,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 										setPreviewPageIndex(null);
 										onOpenReader(activeChapter.id, pg);
 									}}
-									className="px-3 py-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold flex items-center space-x-1.5 transition shadow cursor-pointer"
+									className="px-3 py-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold flex items-center space-x-1.5 transition shadow cursor-pointer"
 									title="Mở chế độ đọc truyện toàn màn hình từ trang này"
 								>
 									<Eye size={13} />
@@ -4346,7 +4346,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 									onClick={() =>
 										handleOpenChapter(activeChapter, { openLightboxAt: 0 })
 									}
-									className="px-4 py-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+									className="px-4 py-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
 								>
 									<RefreshCw size={13} />
 									<span>Thử lại</span>

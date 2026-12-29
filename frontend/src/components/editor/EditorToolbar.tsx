@@ -572,7 +572,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
 					/>
 					<button
 						onClick={handleSetLink}
-						className="px-3 py-1.5 bg-[var(--brand-orange)] text-white rounded-lg text-xs font-bold transition hover:bg-[var(--brand-coral)]"
+						className="px-3 py-1.5 bg-[var(--brand-orange)] text-primary-foreground rounded-lg text-xs font-bold transition hover:bg-[var(--brand-coral)]"
 					>
 						Set
 					</button>

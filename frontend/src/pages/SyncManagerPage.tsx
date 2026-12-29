@@ -1579,7 +1579,7 @@ export const SyncManagerPage: React.FC = () => {
 						<button
 							type="button"
 							onClick={() => handleOpenPoolModal(null)}
-							className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] px-4 py-2 text-xs font-bold text-white shadow-sm transition cursor-pointer"
+							className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer"
 						>
 							<Plus size={15} />
 							<span>Create Pool</span>
@@ -1763,7 +1763,7 @@ export const SyncManagerPage: React.FC = () => {
 									<button
 										type="button"
 										onClick={() => handleOpenPoolModal(null)}
-										className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] px-4 py-2 text-xs font-bold text-white shadow-sm transition cursor-pointer"
+										className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer"
 									>
 										<Plus size={14} />
 										<span>Create First Pool</span>
@@ -1989,7 +1989,7 @@ export const SyncManagerPage: React.FC = () => {
 																	void handleExecutePool(pool._id, pool.name)
 																}
 																disabled={isExecuting || !pool.enabled}
-																className="inline-flex items-center gap-1 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-45 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition cursor-pointer"
+																className="inline-flex items-center gap-1 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-45 px-3 py-1.5 text-xs font-bold text-primary-foreground shadow-xs transition cursor-pointer"
 															>
 																{isExecuting ? (
 																	<Loader2 size={12} className="animate-spin" />
@@ -2339,7 +2339,7 @@ export const SyncManagerPage: React.FC = () => {
 															poolPreviewMangas.length === 0 ||
 															!selectedPool.enabled
 														}
-														className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 px-4 py-2 text-xs font-bold text-white shadow-sm transition cursor-pointer"
+														className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer"
 													>
 														<Play size={14} />
 														<span>
@@ -2713,7 +2713,7 @@ export const SyncManagerPage: React.FC = () => {
 											!batchOptions.sync_recommendations &&
 											!batchOptions.sync_trackers)
 									}
-									className="w-full py-2.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 text-xs font-bold text-white shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5"
+									className="w-full py-2.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5"
 								>
 									<Play size={14} />
 									<span>Sequential Sync ({selectedMangaIds.length})</span>
@@ -3420,7 +3420,7 @@ export const SyncManagerPage: React.FC = () => {
 												<span
 													className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
 														active
-															? "bg-[var(--brand-orange)] text-white"
+															? "bg-[var(--brand-orange)] text-primary-foreground"
 															: "bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-primary)]"
 													}`}
 												>
@@ -3440,7 +3440,7 @@ export const SyncManagerPage: React.FC = () => {
 									type="button"
 									onClick={() => void handleSaveSettings()}
 									disabled={savingSettings}
-									className="inline-flex items-center gap-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition cursor-pointer"
+									className="inline-flex items-center gap-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 px-5 py-2.5 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer"
 								>
 									{savingSettings && (
 										<Loader2 size={14} className="animate-spin" />
@@ -3712,7 +3712,7 @@ export const SyncManagerPage: React.FC = () => {
 														}
 														className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition duration-150 capitalize cursor-pointer ${
 															active
-																? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+																? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 																: "bg-[var(--bg-card)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 														}`}
 													>
@@ -3744,7 +3744,7 @@ export const SyncManagerPage: React.FC = () => {
 															}
 															className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition duration-150 capitalize cursor-pointer ${
 																active
-																	? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+																	? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 																	: "bg-[var(--bg-card)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 															}`}
 														>
@@ -3776,7 +3776,7 @@ export const SyncManagerPage: React.FC = () => {
 														}
 														className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition duration-150 uppercase cursor-pointer ${
 															active
-																? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+																? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 																: "bg-[var(--bg-card)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 														}`}
 													>
@@ -3808,7 +3808,7 @@ export const SyncManagerPage: React.FC = () => {
 															}
 															className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition duration-150 capitalize cursor-pointer ${
 																active
-																	? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+																	? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 																	: "bg-[var(--bg-card)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-zinc-400"
 															}`}
 														>
@@ -3968,7 +3968,7 @@ export const SyncManagerPage: React.FC = () => {
 							</button>
 							<button
 								type="submit"
-								className="px-6 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white font-bold text-xs rounded-xl shadow transition cursor-pointer"
+								className="px-6 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground font-bold text-xs rounded-xl shadow transition cursor-pointer"
 							>
 								{editingPool ? "Save Changes" : "Create Pool"}
 							</button>
@@ -4168,7 +4168,7 @@ export const SyncManagerPage: React.FC = () => {
 									<button
 										type="button"
 										onClick={resumeRunner}
-										className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5"
+										className="px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5"
 									>
 										<Play size={14} />
 										<span>Resume</span>
@@ -4196,7 +4196,7 @@ export const SyncManagerPage: React.FC = () => {
 										void fetchLogs();
 										void fetchSyncRuns();
 									}}
-									className="px-6 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl shadow transition cursor-pointer"
+									className="px-6 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl shadow transition cursor-pointer"
 								>
 									Close Runner
 								</button>

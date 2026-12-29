@@ -163,7 +163,7 @@ export const Layout: React.FC = () => {
 						to="/"
 						className="flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
 					>
-						<div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-brand-orange to-brand-coral text-white shadow-sm">
+						<div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-brand-orange to-brand-coral text-primary-foreground shadow-sm">
 							<BookOpen className="size-5" aria-hidden="true" />
 						</div>
 						<div className={cn("min-w-0", sidebarCollapsed && "md:hidden")}>

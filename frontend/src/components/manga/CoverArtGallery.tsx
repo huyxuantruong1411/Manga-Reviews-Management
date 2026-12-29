@@ -314,7 +314,7 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 				<button
 					onClick={handleSyncCovers}
 					disabled={syncing}
-					className="flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--brand-orange)] text-white hover:bg-[var(--brand-coral)] disabled:opacity-50 disabled:cursor-not-allowed font-medium rounded-xl transition-all cursor-pointer shadow-sm shadow-[var(--brand-orange)]/10"
+					className="flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--brand-orange)] text-primary-foreground hover:bg-[var(--brand-coral)] disabled:opacity-50 disabled:cursor-not-allowed font-medium rounded-xl transition-all cursor-pointer shadow-sm shadow-[var(--brand-orange)]/10"
 				>
 					<RefreshCw size={18} className={syncing ? "animate-spin" : ""} />
 					{syncing ? "Syncing..." : "Sync Cover Arts"}
@@ -398,7 +398,7 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 					<button
 						onClick={handleSyncCovers}
 						disabled={syncing}
-						className="flex items-center gap-2 px-5 py-2.5 bg-[var(--brand-orange)] text-white hover:bg-[var(--brand-coral)] font-medium rounded-xl transition-all cursor-pointer shadow-sm"
+						className="flex items-center gap-2 px-5 py-2.5 bg-[var(--brand-orange)] text-primary-foreground hover:bg-[var(--brand-coral)] font-medium rounded-xl transition-all cursor-pointer shadow-sm"
 					>
 						<RefreshCw size={18} className={syncing ? "animate-spin" : ""} />
 						{syncing ? "Syncing..." : "Sync Now"}
@@ -420,7 +420,7 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 								onClick={() => setSelectedLocale(null)}
 								className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
 									selectedLocale === null
-										? "bg-[var(--brand-orange)] text-white border-[var(--brand-orange)] shadow-sm shadow-[var(--brand-orange)]/20"
+										? "bg-[var(--brand-orange)] text-primary-foreground border-[var(--brand-orange)] shadow-sm shadow-[var(--brand-orange)]/20"
 										: "bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border-primary)] hover:border-[var(--brand-orange)]/50 hover:text-[var(--text-primary)]"
 								}`}
 							>
@@ -448,7 +448,7 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 									title={LOCALE_LABELS[locale] || locale.toUpperCase()}
 									className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
 										selectedLocale === locale
-											? "bg-[var(--brand-orange)] text-white border-[var(--brand-orange)] shadow-sm shadow-[var(--brand-orange)]/20"
+											? "bg-[var(--brand-orange)] text-primary-foreground border-[var(--brand-orange)] shadow-sm shadow-[var(--brand-orange)]/20"
 											: "bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border-primary)] hover:border-[var(--brand-orange)]/50 hover:text-[var(--text-primary)]"
 									}`}
 								>

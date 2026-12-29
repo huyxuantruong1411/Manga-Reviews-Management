@@ -125,7 +125,7 @@ export const ExternalReviewSyncTelemetryBanner: React.FC<
 						<button
 							type="button"
 							onClick={onRetry}
-							className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--brand-orange)] text-white hover:bg-[var(--brand-coral)] transition shadow-sm cursor-pointer flex items-center gap-1.5"
+							className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--brand-orange)] text-primary-foreground hover:bg-[var(--brand-coral)] transition shadow-sm cursor-pointer flex items-center gap-1.5"
 						>
 							<RotateCw size={12} />
 							<span>Thử lại</span>
@@ -165,7 +165,7 @@ export const ExternalReviewSyncTelemetryBanner: React.FC<
 										isPast
 											? "bg-emerald-500 text-white"
 											: isCurrent
-												? "bg-[var(--brand-orange)] text-white"
+												? "bg-[var(--brand-orange)] text-primary-foreground"
 												: "bg-current/20 text-current"
 									}`}
 								>

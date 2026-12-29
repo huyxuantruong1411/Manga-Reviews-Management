@@ -159,7 +159,7 @@ export const DownloadWidget: React.FC = () => {
 			{!isWidgetOpen && (
 				<button
 					onClick={() => setIsWidgetOpen(true)}
-					className={`relative w-14 h-14 rounded-full text-white shadow-2xl flex items-center justify-center cursor-pointer transition duration-300 transform hover:scale-105 active:scale-95 bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] border border-orange-400/20 group`}
+					className={`relative w-14 h-14 rounded-full text-primary-foreground shadow-2xl flex items-center justify-center cursor-pointer transition duration-300 transform hover:scale-105 active:scale-95 bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] border border-orange-400/20 group`}
 				>
 					{/* Pulsing halo ring when download is active */}
 					{activeTasksCount > 0 && (

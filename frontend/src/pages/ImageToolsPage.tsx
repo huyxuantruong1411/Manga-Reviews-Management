@@ -693,7 +693,7 @@ export const ImageToolsPage: React.FC = () => {
 			{/* Header Banner */}
 			<div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
 				<div className="flex items-center space-x-3">
-					<div className="p-3 bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] text-white rounded-xl shadow-md">
+					<div className="p-3 bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] text-primary-foreground rounded-xl shadow-md">
 						<Wrench size={24} />
 					</div>
 					<div>
@@ -891,7 +891,7 @@ export const ImageToolsPage: React.FC = () => {
 								disabled={
 									isScanningDuplicates || isScanningConverter || isLoadingPath
 								}
-								className="px-6 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white font-bold rounded-xl shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center space-x-2 disabled:opacity-50"
+								className="px-6 py-2.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground font-bold rounded-xl shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center space-x-2 disabled:opacity-50"
 							>
 								{isScanningDuplicates || isScanningConverter ? (
 									<RefreshCw size={18} className="animate-spin" />
@@ -1520,7 +1520,7 @@ export const ImageToolsPage: React.FC = () => {
 										disabled={
 											selectedConvertiblePaths.size === 0 || isConverting
 										}
-										className="w-full md:w-auto px-6 py-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:bg-zinc-400 text-white font-bold rounded-xl shadow-md hover:shadow-lg transition flex items-center justify-center space-x-2 disabled:opacity-50"
+										className="w-full md:w-auto px-6 py-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:bg-zinc-400 text-primary-foreground font-bold rounded-xl shadow-md hover:shadow-lg transition flex items-center justify-center space-x-2 disabled:opacity-50"
 									>
 										{isConverting ? (
 											<RefreshCw size={16} className="animate-spin" />

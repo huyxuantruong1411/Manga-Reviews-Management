@@ -1,6 +1,7 @@
 import { Edit2, Plus, Search, Tag as TagIcon, Trash2, X } from "lucide-react";
 import type React from "react";
 import { useEffect, useState } from "react";
+import { getTagBadgePresentation } from "@/lib/tagContrast";
 import client from "../api/client";
 import { Skeleton } from "../components/ui/skeleton";
 import { useAlert } from "../hooks/useAlert";
@@ -236,7 +237,7 @@ export const TagsPage: React.FC = () => {
 		<div className="w-full space-y-8 pb-12">
 			{/* Title */}
 			<div className="flex items-center space-x-3">
-				<div className="p-3 bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] text-white rounded-xl">
+				<div className="p-3 bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] text-primary-foreground rounded-xl">
 					<TagIcon size={24} />
 				</div>
 				<div>
@@ -352,7 +353,7 @@ export const TagsPage: React.FC = () => {
 												onClick={() => setGroup(g)}
 												className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition duration-150 capitalize ${
 													group.toLowerCase() === g.toLowerCase()
-														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-white"
+														? "bg-[var(--brand-orange)] border-[var(--brand-orange)] text-primary-foreground"
 														: "bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:border-[var(--brand-orange)]"
 												}`}
 											>
@@ -461,7 +462,7 @@ export const TagsPage: React.FC = () => {
 							)}
 							<button
 								type="submit"
-								className="flex-[2] py-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white font-bold rounded-xl shadow-lg transition duration-200"
+								className="flex-[2] py-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground font-bold rounded-xl shadow-lg transition duration-200"
 							>
 								{editingTag ? "Update Tag" : "Add Custom Tag"}
 							</button>
@@ -535,12 +536,17 @@ export const TagsPage: React.FC = () => {
 								>
 									<div className="space-y-2 flex-1 min-w-0">
 										<div className="flex items-center space-x-2 flex-wrap gap-y-1">
-											<span
-												className="px-2 py-0.5 rounded text-xs font-semibold text-white whitespace-nowrap"
-												style={{ backgroundColor: tag.color || "#3f3f46" }}
-											>
-												{tag.name.en}
-											</span>
+											{(() => {
+												const badge = getTagBadgePresentation(tag.color);
+												return (
+													<span
+														className={`px-2 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${badge.className}`}
+														style={badge.style}
+													>
+														{tag.name.en}
+													</span>
+												);
+											})()}
 											{tag.name.vi && (
 												<span className="text-xs text-[var(--text-secondary)] italic truncate">
 													({tag.name.vi})

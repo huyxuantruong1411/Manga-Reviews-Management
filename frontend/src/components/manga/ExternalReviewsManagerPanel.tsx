@@ -457,7 +457,7 @@ export const ExternalReviewsManagerPanel: React.FC<
 									onClick={() => setRecommendation(pill.id)}
 									className={`px-2.5 py-1 rounded-xl font-bold transition cursor-pointer text-xs ${
 										recommendation === pill.id
-											? "bg-[var(--brand-orange)] text-white shadow-xs"
+											? "bg-[var(--brand-orange)] text-primary-foreground shadow-xs"
 											: "bg-[var(--bg-secondary)] hover:bg-[var(--bg-secondary)]/80 text-[var(--text-secondary)]"
 									}`}
 								>
@@ -569,7 +569,7 @@ export const ExternalReviewsManagerPanel: React.FC<
 					<button
 						type="button"
 						onClick={loadReviews}
-						className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--brand-orange)] text-white hover:bg-[var(--brand-coral)] transition cursor-pointer inline-flex items-center gap-1.5"
+						className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--brand-orange)] text-primary-foreground hover:bg-[var(--brand-coral)] transition cursor-pointer inline-flex items-center gap-1.5"
 					>
 						<RotateCw size={13} />
 						<span>Thử lại</span>

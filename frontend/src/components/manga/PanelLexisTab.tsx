@@ -607,7 +607,7 @@ export const PanelLexisTab: React.FC<PanelLexisTabProps> = ({
 						<button
 							type="submit"
 							disabled={loading}
-							className="px-5 py-3 rounded-2xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold transition shadow-xs flex items-center space-x-2 shrink-0 cursor-pointer disabled:opacity-50"
+							className="px-5 py-3 rounded-2xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold transition shadow-xs flex items-center space-x-2 shrink-0 cursor-pointer disabled:opacity-50"
 						>
 							{loading ? (
 								<Loader2 size={16} className="animate-spin" />

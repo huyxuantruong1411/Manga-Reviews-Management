@@ -856,7 +856,7 @@ export const PoolMangaWorkspaceModal: React.FC<
 										<Button
 											onClick={handleSaveMetadata}
 											disabled={saving}
-											className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white flex items-center space-x-2"
+											className="bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground flex items-center space-x-2"
 										>
 											<Save size={16} />
 											<span>

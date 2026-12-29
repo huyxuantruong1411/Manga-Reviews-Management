@@ -673,7 +673,7 @@ export const MangaExportModal: React.FC<MangaExportModalProps> = ({
 												onClick={() => setSelectedLanguage("all")}
 												className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${
 													selectedLanguage === "all"
-														? "bg-[var(--brand-orange)] text-white"
+														? "bg-[var(--brand-orange)] text-primary-foreground"
 														: "bg-zinc-500/10 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 												}`}
 											>
@@ -933,7 +933,7 @@ export const MangaExportModal: React.FC<MangaExportModalProps> = ({
 													onClick={() => setImageOptimization("original")}
 													className={`px-3 py-1 rounded-xl text-xs font-semibold transition cursor-pointer ${
 														imageOptimization === "original"
-															? "bg-[var(--brand-orange)] text-white font-bold"
+															? "bg-[var(--brand-orange)] text-primary-foreground font-bold"
 															: "bg-zinc-500/10 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 													}`}
 												>
@@ -944,7 +944,7 @@ export const MangaExportModal: React.FC<MangaExportModalProps> = ({
 													onClick={() => setImageOptimization("compressed")}
 													className={`px-3 py-1 rounded-xl text-xs font-semibold transition cursor-pointer ${
 														imageOptimization === "compressed"
-															? "bg-[var(--brand-orange)] text-white font-bold"
+															? "bg-[var(--brand-orange)] text-primary-foreground font-bold"
 															: "bg-zinc-500/10 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
 													}`}
 												>
@@ -1182,7 +1182,7 @@ export const MangaExportModal: React.FC<MangaExportModalProps> = ({
 									<a
 										href={progress.downloadUrl}
 										download={progress.fileName || "Manga_Export"}
-										className="px-5 py-2.5 rounded-xl bg-[var(--brand-orange)] hover:opacity-90 text-white text-xs font-bold flex items-center space-x-2 transition shadow-md shadow-[var(--brand-orange)]/20 cursor-pointer"
+										className="px-5 py-2.5 rounded-xl bg-[var(--brand-orange)] hover:opacity-90 text-primary-foreground text-xs font-bold flex items-center space-x-2 transition shadow-md shadow-[var(--brand-orange)]/20 cursor-pointer"
 									>
 										<Download size={16} />
 										<span>Tải tệp xuống lại</span>
@@ -1235,7 +1235,7 @@ export const MangaExportModal: React.FC<MangaExportModalProps> = ({
 									onClick={() =>
 										setProgress((prev) => ({ ...prev, status: "idle" }))
 									}
-									className="px-5 py-2.5 rounded-xl bg-[var(--brand-orange)] hover:opacity-90 text-white text-xs font-bold flex items-center space-x-2 transition cursor-pointer"
+									className="px-5 py-2.5 rounded-xl bg-[var(--brand-orange)] hover:opacity-90 text-primary-foreground text-xs font-bold flex items-center space-x-2 transition cursor-pointer"
 								>
 									<RefreshCw size={15} />
 									<span>Thử lại</span>
@@ -1275,7 +1275,7 @@ export const MangaExportModal: React.FC<MangaExportModalProps> = ({
 							<button
 								type="button"
 								onClick={handleStartExport}
-								className="px-5 py-2 rounded-xl bg-gradient-to-r from-[var(--brand-orange)] to-rose-500 hover:opacity-90 text-white text-xs font-black flex items-center space-x-2 shadow-md shadow-[var(--brand-orange)]/25 transition cursor-pointer"
+								className="px-5 py-2 rounded-xl bg-gradient-to-r from-[var(--brand-orange)] to-[var(--brand-coral)] hover:opacity-90 text-primary-foreground text-xs font-black flex items-center space-x-2 shadow-md shadow-[var(--brand-orange)]/25 transition cursor-pointer"
 							>
 								<Download size={15} />
 								<span>Bắt đầu xuất dữ liệu</span>

@@ -304,7 +304,7 @@ export const ReadingProgressStoryBanner: React.FC<ReadingProgressStoryBannerProp
 									onClick={() =>
 										onFilterStatus(currentStory.actionStatus || "completed")
 									}
-									className="inline-flex items-center space-x-2 px-4 py-2 rounded-2xl bg-[var(--brand-orange)] hover:bg-[var(--brand-orange)]/90 text-white font-bold text-xs shadow-md transition cursor-pointer"
+									className="inline-flex items-center space-x-2 px-4 py-2 rounded-2xl bg-[var(--brand-orange)] hover:bg-[var(--brand-orange)]/90 text-primary-foreground font-bold text-xs shadow-md transition cursor-pointer"
 								>
 									<span>{currentStory.actionLabel}</span>
 									<ArrowRight size={14} />

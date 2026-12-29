@@ -548,7 +548,7 @@ export const ResizableImageView: React.FC<ResizableImageViewProps> = ({
 							</button>
 							<button
 								onClick={handleApplyCrop}
-								className="px-5 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center space-x-1.5 disabled:opacity-60"
+								className="px-5 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold rounded-xl shadow-sm transition flex items-center space-x-1.5 disabled:opacity-60"
 								disabled={isCropping}
 							>
 								{isCropping ? (

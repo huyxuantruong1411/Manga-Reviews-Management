@@ -527,7 +527,7 @@ export const MetadataComparisonDrawer: React.FC<
 							type="button"
 							onClick={handleApply}
 							disabled={applying || acceptedFields.size === 0}
-							className="px-5 py-2 text-xs font-semibold rounded-lg bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-white shadow-sm transition disabled:opacity-50 flex items-center gap-2"
+							className="px-5 py-2 text-xs font-semibold rounded-lg bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground shadow-sm transition disabled:opacity-50 flex items-center gap-2"
 						>
 							{applying ? (
 								<>
