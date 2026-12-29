@@ -1,5 +1,6 @@
 import {
 	ArrowUpRight,
+	Bell,
 	EyeOff,
 	FolderDown,
 	Info,
@@ -39,6 +40,11 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMangaBlur } from "@/hooks/useMangaBlur";
 import { useTheme } from "@/hooks/useTheme";
+import {
+	getDesktopNotificationPermission,
+	isDesktopNotificationEnabled,
+	setDesktopNotificationEnabled,
+} from "@/services/notificationService";
 
 export const SettingsPage: React.FC = () => {
 	const { theme, setTheme } = useTheme();
@@ -61,6 +67,27 @@ export const SettingsPage: React.FC = () => {
 	const [guideHints, setGuideHints] = useState<boolean>(() =>
 		readStoredHintsEnabled(),
 	);
+	const [desktopNotifEnabled, setDesktopNotifEnabled] = useState<boolean>(() =>
+		isDesktopNotificationEnabled(),
+	);
+	const [notifPermission, setNotifPermission] = useState<
+		NotificationPermission | "unsupported"
+	>(() => getDesktopNotificationPermission());
+
+	const handleToggleDesktopNotifications = async (next: boolean) => {
+		const res = await setDesktopNotificationEnabled(next);
+		setDesktopNotifEnabled(res.enabled);
+		setNotifPermission(res.permission);
+		if (next && res.permission === "denied") {
+			toast.warning(
+				"Trình duyệt đang chặn thông báo. Hãy bật lại quyền trong thanh địa chỉ.",
+			);
+		} else if (res.enabled) {
+			toast.success("Đã bật thông báo desktop.");
+		} else {
+			toast.info("Đã tắt thông báo desktop.");
+		}
+	};
 
 	useEffect(() => {
 		setStreamDraft(streamRules);
@@ -259,6 +286,52 @@ export const SettingsPage: React.FC = () => {
 									</div>
 								</div>
 							</Button>
+						</CardContent>
+					</Card>
+
+					<Card>
+						<CardHeader>
+							<CardTitle className="flex items-center gap-2">
+								<Bell className="size-5 text-primary" aria-hidden="true" />
+								<span>Thông báo Desktop</span>
+							</CardTitle>
+							<CardDescription>
+								Chỉ xin quyền trình duyệt khi bạn chủ động bật công tắc này.
+							</CardDescription>
+						</CardHeader>
+						<CardContent className="space-y-3">
+							<div className="flex items-center justify-between gap-4">
+								<div className="space-y-0.5">
+									<Label
+										htmlFor="settings-desktop-notifications"
+										className="font-semibold"
+									>
+										Bật thông báo trình duyệt khi tác vụ nền hoàn tất
+									</Label>
+									<p className="text-xs text-muted-foreground">
+										Hiển thị thông báo hệ thống khi tải chapter hoặc quét OCR
+										xong lúc tab đang chạy nền.
+									</p>
+								</div>
+								<Switch
+									id="settings-desktop-notifications"
+									checked={desktopNotifEnabled}
+									disabled={notifPermission === "unsupported"}
+									onCheckedChange={(checked) =>
+										void handleToggleDesktopNotifications(checked)
+									}
+								/>
+							</div>
+							{notifPermission === "denied" && (
+								<div
+									role="status"
+									className="rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning-foreground"
+								>
+									Trình duyệt đã từ chối quyền thông báo. Nhấp vào biểu tượng ổ
+									khoá cạnh thanh địa chỉ → Quyền trang → Thông báo → Cho phép,
+									sau đó tải lại trang.
+								</div>
+							)}
 						</CardContent>
 					</Card>
 				</TabsContent>

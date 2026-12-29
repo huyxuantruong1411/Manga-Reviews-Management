@@ -325,4 +325,53 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 		expect(metrics.pulseDurationSec).toBeLessThanOrEqual(0.001);
 		expect(metrics.pulseIterations).toBe("1");
 	});
+
+	test("does not request desktop notification permission on load and enables via Settings switch (T0.8)", async ({
+		page,
+	}) => {
+		await page.addInitScript(() => {
+			const w = window as unknown as {
+				__notifRequestCount: number;
+				Notification: unknown;
+			};
+			w.__notifRequestCount = 0;
+			const mockNotification = {
+				permission: "default" as NotificationPermission,
+				async requestPermission(): Promise<NotificationPermission> {
+					w.__notifRequestCount += 1;
+					mockNotification.permission = "granted";
+					return "granted";
+				},
+			};
+			w.Notification = mockNotification;
+		});
+		await setupShellMocks(page);
+		await page.goto("/settings", { waitUntil: "domcontentloaded" });
+		await expect(
+			page.getByRole("heading", { name: "Cài Đặt Hệ Thống" }),
+		).toBeVisible();
+		await page.waitForTimeout(300);
+
+		const initialCount = await page.evaluate(
+			() =>
+				(window as unknown as { __notifRequestCount: number })
+					.__notifRequestCount,
+		);
+		expect(initialCount).toBe(0);
+
+		const toggle = page.locator("#settings-desktop-notifications");
+		await expect(toggle).not.toBeChecked();
+		await toggle.click();
+
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() =>
+						(window as unknown as { __notifRequestCount: number })
+							.__notifRequestCount,
+				),
+			)
+			.toBe(1);
+		await expect(toggle).toBeChecked();
+	});
 });

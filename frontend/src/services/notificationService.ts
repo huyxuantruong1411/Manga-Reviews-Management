@@ -4,6 +4,8 @@
  * for background processes (downloads, scans, OCR jobs).
  */
 
+export const DESKTOP_NOTIFICATIONS_KEY = "manga_desktop_notifications_enabled";
+
 export interface TaskNotificationPayload {
 	title: string;
 	message: string;
@@ -24,9 +26,29 @@ export const subscribeTaskNotification = (
 	};
 };
 
+export const getDesktopNotificationPermission = ():
+	| NotificationPermission
+	| "unsupported" => {
+	if (typeof window === "undefined" || !("Notification" in window)) {
+		return "unsupported";
+	}
+	return Notification.permission;
+};
+
+export const isDesktopNotificationEnabled = (): boolean => {
+	if (getDesktopNotificationPermission() !== "granted") {
+		return false;
+	}
+	try {
+		return localStorage.getItem(DESKTOP_NOTIFICATIONS_KEY) === "true";
+	} catch {
+		return false;
+	}
+};
+
 export const requestDesktopNotificationPermission =
 	async (): Promise<boolean> => {
-		if (!("Notification" in window)) {
+		if (typeof window === "undefined" || !("Notification" in window)) {
 			return false;
 		}
 		if (Notification.permission === "granted") {
@@ -39,6 +61,40 @@ export const requestDesktopNotificationPermission =
 		return false;
 	};
 
+export const setDesktopNotificationEnabled = async (
+	enabled: boolean,
+): Promise<{
+	enabled: boolean;
+	permission: NotificationPermission | "unsupported";
+}> => {
+	if (!enabled) {
+		try {
+			localStorage.setItem(DESKTOP_NOTIFICATIONS_KEY, "false");
+		} catch {
+			// ignore storage errors
+		}
+		return {
+			enabled: false,
+			permission: getDesktopNotificationPermission(),
+		};
+	}
+
+	if (typeof window === "undefined" || !("Notification" in window)) {
+		return { enabled: false, permission: "unsupported" };
+	}
+
+	const granted = await requestDesktopNotificationPermission();
+	try {
+		localStorage.setItem(DESKTOP_NOTIFICATIONS_KEY, granted ? "true" : "false");
+	} catch {
+		// ignore storage errors
+	}
+	return {
+		enabled: granted,
+		permission: Notification.permission,
+	};
+};
+
 export const notifyTaskCompleted = (payload: TaskNotificationPayload) => {
 	// 1. Broadcast to in-app Steam-style toast listeners
 	for (const listener of listeners) {
@@ -49,8 +105,8 @@ export const notifyTaskCompleted = (payload: TaskNotificationPayload) => {
 		}
 	}
 
-	// 2. If tab is blurred or hidden, trigger System Desktop Notification
-	if ("Notification" in window && Notification.permission === "granted") {
+	// 2. If opted-in and tab is blurred/hidden, trigger System Desktop Notification
+	if (isDesktopNotificationEnabled()) {
 		if (document.hidden || !document.hasFocus()) {
 			try {
 				const n = new Notification(payload.title, {

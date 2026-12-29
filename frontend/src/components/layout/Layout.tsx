@@ -52,7 +52,6 @@ import {
 import { getVisibleNavGroups, resolveRouteMeta } from "@/config/navigation";
 import { useDownload } from "@/hooks/useDownload";
 import { useMangaBlur } from "@/hooks/useMangaBlur";
-import { requestDesktopNotificationPermission } from "@/services/notificationService";
 
 export const Layout: React.FC = () => {
 	const location = useLocation();
@@ -84,7 +83,6 @@ export const Layout: React.FC = () => {
 	}, []);
 
 	useEffect(() => {
-		void requestDesktopNotificationPermission();
 		void checkSemanticEnabled().then(setSemanticEnabled);
 		const onConfigChanged = () => {
 			void checkSemanticEnabled().then(setSemanticEnabled);
