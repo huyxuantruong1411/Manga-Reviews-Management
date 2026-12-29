@@ -3471,55 +3471,36 @@ export const MangaDetailPage: React.FC = () => {
 			{/* Grouped Metadata Grid */}
 			<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
 				<div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
-					{/* Genres */}
-					<div className="space-y-2">
-						<span className="text-[10px] font-extrabold text-[var(--text-secondary)] uppercase tracking-wider block">
-							Genres
-						</span>
-						<div className="flex flex-wrap gap-1.5">
-							{genres.length > 0 ? (
-								genres.map((tag) => {
-									const badge = getTagBadgePresentation(tag.color);
-									return (
-										<span
-											key={tag._id}
-											className={`px-2 py-0.5 rounded text-[10px] font-semibold ${badge.className}`}
-											style={badge.style}
-										>
-											{tag.name.en}
-										</span>
-									);
-								})
-							) : (
-								<span className="text-xs text-zinc-400 italic">None</span>
-							)}
+					{(
+						[
+							["Genres", genres],
+							["Themes", themes],
+						] as const
+					).map(([label, list]) => (
+						<div key={label} className="space-y-2">
+							<span className="text-[10px] font-extrabold text-[var(--text-secondary)] uppercase tracking-wider block">
+								{label}
+							</span>
+							<div className="flex flex-wrap gap-1.5">
+								{list.length > 0 ? (
+									list.map((tag) => {
+										const badge = getTagBadgePresentation(tag.color);
+										return (
+											<span
+												key={tag._id}
+												className={`px-2 py-0.5 rounded text-[10px] font-semibold ${badge.className}`}
+												style={badge.style}
+											>
+												{tag.name.en}
+											</span>
+										);
+									})
+								) : (
+									<span className="text-xs text-zinc-400 italic">None</span>
+								)}
+							</div>
 						</div>
-					</div>
-
-					{/* Themes */}
-					<div className="space-y-2">
-						<span className="text-[10px] font-extrabold text-[var(--text-secondary)] uppercase tracking-wider block">
-							Themes
-						</span>
-						<div className="flex flex-wrap gap-1.5">
-							{themes.length > 0 ? (
-								themes.map((tag) => {
-									const badge = getTagBadgePresentation(tag.color);
-									return (
-										<span
-											key={tag._id}
-											className={`px-2 py-0.5 rounded text-[10px] font-semibold ${badge.className}`}
-											style={badge.style}
-										>
-											{tag.name.en}
-										</span>
-									);
-								})
-							) : (
-								<span className="text-xs text-zinc-400 italic">None</span>
-							)}
-						</div>
-					</div>
+					))}
 
 					{/* Demographic */}
 					<div className="space-y-2">
