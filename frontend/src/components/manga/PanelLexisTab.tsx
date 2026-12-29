@@ -20,7 +20,7 @@ import {
 } from "react";
 import client, { apiErrorMessage, apiUrl } from "../../api/client";
 import { useAlert } from "../../hooks/useAlert";
-import { shouldIgnoreKeyEvent } from "../../lib/shortcuts/shouldIgnore";
+import { useRegisterShortcuts } from "../../hooks/useShortcuts";
 import { notifyTaskCompleted } from "../../services/notificationService";
 import type { Chapter } from "../../types/chapter";
 import type {
@@ -200,23 +200,27 @@ export const PanelLexisTab: React.FC<PanelLexisTabProps> = ({
 				console.error(error);
 			}
 		};
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (
-				event.key === "/" &&
-				!shouldIgnoreKeyEvent(event, { allowRepeat: false })
-			) {
-				event.preventDefault();
-				searchInputRef.current?.focus();
-			}
-		};
-		window.addEventListener("keydown", handleKeyDown);
 		return () => {
 			controller.abort();
 			requestRef.current?.abort();
 			es.close();
-			window.removeEventListener("keydown", handleKeyDown);
 		};
 	}, [mangaId, performSearch]);
+
+	useRegisterShortcuts([
+		{
+			id: "panels.search",
+			scope: "detail",
+			keys: "/",
+			label: "Tìm trong Panel & Hội thoại",
+			group: "Trang này",
+			priority: 5,
+			handler: (event) => {
+				event.preventDefault();
+				searchInputRef.current?.focus();
+			},
+		},
+	]);
 
 	const handleSearchSubmit = (event: React.FormEvent) => {
 		event.preventDefault();

@@ -28,7 +28,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useHitl } from "@/hooks/useHitl";
-import { shouldIgnoreKeyEvent } from "@/lib/shortcuts/shouldIgnore";
+import { useRegisterShortcuts, useShortcutScope } from "@/hooks/useShortcuts";
 
 export type ReviewSubTabKey = "hitl" | "curation" | "golden";
 
@@ -99,34 +99,84 @@ export function ReviewTab({
 		}
 	}, [hitlList, selectedId]);
 
-	useEffect(() => {
-		if (activeSubTab !== "hitl") return;
-		const items = hitlList?.items ?? [];
-		if (items.length <= 1) return;
-		const onKeyDown = (e: KeyboardEvent) => {
-			if (shouldIgnoreKeyEvent(e, { allowRepeat: true })) {
-				return;
-			}
-			const k = e.key.toLowerCase();
-			const isArrowInQueue =
-				(e.key === "ArrowDown" || e.key === "ArrowUp") &&
-				e.target instanceof Node &&
-				Boolean(hitlListContainerRef.current?.contains(e.target));
-			if (k === "j" || (e.key === "ArrowDown" && isArrowInQueue)) {
-				e.preventDefault();
-				const idx = items.findIndex((i) => i.item_id === selectedId);
-				const nextIdx = idx >= 0 ? Math.min(items.length - 1, idx + 1) : 0;
-				setSelectedId(items[nextIdx].item_id);
-			} else if (k === "k" || (e.key === "ArrowUp" && isArrowInQueue)) {
-				e.preventDefault();
-				const idx = items.findIndex((i) => i.item_id === selectedId);
-				const prevIdx = idx > 0 ? idx - 1 : 0;
-				setSelectedId(items[prevIdx].item_id);
-			}
-		};
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [activeSubTab, hitlList, selectedId]);
+	const hitlItems = hitlList?.items ?? [];
+	const hitlActive = activeSubTab === "hitl" && hitlItems.length > 1;
+	useShortcutScope("hitl", activeSubTab === "hitl");
+	useRegisterShortcuts(
+		[
+			{
+				id: "hitl.next",
+				scope: "hitl",
+				keys: "j",
+				label: "Xuống mục sau",
+				group: "Duyệt",
+				allowRepeat: true,
+				handler: (e) => {
+					e.preventDefault();
+					const idx = hitlItems.findIndex((i) => i.item_id === selectedId);
+					const nextIdx =
+						idx >= 0 ? Math.min(hitlItems.length - 1, idx + 1) : 0;
+					setSelectedId(hitlItems[nextIdx].item_id);
+				},
+			},
+			{
+				id: "hitl.prev",
+				scope: "hitl",
+				keys: "k",
+				label: "Lên mục trước",
+				group: "Duyệt",
+				allowRepeat: true,
+				handler: (e) => {
+					e.preventDefault();
+					const idx = hitlItems.findIndex((i) => i.item_id === selectedId);
+					const prevIdx = idx > 0 ? idx - 1 : 0;
+					setSelectedId(hitlItems[prevIdx].item_id);
+				},
+			},
+			{
+				id: "hitl.arrow-down",
+				scope: "hitl",
+				keys: "arrowdown",
+				label: "Xuống mục sau (trong danh sách)",
+				group: "Duyệt",
+				allowRepeat: true,
+				handler: (e) => {
+					if (
+						!(e.target instanceof Node) ||
+						!hitlListContainerRef.current?.contains(e.target)
+					) {
+						return;
+					}
+					e.preventDefault();
+					const idx = hitlItems.findIndex((i) => i.item_id === selectedId);
+					const nextIdx =
+						idx >= 0 ? Math.min(hitlItems.length - 1, idx + 1) : 0;
+					setSelectedId(hitlItems[nextIdx].item_id);
+				},
+			},
+			{
+				id: "hitl.arrow-up",
+				scope: "hitl",
+				keys: "arrowup",
+				label: "Lên mục trước (trong danh sách)",
+				group: "Duyệt",
+				allowRepeat: true,
+				handler: (e) => {
+					if (
+						!(e.target instanceof Node) ||
+						!hitlListContainerRef.current?.contains(e.target)
+					) {
+						return;
+					}
+					e.preventDefault();
+					const idx = hitlItems.findIndex((i) => i.item_id === selectedId);
+					const prevIdx = idx > 0 ? idx - 1 : 0;
+					setSelectedId(hitlItems[prevIdx].item_id);
+				},
+			},
+		],
+		hitlActive,
+	);
 
 	if (loading && !summary) {
 		return (

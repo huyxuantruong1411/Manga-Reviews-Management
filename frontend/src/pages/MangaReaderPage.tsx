@@ -26,8 +26,8 @@ import { TranslatedPageImage } from "../components/manga/TranslatedPageImage";
 import { ReaderSemanticOverlay } from "../components/semantic/reader/ReaderSemanticOverlay";
 import { Skeleton } from "../components/ui/skeleton";
 import { useMangaPreloadQueue } from "../hooks/useMangaPreloadQueue";
+import { useRegisterShortcuts, useShortcutScope } from "../hooks/useShortcuts";
 import { useTranslation } from "../hooks/useTranslation";
-import { shouldIgnoreKeyEvent } from "../lib/shortcuts/shouldIgnore";
 import type { Chapter, PageItem } from "../types/chapter";
 
 export const MangaReaderPage: React.FC = () => {
@@ -680,11 +680,17 @@ export const MangaReaderPage: React.FC = () => {
 			document.removeEventListener("fullscreenchange", handleFullscreenChange);
 	}, []);
 
-	// Keyboard navigation
-	useEffect(() => {
-		const handleKeyDown = (e: KeyboardEvent) => {
-			if (e.key === "Escape") {
-				if (shouldIgnoreKeyEvent(e, { allowRepeat: false })) return;
+	// Keyboard navigation via unified shortcut registry ("reader" scope suppresses global single-key shortcuts)
+	useShortcutScope("reader");
+	useRegisterShortcuts([
+		{
+			id: "reader.esc",
+			scope: "reader",
+			keys: "escape",
+			label: "Thoát toàn màn hình / Đóng bảng / Thoát",
+			group: "Đọc",
+			handler: (e) => {
+				e.preventDefault();
 				if (document.fullscreenElement) {
 					document.exitFullscreen().catch(() => {});
 				} else if (showSidebar) {
@@ -692,44 +698,118 @@ export const MangaReaderPage: React.FC = () => {
 				} else {
 					handleExit();
 				}
-				return;
-			}
-
-			if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
-				if (shouldIgnoreKeyEvent(e, { allowRepeat: true })) return;
-				if (readingMode === "double_rtl") {
-					handleTurnPrev();
-				} else {
-					handleTurnNext();
-				}
-			} else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
-				if (shouldIgnoreKeyEvent(e, { allowRepeat: true })) return;
-				if (readingMode === "double_rtl") {
-					handleTurnNext();
-				} else {
-					handleTurnPrev();
-				}
-			} else if (e.key === "f" || e.key === "F") {
-				if (shouldIgnoreKeyEvent(e, { allowRepeat: false })) return;
+			},
+		},
+		{
+			id: "reader.next-arrow",
+			scope: "reader",
+			keys: "arrowright",
+			label: readingMode === "double_rtl" ? "Trang trước" : "Trang sau",
+			group: "Đọc",
+			allowRepeat: true,
+			handler: (e) => {
+				e.preventDefault();
+				if (readingMode === "double_rtl") handleTurnPrev();
+				else handleTurnNext();
+			},
+		},
+		{
+			id: "reader.next-d",
+			scope: "reader",
+			keys: "d",
+			label: readingMode === "double_rtl" ? "Trang trước" : "Trang sau",
+			group: "Đọc",
+			allowRepeat: true,
+			handler: (e) => {
+				e.preventDefault();
+				if (readingMode === "double_rtl") handleTurnPrev();
+				else handleTurnNext();
+			},
+		},
+		{
+			id: "reader.prev-arrow",
+			scope: "reader",
+			keys: "arrowleft",
+			label: readingMode === "double_rtl" ? "Trang sau" : "Trang trước",
+			group: "Đọc",
+			allowRepeat: true,
+			handler: (e) => {
+				e.preventDefault();
+				if (readingMode === "double_rtl") handleTurnNext();
+				else handleTurnPrev();
+			},
+		},
+		{
+			id: "reader.prev-a",
+			scope: "reader",
+			keys: "a",
+			label: readingMode === "double_rtl" ? "Trang sau" : "Trang trước",
+			group: "Đọc",
+			allowRepeat: true,
+			handler: (e) => {
+				e.preventDefault();
+				if (readingMode === "double_rtl") handleTurnNext();
+				else handleTurnPrev();
+			},
+		},
+		{
+			id: "reader.fullscreen",
+			scope: "reader",
+			keys: "f",
+			label: "Toàn màn hình",
+			group: "Đọc",
+			handler: (e) => {
+				e.preventDefault();
 				toggleFullscreen();
-			} else if (e.key === "m" || e.key === "M") {
-				if (shouldIgnoreKeyEvent(e, { allowRepeat: false })) return;
+			},
+		},
+		{
+			id: "reader.controls",
+			scope: "reader",
+			keys: "m",
+			label: "Ẩn/hiện thanh điều khiển",
+			group: "Đọc",
+			handler: (e) => {
+				e.preventDefault();
 				setShowControls((prev) => !prev);
-			} else if (e.key === "+" || e.key === "=") {
-				if (shouldIgnoreKeyEvent(e, { allowRepeat: true })) return;
+			},
+		},
+		{
+			id: "reader.zoom-in",
+			scope: "reader",
+			keys: "+",
+			label: "Phóng to",
+			group: "Đọc",
+			allowRepeat: true,
+			handler: (e) => {
+				e.preventDefault();
 				setZoomLevel((prev) => Math.min(300, prev + 10));
-			} else if (e.key === "-" || e.key === "_") {
-				if (shouldIgnoreKeyEvent(e, { allowRepeat: true })) return;
+			},
+		},
+		{
+			id: "reader.zoom-out",
+			scope: "reader",
+			keys: "-",
+			label: "Thu nhỏ",
+			group: "Đọc",
+			allowRepeat: true,
+			handler: (e) => {
+				e.preventDefault();
 				setZoomLevel((prev) => Math.max(30, prev - 10));
-			} else if (e.key === "0") {
-				if (shouldIgnoreKeyEvent(e, { allowRepeat: false })) return;
+			},
+		},
+		{
+			id: "reader.zoom-reset",
+			scope: "reader",
+			keys: "0",
+			label: "Đặt lại thu phóng 100%",
+			group: "Đọc",
+			handler: (e) => {
+				e.preventDefault();
 				setZoomLevel(100);
-			}
-		};
-
-		window.addEventListener("keydown", handleKeyDown);
-		return () => window.removeEventListener("keydown", handleKeyDown);
-	}, [readingMode, handleTurnNext, handleTurnPrev, showSidebar]);
+			},
+		},
+	]);
 
 	// Image Fit Class
 	const getImageFitClass = () => {

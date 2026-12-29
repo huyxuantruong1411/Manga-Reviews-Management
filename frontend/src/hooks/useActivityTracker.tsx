@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useLocation } from "react-router-dom";
 import { semanticApi } from "@/api/semantic";
+import { useRegisterShortcuts } from "@/hooks/useShortcuts";
 import {
 	type ClientActionTrace,
 	clearClientActions,
@@ -294,24 +295,22 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 		mergeEvents,
 	]);
 
-	// Global keyboard shortcut Ctrl+` to toggle the live console
-	useEffect(() => {
-		const onKeyDown = (e: KeyboardEvent) => {
-			if ((e.ctrlKey || e.metaKey) && e.code === "Backquote") {
-				const tag = (e.target as HTMLElement | null)?.tagName ?? "";
-				const isEditable =
-					tag === "INPUT" ||
-					tag === "TEXTAREA" ||
-					tag === "SELECT" ||
-					Boolean((e.target as HTMLElement | null)?.isContentEditable);
-				if (isEditable) return;
+	// Global keyboard shortcut Ctrl+` via unified shortcut registry
+	useRegisterShortcuts([
+		{
+			id: "global.activity-drawer",
+			scope: "global",
+			keys: "mod+`",
+			label: "Mở/đóng Nhật ký trực tiếp",
+			group: "Điều hướng",
+			allowInInput: false,
+			ignoreModalGuard: true,
+			handler: (e) => {
 				e.preventDefault();
 				setDrawerOpen((prev) => !prev);
-			}
-		};
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
-	}, []);
+			},
+		},
+	]);
 
 	const toggleDrawer = useCallback(() => {
 		setDrawerOpen((prev) => !prev);

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { shouldIgnoreKeyEvent } from "@/lib/shortcuts/shouldIgnore";
+import { useRegisterShortcuts, useShortcutScope } from "@/hooks/useShortcuts";
 import type {
 	HitlClaimItem,
 	HitlItemDTO,
@@ -69,32 +69,100 @@ export function HitlEditor({ item, busy, onResolve, onUndo }: HitlEditorProps) {
 		});
 	}, [canUndo, item.item_id, note, onUndo]);
 
-	useEffect(() => {
-		const onKeyDown = (e: KeyboardEvent) => {
-			if (shouldIgnoreKeyEvent(e, { allowRepeat: false })) {
-				return;
-			}
-			const k = e.key.toLowerCase();
-			if (k === "u" && canUndo) {
-				e.preventDefault();
-				handleUndo();
-				return;
-			}
-			if (isReadOnly) return;
-			if (k === "a") {
+	useShortcutScope("hitl");
+	useRegisterShortcuts([
+		{
+			id: "hitl.accept",
+			scope: "hitl",
+			keys: "a",
+			label: "Chấp nhận (Accept)",
+			group: "Duyệt",
+			writesData: true,
+			enabled: !isReadOnly,
+			handler: (e) => {
 				e.preventDefault();
 				handleDecision("accept");
-			} else if (k === "e") {
+			},
+		},
+		{
+			id: "hitl.accept.num",
+			scope: "hitl",
+			keys: "1",
+			label: "Chấp nhận (Accept)",
+			group: "Duyệt",
+			writesData: true,
+			enabled: !isReadOnly,
+			handler: (e) => {
+				e.preventDefault();
+				handleDecision("accept");
+			},
+		},
+		{
+			id: "hitl.edit",
+			scope: "hitl",
+			keys: "e",
+			label: "Lưu sửa & Xuất bản (Edit)",
+			group: "Duyệt",
+			writesData: true,
+			enabled: !isReadOnly,
+			handler: (e) => {
 				e.preventDefault();
 				handleDecision("edit");
-			} else if (k === "r") {
+			},
+		},
+		{
+			id: "hitl.edit.num",
+			scope: "hitl",
+			keys: "2",
+			label: "Lưu sửa & Xuất bản (Edit)",
+			group: "Duyệt",
+			writesData: true,
+			enabled: !isReadOnly,
+			handler: (e) => {
+				e.preventDefault();
+				handleDecision("edit");
+			},
+		},
+		{
+			id: "hitl.reject",
+			scope: "hitl",
+			keys: "r",
+			label: "Từ chối (Reject)",
+			group: "Duyệt",
+			writesData: true,
+			enabled: !isReadOnly,
+			handler: (e) => {
 				e.preventDefault();
 				handleDecision("reject");
-			}
-		};
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [canUndo, handleDecision, handleUndo, isReadOnly]);
+			},
+		},
+		{
+			id: "hitl.reject.num",
+			scope: "hitl",
+			keys: "3",
+			label: "Từ chối (Reject)",
+			group: "Duyệt",
+			writesData: true,
+			enabled: !isReadOnly,
+			handler: (e) => {
+				e.preventDefault();
+				handleDecision("reject");
+			},
+		},
+		{
+			id: "hitl.undo",
+			scope: "hitl",
+			keys: "u",
+			label: "Hoàn tác duyệt",
+			group: "Duyệt",
+			writesData: true,
+			enabled: canUndo,
+			handler: (e) => {
+				e.preventDefault();
+				handleUndo();
+			},
+		},
+	]);
 
 	return (
 		<Card>
@@ -118,9 +186,9 @@ export function HitlEditor({ item, busy, onResolve, onUndo }: HitlEditorProps) {
 					</div>
 				</div>
 				<p className="text-xs text-muted-foreground">
-					Phím tắt: <strong>A</strong> Chấp nhận · <strong>E</strong> Lưu sửa
-					&amp; Xuất bản · <strong>R</strong> Từ chối · <strong>J/K</strong>{" "}
-					Chuyển mục · <strong>U</strong> Hoàn tác duyệt
+					Phím tắt: <strong>A / 1</strong> Chấp nhận · <strong>E / 2</strong>{" "}
+					Lưu sửa &amp; Xuất bản · <strong>R / 3</strong> Từ chối ·{" "}
+					<strong>J/K</strong> Chuyển mục · <strong>U</strong> Hoàn tác duyệt
 				</p>
 				{(item.quality?.u_aleatoric != null ||
 					item.quality?.u_epistemic != null ||

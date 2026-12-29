@@ -40,11 +40,24 @@ import {
 import type React from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import client from "../../api/client";
 import { useAlert } from "../../hooks/useAlert";
 import { useConfirm } from "../../hooks/useConfirm";
 import { formatTimeHHMM, useDraft } from "../../hooks/useDraft";
 import { useMangaBlur } from "../../hooks/useMangaBlur";
+import {
+	useOptionalShortcuts,
+	useRegisterShortcuts,
+	useShortcutScope,
+} from "../../hooks/useShortcuts";
 import { BlurredCover } from "../ui/BlurredCover";
 import { AIConfirmModal } from "./AIConfirmModal.tsx";
 import { AIResultPanel } from "./AIResultPanel.tsx";
@@ -1523,21 +1536,61 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 		showToast("Đã khôi phục bản nháp cục bộ.", "success");
 	}, [restoreDraft, onTitleChange, editor, showToast]);
 
-	// Keyboard shortcut Ctrl+S / Cmd+S to save
-	useEffect(() => {
-		const handleKeyDown = (e: KeyboardEvent) => {
-			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+	const shortcutCtx = useOptionalShortcuts();
+	const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+	const [linkDialogUrl, setLinkDialogUrl] = useState("");
+	const openLinkDialog = useCallback(() => {
+		if (!editor) return;
+		setLinkDialogUrl(editor.getAttributes("link").href || "");
+		setLinkDialogOpen(true);
+	}, [editor]);
+	const applyLinkDialog = useCallback(() => {
+		if (!editor) return;
+		const trimmed = linkDialogUrl.trim();
+		if (trimmed) {
+			editor.chain().focus().setLink({ href: trimmed }).run();
+		} else {
+			editor.chain().focus().unsetLink().run();
+		}
+		setLinkDialogOpen(false);
+	}, [editor, linkDialogUrl]);
+	useShortcutScope("editor");
+	useRegisterShortcuts([
+		{
+			id: "editor.save",
+			scope: "editor",
+			keys: "mod+s",
+			label: "Lưu review",
+			group: "Trang này",
+			allowInInput: true,
+			ignoreModalGuard: true,
+			priority: 20,
+			handler: (e) => {
 				e.preventDefault();
 				if (!isSavingRef.current && !isSaving && !uploadingMedia) {
 					handleSave();
 				}
-			}
-		};
-		window.addEventListener("keydown", handleKeyDown);
-		return () => {
-			window.removeEventListener("keydown", handleKeyDown);
-		};
-	}, [handleSave, isSaving, uploadingMedia]);
+			},
+		},
+		{
+			id: "editor.link-or-palette",
+			scope: "editor",
+			keys: "mod+k",
+			label: "Chèn liên kết (khi bôi đen) / Mở Palette",
+			group: "Trang này",
+			allowInInput: true,
+			ignoreModalGuard: true,
+			priority: 20,
+			handler: (e) => {
+				e.preventDefault();
+				if (editor && !editor.state.selection.empty) {
+					openLinkDialog();
+					return;
+				}
+				shortcutCtx?.openCommandPalette();
+			},
+		},
+	]);
 
 	return (
 		<div className="review-editor-container w-full mx-auto space-y-6 py-4 pb-24">
@@ -2160,21 +2213,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 
 								<button
 									type="button"
-									onClick={() => {
-										const currentHref = editor.getAttributes("link").href || "";
-										const newUrl = window.prompt("Nhập URL mới:", currentHref);
-										if (newUrl !== null) {
-											if (newUrl.trim()) {
-												editor
-													.chain()
-													.focus()
-													.setLink({ href: newUrl.trim() })
-													.run();
-											} else {
-												editor.chain().focus().unsetLink().run();
-											}
-										}
-									}}
+									onClick={openLinkDialog}
 									className="p-1.5 hover:bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-lg transition cursor-pointer"
 									title="Chỉnh sửa liên kết"
 								>
@@ -2884,6 +2923,51 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 					Hướng dẫn sử dụng
 				</span>
 			</button>
+
+			<Dialog open={linkDialogOpen} onOpenChange={setLinkDialogOpen}>
+				<DialogContent className="max-w-md">
+					<DialogHeader>
+						<DialogTitle>Chèn / chỉnh sửa liên kết</DialogTitle>
+					</DialogHeader>
+					<Input
+						value={linkDialogUrl}
+						onChange={(e) => setLinkDialogUrl(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === "Enter") {
+								e.preventDefault();
+								applyLinkDialog();
+							}
+						}}
+						placeholder="https://example.com"
+						aria-label="URL liên kết"
+						autoFocus
+					/>
+					<DialogFooter className="gap-2 sm:justify-between">
+						<Button
+							type="button"
+							variant="ghost"
+							onClick={() => {
+								editor?.chain().focus().unsetLink().run();
+								setLinkDialogOpen(false);
+							}}
+						>
+							Gỡ liên kết
+						</Button>
+						<div className="flex items-center gap-2">
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setLinkDialogOpen(false)}
+							>
+								Hủy
+							</Button>
+							<Button type="button" onClick={applyLinkDialog}>
+								Áp dụng
+							</Button>
+						</div>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</div>
 	);
 };

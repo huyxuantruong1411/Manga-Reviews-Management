@@ -21,6 +21,7 @@ import { ActivityProvider } from "./hooks/useActivityTracker";
 import { AlertProvider } from "./hooks/useAlert";
 import { ConfirmProvider } from "./hooks/useConfirm";
 import { DownloadProvider } from "./hooks/useDownload";
+import { ShortcutProvider } from "./hooks/useShortcuts";
 
 const MangaListPage = lazy(() => import("./pages/MangaListPage"));
 const MangaDetailPage = lazy(() => import("./pages/MangaDetailPage"));
@@ -85,100 +86,111 @@ export const App: React.FC = () => {
 					<ConfirmProvider>
 						<DownloadProvider>
 							<TooltipProvider>
-								<ActivityProvider>
-									<ErrorBoundary>
-										<Suspense fallback={<DefaultPageSkeleton />}>
-											<Routes>
-												{/* Dedicated full-screen MangaDex-style reader route */}
-												<Route
-													path="manga/:id/read/:chapterId"
-													element={
-														<Suspense fallback={<ReaderPageSkeleton />}>
-															<MangaReaderPage />
-														</Suspense>
-													}
-												/>
+								<ShortcutProvider>
+									<ActivityProvider>
+										<ErrorBoundary>
+											<Suspense fallback={<DefaultPageSkeleton />}>
+												<Routes>
+													{/* Dedicated full-screen MangaDex-style reader route */}
+													<Route
+														path="manga/:id/read/:chapterId"
+														element={
+															<Suspense fallback={<ReaderPageSkeleton />}>
+																<MangaReaderPage />
+															</Suspense>
+														}
+													/>
 
-												<Route path="/" element={<Layout />}>
-													<Route index element={<MangaListPage />} />
-													<Route
-														path="manga/:id"
-														element={<MangaDetailPage />}
-													/>
-													<Route
-														path="manga/:id/:tab"
-														element={<MangaTabRedirect />}
-													/>
-													<Route
-														path="panel-words-detector"
-														element={<PanelWordsDetectorPage />}
-													/>
-													<Route
-														path="panels"
-														element={
-															<Navigate to="/panel-words-detector" replace />
-														}
-													/>
-													<Route path="analytics" element={<AnalyticsPage />} />
-													<Route path="insights" element={<InsightsPage />} />
-													<Route
-														path="analytics-lab"
-														element={
-															<Navigate to="/insights?view=explorer" replace />
-														}
-													/>
-													<Route path="tags" element={<TagsPage />} />
-													<Route
-														path="author/:id/:slug"
-														element={<AuthorDetailPage />}
-													/>
-													<Route
-														path="author/:name"
-														element={<AuthorDetailPage />}
-													/>
-													<Route path="tools" element={<ImageToolsPage />} />
-													<Route path="downloads" element={<DownloadsPage />} />
-													<Route path="sync" element={<SyncManagerPage />} />
-													<Route
-														path="audit-logs"
-														element={<AuditLogsPage />}
-													/>
-													<Route
-														path="audit"
-														element={<Navigate to="/audit-logs" replace />}
-													/>
-													<Route
-														path="translation"
-														element={<TranslationStudioPage />}
-													/>
-													<Route
-														path="studio"
-														element={<Navigate to="/translation" replace />}
-													/>
-													<Route
-														path="datalake-pool"
-														element={<DataLakePoolPage />}
-													/>
-													<Route
-														path="reader-pool"
-														element={<Navigate to="/datalake-pool" replace />}
-													/>
-													<Route
-														path="semantic-lab"
-														element={<SemanticLabPage />}
-													/>
-													<Route path="settings" element={<SettingsPage />} />
-													<Route
-														path="design-system"
-														element={<DesignSystemPage />}
-													/>
-													<Route path="*" element={<NotFoundPage />} />
-												</Route>
-											</Routes>
-										</Suspense>
-										<Toaster position="bottom-right" richColors closeButton />
-									</ErrorBoundary>
-								</ActivityProvider>
+													<Route path="/" element={<Layout />}>
+														<Route index element={<MangaListPage />} />
+														<Route
+															path="manga/:id"
+															element={<MangaDetailPage />}
+														/>
+														<Route
+															path="manga/:id/:tab"
+															element={<MangaTabRedirect />}
+														/>
+														<Route
+															path="panel-words-detector"
+															element={<PanelWordsDetectorPage />}
+														/>
+														<Route
+															path="panels"
+															element={
+																<Navigate to="/panel-words-detector" replace />
+															}
+														/>
+														<Route
+															path="analytics"
+															element={<AnalyticsPage />}
+														/>
+														<Route path="insights" element={<InsightsPage />} />
+														<Route
+															path="analytics-lab"
+															element={
+																<Navigate
+																	to="/insights?view=explorer"
+																	replace
+																/>
+															}
+														/>
+														<Route path="tags" element={<TagsPage />} />
+														<Route
+															path="author/:id/:slug"
+															element={<AuthorDetailPage />}
+														/>
+														<Route
+															path="author/:name"
+															element={<AuthorDetailPage />}
+														/>
+														<Route path="tools" element={<ImageToolsPage />} />
+														<Route
+															path="downloads"
+															element={<DownloadsPage />}
+														/>
+														<Route path="sync" element={<SyncManagerPage />} />
+														<Route
+															path="audit-logs"
+															element={<AuditLogsPage />}
+														/>
+														<Route
+															path="audit"
+															element={<Navigate to="/audit-logs" replace />}
+														/>
+														<Route
+															path="translation"
+															element={<TranslationStudioPage />}
+														/>
+														<Route
+															path="studio"
+															element={<Navigate to="/translation" replace />}
+														/>
+														<Route
+															path="datalake-pool"
+															element={<DataLakePoolPage />}
+														/>
+														<Route
+															path="reader-pool"
+															element={<Navigate to="/datalake-pool" replace />}
+														/>
+														<Route
+															path="semantic-lab"
+															element={<SemanticLabPage />}
+														/>
+														<Route path="settings" element={<SettingsPage />} />
+														<Route
+															path="design-system"
+															element={<DesignSystemPage />}
+														/>
+														<Route path="*" element={<NotFoundPage />} />
+													</Route>
+												</Routes>
+											</Suspense>
+											<Toaster position="bottom-right" richColors closeButton />
+										</ErrorBoundary>
+									</ActivityProvider>
+								</ShortcutProvider>
 							</TooltipProvider>
 						</DownloadProvider>
 					</ConfirmProvider>

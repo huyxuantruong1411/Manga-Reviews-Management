@@ -24,6 +24,10 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { DEV_NAV_ITEM, getVisibleNavGroups } from "@/config/navigation";
 import { useActivityTracker } from "@/hooks/useActivityTracker";
+import {
+	useOptionalShortcuts,
+	useRegisterShortcuts,
+} from "@/hooks/useShortcuts";
 import { useTheme } from "@/hooks/useTheme";
 import { matchesNormalizedQuery } from "@/lib/vietnameseText";
 
@@ -53,6 +57,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 	const navigate = useNavigate();
 	const { theme, toggleTheme } = useTheme();
 	const { setDrawerOpen } = useActivityTracker();
+	const shortcutCtx = useOptionalShortcuts();
 	const [query, setQuery] = useState("");
 	const [mangaHits, setMangaHits] = useState<QuickMangaHit[]>([]);
 	const [searching, setSearching] = useState(false);
@@ -62,17 +67,38 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 		[semanticEnabled],
 	);
 
-	// Keyboard shortcut Ctrl+K / Cmd+K
+	// Register command palette opener for ReviewEditor smart mod+k and `/` fallback
 	useEffect(() => {
-		const onKeyDown = (e: KeyboardEvent) => {
-			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+		const opener = shortcutCtx?.setCommandPaletteOpener;
+		if (!opener) return;
+		opener(() => onOpenChange(true));
+		return () => opener(null);
+	}, [onOpenChange, shortcutCtx?.setCommandPaletteOpener]);
+
+	// Keyboard shortcut Ctrl+K / Cmd+K via unified shortcut registry
+	useRegisterShortcuts([
+		{
+			id: "global.command-palette",
+			scope: "global",
+			keys: "mod+k",
+			label: "Mở tìm kiếm & lệnh nhanh",
+			group: "Điều hướng",
+			allowInInput: true,
+			ignoreModalGuard: true,
+			priority: 10,
+			handler: (e) => {
+				// Prevent stacking on top of another open dialog/alertdialog
+				if (!open) {
+					const otherModal = document.querySelector(
+						'[role="dialog"], [role="alertdialog"]',
+					);
+					if (otherModal) return;
+				}
 				e.preventDefault();
 				onOpenChange(!open);
-			}
-		};
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [open, onOpenChange]);
+			},
+		},
+	]);
 
 	// Reset query when closed
 	useEffect(() => {

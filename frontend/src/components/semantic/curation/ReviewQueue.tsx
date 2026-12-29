@@ -29,7 +29,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { shouldIgnoreKeyEvent } from "@/lib/shortcuts/shouldIgnore";
+import { useRegisterShortcuts, useShortcutScope } from "@/hooks/useShortcuts";
 import type { CurationPageDTO } from "@/types/semantic";
 
 const JUNK_KINDS: Array<{ key: string; label: string }> = [
@@ -160,29 +160,61 @@ export const ReviewQueue: React.FC<ReviewQueueProps> = ({
 		[currentPage, submitting, junkKind, note, applyOverride, queryClient],
 	);
 
-	useEffect(() => {
-		const onKeyDown = (e: KeyboardEvent) => {
-			if (visibleItems.length === 0 || submitting) return;
-
-			const lower = e.key.toLowerCase();
-			if (lower === "k" || lower === "x") {
-				if (shouldIgnoreKeyEvent(e, { allowRepeat: false })) return;
-				e.preventDefault();
-				void handleRecordLabel(lower === "k" ? "keep" : "junk");
-			} else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-				if (shouldIgnoreKeyEvent(e, { allowRepeat: true })) return;
-				e.preventDefault();
-				setActiveIndex((idx) =>
-					e.key === "ArrowRight"
-						? Math.min(visibleItems.length - 1, idx + 1)
-						: Math.max(0, idx - 1),
-				);
-			}
-		};
-
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [visibleItems.length, submitting, handleRecordLabel]);
+	const queueActive = visibleItems.length > 0 && !submitting;
+	useShortcutScope("queue");
+	useRegisterShortcuts(
+		[
+			{
+				id: "queue.keep",
+				scope: "queue",
+				keys: "k",
+				label: "Keep (Giữ trang)",
+				group: "Duyệt",
+				writesData: true,
+				handler: (e) => {
+					e.preventDefault();
+					void handleRecordLabel("keep");
+				},
+			},
+			{
+				id: "queue.junk",
+				scope: "queue",
+				keys: "x",
+				label: "Junk (Đánh dấu rác)",
+				group: "Duyệt",
+				writesData: true,
+				handler: (e) => {
+					e.preventDefault();
+					void handleRecordLabel("junk");
+				},
+			},
+			{
+				id: "queue.next",
+				scope: "queue",
+				keys: "arrowright",
+				label: "Ảnh sau",
+				group: "Duyệt",
+				allowRepeat: true,
+				handler: (e) => {
+					e.preventDefault();
+					setActiveIndex((idx) => Math.min(visibleItems.length - 1, idx + 1));
+				},
+			},
+			{
+				id: "queue.prev",
+				scope: "queue",
+				keys: "arrowleft",
+				label: "Ảnh trước",
+				group: "Duyệt",
+				allowRepeat: true,
+				handler: (e) => {
+					e.preventDefault();
+					setActiveIndex((idx) => Math.max(0, idx - 1));
+				},
+			},
+		],
+		queueActive,
+	);
 
 	return (
 		<div className="space-y-4">
