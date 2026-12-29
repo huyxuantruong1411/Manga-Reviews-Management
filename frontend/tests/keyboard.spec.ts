@@ -384,3 +384,93 @@ test.describe("T0.1 Keyboard shortcut safety guards", () => {
 			.toBe("110");
 	});
 });
+
+test.describe("T0.4 Confirm dialog focus trap and restoration", () => {
+	test("traps Tab focus inside AlertDialog, starts on Cancel, and restores trigger focus on Esc", async ({
+		page,
+	}) => {
+		await page.route(
+			(url) => url.pathname.startsWith("/api/"),
+			async (route) => {
+				const req = route.request();
+				if (req.method() === "OPTIONS") {
+					return route.fulfill({ status: 204, headers: CORS_HEADERS });
+				}
+				const path = new URL(req.url()).pathname;
+				if (path === "/api/manga/m-focus") {
+					return reply(route, {
+						_id: "m-focus",
+						id: "m-focus",
+						title: "Focus Trap Manga",
+						alt_titles: [],
+						author: "Author",
+						artist: "Artist",
+						authors: ["Author"],
+						artists: ["Artist"],
+						read_status: "reading",
+						publish_status: "ongoing",
+						tag_ids: [],
+						links: [],
+						chapters_count: 0,
+					});
+				}
+				if (
+					path === "/api/manga/m-focus/reviews" ||
+					path === "/api/manga/m-focus/history" ||
+					path === "/api/tags" ||
+					path === "/api/tags/" ||
+					path === "/api/downloads/tasks"
+				) {
+					return reply(route, []);
+				}
+				if (path === "/api/manga/m-focus/chapters") {
+					return reply(route, { chapters: [] });
+				}
+				if (path === "/api/semantic/settings") {
+					return reply(route, { enabled: false });
+				}
+				if (path === "/api/activity/snapshot") {
+					return reply(route, {
+						active_jobs: [],
+						recent_events: [],
+						worker: { alive: false },
+					});
+				}
+				return reply(route, {});
+			},
+		);
+
+		await page.goto("/manga/m-focus?tab=reviews", {
+			waitUntil: "domcontentloaded",
+		});
+		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
+		await page.getByPlaceholder("Untitled Review").fill("Focus test");
+
+		const backBtn = page.getByRole("button", { name: "Back to Manga Info" });
+		await backBtn.click();
+
+		const dialog = page.getByRole("alertdialog");
+		await expect(dialog).toBeVisible();
+
+		// Initial focus must be on the safe Cancel button ("Ở lại")
+		const cancelBtn = dialog.getByRole("button", { name: "Ở lại" });
+		await expect(cancelBtn).toBeFocused();
+
+		// Press Tab 5 times — focus must never escape the dialog
+		for (let i = 0; i < 5; i++) {
+			await page.keyboard.press("Tab");
+			const inside = await page.evaluate(() => {
+				const d = document.querySelector('[role="alertdialog"]');
+				return Boolean(
+					d && document.activeElement && d.contains(document.activeElement),
+				);
+			});
+			expect(inside).toBe(true);
+		}
+
+		// Pressing Escape closes dialog and restores focus to the trigger button
+		await page.keyboard.press("Escape");
+		await expect(dialog).toBeHidden();
+		await expect(backBtn).toBeFocused();
+	});
+});
