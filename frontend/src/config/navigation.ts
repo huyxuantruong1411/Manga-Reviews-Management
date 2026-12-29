@@ -21,6 +21,7 @@ export interface NavItemConfig {
 	to: string;
 	label: string;
 	shortLabel?: string;
+	goKey?: string;
 	icon: LucideIcon;
 	keywords: string[];
 	requiresSemantic?: boolean;
@@ -43,6 +44,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				id: "library",
 				to: "/",
 				label: "Thư viện Manga",
+				goKey: "l",
 				icon: Compass,
 				keywords: ["manga", "library", "thu vien", "home", "danh sach"],
 				end: true,
@@ -51,6 +53,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				id: "tags",
 				to: "/tags",
 				label: "Quản lý Thẻ",
+				goKey: "t",
 				icon: Tag,
 				keywords: ["tags", "the loai", "genre", "categories"],
 			},
@@ -65,6 +68,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				to: "/panel-words-detector",
 				label: "Quét Từ Khung Truyện",
 				shortLabel: "Panel OCR",
+				goKey: "p",
 				icon: ScanSearch,
 				keywords: [
 					"panel",
@@ -79,6 +83,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				id: "translation",
 				to: "/translation",
 				label: "Xưởng Dịch Thuật",
+				goKey: "x",
 				icon: Languages,
 				keywords: ["translation", "studio", "dich thuat", "translate"],
 			},
@@ -87,6 +92,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				to: "/semantic-lab",
 				// Exact label required by E2E suite (ux-audit-semantic.spec.ts)
 				label: "Phòng đặc trưng",
+				goKey: "f",
 				icon: Microscope,
 				keywords: ["semantic", "lab", "dac trung", "curation", "pipeline"],
 				requiresSemantic: true,
@@ -101,6 +107,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				id: "downloads",
 				to: "/downloads",
 				label: "Tải Xuống",
+				goKey: "d",
 				icon: DownloadCloud,
 				keywords: ["downloads", "tai xuong", "queue", "chapters"],
 				badgeKey: "downloads",
@@ -109,6 +116,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				id: "sync",
 				to: "/sync",
 				label: "Đồng Bộ MangaDex",
+				goKey: "m",
 				icon: RefreshCw,
 				keywords: ["sync", "mangadex", "dong bo", "pools", "batch"],
 			},
@@ -116,6 +124,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				id: "datalake-pool",
 				to: "/datalake-pool",
 				label: "Kho Lưu Trữ (ETL)",
+				goKey: "k",
 				icon: Database,
 				keywords: [
 					"datalake",
@@ -136,6 +145,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				id: "analytics",
 				to: "/analytics",
 				label: "Phân Tích & Thống Kê",
+				goKey: "c",
 				icon: BarChart3,
 				end: true,
 				keywords: ["analytics", "thong ke", "charts", "reviews", "corpus"],
@@ -144,6 +154,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				id: "insights",
 				to: "/insights",
 				label: "Phân Tích Chuyên Sâu",
+				goKey: "n",
 				icon: Sparkles,
 				keywords: [
 					"insight",
@@ -165,6 +176,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				id: "audit-logs",
 				to: "/audit-logs",
 				label: "Nhật Ký Hệ Thống",
+				goKey: "h",
 				icon: History,
 				keywords: ["audit", "logs", "nhat ky", "kibana", "observability"],
 			},
@@ -172,6 +184,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				id: "tools",
 				to: "/tools",
 				label: "Công Cụ Ảnh",
+				goKey: "b",
 				icon: Wrench,
 				keywords: ["tools", "image", "color", "cong cu anh"],
 			},
@@ -179,6 +192,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				id: "settings",
 				to: "/settings",
 				label: "Cài Đặt",
+				goKey: "s",
 				icon: Settings,
 				keywords: ["settings", "cai dat", "preferences", "theme", "livestream"],
 			},

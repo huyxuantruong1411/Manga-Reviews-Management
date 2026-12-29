@@ -17,7 +17,13 @@ import React, {
 	useMemo,
 	useState,
 } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import {
+	Link,
+	NavLink,
+	Outlet,
+	useLocation,
+	useNavigate,
+} from "react-router-dom";
 import { checkSemanticEnabled } from "@/api/semantic";
 import { LiveActivityDrawer } from "@/components/activity/LiveActivityDrawer";
 import { LiveActivityPill } from "@/components/activity/LiveActivityPill";
@@ -49,16 +55,22 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { getVisibleNavGroups, resolveRouteMeta } from "@/config/navigation";
+import {
+	getVisibleNavGroups,
+	NAV_GROUPS,
+	resolveRouteMeta,
+} from "@/config/navigation";
 import { useDownload } from "@/hooks/useDownload";
 import { useMangaBlur } from "@/hooks/useMangaBlur";
-import { useShortcuts } from "@/hooks/useShortcuts";
+import { useRegisterShortcuts, useShortcuts } from "@/hooks/useShortcuts";
+import { formatShortcutKeys } from "@/lib/shortcuts/registry";
 
 export const Layout: React.FC = () => {
 	const location = useLocation();
+	const navigate = useNavigate();
 	const { activeTasksCount } = useDownload();
 	const { rules: streamRules, toggleStreamMode } = useMangaBlur();
-	const { setHelpOpen } = useShortcuts();
+	const { setHelpOpen, pendingChord } = useShortcuts();
 
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
 	const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
@@ -115,6 +127,63 @@ export const Layout: React.FC = () => {
 	useEffect(() => {
 		document.title = `${routeMeta.title} · Manga Reviews Manager`;
 	}, [routeMeta.title]);
+
+	const globalNavShortcuts = useMemo(() => {
+		const goShortcuts = NAV_GROUPS.flatMap((group) => group.items)
+			.filter((item): item is typeof item & { goKey: string } =>
+				Boolean(item.goKey),
+			)
+			.map((item) => ({
+				id: `global.go.${item.id}`,
+				scope: "global" as const,
+				keys: `g ${item.goKey}`,
+				label: `Đi tới ${item.label}`,
+				group: "Điều hướng" as const,
+				enabled: !item.requiresSemantic || semanticEnabled,
+				disabledReason: item.requiresSemantic
+					? "Phòng đặc trưng đang tắt"
+					: undefined,
+				handler: () => {
+					navigate(item.to);
+				},
+			}));
+
+		return [
+			...goShortcuts,
+			{
+				id: "global.toggle-sidebar",
+				scope: "global" as const,
+				keys: "\\",
+				label: "Thu gọn / mở rộng sidebar",
+				group: "Giao diện" as const,
+				handler: (e: KeyboardEvent) => {
+					e.preventDefault();
+					toggleSidebarCollapsed();
+				},
+			},
+			{
+				id: "global.page-search",
+				scope: "global" as const,
+				keys: "/",
+				label: "Tìm trên trang / mở Command Palette",
+				group: "Điều hướng" as const,
+				handler: (e: KeyboardEvent) => {
+					e.preventDefault();
+					const searchEl = document.querySelector<HTMLInputElement>(
+						'input[data-page-search="true"]:not(:disabled)',
+					);
+					if (searchEl && searchEl.offsetParent !== null) {
+						searchEl.focus();
+						searchEl.select();
+						return;
+					}
+					setCommandOpen(true);
+				},
+			},
+		];
+	}, [navigate, semanticEnabled, toggleSidebarCollapsed]);
+
+	useRegisterShortcuts(globalNavShortcuts);
 
 	return (
 		<div className="flex min-h-screen bg-background text-foreground">
@@ -492,6 +561,39 @@ export const Layout: React.FC = () => {
 
 			{/* Floating Scroll To Top Button */}
 			<ScrollToTopButton />
+
+			{/* Floating chord hint card (shows after 400ms waiting for second key) */}
+			{pendingChord?.visible && (
+				<div
+					role="status"
+					aria-live="polite"
+					className="fixed right-4 bottom-20 z-overlay max-w-xs rounded-2xl border border-border bg-popover/95 p-3 text-popover-foreground shadow-xl backdrop-blur-md"
+				>
+					<div className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+						<span>Đi tới sau phím</span>
+						<Kbd>{pendingChord.prefix.toUpperCase()}</Kbd>
+					</div>
+					<div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+						{pendingChord.candidates
+							.filter((c) => c.enabled !== false)
+							.map((c) => {
+								const tokens = formatShortcutKeys(c.keys);
+								const second = tokens[1]?.join("+") ?? "";
+								return (
+									<div
+										key={c.id}
+										className="flex items-center justify-between gap-1.5 truncate"
+									>
+										<span className="truncate text-foreground">
+											{c.label.replace(/^Đi tới\s+/, "")}
+										</span>
+										<Kbd>{second}</Kbd>
+									</div>
+								);
+							})}
+					</div>
+				</div>
+			)}
 
 			{/* Task Completion Popup */}
 			<SteamNotification />
