@@ -45,6 +45,7 @@ import { GroupedTagSelector } from "../components/ui/GroupedTagSelector";
 import { useAlert } from "../hooks/useAlert";
 import { useConfirm } from "../hooks/useConfirm";
 import { useMangaBlur } from "../hooks/useMangaBlur";
+import { useRegisterShortcuts, useShortcutScope } from "../hooks/useShortcuts";
 import { getZoomableCoverUrl } from "../lib/coverSafety";
 import {
 	fetchMangadexDetailsForImportClientSide,
@@ -108,6 +109,39 @@ export const MangaListPage: React.FC = () => {
 		return (localStorage.getItem("library_view_mode") as any) || "grid";
 	});
 	const [zoomedCoverUrl, setZoomedCoverUrl] = useState<string | null>(null);
+	const [focusedCardIndex, setFocusedCardIndex] = useState(0);
+	const gridContainerRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		setFocusedCardIndex((prev) =>
+			mangas.length === 0 ? 0 : Math.min(prev, mangas.length - 1),
+		);
+	}, [mangas.length]);
+
+	const focusCardAt = (nextIdx: number) => {
+		const clamped = Math.max(0, Math.min(mangas.length - 1, nextIdx));
+		setFocusedCardIndex(clamped);
+		const card = gridContainerRef.current?.querySelector<HTMLElement>(
+			`[data-manga-card-index="${clamped}"]`,
+		);
+		card?.focus();
+	};
+
+	const computeGridColumns = (): number => {
+		const container = gridContainerRef.current;
+		if (!container) return 1;
+		const cards = Array.from(
+			container.querySelectorAll<HTMLElement>("[data-manga-card-index]"),
+		);
+		if (cards.length <= 1) return 1;
+		const firstTop = cards[0].offsetTop;
+		let cols = 0;
+		for (const c of cards) {
+			if (Math.abs(c.offsetTop - firstTop) <= 4) cols += 1;
+			else break;
+		}
+		return Math.max(1, cols);
+	};
 
 	useEffect(() => {
 		if (!zoomedCoverUrl) return;
@@ -581,13 +615,103 @@ export const MangaListPage: React.FC = () => {
 		fetchTags();
 	}, []);
 
-	// Handle Enter on search
-	const handleSearchKeyPress = (e: React.KeyboardEvent) => {
+	// Handle Enter and 2-stage Escape on search
+	const handleSearchKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
 		if (e.key === "Enter") {
 			setPage(1);
 			setDebouncedSearch(search);
+		} else if (e.key === "Escape") {
+			e.preventDefault();
+			e.stopPropagation();
+			if (search.length > 0) {
+				setSearch("");
+				setDebouncedSearch("");
+				setPage(1);
+			} else {
+				searchInputRef.current?.blur();
+			}
 		}
 	};
+
+	const totalPages = Math.max(1, Math.ceil(total / limit));
+	const cycleViewMode = () => {
+		setViewMode((prev) => {
+			const next = prev === "grid" ? "list" : prev === "list" ? "card" : "grid";
+			try {
+				localStorage.setItem("library_view_mode", next);
+			} catch {
+				// ignore storage errors
+			}
+			return next;
+		});
+	};
+
+	const libraryShortcutsActive = !isAddModalOpen && !zoomedCoverUrl;
+	useShortcutScope("library", libraryShortcutsActive);
+	useRegisterShortcuts(
+		[
+			{
+				id: "library.search",
+				scope: "library",
+				keys: "/",
+				label: "Focus ô tìm kiếm thư viện",
+				group: "Trang này",
+				priority: 5,
+				handler: (e) => {
+					e.preventDefault();
+					searchInputRef.current?.focus();
+					searchInputRef.current?.select();
+				},
+			},
+			{
+				id: "library.prev-page",
+				scope: "library",
+				keys: ",",
+				label: "Trang trước",
+				group: "Trang này",
+				enabled: page > 1,
+				handler: () => {
+					if (page > 1) setPage((p) => Math.max(1, p - 1));
+				},
+			},
+			{
+				id: "library.next-page",
+				scope: "library",
+				keys: ".",
+				label: "Trang sau",
+				group: "Trang này",
+				enabled: page < totalPages,
+				handler: () => {
+					if (page < totalPages) setPage((p) => Math.min(totalPages, p + 1));
+				},
+			},
+			{
+				id: "library.toggle-filters",
+				scope: "library",
+				keys: "f",
+				label: "Đóng/mở bộ lọc nâng cao",
+				group: "Trang này",
+				handler: () => setIsAdvancedSearchOpen((prev) => !prev),
+			},
+			{
+				id: "library.toggle-view",
+				scope: "library",
+				keys: "v",
+				label: "Đổi chế độ xem lưới / bảng / thẻ",
+				group: "Trang này",
+				handler: () => cycleViewMode(),
+			},
+			{
+				id: "library.add-manga",
+				scope: "library",
+				keys: "n",
+				label: "Thêm manga mới",
+				group: "Trang này",
+				handler: () => setIsAddModalOpen(true),
+			},
+		],
+		libraryShortcutsActive,
+	);
 
 	const extractMangaDexUuid = (query: string): string => {
 		const trimmed = query.trim();
@@ -1111,6 +1235,7 @@ export const MangaListPage: React.FC = () => {
 						<input
 							ref={searchInputRef}
 							type="text"
+							data-page-search="true"
 							value={search}
 							onChange={(e) => setSearch(e.target.value)}
 							onKeyDown={handleSearchKeyPress}
@@ -1923,7 +2048,7 @@ export const MangaListPage: React.FC = () => {
 								}}
 								className={`relative p-2 rounded-lg transition-colors duration-200 cursor-pointer ${
 									viewMode === "grid"
-										? "text-white"
+										? "text-primary-foreground"
 										: "text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
 								}`}
 								title="Grid View"
@@ -1946,7 +2071,7 @@ export const MangaListPage: React.FC = () => {
 								}}
 								className={`relative p-2 rounded-lg transition-colors duration-200 cursor-pointer ${
 									viewMode === "list"
-										? "text-white"
+										? "text-primary-foreground"
 										: "text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
 								}`}
 								title="List View"
@@ -1969,7 +2094,7 @@ export const MangaListPage: React.FC = () => {
 								}}
 								className={`relative p-2 rounded-lg transition-colors duration-200 cursor-pointer ${
 									viewMode === "card"
-										? "text-white"
+										? "text-primary-foreground"
 										: "text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
 								}`}
 								title="Detailed Card View"
@@ -2010,18 +2135,49 @@ export const MangaListPage: React.FC = () => {
 				<div className="space-y-8">
 					<AnimatedViewSwitcher viewKey={viewMode}>
 						{viewMode === "grid" && (
-							<div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-								{mangas.map((manga) => (
+							<div
+								ref={gridContainerRef}
+								className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"
+							>
+								{mangas.map((manga, idx) => (
 									<article
 										key={manga._id}
 										role="link"
-										tabIndex={0}
+										tabIndex={idx === focusedCardIndex ? 0 : -1}
+										data-manga-card-index={idx}
+										onFocus={() => setFocusedCardIndex(idx)}
 										onKeyDown={(event) => {
-											if (
-												event.key === "Enter" &&
-												event.target === event.currentTarget
-											)
-												navigate(`/manga/${manga._id}`);
+											if (event.target !== event.currentTarget) return;
+											if (event.key === "Enter") {
+												event.preventDefault();
+												if (event.ctrlKey || event.metaKey) {
+													window.open(
+														`/manga/${manga._id}`,
+														"_blank",
+														"noopener",
+													);
+												} else {
+													navigate(`/manga/${manga._id}`);
+												}
+											} else if (event.key === "ArrowRight") {
+												event.preventDefault();
+												focusCardAt(idx + 1);
+											} else if (event.key === "ArrowLeft") {
+												event.preventDefault();
+												focusCardAt(idx - 1);
+											} else if (event.key === "ArrowDown") {
+												event.preventDefault();
+												focusCardAt(idx + computeGridColumns());
+											} else if (event.key === "ArrowUp") {
+												event.preventDefault();
+												focusCardAt(idx - computeGridColumns());
+											} else if (event.key === "Home") {
+												event.preventDefault();
+												focusCardAt(0);
+											} else if (event.key === "End") {
+												event.preventDefault();
+												focusCardAt(mangas.length - 1);
+											}
 										}}
 										onMouseDown={(e) => {
 											if (e.button === 1) e.preventDefault();
