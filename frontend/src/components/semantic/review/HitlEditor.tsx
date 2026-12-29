@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ClaimList } from "@/components/semantic/review/ClaimList";
 import { SpeakerEdgeEditor } from "@/components/semantic/review/SpeakerEdgeEditor";
 import { Badge } from "@/components/ui/badge";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { shouldIgnoreKeyEvent } from "@/lib/shortcuts/shouldIgnore";
 import type {
 	HitlClaimItem,
 	HitlItemDTO,
@@ -31,6 +32,7 @@ export function HitlEditor({ item, busy, onResolve, onUndo }: HitlEditorProps) {
 	const [claims, setClaims] = useState<HitlClaimItem[]>(item.claims);
 	const [links, setLinks] = useState<HitlSpeakerLink[]>(item.speaker_links);
 	const [note, setNote] = useState(item.resolution_note ?? "");
+	const inFlightRef = useRef(false);
 
 	useEffect(() => {
 		setClaims(item.claims);
@@ -43,31 +45,33 @@ export function HitlEditor({ item, busy, onResolve, onUndo }: HitlEditorProps) {
 
 	const handleDecision = useCallback(
 		(decision: "accept" | "edit" | "reject") => {
-			if (isReadOnly) return;
+			if (isReadOnly || inFlightRef.current) return;
+			inFlightRef.current = true;
 			void onResolve(item.item_id, decision, {
 				edited_claims: decision === "edit" ? claims : undefined,
 				edited_speaker_links: decision === "edit" ? links : undefined,
 				note: note.trim(),
+			}).finally(() => {
+				inFlightRef.current = false;
 			});
 		},
 		[claims, isReadOnly, item.item_id, links, note, onResolve],
 	);
 
 	const handleUndo = useCallback(() => {
-		if (!canUndo || !onUndo) return;
-		void onUndo(item.item_id, note.trim() || "Hoàn tác từ giao diện HITL");
+		if (!canUndo || !onUndo || inFlightRef.current) return;
+		inFlightRef.current = true;
+		void onUndo(
+			item.item_id,
+			note.trim() || "Hoàn tác từ giao diện HITL",
+		).finally(() => {
+			inFlightRef.current = false;
+		});
 	}, [canUndo, item.item_id, note, onUndo]);
 
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
-			const target = e.target as HTMLElement | null;
-			if (
-				target &&
-				(target.tagName === "INPUT" ||
-					target.tagName === "TEXTAREA" ||
-					target.tagName === "SELECT" ||
-					target.isContentEditable)
-			) {
+			if (shouldIgnoreKeyEvent(e, { allowRepeat: false })) {
 				return;
 			}
 			const k = e.key.toLowerCase();

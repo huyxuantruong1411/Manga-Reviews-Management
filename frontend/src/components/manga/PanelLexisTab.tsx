@@ -20,6 +20,7 @@ import {
 } from "react";
 import client, { apiErrorMessage, apiUrl } from "../../api/client";
 import { useAlert } from "../../hooks/useAlert";
+import { shouldIgnoreKeyEvent } from "../../lib/shortcuts/shouldIgnore";
 import { notifyTaskCompleted } from "../../services/notificationService";
 import type { Chapter } from "../../types/chapter";
 import type {
@@ -202,11 +203,7 @@ export const PanelLexisTab: React.FC<PanelLexisTabProps> = ({
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (
 				event.key === "/" &&
-				!(
-					event.target instanceof HTMLElement &&
-					(event.target.closest("input, textarea, select") ||
-						event.target.isContentEditable)
-				)
+				!shouldIgnoreKeyEvent(event, { allowRepeat: false })
 			) {
 				event.preventDefault();
 				searchInputRef.current?.focus();

@@ -29,6 +29,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { shouldIgnoreKeyEvent } from "@/lib/shortcuts/shouldIgnore";
 import type { CurationPageDTO } from "@/types/semantic";
 
 const JUNK_KINDS: Array<{ key: string; label: string }> = [
@@ -161,34 +162,21 @@ export const ReviewQueue: React.FC<ReviewQueueProps> = ({
 
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.metaKey || e.ctrlKey || e.altKey) return;
-			const target = e.target as HTMLElement | null;
-			if (target) {
-				const tag = target.tagName;
-				if (
-					tag === "INPUT" ||
-					tag === "TEXTAREA" ||
-					tag === "SELECT" ||
-					target.isContentEditable
-				) {
-					return;
-				}
-			}
 			if (visibleItems.length === 0 || submitting) return;
 
 			const lower = e.key.toLowerCase();
-			if (lower === "k") {
+			if (lower === "k" || lower === "x") {
+				if (shouldIgnoreKeyEvent(e, { allowRepeat: false })) return;
 				e.preventDefault();
-				void handleRecordLabel("keep");
-			} else if (lower === "x") {
+				void handleRecordLabel(lower === "k" ? "keep" : "junk");
+			} else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+				if (shouldIgnoreKeyEvent(e, { allowRepeat: true })) return;
 				e.preventDefault();
-				void handleRecordLabel("junk");
-			} else if (e.key === "ArrowRight") {
-				e.preventDefault();
-				setActiveIndex((idx) => Math.min(visibleItems.length - 1, idx + 1));
-			} else if (e.key === "ArrowLeft") {
-				e.preventDefault();
-				setActiveIndex((idx) => Math.max(0, idx - 1));
+				setActiveIndex((idx) =>
+					e.key === "ArrowRight"
+						? Math.min(visibleItems.length - 1, idx + 1)
+						: Math.max(0, idx - 1),
+				);
 			}
 		};
 

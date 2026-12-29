@@ -5,7 +5,7 @@ import {
 	RefreshCw,
 	ShieldCheck,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiErrorMessage } from "@/api/client";
 import { semanticApi } from "@/api/semantic";
 import { ConfirmActionDialog } from "@/components/semantic/ConfirmActionDialog";
@@ -28,6 +28,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useHitl } from "@/hooks/useHitl";
+import { shouldIgnoreKeyEvent } from "@/lib/shortcuts/shouldIgnore";
 
 export type ReviewSubTabKey = "hitl" | "curation" | "golden";
 
@@ -85,6 +86,7 @@ export function ReviewTab({
 		bulkResolveByReason,
 	} = useHitl(statusFilter, reasonFilter === "all" ? "" : reasonFilter);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const hitlListContainerRef = useRef<HTMLDivElement | null>(null);
 
 	useEffect(() => {
 		const items = hitlList?.items ?? [];
@@ -102,23 +104,20 @@ export function ReviewTab({
 		const items = hitlList?.items ?? [];
 		if (items.length <= 1) return;
 		const onKeyDown = (e: KeyboardEvent) => {
-			const target = e.target as HTMLElement | null;
-			if (
-				target &&
-				(target.tagName === "INPUT" ||
-					target.tagName === "TEXTAREA" ||
-					target.tagName === "SELECT" ||
-					target.isContentEditable)
-			) {
+			if (shouldIgnoreKeyEvent(e, { allowRepeat: true })) {
 				return;
 			}
 			const k = e.key.toLowerCase();
-			if (k === "j" || e.key === "ArrowDown") {
+			const isArrowInQueue =
+				(e.key === "ArrowDown" || e.key === "ArrowUp") &&
+				e.target instanceof Node &&
+				Boolean(hitlListContainerRef.current?.contains(e.target));
+			if (k === "j" || (e.key === "ArrowDown" && isArrowInQueue)) {
 				e.preventDefault();
 				const idx = items.findIndex((i) => i.item_id === selectedId);
 				const nextIdx = idx >= 0 ? Math.min(items.length - 1, idx + 1) : 0;
 				setSelectedId(items[nextIdx].item_id);
-			} else if (k === "k" || e.key === "ArrowUp") {
+			} else if (k === "k" || (e.key === "ArrowUp" && isArrowInQueue)) {
 				e.preventDefault();
 				const idx = items.findIndex((i) => i.item_id === selectedId);
 				const prevIdx = idx > 0 ? idx - 1 : 0;
@@ -439,7 +438,7 @@ export function ReviewTab({
 				{error && <p className="text-xs text-destructive">{error}</p>}
 
 				<div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-					<div className="lg:col-span-4">
+					<div ref={hitlListContainerRef} className="lg:col-span-4">
 						<HitlQueue
 							items={hitlList?.items ?? []}
 							selectedId={selectedId}

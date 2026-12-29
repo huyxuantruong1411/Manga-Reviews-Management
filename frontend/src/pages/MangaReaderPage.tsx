@@ -27,6 +27,7 @@ import { ReaderSemanticOverlay } from "../components/semantic/reader/ReaderSeman
 import { Skeleton } from "../components/ui/skeleton";
 import { useMangaPreloadQueue } from "../hooks/useMangaPreloadQueue";
 import { useTranslation } from "../hooks/useTranslation";
+import { shouldIgnoreKeyEvent } from "../lib/shortcuts/shouldIgnore";
 import type { Chapter, PageItem } from "../types/chapter";
 
 export const MangaReaderPage: React.FC = () => {
@@ -682,37 +683,8 @@ export const MangaReaderPage: React.FC = () => {
 	// Keyboard navigation
 	useEffect(() => {
 		const handleKeyDown = (e: KeyboardEvent) => {
-			if (
-				["INPUT", "TEXTAREA", "SELECT"].includes(
-					(e.target as HTMLElement)?.tagName,
-				)
-			) {
-				return;
-			}
-
-			if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
-				if (readingMode === "double_rtl") {
-					handleTurnPrev();
-				} else {
-					handleTurnNext();
-				}
-			} else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
-				if (readingMode === "double_rtl") {
-					handleTurnNext();
-				} else {
-					handleTurnPrev();
-				}
-			} else if (e.key === "f" || e.key === "F") {
-				toggleFullscreen();
-			} else if (e.key === "m" || e.key === "M") {
-				setShowControls((prev) => !prev);
-			} else if (e.key === "+" || e.key === "=") {
-				setZoomLevel((prev) => Math.min(300, prev + 10));
-			} else if (e.key === "-" || e.key === "_") {
-				setZoomLevel((prev) => Math.max(30, prev - 10));
-			} else if (e.key === "0") {
-				setZoomLevel(100);
-			} else if (e.key === "Escape") {
+			if (e.key === "Escape") {
+				if (shouldIgnoreKeyEvent(e, { allowRepeat: false })) return;
 				if (document.fullscreenElement) {
 					document.exitFullscreen().catch(() => {});
 				} else if (showSidebar) {
@@ -720,6 +692,38 @@ export const MangaReaderPage: React.FC = () => {
 				} else {
 					handleExit();
 				}
+				return;
+			}
+
+			if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+				if (shouldIgnoreKeyEvent(e, { allowRepeat: true })) return;
+				if (readingMode === "double_rtl") {
+					handleTurnPrev();
+				} else {
+					handleTurnNext();
+				}
+			} else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+				if (shouldIgnoreKeyEvent(e, { allowRepeat: true })) return;
+				if (readingMode === "double_rtl") {
+					handleTurnNext();
+				} else {
+					handleTurnPrev();
+				}
+			} else if (e.key === "f" || e.key === "F") {
+				if (shouldIgnoreKeyEvent(e, { allowRepeat: false })) return;
+				toggleFullscreen();
+			} else if (e.key === "m" || e.key === "M") {
+				if (shouldIgnoreKeyEvent(e, { allowRepeat: false })) return;
+				setShowControls((prev) => !prev);
+			} else if (e.key === "+" || e.key === "=") {
+				if (shouldIgnoreKeyEvent(e, { allowRepeat: true })) return;
+				setZoomLevel((prev) => Math.min(300, prev + 10));
+			} else if (e.key === "-" || e.key === "_") {
+				if (shouldIgnoreKeyEvent(e, { allowRepeat: true })) return;
+				setZoomLevel((prev) => Math.max(30, prev - 10));
+			} else if (e.key === "0") {
+				if (shouldIgnoreKeyEvent(e, { allowRepeat: false })) return;
+				setZoomLevel(100);
 			}
 		};
 
