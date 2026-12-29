@@ -1,5 +1,7 @@
 import {
 	BookOpen,
+	Clock,
+	Compass,
 	Moon,
 	PanelLeft,
 	Settings,
@@ -8,7 +10,13 @@ import {
 	Terminal,
 } from "lucide-react";
 import type React from "react";
-import { useEffect, useMemo, useState } from "react";
+import {
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import client from "@/api/client";
 import {
@@ -29,6 +37,11 @@ import {
 	useRegisterShortcuts,
 } from "@/hooks/useShortcuts";
 import { useTheme } from "@/hooks/useTheme";
+import {
+	getPaletteContextCommands,
+	subscribePaletteContextCommands,
+} from "@/lib/contextCommands";
+import { type RecentMangaItem, readRecentManga } from "@/lib/recentManga";
 import { matchesNormalizedQuery } from "@/lib/vietnameseText";
 
 interface QuickMangaHit {
@@ -60,12 +73,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 	const shortcutCtx = useOptionalShortcuts();
 	const [query, setQuery] = useState("");
 	const [mangaHits, setMangaHits] = useState<QuickMangaHit[]>([]);
+	const [recentItems, setRecentItems] = useState<RecentMangaItem[]>([]);
 	const [searching, setSearching] = useState(false);
+	const modEnterRef = useRef(false);
+
+	const contextCommands = useSyncExternalStore(
+		subscribePaletteContextCommands,
+		getPaletteContextCommands,
+		getPaletteContextCommands,
+	);
 
 	const navGroups = useMemo(
 		() => getVisibleNavGroups(semanticEnabled),
 		[semanticEnabled],
 	);
+
+	const isCommandOnlyMode = query.trimStart().startsWith(">");
+	const effectiveQuery = isCommandOnlyMode
+		? query.trimStart().slice(1).trim()
+		: query.trim();
 
 	// Register command palette opener for ReviewEditor smart mod+k and `/` fallback
 	useEffect(() => {
@@ -87,7 +113,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 			ignoreModalGuard: true,
 			priority: 10,
 			handler: (e) => {
-				// Prevent stacking on top of another open dialog/alertdialog
 				if (!open) {
 					const otherModal = document.querySelector(
 						'[role="dialog"], [role="alertdialog"]',
@@ -100,19 +125,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 		},
 	]);
 
-	// Reset query when closed
+	// Refresh recent manga on open; reset query on close
 	useEffect(() => {
-		if (!open) {
+		if (open) {
+			setRecentItems(readRecentManga());
+		} else {
 			setQuery("");
 			setMangaHits([]);
+			modEnterRef.current = false;
 		}
 	}, [open]);
 
-	// Debounced manga quick search when typing >= 2 characters
+	// Debounced manga quick search when typing >= 2 characters (skipped in `>` command mode)
 	useEffect(() => {
-		if (!open) return;
-		const trimmed = query.trim();
-		if (trimmed.length < 2) {
+		if (!open || isCommandOnlyMode) {
+			setMangaHits([]);
+			setSearching(false);
+			return;
+		}
+		if (effectiveQuery.length < 2) {
 			setMangaHits([]);
 			setSearching(false);
 			return;
@@ -122,7 +153,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 			try {
 				setSearching(true);
 				const res = await client.get("/api/manga", {
-					params: { search: trimmed, limit: 6, page: 1 },
+					params: { search: effectiveQuery, limit: 6, page: 1 },
 					signal: controller.signal,
 				});
 				const items: QuickMangaHit[] = Array.isArray(res.data)
@@ -146,21 +177,38 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 			window.clearTimeout(timer);
 			controller.abort();
 		};
-	}, [open, query]);
+	}, [open, effectiveQuery, isCommandOnlyMode]);
 
-	const runAndClose = (action: () => void) => {
+	const runAndClose = (action: () => void, newTabUrl?: string) => {
+		const openInNewTab = modEnterRef.current;
+		modEnterRef.current = false;
 		onOpenChange(false);
+		if (openInNewTab && newTabUrl) {
+			window.open(newTabUrl, "_blank", "noopener");
+			return;
+		}
 		action();
 	};
 
+	const filteredContextCommands = useMemo(() => {
+		if (!effectiveQuery) return contextCommands;
+		return contextCommands.filter((cmd) =>
+			matchesNormalizedQuery(
+				effectiveQuery,
+				cmd.label,
+				...(cmd.keywords ?? []),
+			),
+		);
+	}, [contextCommands, effectiveQuery]);
+
 	const filteredNavGroups = useMemo(() => {
-		if (!query.trim()) return navGroups;
+		if (!effectiveQuery) return navGroups;
 		return navGroups
 			.map((group) => ({
 				...group,
 				items: group.items.filter((item) =>
 					matchesNormalizedQuery(
-						query,
+						effectiveQuery,
 						item.label,
 						item.shortLabel,
 						group.label,
@@ -169,7 +217,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				),
 			}))
 			.filter((group) => group.items.length > 0);
-	}, [navGroups, query]);
+	}, [navGroups, effectiveQuery]);
 
 	const quickActions = useMemo(() => {
 		const themeLabel = `Chuyển sang giao diện ${theme === "dark" ? "Sáng" : "Tối"}`;
@@ -180,6 +228,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				keywords: ["theme", "dark", "light", "giao diện", "sáng", "tối"],
 				icon: theme === "dark" ? Sun : Moon,
 				onSelect: toggleTheme,
+				url: undefined as string | undefined,
+				shortcut: undefined as string[] | undefined,
 			},
 			{
 				id: "quick-settings",
@@ -187,6 +237,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				keywords: ["global", "settings", "cài đặt nhanh", "modal"],
 				icon: SlidersHorizontal,
 				onSelect: onOpenQuickSettings,
+				url: undefined,
+				shortcut: undefined,
 			},
 			{
 				id: "settings-page",
@@ -194,6 +246,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				keywords: ["settings", "page", "trang cài đặt đầy đủ"],
 				icon: Settings,
 				onSelect: () => navigate("/settings"),
+				url: "/settings",
+				shortcut: ["G", "S"],
 			},
 			{
 				id: "activity-drawer",
@@ -201,6 +255,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				keywords: ["activity", "live", "logs", "drawer", "nhật ký trực tiếp"],
 				icon: Terminal,
 				onSelect: () => setDrawerOpen(true),
+				url: undefined,
 				shortcut: ["Ctrl", "`"],
 			},
 			{
@@ -215,6 +270,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				],
 				icon: PanelLeft,
 				onSelect: onToggleSidebar,
+				url: undefined,
+				shortcut: ["\\"],
 			},
 			{
 				id: DEV_NAV_ITEM.id,
@@ -222,14 +279,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				keywords: [DEV_NAV_ITEM.label, ...DEV_NAV_ITEM.keywords],
 				icon: DEV_NAV_ITEM.icon,
 				onSelect: () => navigate(DEV_NAV_ITEM.to),
+				url: DEV_NAV_ITEM.to,
+				shortcut: undefined,
 			},
 		];
-		if (!query.trim()) return all;
+		if (!effectiveQuery) return all;
 		return all.filter((action) =>
-			matchesNormalizedQuery(query, action.label, ...action.keywords),
+			matchesNormalizedQuery(effectiveQuery, action.label, ...action.keywords),
 		);
 	}, [
-		query,
+		effectiveQuery,
 		theme,
 		toggleTheme,
 		onOpenQuickSettings,
@@ -238,9 +297,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 		onToggleSidebar,
 	]);
 
-	const visibleMangaHits = mangaHits.filter((m) => Boolean(m.id || m._id));
+	const visibleMangaHits = isCommandOnlyMode
+		? []
+		: mangaHits.filter((m) => Boolean(m.id || m._id));
+	const showRecent =
+		!isCommandOnlyMode && !effectiveQuery && recentItems.length > 0;
+
 	const hasAnyResults =
+		showRecent ||
 		visibleMangaHits.length > 0 ||
+		filteredContextCommands.length > 0 ||
 		filteredNavGroups.length > 0 ||
 		quickActions.length > 0;
 
@@ -251,11 +317,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 			title="Tìm kiếm & Lệnh nhanh"
 			description="Nhảy nhanh tới trang, tìm bộ manga hoặc chạy lệnh hệ thống."
 		>
-			<Command shouldFilter={false}>
+			<Command
+				shouldFilter={false}
+				onKeyDown={(e) => {
+					if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+						modEnterRef.current = true;
+					} else if (e.key === "Enter") {
+						modEnterRef.current = false;
+					}
+				}}
+			>
 				<CommandInput
 					value={query}
 					onValueChange={setQuery}
-					placeholder="Tìm manga, chuyển trang hoặc chạy lệnh..."
+					placeholder="Tìm manga, chuyển trang hoặc gõ > để lọc lệnh..."
 				/>
 				<CommandList className="max-h-96">
 					{!hasAnyResults && (
@@ -266,18 +341,68 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 						</CommandEmpty>
 					)}
 
+					{showRecent && (
+						<CommandGroup heading="Gần đây">
+							{recentItems.map((m) => {
+								const url = `/manga/${m.id}`;
+								return (
+									<CommandItem
+										key={`recent-${m.id}`}
+										value={`recent-${m.id}`}
+										onSelect={() => runAndClose(() => navigate(url), url)}
+									>
+										<Clock className="size-4 text-muted-foreground" />
+										<div className="min-w-0 flex-1">
+											<p className="truncate font-medium">{m.title}</p>
+											{m.author && (
+												<p className="truncate text-xs text-muted-foreground">
+													{m.author}
+												</p>
+											)}
+										</div>
+									</CommandItem>
+								);
+							})}
+						</CommandGroup>
+					)}
+
+					{showRecent && filteredContextCommands.length > 0 && (
+						<CommandSeparator />
+					)}
+
+					{filteredContextCommands.length > 0 && (
+						<CommandGroup heading="Trang hiện tại">
+							{filteredContextCommands.map((cmd) => (
+								<CommandItem
+									key={cmd.id}
+									value={`ctx-${cmd.id}`}
+									onSelect={() => runAndClose(cmd.onSelect, cmd.url)}
+								>
+									<Compass className="size-4 text-primary" />
+									<span>{cmd.label}</span>
+									{cmd.shortcut && (
+										<span className="ml-auto flex items-center gap-1">
+											{cmd.shortcut.map((k) => (
+												<Kbd key={k}>{k}</Kbd>
+											))}
+										</span>
+									)}
+								</CommandItem>
+							))}
+						</CommandGroup>
+					)}
+
 					{visibleMangaHits.length > 0 && (
 						<CommandGroup heading="Manga trong thư viện">
 							{visibleMangaHits.map((m) => {
 								const targetId = m.id || m._id;
 								if (!targetId) return null;
+								const url = `/manga/${targetId}`;
 								return (
 									<CommandItem
 										key={targetId}
 										value={`manga-${targetId}`}
-										onSelect={() =>
-											runAndClose(() => navigate(`/manga/${targetId}`))
-										}
+										onSelect={() => runAndClose(() => navigate(url), url)}
 									>
 										<BookOpen className="size-4 text-primary" />
 										<div className="min-w-0 flex-1">
@@ -294,9 +419,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 						</CommandGroup>
 					)}
 
-					{visibleMangaHits.length > 0 && filteredNavGroups.length > 0 && (
-						<CommandSeparator />
-					)}
+					{(visibleMangaHits.length > 0 ||
+						showRecent ||
+						filteredContextCommands.length > 0) &&
+						filteredNavGroups.length > 0 && <CommandSeparator />}
 
 					{filteredNavGroups.map((group) => (
 						<CommandGroup key={group.id} heading={group.label}>
@@ -306,17 +432,28 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 									<CommandItem
 										key={item.id}
 										value={`nav-${item.id}`}
-										onSelect={() => runAndClose(() => navigate(item.to))}
+										onSelect={() =>
+											runAndClose(() => navigate(item.to), item.to)
+										}
 									>
 										<Icon className="size-4 text-muted-foreground" />
 										<span>{item.label}</span>
+										{item.goKey && (
+											<span className="ml-auto flex items-center gap-1">
+												<Kbd>G</Kbd>
+												<Kbd>{item.goKey.toUpperCase()}</Kbd>
+											</span>
+										)}
 									</CommandItem>
 								);
 							})}
 						</CommandGroup>
 					))}
 
-					{(visibleMangaHits.length > 0 || filteredNavGroups.length > 0) &&
+					{(visibleMangaHits.length > 0 ||
+						showRecent ||
+						filteredContextCommands.length > 0 ||
+						filteredNavGroups.length > 0) &&
 						quickActions.length > 0 && <CommandSeparator />}
 
 					{quickActions.length > 0 && (
@@ -327,7 +464,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 									<CommandItem
 										key={action.id}
 										value={`action-${action.id}`}
-										onSelect={() => runAndClose(action.onSelect)}
+										onSelect={() => runAndClose(action.onSelect, action.url)}
 									>
 										<Icon className="size-4 text-muted-foreground" />
 										<span>{action.label}</span>

@@ -42,6 +42,8 @@ import { useConfirm } from "../hooks/useConfirm";
 import { useDownload } from "../hooks/useDownload";
 import { useMangaBlur } from "../hooks/useMangaBlur";
 import { useRegisterShortcuts, useShortcutScope } from "../hooks/useShortcuts";
+import { setPaletteContextCommands } from "../lib/contextCommands";
+import { recordRecentManga } from "../lib/recentManga";
 
 export {
 	ALT_TITLE_LANGUAGES,
@@ -460,6 +462,117 @@ export const MangaDetailPage: React.FC = () => {
 	}, [manga, activeTab, dlState.lastReadProgress, navigate, actions, editForm]);
 
 	useRegisterShortcuts(detailShortcuts, detailShortcutsActive);
+
+	// Record recent manga for CommandPalette "Gần đây" list
+	useEffect(() => {
+		if (!manga?._id || !manga.title) return;
+		recordRecentManga({
+			id: manga._id,
+			title: manga.title,
+			author: manga.author,
+			cover_url: manga.cover_url,
+		});
+	}, [manga?._id, manga?.title, manga?.author, manga?.cover_url]);
+
+	// Register contextual commands for CommandPalette when viewing this manga
+	useEffect(() => {
+		if (!manga || isEditingReview) {
+			setPaletteContextCommands([]);
+			return;
+		}
+		const hasDex = Boolean(manga.mangadex_id);
+		const progress = dlState.lastReadProgress;
+		const readUrl = progress?.last_read_chapter_id
+			? `/manga/${manga._id}/read/${progress.last_read_chapter_id}?page=${progress.last_read_page || 1}`
+			: undefined;
+
+		setPaletteContextCommands([
+			{
+				id: "ctx.read",
+				label: progress?.last_read_chapter_id
+					? `Đọc tiếp Ch. ${progress.last_read_chapter_number || ""}`
+					: "Mở tab Chapters để đọc",
+				keywords: ["doc", "read", "chapter", "continue"],
+				shortcut: ["R"],
+				url: readUrl,
+				onSelect: () => {
+					if (readUrl) navigate(readUrl);
+					else setActiveTab("chapters");
+				},
+			},
+			{
+				id: "ctx.new-review",
+				label: "Viết review mới",
+				keywords: ["review", "viet", "danh gia", "new"],
+				shortcut: ["N"],
+				onSelect: () => {
+					setActiveTab("reviews");
+					actions.handleStartCreateReview();
+				},
+			},
+			{
+				id: "ctx.edit-metadata",
+				label: "Sửa metadata manga",
+				keywords: ["edit", "metadata", "sua"],
+				shortcut: ["E"],
+				onSelect: () => editForm.handleOpenEdit(),
+			},
+			{
+				id: "ctx.tab.details",
+				label: "Chuyển tab: Chi tiết",
+				shortcut: ["1"],
+				onSelect: () => setActiveTab("details"),
+			},
+			{
+				id: "ctx.tab.chapters",
+				label: "Chuyển tab: Chapters",
+				shortcut: ["2"],
+				onSelect: () => setActiveTab("chapters"),
+			},
+			{
+				id: "ctx.tab.panels",
+				label: "Chuyển tab: Panel & Hội thoại",
+				shortcut: ["3"],
+				onSelect: () => setActiveTab("panels"),
+			},
+			{
+				id: "ctx.tab.reviews",
+				label: "Chuyển tab: Reviews",
+				shortcut: ["4"],
+				onSelect: () => setActiveTab("reviews"),
+			},
+			...(hasDex
+				? [
+						{
+							id: "ctx.tab.art",
+							label: "Chuyển tab: Bìa & Art",
+							shortcut: ["5"],
+							onSelect: () => setActiveTab("art"),
+						},
+						{
+							id: "ctx.tab.recommendations",
+							label: "Chuyển tab: Gợi ý",
+							shortcut: ["6"],
+							onSelect: () => setActiveTab("recommendations"),
+						},
+					]
+				: []),
+			{
+				id: "ctx.tab.logs",
+				label: "Chuyển tab: Nhật ký",
+				shortcut: ["7"],
+				onSelect: () => setActiveTab("logs"),
+			},
+		]);
+		return () => setPaletteContextCommands([]);
+	}, [
+		manga,
+		isEditingReview,
+		dlState.lastReadProgress,
+		navigate,
+		actions,
+		editForm,
+	]);
 
 	if (detailError && !loading) {
 		return (
