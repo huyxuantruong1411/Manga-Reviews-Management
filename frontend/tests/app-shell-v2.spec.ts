@@ -51,8 +51,8 @@ async function setupShellMocks(page: Page) {
 				});
 			}
 			if (path === "/api/manga") {
-				const search = url.searchParams.get("search") || "";
-				if (search.toLowerCase().includes("berserk")) {
+				const search = (url.searchParams.get("search") || "").toLowerCase();
+				if (search.includes("berserk") || search.includes("kenpuu")) {
 					return reply(route, {
 						items: [
 							{
@@ -259,5 +259,37 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 		await page.waitForTimeout(150);
 		expect(initialDetailRequests).toBeGreaterThanOrEqual(1);
 		expect(detailRequests).toBe(beforeSwitch);
+	});
+
+	test("shows alt-title server results and matches unaccented Vietnamese commands (T0.5)", async ({
+		page,
+	}) => {
+		await setupShellMocks(page);
+		await page.goto("/settings", { waitUntil: "domcontentloaded" });
+
+		await page
+			.getByRole("button", { name: "Tìm kiếm và lệnh nhanh (Ctrl+K)" })
+			.click();
+		const cmdInput = page.getByPlaceholder(
+			"Tìm manga, chuyển trang hoặc chạy lệnh...",
+		);
+		await expect(cmdInput).toBeVisible();
+
+		// Alt-title search returned by server must NOT be filtered out by cmdk
+		await cmdInput.fill("Kenpuu");
+		await expect(
+			page.getByRole("dialog").getByText("Berserk", { exact: true }),
+		).toBeVisible({ timeout: 5000 });
+
+		// Unaccented Vietnamese navigation search
+		await cmdInput.fill("thu vien");
+		await expect(
+			page.getByRole("dialog").getByText("Thư viện Manga", { exact: true }),
+		).toBeVisible();
+
+		await cmdInput.fill("phong dac trung");
+		await expect(
+			page.getByRole("dialog").getByText("Phòng đặc trưng", { exact: true }),
+		).toBeVisible();
 	});
 });
