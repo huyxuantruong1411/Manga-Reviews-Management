@@ -1,7 +1,14 @@
 import { MotionConfig } from "motion/react";
 import type React from "react";
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import {
+	BrowserRouter,
+	Navigate,
+	Route,
+	Routes,
+	useLocation,
+	useParams,
+} from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import ErrorBoundary from "./components/common/ErrorBoundary";
@@ -38,6 +45,38 @@ const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const DesignSystemPage = lazy(() => import("./pages/DesignSystemPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
+const MANGA_TAB_SET = new Set([
+	"chapters",
+	"panels",
+	"reviews",
+	"art",
+	"recommendations",
+	"logs",
+]);
+
+const MangaTabRedirect: React.FC = () => {
+	const { id, tab } = useParams<{ id: string; tab: string }>();
+	const location = useLocation();
+	const next = new URLSearchParams(location.search);
+	if (
+		!tab ||
+		tab === "details" ||
+		tab === "overview" ||
+		!MANGA_TAB_SET.has(tab)
+	) {
+		next.delete("tab");
+	} else {
+		next.set("tab", tab);
+	}
+	const search = next.toString();
+	return (
+		<Navigate
+			to={{ pathname: `/manga/${id}`, search: search ? `?${search}` : "" }}
+			replace
+		/>
+	);
+};
+
 export const App: React.FC = () => {
 	return (
 		<MotionConfig reducedMotion="user">
@@ -68,7 +107,7 @@ export const App: React.FC = () => {
 													/>
 													<Route
 														path="manga/:id/:tab"
-														element={<MangaDetailPage />}
+														element={<MangaTabRedirect />}
 													/>
 													<Route
 														path="panel-words-detector"

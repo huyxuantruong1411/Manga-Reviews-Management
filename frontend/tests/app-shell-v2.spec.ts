@@ -75,14 +75,27 @@ async function setupShellMocks(page: Page) {
 					id: "m-berserk",
 					_id: "m-berserk",
 					title: "Berserk",
+					alt_titles: [],
 					author: "Kentaro Miura",
 					artist: "Kentaro Miura",
 					authors: ["Kentaro Miura"],
 					artists: ["Kentaro Miura"],
 					tags: ["Action"],
+					tag_ids: [],
+					links: [],
 					read_status: "reading",
+					publish_status: "ongoing",
 					chapters_count: 0,
 				});
+			}
+			if (
+				path === "/api/manga/m-berserk/reviews" ||
+				path === "/api/manga/m-berserk/history"
+			) {
+				return reply(route, []);
+			}
+			if (path === "/api/manga/m-berserk/chapters") {
+				return reply(route, { chapters: [] });
 			}
 			return reply(route, {});
 		},
@@ -204,5 +217,47 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 			// Toggle back for next route
 			await page.getByRole("button", { name: "Toggle Theme" }).click();
 		}
+	});
+
+	test("redirects /manga/:id/:tab to ?tab= preserving query params and syncs breadcrumb (T0.3)", async ({
+		page,
+	}) => {
+		let detailRequests = 0;
+		await setupShellMocks(page);
+		await page.route("**/api/manga/m-berserk", async (route) => {
+			if (new URL(route.request().url()).pathname === "/api/manga/m-berserk") {
+				detailRequests += 1;
+			}
+			await route.fallback();
+		});
+
+		await page.goto("/manga/m-berserk/reviews?foo=bar", {
+			waitUntil: "domcontentloaded",
+		});
+		await expect(page).toHaveURL(/\/manga\/m-berserk\?foo=bar&tab=reviews$/);
+		await expect(page.locator("header")).toContainText("Đánh giá");
+		await expect(
+			page.getByRole("button", { name: "Viết bài Review mới" }),
+		).toBeVisible();
+		const initialDetailRequests = detailRequests;
+
+		// Redirect /details to canonical URL without ?tab=
+		await page.goto("/manga/m-berserk/details", {
+			waitUntil: "domcontentloaded",
+		});
+		await expect(page).toHaveURL(/\/manga\/m-berserk$/);
+		await expect(page.locator("header")).not.toContainText("Tổng quan");
+		const chaptersBtn = page.getByRole("button", { name: /Chapters/i }).first();
+		await expect(chaptersBtn).toBeVisible();
+		await page.waitForTimeout(150);
+
+		// Switch to Chapters — must not re-fetch manga detail
+		const beforeSwitch = detailRequests;
+		await chaptersBtn.click();
+		await expect(page).toHaveURL(/\/manga\/m-berserk\?tab=chapters$/);
+		await expect(page.locator("header")).toContainText("Chương");
+		await page.waitForTimeout(150);
+		expect(initialDetailRequests).toBeGreaterThanOrEqual(1);
+		expect(detailRequests).toBe(beforeSwitch);
 	});
 });

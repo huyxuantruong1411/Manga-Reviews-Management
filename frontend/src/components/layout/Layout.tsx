@@ -108,8 +108,8 @@ export const Layout: React.FC = () => {
 	);
 
 	const routeMeta = useMemo(
-		() => resolveRouteMeta(location.pathname),
-		[location.pathname],
+		() => resolveRouteMeta(location.pathname, location.search),
+		[location.pathname, location.search],
 	);
 
 	useEffect(() => {

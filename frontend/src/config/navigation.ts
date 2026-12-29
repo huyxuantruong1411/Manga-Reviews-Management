@@ -216,7 +216,7 @@ export function getVisibleNavGroups(
 	})).filter((group) => group.items.length > 0);
 }
 
-export function resolveRouteMeta(pathname: string): RouteMeta {
+export function resolveRouteMeta(pathname: string, search = ""): RouteMeta {
 	const clean = pathname.replace(/\/+$/, "") || "/";
 
 	if (clean === "/") {
@@ -230,8 +230,6 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
 	if (clean.startsWith("/manga/")) {
 		const segments = clean.split("/").filter(Boolean);
 		const tabLabels: Record<string, string> = {
-			details: "Tổng quan",
-			overview: "Tổng quan",
 			chapters: "Chương",
 			panels: "Khung truyện",
 			reviews: "Đánh giá",
@@ -239,7 +237,12 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
 			recommendations: "Gợi ý",
 			logs: "Nhật ký",
 		};
-		const sub = segments[2] ? tabLabels[segments[2]] : undefined;
+		const queryTab = new URLSearchParams(search).get("tab") ?? undefined;
+		const rawTab = segments[2] || queryTab;
+		const sub =
+			rawTab && rawTab !== "details" && rawTab !== "overview"
+				? tabLabels[rawTab]
+				: undefined;
 		const breadcrumbs: BreadcrumbEntry[] = [
 			{ label: "Thư viện", to: "/" },
 			sub
