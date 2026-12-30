@@ -1,6 +1,6 @@
 {
-  "last_synced_commit": "9d319e6862e36355a931ef3277f5e97e30682bf2",
-  "last_synced_at": "2026-12-23T09:35:10.343050+00:00",
+  "last_synced_commit": "f710a9a4a28663440419397578db7ba96581c1cc",
+  "last_synced_at": "2026-12-30T04:05:12.519381+00:00",
   "architectural_decisions": [
     {
       "id": "ADR-001",
@@ -46,6 +46,22 @@
     }
   ],
   "recent_modifications": [
+    {
+      "commit": "f710a9a4a28663440419397578db7ba96581c1cc",
+      "short_hash": "f710a9a",
+      "subject": "docs(ux): document v0.23.0 UX/UI upgrade and ratchet UI debt baseline",
+      "author": "Huy1411",
+      "timestamp": "2026-12-30T11:05:04+07:00",
+      "files_count": 6,
+      "files": [
+        "docs/CHANGELOG.md",
+        "docs/adr-003-app-shell-v2.md",
+        "docs/ai-context.md",
+        "docs/code-map.md",
+        "frontend/README.md",
+        "frontend/ui-debt-baseline.json"
+      ]
+    },
     {
       "commit": "9d319e6862e36355a931ef3277f5e97e30682bf2",
       "short_hash": "9d319e6",
