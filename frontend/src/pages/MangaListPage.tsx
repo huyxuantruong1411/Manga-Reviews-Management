@@ -146,10 +146,13 @@ export const MangaListPage: React.FC = () => {
 	useEffect(() => {
 		if (!zoomedCoverUrl) return;
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.key === "Escape") {
-				e.preventDefault();
-				setZoomedCoverUrl(null);
+			if (e.key !== "Escape" || e.defaultPrevented) return;
+			if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+				return;
 			}
+			e.preventDefault();
+			e.stopPropagation();
+			setZoomedCoverUrl(null);
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);

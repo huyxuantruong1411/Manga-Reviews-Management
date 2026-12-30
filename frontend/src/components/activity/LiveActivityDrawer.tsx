@@ -167,6 +167,22 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 		}
 	}, [drawerOpen, activeTab, autoScroll, logCount]);
 
+	// Single-layer Escape closes the activity drawer only when no modal/dialog is above it
+	useEffect(() => {
+		if (!drawerOpen) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key !== "Escape" || e.defaultPrevented) return;
+			if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+				return;
+			}
+			e.preventDefault();
+			e.stopPropagation();
+			setDrawerOpen(false);
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [drawerOpen, setDrawerOpen]);
+
 	const errorActionCount = useMemo(
 		() => actions.filter((a) => a.status === "error").length,
 		[actions],

@@ -33,6 +33,7 @@ import type {
 } from "../features/manga-detail/types";
 import { useAltTitlesEditor } from "../features/manga-detail/useAltTitlesEditor";
 import { useMangaDetailActions } from "../features/manga-detail/useMangaDetailActions";
+import { useMangaDetailShortcuts } from "../features/manga-detail/useMangaDetailShortcuts";
 import { useMangaEditForm } from "../features/manga-detail/useMangaEditForm";
 import { useMangaHistory } from "../features/manga-detail/useMangaHistory";
 import { useMangaLegacyDownload } from "../features/manga-detail/useMangaLegacyDownload";
@@ -41,9 +42,6 @@ import { useAlert } from "../hooks/useAlert";
 import { useConfirm } from "../hooks/useConfirm";
 import { useDownload } from "../hooks/useDownload";
 import { useMangaBlur } from "../hooks/useMangaBlur";
-import { useRegisterShortcuts, useShortcutScope } from "../hooks/useShortcuts";
-import { setPaletteContextCommands } from "../lib/contextCommands";
-import { recordRecentManga } from "../lib/recentManga";
 
 export {
 	ALT_TITLE_LANGUAGES,
@@ -164,18 +162,6 @@ export const MangaDetailPage: React.FC = () => {
 		activeTask,
 		cancelGlobalTask,
 	});
-
-	useEffect(() => {
-		if (!zoomedCoverUrl) return;
-		const handleKeyDown = (e: KeyboardEvent) => {
-			if (e.key === "Escape") {
-				e.preventDefault();
-				setZoomedCoverUrl(null);
-			}
-		};
-		window.addEventListener("keydown", handleKeyDown);
-		return () => window.removeEventListener("keydown", handleKeyDown);
-	}, [zoomedCoverUrl]);
 
 	useEffect(() => {
 		const relevant = tasks.filter(
@@ -312,267 +298,18 @@ export const MangaDetailPage: React.FC = () => {
 	const isEditingReview = Boolean(
 		actions.selectedReview || actions.isCreatingReview,
 	);
-	const detailShortcutsActive = Boolean(manga && !isEditingReview);
-	useShortcutScope("detail", detailShortcutsActive);
-
-	const detailShortcuts = useMemo(() => {
-		if (!manga) return [];
-		const hasDex = Boolean(manga.mangadex_id);
-		const availableTabs: MangaDetailTabKey[] = hasDex
-			? [
-					"details",
-					"chapters",
-					"panels",
-					"reviews",
-					"art",
-					"recommendations",
-					"logs",
-				]
-			: ["details", "chapters", "panels", "reviews", "logs"];
-
-		const stepTab = (delta: number) => {
-			const idx = availableTabs.indexOf(activeTab);
-			const nextIdx =
-				(idx + delta + availableTabs.length) % availableTabs.length;
-			setActiveTab(availableTabs[nextIdx]);
-		};
-
-		return [
-			{
-				id: "detail.tab.details",
-				scope: "detail" as const,
-				keys: "1",
-				label: "Tab Chi tiết",
-				group: "Trang này" as const,
-				handler: () => setActiveTab("details"),
-			},
-			{
-				id: "detail.tab.chapters",
-				scope: "detail" as const,
-				keys: "2",
-				label: "Tab Chapters",
-				group: "Trang này" as const,
-				handler: () => setActiveTab("chapters"),
-			},
-			{
-				id: "detail.tab.panels",
-				scope: "detail" as const,
-				keys: "3",
-				label: "Tab Panel & Hội thoại",
-				group: "Trang này" as const,
-				handler: () => setActiveTab("panels"),
-			},
-			{
-				id: "detail.tab.reviews",
-				scope: "detail" as const,
-				keys: "4",
-				label: "Tab Reviews",
-				group: "Trang này" as const,
-				handler: () => setActiveTab("reviews"),
-			},
-			{
-				id: "detail.tab.art",
-				scope: "detail" as const,
-				keys: "5",
-				label: "Tab Bìa & Art",
-				group: "Trang này" as const,
-				enabled: hasDex,
-				disabledReason: "Cần liên kết MangaDex",
-				handler: () => setActiveTab("art"),
-			},
-			{
-				id: "detail.tab.recommendations",
-				scope: "detail" as const,
-				keys: "6",
-				label: "Tab Gợi ý",
-				group: "Trang này" as const,
-				enabled: hasDex,
-				disabledReason: "Cần liên kết MangaDex",
-				handler: () => setActiveTab("recommendations"),
-			},
-			{
-				id: "detail.tab.logs",
-				scope: "detail" as const,
-				keys: "7",
-				label: "Tab Nhật ký",
-				group: "Trang này" as const,
-				handler: () => setActiveTab("logs"),
-			},
-			{
-				id: "detail.tab.prev",
-				scope: "detail" as const,
-				keys: ",",
-				label: "Tab trước",
-				group: "Trang này" as const,
-				handler: () => stepTab(-1),
-			},
-			{
-				id: "detail.tab.next",
-				scope: "detail" as const,
-				keys: ".",
-				label: "Tab sau",
-				group: "Trang này" as const,
-				handler: () => stepTab(1),
-			},
-			{
-				id: "detail.read",
-				scope: "detail" as const,
-				keys: "r",
-				label: "Đọc tiếp",
-				group: "Trang này" as const,
-				handler: () => {
-					const progress = dlState.lastReadProgress;
-					if (progress?.last_read_chapter_id) {
-						navigate(
-							`/manga/${manga._id}/read/${progress.last_read_chapter_id}?page=${progress.last_read_page || 1}`,
-						);
-					} else {
-						setActiveTab("chapters");
-					}
-				},
-			},
-			{
-				id: "detail.new-review",
-				scope: "detail" as const,
-				keys: "n",
-				label: "Viết review mới",
-				group: "Trang này" as const,
-				handler: () => {
-					setActiveTab("reviews");
-					actions.handleStartCreateReview();
-				},
-			},
-			{
-				id: "detail.edit-metadata",
-				scope: "detail" as const,
-				keys: "e",
-				label: "Sửa metadata",
-				group: "Trang này" as const,
-				handler: () => editForm.handleOpenEdit(),
-			},
-			{
-				id: "detail.back-library",
-				scope: "detail" as const,
-				keys: "u",
-				label: "Về thư viện",
-				group: "Điều hướng" as const,
-				handler: () => navigate("/"),
-			},
-		];
-	}, [manga, activeTab, dlState.lastReadProgress, navigate, actions, editForm]);
-
-	useRegisterShortcuts(detailShortcuts, detailShortcutsActive);
-
-	// Record recent manga for CommandPalette "Gần đây" list
-	useEffect(() => {
-		if (!manga?._id || !manga.title) return;
-		recordRecentManga({
-			id: manga._id,
-			title: manga.title,
-			author: manga.author,
-			cover_url: manga.cover_url,
-		});
-	}, [manga?._id, manga?.title, manga?.author, manga?.cover_url]);
-
-	// Register contextual commands for CommandPalette when viewing this manga
-	useEffect(() => {
-		if (!manga || isEditingReview) {
-			setPaletteContextCommands([]);
-			return;
-		}
-		const hasDex = Boolean(manga.mangadex_id);
-		const progress = dlState.lastReadProgress;
-		const readUrl = progress?.last_read_chapter_id
-			? `/manga/${manga._id}/read/${progress.last_read_chapter_id}?page=${progress.last_read_page || 1}`
-			: undefined;
-
-		setPaletteContextCommands([
-			{
-				id: "ctx.read",
-				label: progress?.last_read_chapter_id
-					? `Đọc tiếp Ch. ${progress.last_read_chapter_number || ""}`
-					: "Mở tab Chapters để đọc",
-				keywords: ["doc", "read", "chapter", "continue"],
-				shortcut: ["R"],
-				url: readUrl,
-				onSelect: () => {
-					if (readUrl) navigate(readUrl);
-					else setActiveTab("chapters");
-				},
-			},
-			{
-				id: "ctx.new-review",
-				label: "Viết review mới",
-				keywords: ["review", "viet", "danh gia", "new"],
-				shortcut: ["N"],
-				onSelect: () => {
-					setActiveTab("reviews");
-					actions.handleStartCreateReview();
-				},
-			},
-			{
-				id: "ctx.edit-metadata",
-				label: "Sửa metadata manga",
-				keywords: ["edit", "metadata", "sua"],
-				shortcut: ["E"],
-				onSelect: () => editForm.handleOpenEdit(),
-			},
-			{
-				id: "ctx.tab.details",
-				label: "Chuyển tab: Chi tiết",
-				shortcut: ["1"],
-				onSelect: () => setActiveTab("details"),
-			},
-			{
-				id: "ctx.tab.chapters",
-				label: "Chuyển tab: Chapters",
-				shortcut: ["2"],
-				onSelect: () => setActiveTab("chapters"),
-			},
-			{
-				id: "ctx.tab.panels",
-				label: "Chuyển tab: Panel & Hội thoại",
-				shortcut: ["3"],
-				onSelect: () => setActiveTab("panels"),
-			},
-			{
-				id: "ctx.tab.reviews",
-				label: "Chuyển tab: Reviews",
-				shortcut: ["4"],
-				onSelect: () => setActiveTab("reviews"),
-			},
-			...(hasDex
-				? [
-						{
-							id: "ctx.tab.art",
-							label: "Chuyển tab: Bìa & Art",
-							shortcut: ["5"],
-							onSelect: () => setActiveTab("art"),
-						},
-						{
-							id: "ctx.tab.recommendations",
-							label: "Chuyển tab: Gợi ý",
-							shortcut: ["6"],
-							onSelect: () => setActiveTab("recommendations"),
-						},
-					]
-				: []),
-			{
-				id: "ctx.tab.logs",
-				label: "Chuyển tab: Nhật ký",
-				shortcut: ["7"],
-				onSelect: () => setActiveTab("logs"),
-			},
-		]);
-		return () => setPaletteContextCommands([]);
-	}, [
+	useMangaDetailShortcuts({
 		manga,
+		activeTab,
+		setActiveTab,
 		isEditingReview,
-		dlState.lastReadProgress,
+		lastReadProgress: dlState.lastReadProgress,
+		zoomedCoverUrl,
+		setZoomedCoverUrl,
 		navigate,
-		actions,
-		editForm,
-	]);
+		onStartCreateReview: actions.handleStartCreateReview,
+		onOpenEdit: editForm.handleOpenEdit,
+	});
 
 	if (detailError && !loading) {
 		return (

@@ -15,6 +15,7 @@ import React, {
 	useCallback,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
 } from "react";
 import {
@@ -73,6 +74,13 @@ export const Layout: React.FC = () => {
 	const { setHelpOpen, pendingChord } = useShortcuts();
 
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
+	const mobileMenuTriggerRef = useRef<HTMLButtonElement>(null);
+	const asideRef = useRef<HTMLElement>(null);
+	const mainContentRef = useRef<HTMLElement>(null);
+	const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+	const hasMountedRef = useRef(false);
+	const wasMobileNavOpenRef = useRef(false);
+	const [routeAnnouncement, setRouteAnnouncement] = useState("");
 	const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
 		try {
 			return localStorage.getItem("manga_sidebar_collapsed") === "true";
@@ -127,6 +135,77 @@ export const Layout: React.FC = () => {
 	useEffect(() => {
 		document.title = `${routeMeta.title} · Manga Reviews Manager`;
 	}, [routeMeta.title]);
+
+	// Route change focus & sr-only live announcement (skip initial mount)
+	const routeTitleRef = useRef(routeMeta.title);
+	routeTitleRef.current = routeMeta.title;
+	useEffect(() => {
+		if (!hasMountedRef.current) {
+			hasMountedRef.current = true;
+			return;
+		}
+		setRouteAnnouncement(`Đã chuyển tới ${routeTitleRef.current}`);
+		mainContentRef.current?.focus({ preventScroll: true });
+	}, [pathname]);
+
+	// Mobile drawer: Esc close, Tab focus trap, initial focus & trigger focus restore
+	useEffect(() => {
+		if (!mobileNavOpen) {
+			if (wasMobileNavOpenRef.current) {
+				wasMobileNavOpenRef.current = false;
+				mobileMenuTriggerRef.current?.focus();
+			}
+			return;
+		}
+		wasMobileNavOpenRef.current = true;
+
+		const drawerEl = asideRef.current;
+		const getFocusable = () => {
+			if (!drawerEl) return [] as HTMLElement[];
+			return Array.from(
+				drawerEl.querySelectorAll<HTMLElement>(
+					'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+				),
+			).filter((el) => el.offsetParent !== null);
+		};
+
+		const focusables = getFocusable();
+		if (focusables.length > 0) {
+			focusables[0].focus();
+		}
+
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape") {
+				if (e.defaultPrevented) return;
+				if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+					return;
+				}
+				e.preventDefault();
+				e.stopPropagation();
+				setMobileNavOpen(false);
+				return;
+			}
+			if (e.key === "Tab" && drawerEl) {
+				const items = getFocusable();
+				if (items.length === 0) return;
+				const first = items[0];
+				const last = items[items.length - 1];
+				const active = document.activeElement;
+				if (e.shiftKey) {
+					if (active === first || !drawerEl.contains(active)) {
+						e.preventDefault();
+						last.focus();
+					}
+				} else if (active === last || !drawerEl.contains(active)) {
+					e.preventDefault();
+					first.focus();
+				}
+			}
+		};
+
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [mobileNavOpen]);
 
 	const globalNavShortcuts = useMemo(() => {
 		const goShortcuts = NAV_GROUPS.flatMap((group) => group.items)
@@ -212,7 +291,28 @@ export const Layout: React.FC = () => {
 
 			{/* Grouped Collapsible Sidebar */}
 			<aside
+				ref={asideRef}
 				id="main-navigation"
+				data-overlay-open={mobileNavOpen ? "true" : undefined}
+				onTouchStart={(e) => {
+					if (!mobileNavOpen) return;
+					const touch = e.touches[0];
+					if (touch) {
+						touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+					}
+				}}
+				onTouchEnd={(e) => {
+					if (!mobileNavOpen || !touchStartRef.current) return;
+					const touch = e.changedTouches[0];
+					if (touch) {
+						const dx = touch.clientX - touchStartRef.current.x;
+						const dy = touch.clientY - touchStartRef.current.y;
+						if (dx < -50 && Math.abs(dy) < 40) {
+							setMobileNavOpen(false);
+						}
+					}
+					touchStartRef.current = null;
+				}}
 				className={cn(
 					"fixed z-overlay flex h-full w-64 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-all duration-200 md:visible md:translate-x-0",
 					sidebarCollapsed ? "md:w-[72px]" : "md:w-64",
@@ -352,6 +452,7 @@ export const Layout: React.FC = () => {
 
 			{/* Main Column */}
 			<div
+				inert={mobileNavOpen ? true : undefined}
 				className={cn(
 					"flex min-h-screen min-w-0 flex-1 flex-col transition-[margin] duration-200",
 					sidebarCollapsed ? "md:ml-[72px]" : "md:ml-64",
@@ -361,6 +462,7 @@ export const Layout: React.FC = () => {
 				<header className="sticky top-0 z-sticky flex h-16 items-center justify-between gap-2 border-b border-border bg-card/90 px-3 backdrop-blur-md sm:px-5">
 					<div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
 						<Button
+							ref={mobileMenuTriggerRef}
 							type="button"
 							variant="ghost"
 							size="icon"
@@ -526,8 +628,18 @@ export const Layout: React.FC = () => {
 					</div>
 				</header>
 
+				{/* Route announcer for screen readers */}
+				<div aria-live="polite" aria-atomic="true" className="sr-only">
+					{routeAnnouncement}
+				</div>
+
 				{/* Page Content */}
-				<main id="main-content" className="min-w-0 flex-1 p-3 sm:p-5 lg:p-6">
+				<main
+					ref={mainContentRef}
+					id="main-content"
+					tabIndex={-1}
+					className="min-w-0 flex-1 p-3 outline-none sm:p-5 lg:p-6"
+				>
 					<Suspense fallback={<DefaultPageSkeleton />}>
 						<PageTransition pageKey={location.pathname}>
 							<Outlet />
