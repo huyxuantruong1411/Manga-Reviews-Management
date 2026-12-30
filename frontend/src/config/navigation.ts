@@ -14,6 +14,7 @@ import {
 	Settings,
 	Sparkles,
 	Tag,
+	Trophy,
 	Wrench,
 } from "lucide-react";
 
@@ -65,6 +66,14 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				goKey: "i",
 				icon: ListChecks,
 				keywords: ["lists", "danh sach", "collection", "bo suu tap"],
+			},
+			{
+				id: "tierlists",
+				to: "/tierlists",
+				label: "Tierlist Studio",
+				goKey: "r",
+				icon: Trophy,
+				keywords: ["tierlist", "tier", "xep hang", "ranking", "studio"],
 			},
 		],
 	},
@@ -279,6 +288,30 @@ export function resolveRouteMeta(pathname: string, search = ""): RouteMeta {
 			title: sub ? `Chi tiết Manga · ${sub}` : "Chi tiết Manga",
 			group: "Thư viện",
 			breadcrumbs,
+		};
+	}
+
+	if (clean === "/tierlists/new") {
+		return {
+			title: "Tạo Tierlist",
+			group: "Thư viện",
+			breadcrumbs: [
+				{ label: "Thư viện", to: "/" },
+				{ label: "Tierlist Studio", to: "/tierlists" },
+				{ label: "Tạo mới" },
+			],
+		};
+	}
+
+	if (clean.startsWith("/tierlists/")) {
+		return {
+			title: "Bàn xếp hạng",
+			group: "Thư viện",
+			breadcrumbs: [
+				{ label: "Thư viện", to: "/" },
+				{ label: "Tierlist Studio", to: "/tierlists" },
+				{ label: "Bàn xếp hạng" },
+			],
 		};
 	}
 

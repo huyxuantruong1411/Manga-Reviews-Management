@@ -32,6 +32,9 @@ const InsightsPage = lazy(() => import("./pages/InsightsPage"));
 const TagsPage = lazy(() => import("./pages/TagsPage"));
 const ListsPage = lazy(() => import("./pages/ListsPage"));
 const ListDetailPage = lazy(() => import("./pages/ListDetailPage"));
+const TierlistsPage = lazy(() => import("./pages/TierlistsPage"));
+const TierlistNewPage = lazy(() => import("./pages/TierlistNewPage"));
+const TierlistBoardPage = lazy(() => import("./pages/TierlistBoardPage"));
 const AuthorDetailPage = lazy(() => import("./pages/AuthorDetailPage"));
 const ImageToolsPage = lazy(() => import("./pages/ImageToolsPage"));
 const DownloadsPage = lazy(() => import("./pages/DownloadsPage"));
@@ -150,6 +153,9 @@ const router = createBrowserRouter([
 					{ path: "tags", element: <TagsPage /> },
 					{ path: "lists", element: <ListsPage /> },
 					{ path: "lists/:id", element: <ListDetailPage /> },
+					{ path: "tierlists", element: <TierlistsPage /> },
+					{ path: "tierlists/new", element: <TierlistNewPage /> },
+					{ path: "tierlists/:id", element: <TierlistBoardPage /> },
 					{ path: "author/:id/:slug", element: <AuthorDetailPage /> },
 					{ path: "author/:name", element: <AuthorDetailPage /> },
 					{ path: "tools", element: <ImageToolsPage /> },
