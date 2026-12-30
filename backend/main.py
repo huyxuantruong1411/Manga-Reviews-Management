@@ -32,6 +32,7 @@ from backend.routers import (
     external_reviews,
     image_tools,
     manga,
+    manga_lists,
     mangadex,
     metadata,
     recommendations,
@@ -179,6 +180,7 @@ app.include_router(downloads.router)
 app.include_router(analytics.router)
 app.include_router(analytics_lab.router)
 app.include_router(tierlists.router)
+app.include_router(manga_lists.router)
 app.include_router(creators.router)
 app.include_router(external_reviews.router)
 app.include_router(ai.router)
