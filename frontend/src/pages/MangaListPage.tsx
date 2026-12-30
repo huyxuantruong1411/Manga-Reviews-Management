@@ -38,6 +38,7 @@ import {
 	MangaListRowsSkeleton,
 } from "../components/loading/PageSkeletons";
 import { BlurredCover } from "../components/ui/BlurredCover";
+import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { CreatorLiveSearchInput } from "../components/ui/CreatorLiveSearchInput";
 import { CreatorMultiSelect } from "../components/ui/CreatorMultiSelect";
@@ -122,6 +123,48 @@ export const MangaListPage: React.FC = () => {
 	}, [loading, mangas.length]);
 	const shouldStaggerGrid =
 		!initialStaggerDoneRef.current && mangas.length > 0 && mangas.length <= 50;
+
+	// Save scroll & focused manga card before navigating to detail view
+	const openMangaDetail = (mangaId: string) => {
+		try {
+			sessionStorage.setItem(
+				"library_view_state_v1",
+				JSON.stringify({ scrollY: window.scrollY, focusedMangaId: mangaId }),
+			);
+		} catch {
+			// ignore storage errors
+		}
+		navigate(`/manga/${mangaId}`, {
+			viewTransition: document.documentElement.dataset.motion === "full",
+		});
+	};
+
+	// Restore scroll & roving focus once library finishes loading
+	const didRestoreViewRef = useRef(false);
+	useEffect(() => {
+		if (loading || mangas.length === 0 || didRestoreViewRef.current) return;
+		didRestoreViewRef.current = true;
+		try {
+			const raw = sessionStorage.getItem("library_view_state_v1");
+			if (!raw) return;
+			const saved = JSON.parse(raw) as {
+				scrollY?: number;
+				focusedMangaId?: string;
+			};
+			sessionStorage.removeItem("library_view_state_v1");
+			if (typeof saved.scrollY === "number" && saved.scrollY > 0) {
+				window.scrollTo({ top: saved.scrollY, behavior: "auto" });
+			}
+			if (saved.focusedMangaId) {
+				const idx = mangas.findIndex((m) => m._id === saved.focusedMangaId);
+				if (idx >= 0) {
+					setFocusedCardIndex(idx);
+				}
+			}
+		} catch {
+			// ignore invalid session state
+		}
+	}, [loading, mangas]);
 
 	useEffect(() => {
 		setFocusedCardIndex((prev) =>
@@ -1214,6 +1257,127 @@ export const MangaListPage: React.FC = () => {
 		}
 	};
 
+	const activeFilterChips: Array<{
+		id: string;
+		label: string;
+		onRemove: () => void;
+	}> = [];
+	if (search.trim()) {
+		activeFilterChips.push({
+			id: "search",
+			label: `Tìm: "${search.trim()}"`,
+			onRemove: () => {
+				setSearch("");
+				setDebouncedSearch("");
+				setPage(1);
+			},
+		});
+	}
+	if (sourceFilter !== "all") {
+		activeFilterChips.push({
+			id: "source",
+			label: `Nguồn: ${sourceFilter === "manual" ? "Thủ công" : "MangaDex"}`,
+			onRemove: () => {
+				setSourceFilter("all");
+				setPage(1);
+			},
+		});
+	}
+	for (const st of selectedReadStatuses) {
+		activeFilterChips.push({
+			id: `rs-${st}`,
+			label: `Trạng thái: ${st}`,
+			onRemove: () => {
+				setSelectedReadStatuses((prev) => prev.filter((x) => x !== st));
+				setPage(1);
+			},
+		});
+	}
+	for (const st of excludeReadStatuses) {
+		activeFilterChips.push({
+			id: `ers-${st}`,
+			label: `Loại trừ: ${st}`,
+			onRemove: () => {
+				setExcludeReadStatuses((prev) => prev.filter((x) => x !== st));
+				setPage(1);
+			},
+		});
+	}
+	for (const tid of selectedTags) {
+		const name = allTags.find((t) => t._id === tid)?.name.en ?? tid;
+		activeFilterChips.push({
+			id: `tag-${tid}`,
+			label: `Thẻ: ${name}`,
+			onRemove: () => {
+				setSelectedTags((prev) => prev.filter((x) => x !== tid));
+				setPage(1);
+			},
+		});
+	}
+	for (const tid of excludeTags) {
+		const name = allTags.find((t) => t._id === tid)?.name.en ?? tid;
+		activeFilterChips.push({
+			id: `etag-${tid}`,
+			label: `Trừ thẻ: ${name}`,
+			onRemove: () => {
+				setExcludeTags((prev) => prev.filter((x) => x !== tid));
+				setPage(1);
+			},
+		});
+	}
+	if (year) {
+		activeFilterChips.push({
+			id: "year",
+			label: `Năm: ${year}`,
+			onRemove: () => {
+				setYear("");
+				setPage(1);
+			},
+		});
+	}
+	if (ratingMin !== "" || ratingMax !== "") {
+		activeFilterChips.push({
+			id: "rating",
+			label: `Điểm: ${ratingMin !== "" ? ratingMin : "0"}–${ratingMax !== "" ? ratingMax : "10"}`,
+			onRemove: () => {
+				setRatingMin("");
+				setRatingMax("");
+				setPage(1);
+			},
+		});
+	}
+	const hasActiveFilters =
+		activeFilterChips.length > 0 ||
+		contentRatings.length > 0 ||
+		demographics.length > 0 ||
+		statuses.length > 0 ||
+		originalLanguages.length > 0 ||
+		selectedAuthors.length > 0 ||
+		selectedArtists.length > 0;
+
+	const resetAllFilters = () => {
+		setSearch("");
+		setDebouncedSearch("");
+		setSourceFilter("all");
+		setSelectedReadStatuses([]);
+		setExcludeReadStatuses([]);
+		setSelectedTags([]);
+		setExcludeTags([]);
+		setTagMode("all");
+		setContentRatings([]);
+		setDemographics([]);
+		setStatuses([]);
+		setOriginalLanguages([]);
+		setSelectedAuthors([]);
+		setSelectedArtists([]);
+		setYear("");
+		setRatingMin("");
+		setRatingMax("");
+		setSortBy("added_at");
+		setSortOrder("desc");
+		setPage(1);
+	};
+
 	return (
 		<div className="space-y-6">
 			{/* Title Header */}
@@ -1925,48 +2089,53 @@ export const MangaListPage: React.FC = () => {
 					</div>
 
 					<button
-						onClick={() => {
-							setSearch("");
-							setSourceFilter("all");
-							setSelectedReadStatuses([]);
-							setExcludeReadStatuses([]);
-							setSelectedTags([]);
-							setExcludeTags([]);
-							setTagMode("all");
-							setContentRatings([]);
-							setDemographics([]);
-							setStatuses([]);
-							setOriginalLanguages([]);
-							setSelectedAuthors([]);
-							setSelectedArtists([]);
-							setYear("");
-							setRatingMin("");
-							setRatingMax("");
-							setSortBy("added_at");
-							setSortOrder("desc");
-							setPage(1);
-						}}
-						className="text-xs font-bold text-[var(--brand-orange)] hover:underline flex items-center space-x-1"
+						type="button"
+						onClick={resetAllFilters}
+						className="text-xs font-bold text-primary hover:underline flex items-center space-x-1"
 					>
 						<RefreshCw size={12} />
 						<span>Xoá bộ lọc</span>
 					</button>
 				</div>
+
+				{activeFilterChips.length > 0 && (
+					<section
+						className="flex flex-wrap items-center gap-2 pt-3 border-t border-border/60"
+						aria-label="Bộ lọc đang bật"
+					>
+						<span className="text-xs font-medium text-muted-foreground tabular-nums">
+							{total} kết quả
+						</span>
+						{activeFilterChips.map((chip) => (
+							<Badge
+								key={chip.id}
+								variant="secondary"
+								className="gap-1 py-1 pl-2.5 pr-1 text-xs font-medium"
+							>
+								<span>{chip.label}</span>
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon-xs"
+									aria-label={`Gỡ bộ lọc ${chip.label}`}
+									onClick={chip.onRemove}
+									className="size-4 rounded-full p-0 text-muted-foreground hover:text-foreground"
+								>
+									<X className="size-3" aria-hidden="true" />
+								</Button>
+							</Badge>
+						))}
+					</section>
+				)}
 			</div>
 
 			{/* View Switcher Toolbar */}
 			{!loading && !libraryError && mangas.length > 0 && (
 				<div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[var(--border-primary)] pb-4 gap-4">
-					<span className="text-sm font-semibold text-[var(--text-secondary)]">
-						Showing{" "}
-						<span className="text-[var(--text-primary)] font-bold">
-							{mangas.length}
-						</span>{" "}
-						of{" "}
-						<span className="text-[var(--text-primary)] font-bold">
-							{total}
-						</span>{" "}
-						manga
+					<span className="text-sm font-semibold text-muted-foreground tabular-nums">
+						Hiển thị{" "}
+						<span className="text-foreground font-bold">{mangas.length}</span> /{" "}
+						<span className="text-foreground font-bold">{total}</span> manga
 					</span>
 					<div className="flex flex-wrap items-center gap-4">
 						<div className="flex flex-wrap min-w-0 items-center gap-2">
@@ -2166,7 +2335,7 @@ export const MangaListPage: React.FC = () => {
 														"noopener",
 													);
 												} else {
-													navigate(`/manga/${manga._id}`);
+													openMangaDetail(manga._id);
 												}
 											} else if (event.key === "ArrowRight") {
 												event.preventDefault();
@@ -2217,7 +2386,7 @@ export const MangaListPage: React.FC = () => {
 											)
 												return;
 											e.preventDefault();
-											navigate(`/manga/${manga._id}`);
+											openMangaDetail(manga._id);
 										}}
 										className={`manga-card-hover bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition cursor-pointer flex flex-col group ${shouldStaggerGrid && idx < 12 ? "library-stagger-card" : ""}`}
 									>
@@ -2342,7 +2511,7 @@ export const MangaListPage: React.FC = () => {
 															value=""
 															className="text-zinc-850 bg-white dark:bg-zinc-900 dark:text-zinc-200"
 														>
-															★ -
+															Chưa chấm
 														</option>
 														{Array.from({ length: 21 }, (_, i) => {
 															const num = 10 - i * 0.5;
@@ -2736,7 +2905,7 @@ export const MangaListPage: React.FC = () => {
 											)
 												return;
 											e.preventDefault();
-											navigate(`/manga/${manga._id}`);
+											openMangaDetail(manga._id);
 										}}
 										className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition cursor-pointer flex flex-col md:flex-row group"
 									>
@@ -2868,7 +3037,7 @@ export const MangaListPage: React.FC = () => {
 																value=""
 																className="text-zinc-850 bg-white dark:bg-zinc-900 dark:text-zinc-200"
 															>
-																★ -
+																Chưa chấm
 															</option>
 															{Array.from({ length: 21 }, (_, i) => {
 																const num = 10 - i * 0.5;
@@ -2994,9 +3163,40 @@ export const MangaListPage: React.FC = () => {
 						</div>
 					)}
 				</div>
+			) : hasActiveFilters ? (
+				<div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-card px-6 py-20 text-center">
+					<Search
+						className="size-10 text-muted-foreground/60"
+						aria-hidden="true"
+					/>
+					<h2 className="font-heading text-lg font-bold text-foreground">
+						Không tìm thấy truyện nào
+					</h2>
+					<p className="max-w-md text-sm text-muted-foreground">
+						Không có bộ manga nào khớp với từ khoá hoặc bộ lọc đang bật. Thử gỡ
+						bớt điều kiện để xem thêm kết quả.
+					</p>
+					<Button type="button" variant="outline" onClick={resetAllFilters}>
+						Xoá bộ lọc
+					</Button>
+				</div>
 			) : (
-				<div className="text-center py-24 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl text-[var(--text-secondary)]">
-					No manga match your filters or search. Add a manga to start!
+				<div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-card px-6 py-20 text-center">
+					<Sparkles
+						className="size-10 text-muted-foreground/60"
+						aria-hidden="true"
+					/>
+					<h2 className="font-heading text-lg font-bold text-foreground">
+						Thư viện chưa có bộ manga nào
+					</h2>
+					<p className="max-w-md text-sm text-muted-foreground">
+						Thêm bộ manga đầu tiên từ MangaDex hoặc nhập thủ công để bắt đầu
+						quản lý review và chương truyện.
+					</p>
+					<Button type="button" onClick={() => setIsAddModalOpen(true)}>
+						<Plus className="size-4" aria-hidden="true" />
+						Thêm manga
+					</Button>
 				</div>
 			)}
 
