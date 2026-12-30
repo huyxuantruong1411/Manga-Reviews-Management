@@ -219,7 +219,7 @@ export const TierlistNewPage: React.FC = () => {
 	};
 
 	return (
-		<div className="mx-auto w-full max-w-7xl space-y-5 p-4 md:p-6">
+		<div className="w-full space-y-5">
 			<div className="flex items-center gap-2">
 				<Button asChild variant="ghost" size="sm">
 					<Link to="/tierlists">
@@ -246,7 +246,7 @@ export const TierlistNewPage: React.FC = () => {
 
 			<div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
 				{/* Left: Source + Title + Filter */}
-				<div className="space-y-5 lg:col-span-5">
+				<div className="space-y-5 lg:col-span-5 xl:col-span-4">
 					<Card>
 						<CardHeader className="pb-3">
 							<CardTitle className="text-sm">
@@ -392,7 +392,7 @@ export const TierlistNewPage: React.FC = () => {
 				</div>
 
 				{/* Right: Live Preview */}
-				<div className="lg:col-span-7">
+				<div className="lg:col-span-7 xl:col-span-8">
 					<Card className="lg:sticky lg:top-20">
 						<CardHeader className="pb-3">
 							<div className="flex flex-wrap items-center justify-between gap-2">
@@ -474,7 +474,7 @@ export const TierlistNewPage: React.FC = () => {
 								</div>
 							) : (
 								<ScrollArea className="h-[520px] pr-2">
-									<div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+									<div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
 										{previewItems.map((item) => {
 											const isExcluded = excludedIds.has(item.manga_id);
 											return (

@@ -1842,7 +1842,7 @@ export const AnalyticsPage: React.FC = () => {
 
 	return (
 		<div
-			className={`w-full max-w-[1720px] mx-auto px-4 md:px-6 space-y-8 pb-24 ${showPercentages ? "" : "hide-pie-labels"}`}
+			className={`w-full space-y-6 pb-16 ${showPercentages ? "" : "hide-pie-labels"}`}
 		>
 			<style>{`
         .pie-percent-label {

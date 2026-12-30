@@ -85,7 +85,7 @@ export const TierlistsPage: React.FC = () => {
 	};
 
 	return (
-		<div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
+		<div className="w-full space-y-5">
 			<PageHeader
 				title="Tierlist Studio"
 				description="Tạo bảng xếp hạng theo thời gian đọc, thể loại, hoặc từ danh sách manga tĩnh."
@@ -98,7 +98,7 @@ export const TierlistsPage: React.FC = () => {
 			/>
 
 			{loading ? (
-				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
 					{["b1", "b2", "b3", "b4", "b5", "b6"].map((k) => (
 						<Card key={k} className="overflow-hidden">
 							<Skeleton className="h-36 w-full rounded-none" />
@@ -137,7 +137,7 @@ export const TierlistsPage: React.FC = () => {
 					</Button>
 				</Card>
 			) : (
-				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
 					{boards.map((board) => (
 						<Card
 							key={board._id}

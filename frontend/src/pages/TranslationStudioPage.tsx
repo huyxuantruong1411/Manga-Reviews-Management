@@ -1468,7 +1468,7 @@ export const TranslationStudioPage: React.FC = () => {
 	};
 
 	return (
-		<div className="min-h-screen bg-gray-50 dark:bg-zinc-950 text-gray-900 dark:text-white font-sans p-4 sm:p-6 lg:p-8 space-y-6">
+		<div className="w-full text-foreground font-sans space-y-6">
 			{/* Top Header */}
 			<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-200 dark:border-zinc-800">
 				<div className="space-y-1">

@@ -369,7 +369,7 @@ export const TierlistBoardPage: React.FC = () => {
 
 	if (loading) {
 		return (
-			<div className="mx-auto w-full max-w-7xl space-y-4 p-4 md:p-6">
+			<div className="w-full space-y-4">
 				<Skeleton className="h-12 w-full" />
 				<Skeleton className="h-28 w-full" />
 				<Skeleton className="h-28 w-full" />
@@ -380,7 +380,7 @@ export const TierlistBoardPage: React.FC = () => {
 
 	if (error || !baseDetail) {
 		return (
-			<div className="mx-auto w-full max-w-3xl p-6">
+			<div className="w-full">
 				<Card className="space-y-4 p-8 text-center">
 					<p className="text-sm text-destructive">
 						{error || "Không tìm thấy bảng xếp hạng."}
@@ -408,7 +408,7 @@ export const TierlistBoardPage: React.FC = () => {
 		!(blurSettings.enabled && blurSettings.hideRating);
 
 	return (
-		<div className="mx-auto w-full max-w-[1600px] space-y-4 p-3 md:p-5">
+		<div className="w-full space-y-4">
 			{/* Top Toolbar */}
 			<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
 				<div className="flex min-w-0 flex-wrap items-center gap-2.5">

@@ -337,7 +337,7 @@ const SemanticLabShell: React.FC = () => {
 
 	return (
 		<TooltipProvider delayDuration={200}>
-			<div className="space-y-1 sm:space-y-1.5 max-w-[1920px] w-full mx-auto">
+			<div className="space-y-1 sm:space-y-1.5 w-full">
 				<div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
 					<div className="flex items-center gap-2 min-w-0">
 						<Microscope

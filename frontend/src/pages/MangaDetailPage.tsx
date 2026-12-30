@@ -413,7 +413,7 @@ export const MangaDetailPage: React.FC = () => {
 
 	return (
 		<MangaDetailProvider value={vm}>
-			<div className="max-w-[1720px] mx-auto space-y-8 px-4 sm:px-6 lg:px-8 pb-36">
+			<div className="w-full space-y-6 pb-20">
 				<button
 					type="button"
 					onClick={() => navigate("/")}
@@ -430,92 +430,97 @@ export const MangaDetailPage: React.FC = () => {
 				<Tabs
 					value={activeTab}
 					onValueChange={(v) => setActiveTab(v as MangaDetailTabKey)}
-					className="flex flex-col xl:flex-row items-start gap-8"
+					className="w-full"
 				>
-					<div className="flex-1 min-w-0 w-full space-y-8">
-						<AnimatedTabPanel tabKey={activeTab}>
-							<TabsContent value="details" className="mt-0">
-								<DetailsOverviewTab />
-							</TabsContent>
-							<TabsContent value="chapters" className="mt-0">
-								<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
-									<ChapterStorageManager
-										mangaId={manga._id}
-										mangaTitle={manga.title}
-										onOpenReader={(chapId, page) => {
-											navigate(
-												`/manga/${manga._id}/read/${chapId}${page ? `?page=${page}` : ""}`,
-											);
-										}}
-										onRefreshChapters={() => {
-											client
-												.get(`/api/manga/${manga._id}/reading-progress`)
-												.then((res) => {
-													dlState.setLastReadProgress(res.data);
-												})
-												.catch(() => {});
-										}}
-										onChaptersCountChange={setStorageChaptersCount}
-									/>
-								</div>
-							</TabsContent>
-							<TabsContent value="panels" className="mt-0">
-								<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
-									<PanelLexisTab mangaId={manga._id} mangaTitle={manga.title} />
-								</div>
-							</TabsContent>
-							<TabsContent value="reviews" className="mt-0">
-								<ReviewsTabPanel />
-							</TabsContent>
-							{manga.mangadex_id && id && (
-								<TabsContent value="art" className="mt-0">
+					<div className="flex w-full flex-col xl:flex-row items-start gap-6">
+						<div className="min-w-0 flex-1 w-full space-y-6">
+							<AnimatedTabPanel tabKey={activeTab}>
+								<TabsContent value="details" className="mt-0">
+									<DetailsOverviewTab />
+								</TabsContent>
+								<TabsContent value="chapters" className="mt-0">
 									<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
-										<CoverArtGallery
-											key={`${id}-${manga.updated_at}`}
-											mangaId={id}
-											contentRating={manga.content_rating}
-											tagIds={manga.tag_ids}
-											onCoversCountChange={setCoversCount}
-											onCoversSynced={(syncRes) => {
-												if (
-													syncRes?.primary_cover_updated &&
-													syncRes?.cover_url
-												) {
-													setManga((prev) =>
-														prev
-															? {
-																	...prev,
-																	cover_url:
-																		syncRes.cover_url || prev.cover_url,
-																}
-															: prev,
-													);
-												} else if (syncRes?.primary_cover_updated) {
-													void fetchMangaDetails();
-												}
+										<ChapterStorageManager
+											mangaId={manga._id}
+											mangaTitle={manga.title}
+											onOpenReader={(chapId, page) => {
+												navigate(
+													`/manga/${manga._id}/read/${chapId}${page ? `?page=${page}` : ""}`,
+												);
 											}}
+											onRefreshChapters={() => {
+												client
+													.get(`/api/manga/${manga._id}/reading-progress`)
+													.then((res) => {
+														dlState.setLastReadProgress(res.data);
+													})
+													.catch(() => {});
+											}}
+											onChaptersCountChange={setStorageChaptersCount}
 										/>
 									</div>
 								</TabsContent>
-							)}
-							{manga.mangadex_id && id && (
-								<TabsContent value="recommendations" className="mt-0">
+								<TabsContent value="panels" className="mt-0">
 									<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
-										<RecommendationsPanel
-											key={`${id}-${manga.updated_at}`}
-											mangaId={id}
-											onRecommendationsCountChange={setRecsCount}
+										<PanelLexisTab
+											mangaId={manga._id}
+											mangaTitle={manga.title}
 										/>
 									</div>
 								</TabsContent>
-							)}
-							<TabsContent value="logs" className="mt-0">
-								<LogsActivityTab />
-							</TabsContent>
-						</AnimatedTabPanel>
-					</div>
+								<TabsContent value="reviews" className="mt-0">
+									<ReviewsTabPanel />
+								</TabsContent>
+								{manga.mangadex_id && id && (
+									<TabsContent value="art" className="mt-0">
+										<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
+											<CoverArtGallery
+												key={`${id}-${manga.updated_at}`}
+												mangaId={id}
+												contentRating={manga.content_rating}
+												tagIds={manga.tag_ids}
+												onCoversCountChange={setCoversCount}
+												onCoversSynced={(syncRes) => {
+													if (
+														syncRes?.primary_cover_updated &&
+														syncRes?.cover_url
+													) {
+														setManga((prev) =>
+															prev
+																? {
+																		...prev,
+																		cover_url:
+																			syncRes.cover_url || prev.cover_url,
+																	}
+																: prev,
+														);
+													} else if (syncRes?.primary_cover_updated) {
+														void fetchMangaDetails();
+													}
+												}}
+											/>
+										</div>
+									</TabsContent>
+								)}
+								{manga.mangadex_id && id && (
+									<TabsContent value="recommendations" className="mt-0">
+										<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
+											<RecommendationsPanel
+												key={`${id}-${manga.updated_at}`}
+												mangaId={id}
+												onRecommendationsCountChange={setRecsCount}
+											/>
+										</div>
+									</TabsContent>
+								)}
+								<TabsContent value="logs" className="mt-0">
+									<LogsActivityTab />
+								</TabsContent>
+							</AnimatedTabPanel>
+						</div>
 
-					<MangaDetailTabNav />
+						<MangaDetailTabNav />
+					</div>
 				</Tabs>
 
 				<SyncProgressModal />

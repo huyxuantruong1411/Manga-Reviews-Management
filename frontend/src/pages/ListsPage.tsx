@@ -121,7 +121,7 @@ export const ListsPage: React.FC = () => {
 	};
 
 	return (
-		<div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
+		<div className="w-full space-y-5">
 			<PageHeader
 				title="Danh sách Manga"
 				description="Tạo bộ sưu tập tĩnh từ thư viện, bộ lọc, hoặc dán link để quản lý và dựng Tierlist."
@@ -134,7 +134,7 @@ export const ListsPage: React.FC = () => {
 			/>
 
 			{loading ? (
-				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
 					{Array.from({ length: 6 }).map((_, idx) => (
 						<Card key={idx} className="overflow-hidden">
 							<Skeleton className="h-36 w-full rounded-none" />
@@ -173,7 +173,7 @@ export const ListsPage: React.FC = () => {
 					</Button>
 				</Card>
 			) : (
-				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
 					{lists.map((item) => (
 						<Card
 							key={item._id}
