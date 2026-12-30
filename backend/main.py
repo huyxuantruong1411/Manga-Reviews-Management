@@ -43,6 +43,7 @@ from backend.routers import (
     system_logs,
     tags,
     tasks,
+    tierboards,
     tierlists,
     translation,
     vision,
@@ -180,6 +181,7 @@ app.include_router(downloads.router)
 app.include_router(analytics.router)
 app.include_router(analytics_lab.router)
 app.include_router(tierlists.router)
+app.include_router(tierboards.router)
 app.include_router(manga_lists.router)
 app.include_router(creators.router)
 app.include_router(external_reviews.router)
