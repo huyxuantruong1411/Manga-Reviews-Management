@@ -30,6 +30,8 @@ const MangaDetailPage = lazy(() => import("./pages/MangaDetailPage"));
 const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage"));
 const InsightsPage = lazy(() => import("./pages/InsightsPage"));
 const TagsPage = lazy(() => import("./pages/TagsPage"));
+const ListsPage = lazy(() => import("./pages/ListsPage"));
+const ListDetailPage = lazy(() => import("./pages/ListDetailPage"));
 const AuthorDetailPage = lazy(() => import("./pages/AuthorDetailPage"));
 const ImageToolsPage = lazy(() => import("./pages/ImageToolsPage"));
 const DownloadsPage = lazy(() => import("./pages/DownloadsPage"));
@@ -146,6 +148,8 @@ const router = createBrowserRouter([
 						element: <Navigate to="/insights?view=explorer" replace />,
 					},
 					{ path: "tags", element: <TagsPage /> },
+					{ path: "lists", element: <ListsPage /> },
+					{ path: "lists/:id", element: <ListDetailPage /> },
 					{ path: "author/:id/:slug", element: <AuthorDetailPage /> },
 					{ path: "author/:name", element: <AuthorDetailPage /> },
 					{ path: "tools", element: <ImageToolsPage /> },
