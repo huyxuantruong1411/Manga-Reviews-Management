@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { memo, useState } from "react";
+import { useAppearance } from "@/hooks/useAppearance";
+import { useCountUp } from "@/hooks/useCountUp";
 
 export interface OverviewVelocity {
 	completed_last_7d?: number;
@@ -53,6 +55,8 @@ interface StorytellingKPIDeckProps {
 export const StorytellingKPIDeck: React.FC<StorytellingKPIDeckProps> = memo(
 	({ overview, className = "" }) => {
 		const [timeframe, setTimeframe] = useState<"7d" | "30d">("7d");
+		const { resolvedMotion } = useAppearance();
+		const animateCount = resolvedMotion === "full";
 
 		const totalManga = overview.total_manga || 0;
 		const totalReviews = overview.total_reviews || 0;
@@ -64,6 +68,20 @@ export const StorytellingKPIDeck: React.FC<StorytellingKPIDeckProps> = memo(
 		const backlogCount =
 			(overview.status_distribution?.unread || 0) +
 			(overview.status_distribution?.plan_to_read || 0);
+
+		const displayTotalManga = useCountUp(totalManga, {
+			enabled: animateCount,
+		});
+		const displayCompleted = useCountUp(completedCount, {
+			enabled: animateCount,
+		});
+		const displayBacklog = useCountUp(backlogCount, {
+			enabled: animateCount,
+		});
+		const displayAvgRating = useCountUp(avgRating, {
+			decimals: 1,
+			enabled: animateCount,
+		});
 
 		const vel = overview.velocity || {};
 
@@ -190,8 +208,8 @@ export const StorytellingKPIDeck: React.FC<StorytellingKPIDeckProps> = memo(
 							<span className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider block font-poppins">
 								Quy Mô Thư Viện
 							</span>
-							<div className="text-3xl font-black font-spartan text-[var(--text-primary)] mt-0.5">
-								{totalManga.toLocaleString()}
+							<div className="text-3xl font-black font-spartan text-[var(--text-primary)] mt-0.5 tabular-nums">
+								{displayTotalManga.toLocaleString()}
 							</div>
 						</div>
 
@@ -240,8 +258,8 @@ export const StorytellingKPIDeck: React.FC<StorytellingKPIDeckProps> = memo(
 								Đã Hoàn Thành
 							</span>
 							<div className="flex items-baseline space-x-2 mt-0.5">
-								<span className="text-3xl font-black font-spartan text-[var(--text-primary)]">
-									{completedCount.toLocaleString()}
+								<span className="text-3xl font-black font-spartan text-[var(--text-primary)] tabular-nums">
+									{displayCompleted.toLocaleString()}
 								</span>
 								<span className="text-xs font-bold text-emerald-400 font-mono">
 									({completionRate}%)
@@ -295,8 +313,8 @@ export const StorytellingKPIDeck: React.FC<StorytellingKPIDeckProps> = memo(
 							<span className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider block font-poppins">
 								Kho Hàng Đợi (Backlog)
 							</span>
-							<div className="text-3xl font-black font-spartan text-[var(--text-primary)] mt-0.5">
-								{backlogCount.toLocaleString()}
+							<div className="text-3xl font-black font-spartan text-[var(--text-primary)] mt-0.5 tabular-nums">
+								{displayBacklog.toLocaleString()}
 							</div>
 						</div>
 
@@ -327,8 +345,8 @@ export const StorytellingKPIDeck: React.FC<StorytellingKPIDeckProps> = memo(
 								Điểm Đánh Giá &amp; Review
 							</span>
 							<div className="flex items-baseline space-x-2 mt-0.5">
-								<span className="text-3xl font-black font-spartan text-[var(--text-primary)]">
-									{avgRating.toFixed(1)}
+								<span className="text-3xl font-black font-spartan text-[var(--text-primary)] tabular-nums">
+									{displayAvgRating.toFixed(1)}
 								</span>
 								<span className="text-xs text-yellow-500">★ Trung bình</span>
 							</div>

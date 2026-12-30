@@ -326,6 +326,9 @@ importers:
       '@axe-core/cli':
         specifier: ^4.13.0
         version: 4.13.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      '@axe-core/playwright':
+        specifier: ^4.14.1
+        version: 4.14.1(playwright-core@1.63.0)
       '@biomejs/biome':
         specifier: 2.5.15
         version: 2.5.15
@@ -379,6 +382,12 @@ packages:
     resolution: {integrity: sha512-LWjR4MQ28J/nDPC6mXG2kStRz/27jexFZzPeB40zMMkpW5dY1r+rMExEtsfY2aK8HHd2nLVphEn2ONsa6r2jEQ==}
     engines: {node: '>=8'}
     hasBin: true
+
+  '@axe-core/playwright@4.14.1':
+    resolution: {integrity: sha512-cSN1ijrWLnlOof22sPN4RtWGSoPpt7GzOVyOKomyhnPsy1fPNoRdBiJAUziuCRs8KoK50kKufiMUFt7itAuwOg==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      playwright-core: '>= 1.0.0'
 
   '@axe-core/webdriverjs@4.13.0':
     resolution: {integrity: sha512-FKNgdOA7gYPhak0M18j5aMth8ZQRDvKhpDvINwzM2SbdffnuLFgW3bXmCibps9dGAhUej14l2pwAiAP+yiyA+Q==}
@@ -2215,6 +2224,10 @@ packages:
 
   axe-core@4.13.0:
     resolution: {integrity: sha512-UzGt8zg7Ny8djbYMhxl2zuEevVa7r2gJjYY5Lwr1xM7+XU2nd6CkIWFTVcCIbAP63vSz71NaVyyuSk9lHKcy0A==}
+    engines: {node: '>=4'}
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
     engines: {node: '>=4'}
 
   axios@1.16.1:
@@ -4261,6 +4274,11 @@ snapshots:
       - supports-color
       - utf-8-validate
 
+  '@axe-core/playwright@4.14.1(playwright-core@1.63.0)':
+    dependencies:
+      axe-core: 4.14.1
+      playwright-core: 1.63.0
+
   '@axe-core/webdriverjs@4.13.0(selenium-webdriver@4.44.0)':
     dependencies:
       axe-core: 4.13.0
@@ -6195,6 +6213,8 @@ snapshots:
       postcss-value-parser: 4.2.0
 
   axe-core@4.13.0: {}
+
+  axe-core@4.14.1: {}
 
   axios@1.16.1(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0):
     dependencies:

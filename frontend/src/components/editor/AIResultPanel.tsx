@@ -94,8 +94,15 @@ export const AIResultPanel: React.FC<AIResultPanelProps> = ({
 						</div>
 					</div>
 				)}
-				<div className="text-sm text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap bg-green-50/50 dark:bg-green-900/10 border border-green-200 dark:border-green-800 rounded-lg p-3">
-					{text}
+				<div className="text-sm text-[var(--text-primary)] leading-relaxed space-y-2 bg-green-50/50 dark:bg-green-900/10 border border-green-200 dark:border-green-800 rounded-lg p-3">
+					{text.split(/\n{2,}/).map((paragraph, idx) => (
+						<p
+							key={`${idx}-${paragraph.slice(0, 16)}`}
+							className="ai-paragraph-reveal whitespace-pre-wrap"
+						>
+							{paragraph}
+						</p>
+					))}
 				</div>
 			</div>
 

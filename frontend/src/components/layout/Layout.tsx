@@ -61,10 +61,15 @@ import {
 	NAV_GROUPS,
 	resolveRouteMeta,
 } from "@/config/navigation";
+import { useAppearance } from "@/hooks/useAppearance";
 import { useDownload } from "@/hooks/useDownload";
 import { useMangaBlur } from "@/hooks/useMangaBlur";
 import { useRegisterShortcuts, useShortcuts } from "@/hooks/useShortcuts";
 import { formatShortcutKeys } from "@/lib/shortcuts/registry";
+
+const LazySakuraPetals = React.lazy(
+	() => import("@/components/effects/SakuraPetals"),
+);
 
 export const Layout: React.FC = () => {
 	const location = useLocation();
@@ -72,6 +77,26 @@ export const Layout: React.FC = () => {
 	const { activeTasksCount } = useDownload();
 	const { rules: streamRules, toggleStreamMode } = useMangaBlur();
 	const { setHelpOpen, pendingChord } = useShortcuts();
+	const { palette, effects, resolvedMotion } = useAppearance();
+	const [isEditorActive, setIsEditorActive] = useState(false);
+
+	useEffect(() => {
+		const checkEditor = () => {
+			setIsEditorActive(
+				Boolean(document.querySelector(".review-editor-container")),
+			);
+		};
+		checkEditor();
+		const observer = new MutationObserver(checkEditor);
+		observer.observe(document.body, { childList: true, subtree: true });
+		return () => observer.disconnect();
+	}, [location.pathname]);
+
+	const showSakuraPetals =
+		palette === "sakura" &&
+		effects &&
+		resolvedMotion === "full" &&
+		!isEditorActive;
 
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
 	const mobileMenuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -709,6 +734,13 @@ export const Layout: React.FC = () => {
 
 			{/* Task Completion Popup */}
 			<SteamNotification />
+
+			{/* Optional falling sakura petals (#15) */}
+			{showSakuraPetals && (
+				<Suspense fallback={null}>
+					<LazySakuraPetals />
+				</Suspense>
+			)}
 		</div>
 	);
 };

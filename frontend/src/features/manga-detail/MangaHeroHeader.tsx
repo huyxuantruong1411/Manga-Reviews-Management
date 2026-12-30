@@ -24,6 +24,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useAppearance } from "@/hooks/useAppearance";
 import { BlurredCover } from "../../components/ui/BlurredCover";
 import { getZoomableCoverUrl } from "../../lib/coverSafety";
 import {
@@ -57,6 +58,35 @@ export const MangaHeroHeader: React.FC = () => {
 		handleDeleteManga,
 		handleStartCreateReview,
 	} = useMangaDetailContext();
+	const { effects, resolvedMotion } = useAppearance();
+	const enableCoverTilt = effects && resolvedMotion === "full";
+
+	const handleCoverPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+		if (!enableCoverTilt) return;
+		const rect = e.currentTarget.getBoundingClientRect();
+		if (rect.width === 0 || rect.height === 0) return;
+		const relX = (e.clientX - rect.left) / rect.width;
+		const relY = (e.clientY - rect.top) / rect.height;
+		const tiltX = Math.max(-6, Math.min(6, (relX - 0.5) * 12));
+		const tiltY = Math.max(-6, Math.min(6, (0.5 - relY) * 12));
+		e.currentTarget.style.setProperty("--tilt-x", `${tiltX.toFixed(2)}deg`);
+		e.currentTarget.style.setProperty("--tilt-y", `${tiltY.toFixed(2)}deg`);
+		e.currentTarget.style.setProperty(
+			"--glare-x",
+			`${(relX * 100).toFixed(1)}%`,
+		);
+		e.currentTarget.style.setProperty(
+			"--glare-y",
+			`${(relY * 100).toFixed(1)}%`,
+		);
+		e.currentTarget.style.setProperty("--glare-opacity", "1");
+	};
+
+	const handleCoverPointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+		e.currentTarget.style.setProperty("--tilt-x", "0deg");
+		e.currentTarget.style.setProperty("--tilt-y", "0deg");
+		e.currentTarget.style.setProperty("--glare-opacity", "0");
+	};
 	return (
 		<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 md:p-8 flex flex-col md:flex-row gap-8 relative overflow-hidden">
 			{/* Glow behind */}
@@ -84,7 +114,9 @@ export const MangaHeroHeader: React.FC = () => {
 						onClick={() => {
 							if (zoomUrl) setZoomedCoverUrl(zoomUrl);
 						}}
-						className={`w-48 md:w-56 aspect-[3/4] rounded-2xl overflow-hidden bg-muted shadow-lg flex-shrink-0 mx-auto md:mx-0 ${zoomUrl ? "cursor-zoom-in" : ""}`}
+						onPointerMove={handleCoverPointerMove}
+						onPointerLeave={handleCoverPointerLeave}
+						className={`w-48 md:w-56 aspect-[3/4] rounded-2xl overflow-hidden bg-muted shadow-lg flex-shrink-0 mx-auto md:mx-0 ${enableCoverTilt ? "hero-cover-tilt " : ""}${zoomUrl ? "cursor-zoom-in" : ""}`}
 					>
 						{manga.cover_url ? (
 							<BlurredCover
