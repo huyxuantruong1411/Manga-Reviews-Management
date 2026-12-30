@@ -5,6 +5,7 @@ import {
 	Download,
 	Edit2,
 	FilePlus2,
+	ListPlus,
 	Microscope,
 	MoreHorizontal,
 	RefreshCw,
@@ -14,6 +15,7 @@ import {
 	User,
 } from "lucide-react";
 import type React from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -27,6 +29,7 @@ import {
 import { useAppearance } from "@/hooks/useAppearance";
 import { BlurredCover } from "../../components/ui/BlurredCover";
 import { getZoomableCoverUrl } from "../../lib/coverSafety";
+import { SaveFilterToListDialog } from "../manga-lists/SaveFilterToListDialog";
 import {
 	getReadStatusInfo,
 	renderCreatorLinks,
@@ -60,6 +63,7 @@ export const MangaHeroHeader: React.FC = () => {
 	} = useMangaDetailContext();
 	const { effects, resolvedMotion } = useAppearance();
 	const enableCoverTilt = effects && resolvedMotion === "full";
+	const [addToListOpen, setAddToListOpen] = useState(false);
 
 	const handleCoverPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
 		if (!enableCoverTilt) return;
@@ -411,6 +415,10 @@ export const MangaHeroHeader: React.FC = () => {
 									<Edit2 className="size-4" aria-hidden="true" />
 									<span>Sửa metadata</span>
 								</DropdownMenuItem>
+								<DropdownMenuItem onSelect={() => setAddToListOpen(true)}>
+									<ListPlus className="size-4" aria-hidden="true" />
+									<span>Thêm vào list…</span>
+								</DropdownMenuItem>
 								<DropdownMenuItem
 									onSelect={() => {
 										const params = new URLSearchParams({
@@ -452,6 +460,12 @@ export const MangaHeroHeader: React.FC = () => {
 					</DropdownMenu>
 				</div>
 			</div>
+			<SaveFilterToListDialog
+				open={addToListOpen}
+				onOpenChange={setAddToListOpen}
+				singleMangaId={manga._id}
+				singleMangaTitle={manga.title}
+			/>
 		</div>
 	);
 };

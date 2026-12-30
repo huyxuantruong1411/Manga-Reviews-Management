@@ -8,6 +8,7 @@ import {
 	Grid,
 	LayoutGrid,
 	List as ListIcon,
+	ListPlus,
 	Loader2,
 	Plus,
 	RefreshCw,
@@ -43,6 +44,7 @@ import { Button } from "../components/ui/button";
 import { CreatorLiveSearchInput } from "../components/ui/CreatorLiveSearchInput";
 import { CreatorMultiSelect } from "../components/ui/CreatorMultiSelect";
 import { GroupedTagSelector } from "../components/ui/GroupedTagSelector";
+import { SaveFilterToListDialog } from "../features/manga-lists/SaveFilterToListDialog";
 import { useAlert } from "../hooks/useAlert";
 import { useConfirm } from "../hooks/useConfirm";
 import { useMangaBlur } from "../hooks/useMangaBlur";
@@ -110,6 +112,7 @@ export const MangaListPage: React.FC = () => {
 		return (localStorage.getItem("library_view_mode") as any) || "grid";
 	});
 	const [zoomedCoverUrl, setZoomedCoverUrl] = useState<string | null>(null);
+	const [saveToListOpen, setSaveToListOpen] = useState(false);
 	const [focusedCardIndex, setFocusedCardIndex] = useState(0);
 	const gridContainerRef = useRef<HTMLDivElement>(null);
 	const initialStaggerDoneRef = useRef(false);
@@ -2218,6 +2221,17 @@ export const MangaListPage: React.FC = () => {
 							</select>
 						</div>
 
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() => setSaveToListOpen(true)}
+							title="Lưu toàn bộ kết quả khớp bộ lọc hiện tại vào một danh sách"
+						>
+							<ListPlus className="size-4" aria-hidden="true" />
+							<span className="hidden sm:inline">Lưu kết quả lọc vào list</span>
+						</Button>
+
 						<button
 							type="button"
 							onClick={() => navigate("/detector")}
@@ -3902,6 +3916,38 @@ export const MangaListPage: React.FC = () => {
 					</motion.div>
 				)}
 			</AnimatePresence>
+			<SaveFilterToListDialog
+				open={saveToListOpen}
+				onOpenChange={setSaveToListOpen}
+				estimatedTotal={total}
+				libraryQuery={{
+					search: debouncedSearch.trim() || undefined,
+					read_statuses:
+						selectedReadStatuses.length > 0 ? selectedReadStatuses : undefined,
+					exclude_read_statuses:
+						excludeReadStatuses.length > 0 ? excludeReadStatuses : undefined,
+					rating_min: ratingMin !== "" ? Number(ratingMin) : undefined,
+					rating_max: ratingMax !== "" ? Number(ratingMax) : undefined,
+					authors: selectedAuthors.length > 0 ? selectedAuthors : undefined,
+					artists: selectedArtists.length > 0 ? selectedArtists : undefined,
+					year: year.trim() || undefined,
+					tag_mode: tagMode || undefined,
+					tags: selectedTags.length > 0 ? selectedTags : undefined,
+					exclude_tags: excludeTags.length > 0 ? excludeTags : undefined,
+					content_ratings:
+						contentRatings.length > 0 ? contentRatings : undefined,
+					demographics: demographics.length > 0 ? demographics : undefined,
+					statuses: statuses.length > 0 ? statuses : undefined,
+					original_languages:
+						originalLanguages.length > 0 ? originalLanguages : undefined,
+					is_manual:
+						sourceFilter === "manual"
+							? true
+							: sourceFilter === "mangadex"
+								? false
+								: undefined,
+				}}
+			/>
 		</div>
 	);
 };

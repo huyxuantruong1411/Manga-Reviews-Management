@@ -5,6 +5,7 @@ import {
 	DownloadCloud,
 	History,
 	Languages,
+	ListChecks,
 	type LucideIcon,
 	Microscope,
 	Palette,
@@ -56,6 +57,14 @@ export const NAV_GROUPS: NavGroupConfig[] = [
 				goKey: "t",
 				icon: Tag,
 				keywords: ["tags", "the loai", "genre", "categories"],
+			},
+			{
+				id: "lists",
+				to: "/lists",
+				label: "Danh sách",
+				goKey: "i",
+				icon: ListChecks,
+				keywords: ["lists", "danh sach", "collection", "bo suu tap"],
 			},
 		],
 	},
@@ -270,6 +279,18 @@ export function resolveRouteMeta(pathname: string, search = ""): RouteMeta {
 			title: sub ? `Chi tiết Manga · ${sub}` : "Chi tiết Manga",
 			group: "Thư viện",
 			breadcrumbs,
+		};
+	}
+
+	if (clean.startsWith("/lists/")) {
+		return {
+			title: "Chi tiết Danh sách",
+			group: "Thư viện",
+			breadcrumbs: [
+				{ label: "Thư viện", to: "/" },
+				{ label: "Danh sách", to: "/lists" },
+				{ label: "Chi tiết" },
+			],
 		};
 	}
 
