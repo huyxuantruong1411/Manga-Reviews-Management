@@ -145,6 +145,7 @@ export const TierlistsPage: React.FC = () => {
 						>
 							<Link
 								to={`/tierlists/${board._id}`}
+								aria-label={`Mở bảng ${board.title}`}
 								className="grid h-36 grid-cols-4 gap-0.5 bg-muted"
 							>
 								{["c0", "c1", "c2", "c3"].map((slot, idx) => {

@@ -7,6 +7,7 @@ import {
 	FileDown,
 	FileText,
 	ImageIcon,
+	Keyboard,
 	ListPlus,
 	Redo2,
 	RefreshCw,
@@ -62,7 +63,8 @@ import {
 	isGeneralMetaEqual,
 	tierboardDetailToBoardState,
 } from "@/features/tierboard/adapters";
-import type { BoardState } from "@/features/tierboard/model";
+import { type BoardState, moveItems } from "@/features/tierboard/model";
+import { QuickRankDialog } from "@/features/tierboard/QuickRankDialog";
 import { TierBoard } from "@/features/tierboard/TierBoard";
 import { TierboardImportDialog } from "@/features/tierboard/TierboardImportDialog";
 import { TierboardItemModal } from "@/features/tierboard/TierboardItemModal";
@@ -125,6 +127,7 @@ export const TierlistBoardPage: React.FC = () => {
 	const [editingTitle, setEditingTitle] = useState(false);
 	const [titleDraft, setTitleDraft] = useState("");
 	const [importOpen, setImportOpen] = useState(false);
+	const [quickRankOpen, setQuickRankOpen] = useState(false);
 	const [syncOpen, setSyncOpen] = useState(false);
 	const [syncMode, setSyncMode] = useState<"sync" | "edit">("sync");
 	const [customizingItem, setCustomizingItem] = useState<BoardCardItem | null>(
@@ -562,6 +565,17 @@ export const TierlistBoardPage: React.FC = () => {
 						type="button"
 						size="sm"
 						variant="outline"
+						disabled={history.board.poolIds.length === 0}
+						onClick={() => setQuickRankOpen(true)}
+					>
+						<Keyboard className="mr-1 size-4" aria-hidden="true" />
+						Xếp nhanh
+					</Button>
+
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
 						onClick={handleAutoSeed}
 					>
 						<Sparkles className="mr-1 size-4" aria-hidden="true" />
@@ -794,7 +808,23 @@ export const TierlistBoardPage: React.FC = () => {
 					})
 				}
 				hasLastRead
-				shortcutsActive={!importOpen && !syncOpen && !customizingItem}
+				shortcutsActive={
+					!importOpen && !syncOpen && !customizingItem && !quickRankOpen
+				}
+			/>
+
+			<QuickRankDialog
+				open={quickRankOpen}
+				onOpenChange={setQuickRankOpen}
+				rows={history.board.rows}
+				poolIds={history.board.poolIds}
+				itemsById={boardItemsMap}
+				hideRating={Boolean(blurSettings.enabled && blurSettings.hideRating)}
+				onRankItem={(mangaId, rowId) => {
+					const nextBoard = moveItems(boardRef.current, [mangaId], rowId);
+					handleCommitBoard(nextBoard);
+				}}
+				onUndoLastRank={handleUndo}
 			/>
 
 			<TierboardImportDialog
