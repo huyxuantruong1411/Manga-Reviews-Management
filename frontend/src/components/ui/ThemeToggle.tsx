@@ -3,12 +3,14 @@ import type React from "react";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
+	DropdownMenuItem,
 	DropdownMenuLabel,
 	DropdownMenuRadioGroup,
 	DropdownMenuRadioItem,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Kbd } from "@/components/ui/kbd";
 import {
 	type AppearanceMode,
 	type AppearancePalette,
@@ -16,6 +18,7 @@ import {
 	useAppearance,
 } from "@/hooks/useAppearance";
 import { applyWithReveal, getEventOrigin } from "@/lib/applyWithReveal";
+import { openThemePicker } from "@/lib/themePicker";
 import { Button } from "./button";
 
 export const ThemeToggle: React.FC = () => {
@@ -101,6 +104,17 @@ export const ThemeToggle: React.FC = () => {
 						</DropdownMenuRadioItem>
 					))}
 				</DropdownMenuRadioGroup>
+
+				<DropdownMenuSeparator />
+
+				<DropdownMenuItem
+					className="cursor-pointer"
+					onSelect={() => openThemePicker()}
+				>
+					<Palette className="size-4" aria-hidden="true" />
+					<span>Bộ chọn giao diện nhanh</span>
+					<Kbd className="ml-auto">Shift+T</Kbd>
+				</DropdownMenuItem>
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

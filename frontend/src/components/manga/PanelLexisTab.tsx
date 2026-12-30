@@ -37,11 +37,13 @@ import { WordPopover } from "./WordPopover";
 interface PanelLexisTabProps {
 	mangaId: string;
 	mangaTitle?: string;
+	isActive?: boolean;
 }
 
 export const PanelLexisTab: React.FC<PanelLexisTabProps> = ({
 	mangaId,
 	mangaTitle,
+	isActive = true,
 }) => {
 	const { showAlert } = useAlert();
 
@@ -191,6 +193,15 @@ export const PanelLexisTab: React.FC<PanelLexisTabProps> = ({
 						apiErrorMessage(error, "Không tải được dữ liệu panel."),
 					);
 			});
+		return () => {
+			controller.abort();
+			requestRef.current?.abort();
+		};
+	}, [mangaId, performSearch]);
+
+	const isScanning = Boolean(stats?.is_scanning);
+	useEffect(() => {
+		if (!isActive && !isScanning) return;
 		const es = new EventSource(apiUrl(`/api/manga/${mangaId}/scan-progress`));
 		sseRef.current = es;
 		es.onmessage = (event) => {
@@ -201,11 +212,12 @@ export const PanelLexisTab: React.FC<PanelLexisTabProps> = ({
 			}
 		};
 		return () => {
-			controller.abort();
-			requestRef.current?.abort();
 			es.close();
+			if (sseRef.current === es) {
+				sseRef.current = null;
+			}
 		};
-	}, [mangaId, performSearch]);
+	}, [mangaId, isActive, isScanning]);
 
 	useRegisterShortcuts([
 		{
@@ -215,6 +227,7 @@ export const PanelLexisTab: React.FC<PanelLexisTabProps> = ({
 			label: "Tìm trong Panel & Hội thoại",
 			group: "Trang này",
 			priority: 5,
+			enabled: isActive,
 			handler: (event) => {
 				event.preventDefault();
 				searchInputRef.current?.focus();

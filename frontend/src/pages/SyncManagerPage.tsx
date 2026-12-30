@@ -27,8 +27,8 @@ import {
 	X,
 	XCircle,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import React, {
-	startTransition,
 	useCallback,
 	useEffect,
 	useMemo,
@@ -1663,53 +1663,53 @@ export const SyncManagerPage: React.FC = () => {
 			</div>
 
 			{/* Unified Workspace Tabs */}
-			<div
-				role="tablist"
-				aria-label="Sync Manager Workspaces"
-				className="flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-card)] p-1.5 shadow-xs"
-			>
-				{workspaceTabs.map((tab) => {
-					const isActive = activeWorkspaceTab === tab.id;
-					return (
-						<button
-							key={tab.id}
-							type="button"
-							role="tab"
-							aria-selected={isActive}
-							onClick={() =>
-								startTransition(() => setActiveWorkspaceTab(tab.id))
-							}
-							className={`relative inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)] ${
-								isActive
-									? "text-white"
-									: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-							}`}
-						>
-							{isActive && (
-								<AnimatedTabPill
-									layoutId="sync-manager-workspace-tab"
-									className="rounded-xl bg-[var(--brand-orange)] shadow-sm"
-								/>
-							)}
-							<span className="relative z-10 flex items-center gap-1.5">
-								{tab.icon}
-								<span>{tab.label}</span>
-							</span>
-							{tab.badge !== undefined && (
-								<span
-									className={`relative z-10 rounded-full px-1.5 py-0.5 text-[10px] font-mono font-bold tabular-nums ${
-										isActive
-											? "bg-white/20 text-white"
-											: "bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border-primary)]"
-									}`}
-								>
-									{tab.badge}
+			<LayoutGroup id="sync-manager-workspace-tabs">
+				<div
+					role="tablist"
+					aria-label="Sync Manager Workspaces"
+					className="flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-card)] p-1.5 shadow-xs"
+				>
+					{workspaceTabs.map((tab) => {
+						const isActive = activeWorkspaceTab === tab.id;
+						return (
+							<button
+								key={tab.id}
+								type="button"
+								role="tab"
+								aria-selected={isActive}
+								onClick={() => setActiveWorkspaceTab(tab.id)}
+								className={`relative inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)] ${
+									isActive
+										? "text-white"
+										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+								}`}
+							>
+								{isActive && (
+									<AnimatedTabPill
+										layoutId="sync-manager-workspace-tab"
+										className="rounded-xl bg-[var(--brand-orange)] shadow-sm"
+									/>
+								)}
+								<span className="relative z-10 flex items-center gap-1.5">
+									{tab.icon}
+									<span>{tab.label}</span>
 								</span>
-							)}
-						</button>
-					);
-				})}
-			</div>
+								{tab.badge !== undefined && (
+									<span
+										className={`relative z-10 rounded-full px-1.5 py-0.5 text-[10px] font-mono font-bold tabular-nums ${
+											isActive
+												? "bg-white/20 text-white"
+												: "bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border-primary)]"
+										}`}
+									>
+										{tab.badge}
+									</span>
+								)}
+							</button>
+						);
+					})}
+				</div>
+			</LayoutGroup>
 
 			{/* Workspace Tab Panels */}
 			<AnimatedTabPanel tabKey={activeWorkspaceTab}>
@@ -2727,59 +2727,59 @@ export const SyncManagerPage: React.FC = () => {
 				{activeWorkspaceTab === "history" && (
 					<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-5">
 						<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--border-primary)] pb-4">
-							<div
-								role="tablist"
-								aria-label="Sync History Sub-tabs"
-								className="inline-flex items-center gap-1 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-1"
-							>
-								<button
-									type="button"
-									role="tab"
-									aria-selected={activeHistoryTab === "items"}
-									onClick={() =>
-										startTransition(() => setActiveHistoryTab("items"))
-									}
-									className={`relative rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
-										activeHistoryTab === "items"
-											? "text-white"
-											: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-									}`}
+							<LayoutGroup id="sync-history-subtabs">
+								<div
+									role="tablist"
+									aria-label="Sync History Sub-tabs"
+									className="inline-flex items-center gap-1 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-1"
 								>
-									{activeHistoryTab === "items" && (
-										<AnimatedTabPill
-											layoutId="sync-history-subtab"
-											className="rounded-xl bg-[var(--brand-orange)] shadow-sm"
-										/>
-									)}
-									<span className="relative z-10">
-										Item Sync Logs ({logs.length})
-									</span>
-								</button>
-								<button
-									type="button"
-									role="tab"
-									aria-selected={activeHistoryTab === "runs"}
-									onClick={() => {
-										startTransition(() => setActiveHistoryTab("runs"));
-										void fetchSyncRuns();
-									}}
-									className={`relative rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
-										activeHistoryTab === "runs"
-											? "text-white"
-											: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-									}`}
-								>
-									{activeHistoryTab === "runs" && (
-										<AnimatedTabPill
-											layoutId="sync-history-subtab"
-											className="rounded-xl bg-[var(--brand-orange)] shadow-sm"
-										/>
-									)}
-									<span className="relative z-10">
-										Sync Runs History ({syncRuns.length})
-									</span>
-								</button>
-							</div>
+									<button
+										type="button"
+										role="tab"
+										aria-selected={activeHistoryTab === "items"}
+										onClick={() => setActiveHistoryTab("items")}
+										className={`relative rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+											activeHistoryTab === "items"
+												? "text-white"
+												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+										}`}
+									>
+										{activeHistoryTab === "items" && (
+											<AnimatedTabPill
+												layoutId="sync-history-subtab"
+												className="rounded-xl bg-[var(--brand-orange)] shadow-sm"
+											/>
+										)}
+										<span className="relative z-10">
+											Item Sync Logs ({logs.length})
+										</span>
+									</button>
+									<button
+										type="button"
+										role="tab"
+										aria-selected={activeHistoryTab === "runs"}
+										onClick={() => {
+											setActiveHistoryTab("runs");
+											void fetchSyncRuns();
+										}}
+										className={`relative rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+											activeHistoryTab === "runs"
+												? "text-white"
+												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+										}`}
+									>
+										{activeHistoryTab === "runs" && (
+											<AnimatedTabPill
+												layoutId="sync-history-subtab"
+												className="rounded-xl bg-[var(--brand-orange)] shadow-sm"
+											/>
+										)}
+										<span className="relative z-10">
+											Sync Runs History ({syncRuns.length})
+										</span>
+									</button>
+								</div>
+							</LayoutGroup>
 
 							<button
 								type="button"

@@ -12,6 +12,7 @@ import {
 	Table2,
 	Users,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -28,6 +29,10 @@ import { QualityView } from "@/components/insights/views/QualityView";
 import { SynergyView } from "@/components/insights/views/SynergyView";
 import { TasteView } from "@/components/insights/views/TasteView";
 import { ChartPanelSkeleton } from "@/components/loading/PageSkeletons";
+import {
+	AnimatedTabPanel,
+	AnimatedTabPill,
+} from "@/components/motion/MotionPrimitives";
 import { DataState } from "@/components/patterns/DataState";
 import { PageShell } from "@/components/patterns/PageShell";
 import { Badge } from "@/components/ui/badge";
@@ -428,37 +433,49 @@ const InsightsStudioInner: React.FC = () => {
 			/>
 
 			{/* Sub-navigation across Insight views */}
-			<nav
-				aria-label="Mục Phân Tích Chuyên Sâu"
-				className="flex gap-1.5 overflow-x-auto border-b border-border pb-2"
-			>
-				{VIEW_TABS.map((tab) => {
-					const Icon = tab.icon;
-					const active = state.view === tab.id;
-					return (
-						<Button
-							key={tab.id}
-							type="button"
-							size="sm"
-							variant={active ? "default" : "ghost"}
-							onClick={() => setView(tab.id)}
-							aria-current={active ? "page" : undefined}
-							className="shrink-0 text-xs"
-						>
-							<Icon className="size-3.5" />
-							<span>{tab.label}</span>
-							{tab.id === "actions" && actionBadgeCount > 0 && (
-								<Badge
-									variant={active ? "secondary" : "outline"}
-									className="ml-0.5 px-1.5 text-2xs tabular-nums"
-								>
-									{actionBadgeCount}
-								</Badge>
-							)}
-						</Button>
-					);
-				})}
-			</nav>
+			<LayoutGroup id="insights-view-tabs">
+				<nav
+					aria-label="Mục Phân Tích Chuyên Sâu"
+					className="flex gap-1.5 overflow-x-auto border-b border-border pb-2"
+				>
+					{VIEW_TABS.map((tab) => {
+						const Icon = tab.icon;
+						const active = state.view === tab.id;
+						return (
+							<Button
+								key={tab.id}
+								type="button"
+								size="sm"
+								variant="ghost"
+								onClick={() => setView(tab.id)}
+								aria-current={active ? "page" : undefined}
+								className={
+									active
+										? "relative shrink-0 text-xs text-primary-foreground hover:bg-transparent hover:text-primary-foreground"
+										: "relative shrink-0 text-xs text-muted-foreground hover:text-foreground"
+								}
+							>
+								{active && (
+									<AnimatedTabPill
+										layoutId="insights-view-tab-pill"
+										className="rounded-md bg-primary shadow-xs"
+									/>
+								)}
+								<Icon className="relative z-10 size-3.5" />
+								<span className="relative z-10">{tab.label}</span>
+								{tab.id === "actions" && actionBadgeCount > 0 && (
+									<Badge
+										variant={active ? "secondary" : "outline"}
+										className="relative z-10 ml-0.5 px-1.5 text-2xs tabular-nums"
+									>
+										{actionBadgeCount}
+									</Badge>
+								)}
+							</Button>
+						);
+					})}
+				</nav>
+			</LayoutGroup>
 
 			{/* Shared global & population cohort filters (hidden on Explorer & Actions) */}
 			{state.view !== "explorer" && state.view !== "actions" && (
@@ -520,7 +537,7 @@ const InsightsStudioInner: React.FC = () => {
 					error={null}
 				>
 					{manifest && (
-						<>
+						<AnimatedTabPanel tabKey={state.view}>
 							{state.view === "overview" && (
 								<OverviewView
 									loading={
@@ -665,7 +682,7 @@ const InsightsStudioInner: React.FC = () => {
 									/>
 								</Suspense>
 							)}
-						</>
+						</AnimatedTabPanel>
 					)}
 				</DataState>
 			)}

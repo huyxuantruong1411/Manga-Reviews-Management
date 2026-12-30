@@ -765,6 +765,40 @@ svg.recharts-surface:focus {
 	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Smooth GPU-only tab panel enter (never dips to opacity 0 blank flash) */
+@keyframes ux-tab-enter {
+	from {
+		opacity: 0.45;
+		transform: translate3d(0, 4px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+@keyframes ux-tab-enter-subtle {
+	from {
+		opacity: 0.72;
+		transform: translate3d(0, 2px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+:root:not([data-motion="off"]):not([data-motion="subtle"])
+	[data-slot="tabs-content"][data-state="active"]:not(
+		[data-no-tab-anim="true"]
+	) {
+	animation: ux-tab-enter 180ms var(--ease-out) both;
+}
+:root[data-motion="subtle"]
+	[data-slot="tabs-content"][data-state="active"]:not(
+		[data-no-tab-anim="true"]
+	) {
+	animation: ux-tab-enter-subtle 130ms var(--ease-out) both;
+}
+
 /* Data-motion-aware reduced motion (preserving spinners at every level) */
 @media (prefers-reduced-motion: reduce) {
 	:root:not([data-motion="full"]) *,

@@ -1,4 +1,5 @@
 import { BarChart3, PieChart as PieIcon } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { memo, startTransition, useMemo, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
@@ -71,44 +72,46 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 							)}
 						</div>
 
-						<div className="flex items-center p-0.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs gap-0.5">
-							<button
-								type="button"
-								onClick={() => startTransition(() => setViewMode("donut"))}
-								className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
-									viewMode === "donut"
-										? "text-[var(--brand-orange)] font-bold"
-										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-								}`}
-								title="Biểu đồ tròn"
-							>
-								{viewMode === "donut" && (
-									<AnimatedTabPill
-										layoutId={`meta-view-mode-${title}`}
-										className="rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)]"
-									/>
-								)}
-								<PieIcon size={13} className="relative z-10" />
-							</button>
-							<button
-								type="button"
-								onClick={() => startTransition(() => setViewMode("bars"))}
-								className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
-									viewMode === "bars"
-										? "text-[var(--brand-orange)] font-bold"
-										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-								}`}
-								title="Biểu đồ cột ngang"
-							>
-								{viewMode === "bars" && (
-									<AnimatedTabPill
-										layoutId={`meta-view-mode-${title}`}
-										className="rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)]"
-									/>
-								)}
-								<BarChart3 size={13} className="relative z-10" />
-							</button>
-						</div>
+						<LayoutGroup id={`meta-view-tabs-${title}`}>
+							<div className="flex items-center p-0.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs gap-0.5">
+								<button
+									type="button"
+									onClick={() => startTransition(() => setViewMode("donut"))}
+									className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
+										viewMode === "donut"
+											? "text-[var(--brand-orange)] font-bold"
+											: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+									}`}
+									title="Biểu đồ tròn"
+								>
+									{viewMode === "donut" && (
+										<AnimatedTabPill
+											layoutId={`meta-view-mode-${title}`}
+											className="rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)]"
+										/>
+									)}
+									<PieIcon size={13} className="relative z-10" />
+								</button>
+								<button
+									type="button"
+									onClick={() => startTransition(() => setViewMode("bars"))}
+									className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
+										viewMode === "bars"
+											? "text-[var(--brand-orange)] font-bold"
+											: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+									}`}
+									title="Biểu đồ cột ngang"
+								>
+									{viewMode === "bars" && (
+										<AnimatedTabPill
+											layoutId={`meta-view-mode-${title}`}
+											className="rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)]"
+										/>
+									)}
+									<BarChart3 size={13} className="relative z-10" />
+								</button>
+							</div>
+						</LayoutGroup>
 					</div>
 
 					{/* Chart Area */}

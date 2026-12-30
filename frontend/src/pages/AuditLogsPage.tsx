@@ -25,6 +25,7 @@ import {
 	X,
 	Zap,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -505,93 +506,97 @@ export const AuditLogsPage: React.FC = () => {
 			</div>
 
 			{/* Sub-tabs Navigation Switcher */}
-			<div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-primary)] pb-3">
-				<button
-					type="button"
-					onClick={() => handleTabChange("audit")}
-					className={`relative flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 ${
-						activeTab === "audit"
-							? "text-white"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-					}`}
-				>
-					{activeTab === "audit" && (
-						<AnimatedTabPill
-							layoutId="audit-logs-subtab-pill"
-							className="bg-[var(--brand-orange)] shadow-sm"
-						/>
-					)}
-					<ShieldCheck className="w-4 h-4 relative z-10" />
-					<span className="relative z-10">Audit Logs (Nghiệp Vụ)</span>
-					{total > 0 && (
+			<LayoutGroup id="audit-logs-subtabs">
+				<div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-primary)] pb-3">
+					<button
+						type="button"
+						onClick={() => handleTabChange("audit")}
+						className={`relative flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 ${
+							activeTab === "audit"
+								? "text-white"
+								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
+						}`}
+					>
+						{activeTab === "audit" && (
+							<AnimatedTabPill
+								layoutId="audit-logs-subtab-pill"
+								className="bg-[var(--brand-orange)] shadow-sm"
+							/>
+						)}
+						<ShieldCheck className="w-4 h-4 relative z-10" />
+						<span className="relative z-10">Audit Logs (Nghiệp Vụ)</span>
+						{total > 0 && (
+							<span
+								className={`relative z-10 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+									activeTab === "audit"
+										? "bg-white/20 text-white"
+										: "bg-gray-200 dark:bg-zinc-700 text-[var(--text-secondary)]"
+								}`}
+							>
+								{total.toLocaleString()}
+							</span>
+						)}
+					</button>
+
+					<button
+						type="button"
+						onClick={() => handleTabChange("system")}
+						className={`relative flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 ${
+							activeTab === "system"
+								? "text-white"
+								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
+						}`}
+					>
+						{activeTab === "system" && (
+							<AnimatedTabPill
+								layoutId="audit-logs-subtab-pill"
+								className="bg-[var(--brand-orange)] shadow-sm"
+							/>
+						)}
+						<Terminal className="w-4 h-4 relative z-10" />
+						<span className="relative z-10">
+							Application Logs (ECS Bản Địa)
+						</span>
 						<span
 							className={`relative z-10 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-								activeTab === "audit"
+								activeTab === "system"
 									? "bg-white/20 text-white"
-									: "bg-gray-200 dark:bg-zinc-700 text-[var(--text-secondary)]"
+									: "bg-amber-500/20 text-amber-500"
 							}`}
 						>
-							{total.toLocaleString()}
+							NDJSON/ES
 						</span>
-					)}
-				</button>
+					</button>
 
-				<button
-					type="button"
-					onClick={() => handleTabChange("system")}
-					className={`relative flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 ${
-						activeTab === "system"
-							? "text-white"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-					}`}
-				>
-					{activeTab === "system" && (
-						<AnimatedTabPill
-							layoutId="audit-logs-subtab-pill"
-							className="bg-[var(--brand-orange)] shadow-sm"
-						/>
-					)}
-					<Terminal className="w-4 h-4 relative z-10" />
-					<span className="relative z-10">Application Logs (ECS Bản Địa)</span>
-					<span
-						className={`relative z-10 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-							activeTab === "system"
-								? "bg-white/20 text-white"
-								: "bg-amber-500/20 text-amber-500"
-						}`}
-					>
-						NDJSON/ES
-					</span>
-				</button>
-
-				<button
-					type="button"
-					onClick={() => handleTabChange("kibana")}
-					className={`relative flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 ${
-						activeTab === "kibana"
-							? "text-white"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
-					}`}
-				>
-					{activeTab === "kibana" && (
-						<AnimatedTabPill
-							layoutId="audit-logs-subtab-pill"
-							className="bg-[var(--brand-orange)] shadow-sm"
-						/>
-					)}
-					<Layers className="w-4 h-4 relative z-10" />
-					<span className="relative z-10">Kibana Observability</span>
-					<span
-						className={`relative z-10 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+					<button
+						type="button"
+						onClick={() => handleTabChange("kibana")}
+						className={`relative flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 ${
 							activeTab === "kibana"
-								? "bg-white/20 text-white"
-								: "bg-indigo-500/20 text-indigo-400"
+								? "text-white"
+								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-100 dark:hover:bg-zinc-800"
 						}`}
 					>
-						ELK
-					</span>
-				</button>
-			</div>
+						{activeTab === "kibana" && (
+							<AnimatedTabPill
+								layoutId="audit-logs-subtab-pill"
+								className="bg-[var(--brand-orange)] shadow-sm"
+							/>
+						)}
+						<Layers className="w-4 h-4 relative z-10" />
+						<span className="relative z-10">Kibana Observability</span>
+						<span
+							className={`relative z-10 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+								activeTab === "kibana"
+									? "bg-white/20 text-white"
+									: "bg-indigo-500/20 text-indigo-400"
+							}`}
+						>
+							ELK
+						</span>
+					</button>
+				</div>
+			</LayoutGroup>
 
 			<AnimatedTabPanel tabKey={activeTab}>
 				{activeTab === "audit" && (

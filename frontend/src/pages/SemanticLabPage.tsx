@@ -203,9 +203,7 @@ const SemanticLabShell: React.FC = () => {
 				}
 			}
 		}
-		startTransition(() => {
-			setSearchParams(next, { replace: true });
-		});
+		setSearchParams(next, { replace: true });
 	};
 
 	const handleMangaScopeChange = (
@@ -497,10 +495,7 @@ const SemanticLabShell: React.FC = () => {
 						</div>
 					</div>
 
-					<TabsContent
-						value="curation"
-						className="space-y-6 data-[state=active]:animate-none"
-					>
+					<TabsContent value="curation" className="space-y-6">
 						<CurationTab
 							initialMangaId={urlMangaId}
 							initialMangaTitle={urlMangaTitle}
@@ -538,10 +533,7 @@ const SemanticLabShell: React.FC = () => {
 						</Card>
 					</TabsContent>
 
-					<TabsContent
-						value="select"
-						className="data-[state=active]:animate-none"
-					>
+					<TabsContent value="select">
 						<SelectTab
 							initialSetId={searchParams.get("set")}
 							fromSource={searchParams.get("from")}
@@ -558,10 +550,7 @@ const SemanticLabShell: React.FC = () => {
 						/>
 					</TabsContent>
 
-					<TabsContent
-						value="extract"
-						className="data-[state=active]:animate-none"
-					>
+					<TabsContent value="extract">
 						<Suspense fallback={<Skeleton className="h-64 w-full" />}>
 							<ExtractTab
 								capabilities={data}
@@ -580,10 +569,7 @@ const SemanticLabShell: React.FC = () => {
 						</Suspense>
 					</TabsContent>
 
-					<TabsContent
-						value="runs"
-						className="data-[state=active]:animate-none"
-					>
+					<TabsContent value="runs">
 						<Suspense fallback={<Skeleton className="h-64 w-full" />}>
 							<RunsTab
 								selectedJobId={searchParams.get("job")}
@@ -610,10 +596,7 @@ const SemanticLabShell: React.FC = () => {
 						</Suspense>
 					</TabsContent>
 
-					<TabsContent
-						value="library"
-						className="data-[state=active]:animate-none"
-					>
+					<TabsContent value="library">
 						<Suspense fallback={<Skeleton className="h-64 w-full" />}>
 							<LibraryTab
 								selectedPageUid={searchParams.get("page")}
@@ -625,10 +608,7 @@ const SemanticLabShell: React.FC = () => {
 						</Suspense>
 					</TabsContent>
 
-					<TabsContent
-						value="review"
-						className="space-y-4 data-[state=active]:animate-none"
-					>
+					<TabsContent value="review" className="space-y-4">
 						<Suspense fallback={<Skeleton className="h-64 w-full" />}>
 							<ReviewTab
 								subTab={searchParams.get("sub")}
@@ -639,19 +619,13 @@ const SemanticLabShell: React.FC = () => {
 						</Suspense>
 					</TabsContent>
 
-					<TabsContent
-						value="exports"
-						className="data-[state=active]:animate-none"
-					>
+					<TabsContent value="exports">
 						<Suspense fallback={<Skeleton className="h-64 w-full" />}>
 							<ExportsTab />
 						</Suspense>
 					</TabsContent>
 
-					<TabsContent
-						value="settings"
-						className="data-[state=active]:animate-none"
-					>
+					<TabsContent value="settings">
 						<Suspense fallback={<Skeleton className="h-64 w-full" />}>
 							<SettingsTab
 								subTab={searchParams.get("sub")}
