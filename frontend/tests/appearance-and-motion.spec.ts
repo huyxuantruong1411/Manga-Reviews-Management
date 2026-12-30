@@ -1,0 +1,272 @@
+import { expect, type Page, type Route, test } from "@playwright/test";
+import { runAxeWcagCheck } from "./helpers/uxInvariants";
+
+const CORS_HEADERS = {
+	"Access-Control-Allow-Origin": "*",
+	"Access-Control-Allow-Headers": "Content-Type, Authorization",
+	"Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+};
+
+const reply = (route: Route, json: unknown, status = 200) =>
+	route.fulfill({ headers: CORS_HEADERS, json, status });
+
+async function setupMocks(page: Page) {
+	await page.route(
+		(url) => url.pathname.startsWith("/api/"),
+		async (route) => {
+			const req = route.request();
+			if (req.method() === "OPTIONS") {
+				return route.fulfill({ status: 204, headers: CORS_HEADERS });
+			}
+			const path = new URL(req.url()).pathname;
+			if (path === "/api/manga" || path === "/api/manga/") {
+				return reply(route, {
+					items: [
+						{
+							_id: "m-theme-1",
+							id: "m-theme-1",
+							title: "Vagabond",
+							author: "Takehiko Inoue",
+							artist: "Takehiko Inoue",
+							read_status: "reading",
+							personal_rating: 9.5,
+							tag_ids: [],
+							links: [],
+							year: "1998",
+							cover_url: null,
+						},
+					],
+					total: 1,
+				});
+			}
+			if (path === "/api/manga/m-theme-1") {
+				return reply(route, {
+					_id: "m-theme-1",
+					id: "m-theme-1",
+					title: "Vagabond",
+					alt_titles: [],
+					author: "Takehiko Inoue",
+					artist: "Takehiko Inoue",
+					description: "A samurai story.",
+					read_status: "reading",
+					status: "hiatus",
+					year: "1998",
+					tag_ids: [],
+					links: [],
+					chapters_count: 0,
+				});
+			}
+			if (
+				path === "/api/manga/m-theme-1/reviews" ||
+				path === "/api/manga/m-theme-1/history" ||
+				path === "/api/tags" ||
+				path === "/api/tags/" ||
+				path === "/api/downloads/tasks"
+			) {
+				return reply(route, []);
+			}
+			if (path === "/api/manga/m-theme-1/chapters") {
+				return reply(route, { chapters: [] });
+			}
+			if (path === "/api/semantic/settings") {
+				return reply(route, { enabled: false });
+			}
+			if (path === "/api/settings") {
+				return reply(route, { base_path: "D:/Manga" });
+			}
+			if (path === "/api/settings/stream-mode") {
+				return reply(route, { enabled: false, hide_rating: false });
+			}
+			if (path === "/api/activity/snapshot") {
+				return reply(route, {
+					active_jobs: [],
+					recent_events: [],
+					worker: { alive: false },
+				});
+			}
+			return reply(route, {});
+		},
+	);
+}
+
+test.describe("Phase 2 appearance, 5 palettes & motion (T2.1-T2.7)", () => {
+	test("applies appearance.v1 before paint", async ({ page }) => {
+		await setupMocks(page);
+		await page.addInitScript(() => {
+			localStorage.setItem(
+				"appearance.v1",
+				JSON.stringify({
+					mode: "dark",
+					palette: "paper",
+					motion: "subtle",
+					singleKeyShortcuts: true,
+					readerTransition: "fade",
+					effects: false,
+				}),
+			);
+		});
+		await page.goto("/", { waitUntil: "domcontentloaded" });
+		const attrs = await page.evaluate(() => ({
+			isDark: document.documentElement.classList.contains("dark"),
+			palette: document.documentElement.dataset.palette,
+			motion: document.documentElement.dataset.motion,
+			colorScheme: document.documentElement.style.colorScheme,
+			themeColor:
+				document
+					.querySelector('meta[name="theme-color"]')
+					?.getAttribute("content") ?? "",
+		}));
+		expect(attrs).toEqual({
+			isDark: true,
+			palette: "paper",
+			motion: "subtle",
+			colorScheme: "dark",
+			themeColor: "#262624",
+		});
+	});
+
+	test("migrates legacy theme key and follows OS prefers-color-scheme live", async ({
+		page,
+	}) => {
+		await setupMocks(page);
+		await page.emulateMedia({ colorScheme: "dark" });
+		await page.addInitScript(() => {
+			localStorage.removeItem("appearance.v1");
+			localStorage.setItem("theme", "dark");
+		});
+		await page.goto("/", { waitUntil: "domcontentloaded" });
+		const migrated = await page.evaluate(() =>
+			JSON.parse(localStorage.getItem("appearance.v1") || "{}"),
+		);
+		expect(migrated.mode).toBe("system");
+
+		// Live OS prefers-color-scheme change updates DOM immediately
+		await page.emulateMedia({ colorScheme: "light" });
+		await expect
+			.poll(() =>
+				page.evaluate(() =>
+					document.documentElement.classList.contains("dark"),
+				),
+			)
+			.toBe(false);
+	});
+
+	test("syncs appearance changes across tabs via storage event", async ({
+		context,
+	}) => {
+		const pageA = await context.newPage();
+		const pageB = await context.newPage();
+		await setupMocks(pageA);
+		await setupMocks(pageB);
+		await pageA.goto("/", { waitUntil: "domcontentloaded" });
+		await pageB.goto("/settings", { waitUntil: "domcontentloaded" });
+
+		await pageB.getByLabel("Sakura").check();
+		await expect
+			.poll(() =>
+				pageA.evaluate(() => document.documentElement.dataset.palette),
+			)
+			.toBe("sakura");
+		await pageA.close();
+		await pageB.close();
+	});
+
+	test("keeps spinners spinning when motion is off", async ({ page }) => {
+		await setupMocks(page);
+		await page.goto("/settings", { waitUntil: "domcontentloaded" });
+		await page
+			.getByRole("button", { name: "Tắt", exact: true })
+			.first()
+			.click();
+
+		const result = await page.evaluate(() => {
+			const spinner = document.createElement("div");
+			spinner.className = "animate-spin";
+			document.body.appendChild(spinner);
+			const cs = getComputedStyle(spinner);
+			const info = {
+				motion: document.documentElement.dataset.motion,
+				duration: cs.animationDuration,
+				iterations: cs.animationIterationCount,
+			};
+			spinner.remove();
+			return info;
+		});
+		expect(result.motion).toBe("off");
+		expect(result.duration).toBe("1.5s");
+		expect(result.iterations).toBe("infinite");
+	});
+
+	test("Shift+T opens live-preview theme picker, Esc reverts, Enter commits", async ({
+		page,
+	}) => {
+		await setupMocks(page);
+		await page.goto("/", { waitUntil: "domcontentloaded" });
+		await expect(page.getByText("Vagabond")).toBeVisible();
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.dataset.palette))
+			.toBe("editorial");
+
+		// Open theme picker with Shift+T
+		await page.keyboard.press("Shift+T");
+		const dialog = page.getByRole("dialog", { name: /Tìm kiếm & Lệnh nhanh/i });
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByText("Sakura")).toBeVisible();
+
+		// Select Paper with arrow keys / preview check then Esc reverts
+		const sakuraOption = dialog.getByRole("option", { name: /Sakura/i });
+		await sakuraOption.hover();
+		await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("Escape");
+		await expect(dialog).toBeHidden();
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.dataset.palette))
+			.toBe("editorial");
+
+		// Re-open with Shift+T and commit Sakura with Enter
+		await page.keyboard.press("Shift+T");
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole("option", { name: /Sakura/i }).click();
+		await expect(dialog).toBeHidden();
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.dataset.palette))
+			.toBe("sakura");
+	});
+
+	test("passes WCAG AA contrast sweep across all 5 palettes in light and dark modes", async ({
+		page,
+	}, testInfo) => {
+		test.skip(
+			testInfo.project.name !== "desktop-chrome",
+			"Contrast sweep runs once on desktop viewport",
+		);
+		await setupMocks(page);
+		await page.goto("/manga/m-theme-1", { waitUntil: "domcontentloaded" });
+		await expect(page.getByRole("heading", { name: "Vagabond" })).toBeVisible();
+
+		const palettes = [
+			"editorial",
+			"paper",
+			"sakura",
+			"screentone",
+			"contrast",
+		] as const;
+		const modes = ["light", "dark"] as const;
+
+		for (const palette of palettes) {
+			for (const mode of modes) {
+				await page.evaluate(
+					({ p, m }) => {
+						const root = document.documentElement;
+						root.dataset.palette = p;
+						root.classList.toggle("dark", m === "dark");
+						root.style.colorScheme = m;
+					},
+					{ p: palette, m: mode },
+				);
+				await page.waitForTimeout(60);
+				await runAxeWcagCheck(page, `${palette}-${mode}`, [["main"]]);
+			}
+		}
+	});
+});

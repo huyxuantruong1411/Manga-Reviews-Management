@@ -324,7 +324,7 @@ export const MangaHeroHeader: React.FC = () => {
 						<button
 							type="button"
 							onClick={() => setIsMetadataComparisonOpen(true)}
-							className="flex items-center space-x-1.5 px-3 py-2 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 hover:bg-emerald-500/15 rounded-xl font-bold text-xs transition whitespace-nowrap shadow-sm cursor-pointer"
+							className="flex items-center space-x-1.5 px-3 py-2 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 bg-emerald-500/5 hover:bg-emerald-500/15 rounded-xl font-bold text-xs transition whitespace-nowrap shadow-sm cursor-pointer"
 							title="So sánh và làm giàu metadata từ nguồn dữ liệu (MangaDex, MangaFire hoặc Comix)"
 						>
 							<Sparkles size={13} className="shrink-0" />
@@ -354,7 +354,7 @@ export const MangaHeroHeader: React.FC = () => {
 							type="button"
 							onClick={handlePushToPool}
 							disabled={pushingToPool}
-							className="flex items-center space-x-1.5 px-3 py-2 border border-orange-500/30 text-orange-600 dark:text-orange-400 bg-orange-500/5 hover:bg-orange-500/15 rounded-xl font-bold text-xs transition disabled:opacity-50 whitespace-nowrap shadow-sm cursor-pointer"
+							className="flex items-center space-x-1.5 px-3 py-2 border border-orange-500/30 text-orange-800 dark:text-orange-300 bg-orange-500/5 hover:bg-orange-500/15 rounded-xl font-bold text-xs transition disabled:opacity-50 whitespace-nowrap shadow-sm cursor-pointer"
 							title="Đóng gói và đẩy bộ truyện này vào Storage Pool (Data Lake)"
 						>
 							<Database size={13} className="shrink-0" />
@@ -369,7 +369,7 @@ export const MangaHeroHeader: React.FC = () => {
 							type="button"
 							onClick={handleEnrichTrackers}
 							disabled={enrichingTrackers}
-							className="flex items-center space-x-1.5 px-3 py-2 border border-purple-500/30 text-purple-600 dark:text-purple-400 bg-purple-500/5 hover:bg-purple-500/15 rounded-xl font-bold text-xs transition disabled:opacity-50 whitespace-nowrap shadow-sm cursor-pointer"
+							className="flex items-center space-x-1.5 px-3 py-2 border border-purple-500/30 text-purple-800 dark:text-purple-300 bg-purple-500/5 hover:bg-purple-500/15 rounded-xl font-bold text-xs transition disabled:opacity-50 whitespace-nowrap shadow-sm cursor-pointer"
 							title="Enrich metadata (dates, scores, status) from AniList & MyAnimeList"
 						>
 							<Sparkles
@@ -384,7 +384,7 @@ export const MangaHeroHeader: React.FC = () => {
 						<button
 							type="button"
 							onClick={handleDeleteManga}
-							className="flex items-center space-x-1.5 px-3 py-2 border border-red-500/30 text-red-600 dark:text-red-400 bg-red-500/5 hover:bg-red-500/15 rounded-xl font-bold text-xs transition whitespace-nowrap shadow-sm cursor-pointer"
+							className="flex items-center space-x-1.5 px-3 py-2 border border-red-500/30 text-red-700 dark:text-red-300 bg-red-500/5 hover:bg-red-500/15 rounded-xl font-bold text-xs transition whitespace-nowrap shadow-sm cursor-pointer"
 							title="Xóa manga khỏi thư viện"
 						>
 							<Trash2 size={13} className="shrink-0" />

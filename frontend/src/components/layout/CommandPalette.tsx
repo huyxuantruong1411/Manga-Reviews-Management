@@ -1,8 +1,11 @@
 import {
+	ArrowLeft,
 	BookOpen,
 	Clock,
 	Compass,
+	Monitor,
 	Moon,
+	Palette,
 	PanelLeft,
 	Settings,
 	SlidersHorizontal,
@@ -33,10 +36,16 @@ import { Kbd } from "@/components/ui/kbd";
 import { DEV_NAV_ITEM, getVisibleNavGroups } from "@/config/navigation";
 import { useActivityTracker } from "@/hooks/useActivityTracker";
 import {
+	type AppearanceMode,
+	type AppearancePalette,
+	PALETTE_OPTIONS,
+	useAppearance,
+} from "@/hooks/useAppearance";
+import {
 	useOptionalShortcuts,
 	useRegisterShortcuts,
 } from "@/hooks/useShortcuts";
-import { useTheme } from "@/hooks/useTheme";
+import { applyWithReveal, getEventOrigin } from "@/lib/applyWithReveal";
 import {
 	getPaletteContextCommands,
 	subscribePaletteContextCommands,
@@ -60,6 +69,18 @@ export interface CommandPaletteProps {
 	onToggleSidebar: () => void;
 }
 
+const THEME_MODE_OPTIONS: ReadonlyArray<{
+	id: AppearanceMode;
+	label: string;
+	icon: React.FC<{ className?: string }>;
+}> = [
+	{ id: "system", label: "Theo hệ thống", icon: Monitor },
+	{ id: "light", label: "Sáng", icon: Sun },
+	{ id: "dark", label: "Tối", icon: Moon },
+];
+
+type PalettePage = "root" | "theme";
+
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
 	open,
 	onOpenChange,
@@ -68,14 +89,26 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 	onToggleSidebar,
 }) => {
 	const navigate = useNavigate();
-	const { theme, toggleTheme } = useTheme();
+	const {
+		mode,
+		palette,
+		resolvedMode,
+		resolvedMotion,
+		updateAppearance,
+		previewAppearance,
+		clearPreview,
+		toggleTheme,
+	} = useAppearance();
 	const { setDrawerOpen } = useActivityTracker();
 	const shortcutCtx = useOptionalShortcuts();
+	const [page, setPage] = useState<PalettePage>("root");
 	const [query, setQuery] = useState("");
+	const [highlightedValue, setHighlightedValue] = useState("");
 	const [mangaHits, setMangaHits] = useState<QuickMangaHit[]>([]);
 	const [recentItems, setRecentItems] = useState<RecentMangaItem[]>([]);
 	const [searching, setSearching] = useState(false);
 	const modEnterRef = useRef(false);
+	const committedThemeRef = useRef(false);
 
 	const contextCommands = useSyncExternalStore(
 		subscribePaletteContextCommands,
@@ -88,7 +121,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 		[semanticEnabled],
 	);
 
-	const isCommandOnlyMode = query.trimStart().startsWith(">");
+	const isCommandOnlyMode =
+		page === "root" && query.trimStart().startsWith(">");
 	const effectiveQuery = isCommandOnlyMode
 		? query.trimStart().slice(1).trim()
 		: query.trim();
@@ -97,11 +131,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 	useEffect(() => {
 		const opener = shortcutCtx?.setCommandPaletteOpener;
 		if (!opener) return;
-		opener(() => onOpenChange(true));
+		opener(() => {
+			setPage("root");
+			onOpenChange(true);
+		});
 		return () => opener(null);
 	}, [onOpenChange, shortcutCtx?.setCommandPaletteOpener]);
 
-	// Keyboard shortcut Ctrl+K / Cmd+K via unified shortcut registry
+	// Keyboard shortcuts: Ctrl+K and Shift+T (theme picker)
 	useRegisterShortcuts([
 		{
 			id: "global.command-palette",
@@ -120,25 +157,72 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 					if (otherModal) return;
 				}
 				e.preventDefault();
+				if (!open) setPage("root");
 				onOpenChange(!open);
+			},
+		},
+		{
+			id: "global.theme-picker",
+			scope: "global",
+			keys: "shift+t",
+			label: "Mở bộ chọn giao diện & bộ màu",
+			group: "Giao diện",
+			handler: (e) => {
+				e.preventDefault();
+				committedThemeRef.current = false;
+				setQuery("");
+				setPage("theme");
+				onOpenChange(true);
 			},
 		},
 	]);
 
-	// Refresh recent manga on open; reset query on close
+	// Refresh recent manga on open; reset & revert any uncommitted preview on close
 	useEffect(() => {
 		if (open) {
 			setRecentItems(readRecentManga());
+			committedThemeRef.current = false;
 		} else {
+			if (!committedThemeRef.current) {
+				clearPreview();
+			}
 			setQuery("");
+			setPage("root");
+			setHighlightedValue("");
 			setMangaHits([]);
 			modEnterRef.current = false;
 		}
-	}, [open]);
+	}, [open, clearPreview]);
 
-	// Debounced manga quick search when typing >= 2 characters (skipped in `>` command mode)
+	// Live preview appearance when highlighting options in the theme picker page
+	const handleHighlightedValueChange = (val: string) => {
+		setHighlightedValue(val);
+		if (!open || page !== "theme") return;
+		if (val.startsWith("theme-palette-")) {
+			const nextPalette = val.replace(
+				"theme-palette-",
+				"",
+			) as AppearancePalette;
+			previewAppearance({ palette: nextPalette });
+		} else if (val.startsWith("theme-mode-")) {
+			const nextMode = val.replace("theme-mode-", "") as AppearanceMode;
+			previewAppearance({ mode: nextMode });
+		}
+	};
+
+	const commitThemeSelection = (patch: {
+		mode?: AppearanceMode;
+		palette?: AppearancePalette;
+	}) => {
+		committedThemeRef.current = true;
+		const { x, y } = getEventOrigin();
+		onOpenChange(false);
+		void applyWithReveal(() => updateAppearance(patch), x, y, resolvedMotion);
+	};
+
+	// Debounced manga quick search when typing >= 2 characters (skipped in `>` command mode & theme page)
 	useEffect(() => {
-		if (!open || isCommandOnlyMode) {
+		if (!open || page !== "root" || isCommandOnlyMode) {
 			setMangaHits([]);
 			setSearching(false);
 			return;
@@ -177,7 +261,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 			window.clearTimeout(timer);
 			controller.abort();
 		};
-	}, [open, effectiveQuery, isCommandOnlyMode]);
+	}, [open, page, effectiveQuery, isCommandOnlyMode]);
 
 	const runAndClose = (action: () => void, newTabUrl?: string) => {
 		const openInNewTab = modEnterRef.current;
@@ -220,15 +304,30 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 	}, [navGroups, effectiveQuery]);
 
 	const quickActions = useMemo(() => {
-		const themeLabel = `Chuyển sang giao diện ${theme === "dark" ? "Sáng" : "Tối"}`;
+		const themeLabel = `Chuyển sang giao diện ${resolvedMode === "dark" ? "Sáng" : "Tối"}`;
 		const all = [
+			{
+				id: "theme-picker",
+				label: "Đổi giao diện & bộ màu…",
+				keywords: ["palette", "theme", "mau", "bo mau", "giao dien"],
+				icon: Palette,
+				onSelect: () => {
+					committedThemeRef.current = false;
+					setQuery("");
+					setPage("theme");
+				},
+				keepOpen: true,
+				url: undefined as string | undefined,
+				shortcut: ["Shift", "T"],
+			},
 			{
 				id: "toggle-theme",
 				label: themeLabel,
 				keywords: ["theme", "dark", "light", "giao diện", "sáng", "tối"],
-				icon: theme === "dark" ? Sun : Moon,
+				icon: resolvedMode === "dark" ? Sun : Moon,
 				onSelect: toggleTheme,
-				url: undefined as string | undefined,
+				keepOpen: false,
+				url: undefined,
 				shortcut: undefined as string[] | undefined,
 			},
 			{
@@ -237,6 +336,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				keywords: ["global", "settings", "cài đặt nhanh", "modal"],
 				icon: SlidersHorizontal,
 				onSelect: onOpenQuickSettings,
+				keepOpen: false,
 				url: undefined,
 				shortcut: undefined,
 			},
@@ -246,6 +346,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				keywords: ["settings", "page", "trang cài đặt đầy đủ"],
 				icon: Settings,
 				onSelect: () => navigate("/settings"),
+				keepOpen: false,
 				url: "/settings",
 				shortcut: ["G", "S"],
 			},
@@ -255,6 +356,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				keywords: ["activity", "live", "logs", "drawer", "nhật ký trực tiếp"],
 				icon: Terminal,
 				onSelect: () => setDrawerOpen(true),
+				keepOpen: false,
 				url: undefined,
 				shortcut: ["Ctrl", "`"],
 			},
@@ -270,6 +372,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				],
 				icon: PanelLeft,
 				onSelect: onToggleSidebar,
+				keepOpen: false,
 				url: undefined,
 				shortcut: ["\\"],
 			},
@@ -279,6 +382,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				keywords: [DEV_NAV_ITEM.label, ...DEV_NAV_ITEM.keywords],
 				icon: DEV_NAV_ITEM.icon,
 				onSelect: () => navigate(DEV_NAV_ITEM.to),
+				keepOpen: false,
 				url: DEV_NAV_ITEM.to,
 				shortcut: undefined,
 			},
@@ -289,7 +393,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 		);
 	}, [
 		effectiveQuery,
-		theme,
+		resolvedMode,
 		toggleTheme,
 		onOpenQuickSettings,
 		navigate,
@@ -297,13 +401,32 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 		onToggleSidebar,
 	]);
 
+	const filteredThemePalettes = useMemo(() => {
+		if (!effectiveQuery) return PALETTE_OPTIONS;
+		return PALETTE_OPTIONS.filter((opt) =>
+			matchesNormalizedQuery(
+				effectiveQuery,
+				opt.label,
+				opt.description,
+				opt.id,
+			),
+		);
+	}, [effectiveQuery]);
+
+	const filteredThemeModes = useMemo(() => {
+		if (!effectiveQuery) return THEME_MODE_OPTIONS;
+		return THEME_MODE_OPTIONS.filter((m) =>
+			matchesNormalizedQuery(effectiveQuery, m.label, m.id),
+		);
+	}, [effectiveQuery]);
+
 	const visibleMangaHits = isCommandOnlyMode
 		? []
 		: mangaHits.filter((m) => Boolean(m.id || m._id));
 	const showRecent =
 		!isCommandOnlyMode && !effectiveQuery && recentItems.length > 0;
 
-	const hasAnyResults =
+	const hasAnyRootResults =
 		showRecent ||
 		visibleMangaHits.length > 0 ||
 		filteredContextCommands.length > 0 ||
@@ -319,166 +442,251 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 		>
 			<Command
 				shouldFilter={false}
+				value={highlightedValue}
+				onValueChange={handleHighlightedValueChange}
 				onKeyDown={(e) => {
 					if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
 						modEnterRef.current = true;
 					} else if (e.key === "Enter") {
 						modEnterRef.current = false;
 					}
+					if (page === "theme" && e.key === "Backspace" && !query) {
+						e.preventDefault();
+						clearPreview();
+						setPage("root");
+					}
 				}}
 			>
 				<CommandInput
 					value={query}
 					onValueChange={setQuery}
-					placeholder="Tìm manga, chuyển trang hoặc gõ > để lọc lệnh..."
+					placeholder={
+						page === "theme"
+							? "Di chuyển mũi tên để xem trước, Enter chốt, Esc hoàn tác..."
+							: "Tìm manga, chuyển trang hoặc gõ > để lọc lệnh..."
+					}
 				/>
 				<CommandList className="max-h-96">
-					{!hasAnyResults && (
-						<CommandEmpty>
-							{searching
-								? "Đang tìm trong thư viện..."
-								: "Không tìm thấy kết quả phù hợp."}
-						</CommandEmpty>
-					)}
-
-					{showRecent && (
-						<CommandGroup heading="Gần đây">
-							{recentItems.map((m) => {
-								const url = `/manga/${m.id}`;
-								return (
-									<CommandItem
-										key={`recent-${m.id}`}
-										value={`recent-${m.id}`}
-										onSelect={() => runAndClose(() => navigate(url), url)}
-									>
-										<Clock className="size-4 text-muted-foreground" />
-										<div className="min-w-0 flex-1">
-											<p className="truncate font-medium">{m.title}</p>
-											{m.author && (
-												<p className="truncate text-xs text-muted-foreground">
-													{m.author}
-												</p>
-											)}
-										</div>
-									</CommandItem>
-								);
-							})}
-						</CommandGroup>
-					)}
-
-					{showRecent && filteredContextCommands.length > 0 && (
-						<CommandSeparator />
-					)}
-
-					{filteredContextCommands.length > 0 && (
-						<CommandGroup heading="Trang hiện tại">
-							{filteredContextCommands.map((cmd) => (
+					{page === "theme" ? (
+						<>
+							<CommandGroup heading="Bộ màu (xem trước trực tiếp)">
 								<CommandItem
-									key={cmd.id}
-									value={`ctx-${cmd.id}`}
-									onSelect={() => runAndClose(cmd.onSelect, cmd.url)}
+									value="theme-back"
+									onSelect={() => {
+										clearPreview();
+										setQuery("");
+										setPage("root");
+									}}
 								>
-									<Compass className="size-4 text-primary" />
-									<span>{cmd.label}</span>
-									{cmd.shortcut && (
-										<span className="ml-auto flex items-center gap-1">
-											{cmd.shortcut.map((k) => (
-												<Kbd key={k}>{k}</Kbd>
-											))}
-										</span>
-									)}
+									<ArrowLeft className="size-4 text-muted-foreground" />
+									<span>Quay lại lệnh nhanh</span>
 								</CommandItem>
-							))}
-						</CommandGroup>
-					)}
-
-					{visibleMangaHits.length > 0 && (
-						<CommandGroup heading="Manga trong thư viện">
-							{visibleMangaHits.map((m) => {
-								const targetId = m.id || m._id;
-								if (!targetId) return null;
-								const url = `/manga/${targetId}`;
-								return (
+								{filteredThemePalettes.map((opt) => (
 									<CommandItem
-										key={targetId}
-										value={`manga-${targetId}`}
-										onSelect={() => runAndClose(() => navigate(url), url)}
+										key={opt.id}
+										value={`theme-palette-${opt.id}`}
+										onSelect={() => commitThemeSelection({ palette: opt.id })}
 									>
-										<BookOpen className="size-4 text-primary" />
+										<span
+											data-swatch-palette={opt.id}
+											aria-hidden="true"
+											className="swatch-accent inline-block size-3.5 shrink-0 rounded-full border border-border"
+										/>
 										<div className="min-w-0 flex-1">
-											<p className="truncate font-medium">{m.title}</p>
-											{m.author && (
-												<p className="truncate text-xs text-muted-foreground">
-													{m.author}
-												</p>
-											)}
+											<span className="font-medium">{opt.label}</span>
+											<span className="ml-2 text-xs text-muted-foreground">
+												{opt.description}
+											</span>
 										</div>
-									</CommandItem>
-								);
-							})}
-						</CommandGroup>
-					)}
-
-					{(visibleMangaHits.length > 0 ||
-						showRecent ||
-						filteredContextCommands.length > 0) &&
-						filteredNavGroups.length > 0 && <CommandSeparator />}
-
-					{filteredNavGroups.map((group) => (
-						<CommandGroup key={group.id} heading={group.label}>
-							{group.items.map((item) => {
-								const Icon = item.icon;
-								return (
-									<CommandItem
-										key={item.id}
-										value={`nav-${item.id}`}
-										onSelect={() =>
-											runAndClose(() => navigate(item.to), item.to)
-										}
-									>
-										<Icon className="size-4 text-muted-foreground" />
-										<span>{item.label}</span>
-										{item.goKey && (
-											<span className="ml-auto flex items-center gap-1">
-												<Kbd>G</Kbd>
-												<Kbd>{item.goKey.toUpperCase()}</Kbd>
+										{palette === opt.id && (
+											<span className="ml-auto text-xs font-semibold text-primary">
+												Đang chọn
 											</span>
 										)}
 									</CommandItem>
-								);
-							})}
-						</CommandGroup>
-					))}
+								))}
+							</CommandGroup>
+							{filteredThemeModes.length > 0 && (
+								<>
+									<CommandSeparator />
+									<CommandGroup heading="Chế độ sáng / tối">
+										{filteredThemeModes.map((opt) => {
+											const Icon = opt.icon;
+											return (
+												<CommandItem
+													key={opt.id}
+													value={`theme-mode-${opt.id}`}
+													onSelect={() =>
+														commitThemeSelection({ mode: opt.id })
+													}
+												>
+													<Icon className="size-4 text-muted-foreground" />
+													<span>{opt.label}</span>
+													{mode === opt.id && (
+														<span className="ml-auto text-xs font-semibold text-primary">
+															Đang chọn
+														</span>
+													)}
+												</CommandItem>
+											);
+										})}
+									</CommandGroup>
+								</>
+							)}
+						</>
+					) : (
+						<>
+							{!hasAnyRootResults && (
+								<CommandEmpty>
+									{searching
+										? "Đang tìm trong thư viện..."
+										: "Không tìm thấy kết quả phù hợp."}
+								</CommandEmpty>
+							)}
 
-					{(visibleMangaHits.length > 0 ||
-						showRecent ||
-						filteredContextCommands.length > 0 ||
-						filteredNavGroups.length > 0) &&
-						quickActions.length > 0 && <CommandSeparator />}
+							{showRecent && (
+								<CommandGroup heading="Gần đây">
+									{recentItems.map((m) => {
+										const url = `/manga/${m.id}`;
+										return (
+											<CommandItem
+												key={`recent-${m.id}`}
+												value={`recent-${m.id}`}
+												onSelect={() => runAndClose(() => navigate(url), url)}
+											>
+												<Clock className="size-4 text-muted-foreground" />
+												<div className="min-w-0 flex-1">
+													<p className="truncate font-medium">{m.title}</p>
+													{m.author && (
+														<p className="truncate text-xs text-muted-foreground">
+															{m.author}
+														</p>
+													)}
+												</div>
+											</CommandItem>
+										);
+									})}
+								</CommandGroup>
+							)}
 
-					{quickActions.length > 0 && (
-						<CommandGroup heading="Thao tác nhanh">
-							{quickActions.map((action) => {
-								const Icon = action.icon;
-								return (
-									<CommandItem
-										key={action.id}
-										value={`action-${action.id}`}
-										onSelect={() => runAndClose(action.onSelect, action.url)}
-									>
-										<Icon className="size-4 text-muted-foreground" />
-										<span>{action.label}</span>
-										{action.shortcut && (
-											<span className="ml-auto flex items-center gap-1">
-												{action.shortcut.map((k) => (
-													<Kbd key={k}>{k}</Kbd>
-												))}
-											</span>
-										)}
-									</CommandItem>
-								);
-							})}
-						</CommandGroup>
+							{showRecent && filteredContextCommands.length > 0 && (
+								<CommandSeparator />
+							)}
+
+							{filteredContextCommands.length > 0 && (
+								<CommandGroup heading="Trang hiện tại">
+									{filteredContextCommands.map((cmd) => (
+										<CommandItem
+											key={cmd.id}
+											value={`ctx-${cmd.id}`}
+											onSelect={() => runAndClose(cmd.onSelect, cmd.url)}
+										>
+											<Compass className="size-4 text-primary" />
+											<span>{cmd.label}</span>
+											{cmd.shortcut && (
+												<span className="ml-auto flex items-center gap-1">
+													{cmd.shortcut.map((k) => (
+														<Kbd key={k}>{k}</Kbd>
+													))}
+												</span>
+											)}
+										</CommandItem>
+									))}
+								</CommandGroup>
+							)}
+
+							{visibleMangaHits.length > 0 && (
+								<CommandGroup heading="Manga trong thư viện">
+									{visibleMangaHits.map((m) => {
+										const targetId = m.id || m._id;
+										if (!targetId) return null;
+										const url = `/manga/${targetId}`;
+										return (
+											<CommandItem
+												key={targetId}
+												value={`manga-${targetId}`}
+												onSelect={() => runAndClose(() => navigate(url), url)}
+											>
+												<BookOpen className="size-4 text-primary" />
+												<div className="min-w-0 flex-1">
+													<p className="truncate font-medium">{m.title}</p>
+													{m.author && (
+														<p className="truncate text-xs text-muted-foreground">
+															{m.author}
+														</p>
+													)}
+												</div>
+											</CommandItem>
+										);
+									})}
+								</CommandGroup>
+							)}
+
+							{(visibleMangaHits.length > 0 ||
+								showRecent ||
+								filteredContextCommands.length > 0) &&
+								filteredNavGroups.length > 0 && <CommandSeparator />}
+
+							{filteredNavGroups.map((group) => (
+								<CommandGroup key={group.id} heading={group.label}>
+									{group.items.map((item) => {
+										const Icon = item.icon;
+										return (
+											<CommandItem
+												key={item.id}
+												value={`nav-${item.id}`}
+												onSelect={() =>
+													runAndClose(() => navigate(item.to), item.to)
+												}
+											>
+												<Icon className="size-4 text-muted-foreground" />
+												<span>{item.label}</span>
+												{item.goKey && (
+													<span className="ml-auto flex items-center gap-1">
+														<Kbd>G</Kbd>
+														<Kbd>{item.goKey.toUpperCase()}</Kbd>
+													</span>
+												)}
+											</CommandItem>
+										);
+									})}
+								</CommandGroup>
+							))}
+
+							{(visibleMangaHits.length > 0 ||
+								showRecent ||
+								filteredContextCommands.length > 0 ||
+								filteredNavGroups.length > 0) &&
+								quickActions.length > 0 && <CommandSeparator />}
+
+							{quickActions.length > 0 && (
+								<CommandGroup heading="Thao tác nhanh">
+									{quickActions.map((action) => {
+										const Icon = action.icon;
+										return (
+											<CommandItem
+												key={action.id}
+												value={`action-${action.id}`}
+												onSelect={() => {
+													if (action.keepOpen) action.onSelect();
+													else runAndClose(action.onSelect, action.url);
+												}}
+											>
+												<Icon className="size-4 text-muted-foreground" />
+												<span>{action.label}</span>
+												{action.shortcut && (
+													<span className="ml-auto flex items-center gap-1">
+														{action.shortcut.map((k) => (
+															<Kbd key={k}>{k}</Kbd>
+														))}
+													</span>
+												)}
+											</CommandItem>
+										);
+									})}
+								</CommandGroup>
+							)}
+						</>
 					)}
 				</CommandList>
 			</Command>

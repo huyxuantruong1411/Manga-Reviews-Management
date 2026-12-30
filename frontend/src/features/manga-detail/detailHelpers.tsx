@@ -260,7 +260,7 @@ export const getProviderIcon = (title: string) => {
 
 export const getDemographicBadge = (demographic: string | null | undefined) => {
 	if (!demographic)
-		return <span className="text-xs text-zinc-400 italic">None</span>;
+		return <span className="text-xs text-muted-foreground italic">None</span>;
 	const demo = demographic.toLowerCase();
 	let bg =
 		"bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border-zinc-200 dark:border-zinc-700";

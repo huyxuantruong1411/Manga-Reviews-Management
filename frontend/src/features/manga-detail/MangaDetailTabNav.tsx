@@ -99,8 +99,8 @@ export const MangaDetailTabNav: React.FC = () => {
 								className={
 									isActive
 										? isAi
-											? "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-amber-500 shadow-none after:hidden data-active:bg-transparent data-active:text-amber-500 data-active:shadow-none"
-											: "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-primary shadow-none after:hidden data-active:bg-transparent data-active:text-primary data-active:shadow-none"
+											? "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-foreground shadow-none after:hidden data-active:bg-transparent data-active:text-foreground data-active:shadow-none"
+											: "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-foreground shadow-none after:hidden data-active:bg-transparent data-active:text-foreground data-active:shadow-none"
 										: "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-muted-foreground shadow-none after:hidden hover:bg-muted/60 hover:text-foreground"
 								}
 							>
@@ -109,8 +109,8 @@ export const MangaDetailTabNav: React.FC = () => {
 										layoutId="manga-detail-nav-pill"
 										className={
 											isAi
-												? "rounded-2xl border border-amber-500/30 bg-amber-500/15 shadow-xs"
-												: "rounded-2xl border border-primary/30 bg-primary/15 shadow-xs"
+												? "rounded-2xl border border-amber-500/40 bg-amber-500/12 shadow-xs"
+												: "rounded-2xl border border-primary/40 bg-primary/10 shadow-xs"
 										}
 									/>
 								)}
@@ -130,7 +130,7 @@ export const MangaDetailTabNav: React.FC = () => {
 								{isAi ? (
 									<Badge
 										variant="outline"
-										className="relative z-10 border-amber-500/30 bg-amber-500/10 px-1.5 py-0 font-mono text-2xs font-extrabold text-amber-500"
+										className="relative z-10 border-amber-500/40 bg-amber-500/10 px-1.5 py-0 font-mono text-2xs font-extrabold text-amber-800 dark:text-amber-300"
 									>
 										AI
 									</Badge>

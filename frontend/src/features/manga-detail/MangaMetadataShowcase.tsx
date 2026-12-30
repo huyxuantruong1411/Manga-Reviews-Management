@@ -132,7 +132,7 @@ export const MangaMetadataShowcase: React.FC = () => {
 										);
 									})
 								) : (
-									<span className="text-xs text-zinc-400 italic">None</span>
+									<span className="text-xs text-muted-foreground italic">None</span>
 								)}
 							</div>
 						</div>
@@ -166,7 +166,7 @@ export const MangaMetadataShowcase: React.FC = () => {
 									);
 								})
 							) : (
-								<span className="text-xs text-zinc-400 italic">None</span>
+								<span className="text-xs text-muted-foreground italic">None</span>
 							)}
 						</div>
 					</div>
@@ -191,7 +191,7 @@ export const MangaMetadataShowcase: React.FC = () => {
 									</a>
 								))
 							) : (
-								<span className="text-xs text-zinc-400 italic">None</span>
+								<span className="text-xs text-muted-foreground italic">None</span>
 							)}
 						</div>
 					</div>
