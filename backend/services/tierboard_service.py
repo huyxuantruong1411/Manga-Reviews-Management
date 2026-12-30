@@ -67,7 +67,7 @@ def _to_oid(board_id: str) -> ObjectId:
 def _to_manga_query_ids(manga_ids: List[str]) -> List[Any]:
     out: List[Any] = []
     for mid in manga_ids:
-        s = str(mid).strip()
+        s = mid.strip()
         if not s:
             continue
         out.append(ObjectId(s) if ObjectId.is_valid(s) else s)
@@ -359,7 +359,7 @@ class TierboardService:
             raise TierboardValidationError(f"Tierboard cannot exceed {MAX_TIERBOARD_MEMBERS} members")
 
         excluded_clean: List[str] = []
-        for ex_id in dict.fromkeys(str(x).strip() for x in (payload.excluded_ids or []) if str(x).strip()):
+        for ex_id in dict.fromkeys(x.strip() for x in (payload.excluded_ids or []) if x.strip()):
             if ex_id in seen_ids:
                 excluded_clean.append(ex_id)
 
@@ -393,7 +393,7 @@ class TierboardService:
         seen_ranked: Set[str] = set()
         for row in tiers:
             for item in row.items:
-                mid = str(item.manga_id)
+                mid = item.manga_id
                 if mid not in member_ids_set:
                     raise TierboardValidationError(f"Manga '{mid}' is not a member of this tierboard")
                 if mid in seen_ranked:
@@ -407,7 +407,7 @@ class TierboardService:
                     except TierlistAccessDeniedError:
                         raise
 
-        clean_excluded = list(dict.fromkeys(str(x).strip() for x in excluded_ids if str(x).strip()))
+        clean_excluded = list(dict.fromkeys(x.strip() for x in excluded_ids if x.strip()))
         for ex_id in clean_excluded:
             if ex_id not in member_ids_set:
                 raise TierboardValidationError(f"Excluded manga '{ex_id}' is not a member of this tierboard")
@@ -500,7 +500,7 @@ class TierboardService:
         if not tiers:
             return await self._hydrate_board(doc)
 
-        ranked_ids: Set[str] = {str(item.manga_id) for row in tiers for item in row.items}
+        ranked_ids: Set[str] = {item.manga_id for row in tiers for item in row.items}
         excluded_ids: Set[str] = {str(x) for x in (doc.get("excluded_ids") or [])}
         unranked_ids = [
             str(m.get("manga_id") or "")
@@ -551,7 +551,7 @@ class TierboardService:
         if not doc:
             raise TierboardNotFoundError(f"Tierboard '{board_id}' not found")
 
-        requested = list(dict.fromkeys(str(mid).strip() for mid in payload.manga_ids if str(mid).strip()))
+        requested = list(dict.fromkeys(mid.strip() for mid in payload.manga_ids if mid.strip()))
         manga_map = await self._fetch_manga_map(requested)
         audit_map = await pool_filter_service.fetch_latest_read_audit_map(get_db(), list(manga_map.keys()))
 
@@ -617,12 +617,12 @@ class TierboardService:
         candidate_ids = list(dict.fromkeys([*payload.add_ids, *payload.restore_ids]))
         valid_map = await self._fetch_manga_map(candidate_ids)
 
-        for mid in dict.fromkeys(str(x).strip() for x in payload.add_ids if str(x).strip()):
+        for mid in dict.fromkeys(x.strip() for x in payload.add_ids if x.strip()):
             if mid in valid_map and mid not in member_ids:
                 members.append({"manga_id": mid, "origin": origin, "added_at": now})
                 member_ids.add(mid)
 
-        restore_set = {str(x).strip() for x in payload.restore_ids if str(x).strip()}
+        restore_set = {x.strip() for x in payload.restore_ids if x.strip()}
         if restore_set:
             excluded_ids = [x for x in excluded_ids if x not in restore_set]
             for mid in restore_set:
@@ -711,14 +711,14 @@ class TierboardService:
         excluded_set = set(excluded_ids)
         tiers = [dict(r, items=[dict(i) for i in (r.get("items") or [])]) for r in (doc.get("tiers") or [])]
 
-        add_clean = list(dict.fromkeys(str(x).strip() for x in payload.add_ids if str(x).strip()))
+        add_clean = list(dict.fromkeys(x.strip() for x in payload.add_ids if x.strip()))
         valid_add_map = await self._fetch_manga_map(add_clean)
         for mid in add_clean:
             if mid in valid_add_map and mid not in member_ids:
                 members.append({"manga_id": mid, "origin": "filter", "added_at": now})
                 member_ids.add(mid)
 
-        exclude_set = {str(x).strip() for x in payload.exclude_ids if str(x).strip()}
+        exclude_set = {x.strip() for x in payload.exclude_ids if x.strip()}
         if exclude_set:
             for mid in exclude_set:
                 if mid in member_ids and mid not in excluded_set:
@@ -727,7 +727,7 @@ class TierboardService:
             for row in tiers:
                 row["items"] = [i for i in row["items"] if str(i.get("manga_id") or "") not in exclude_set]
 
-        remove_set = {str(x).strip() for x in payload.remove_ids if str(x).strip()}
+        remove_set = {x.strip() for x in payload.remove_ids if x.strip()}
         if remove_set:
             members = [m for m in members if str(m.get("manga_id") or "") not in remove_set]
             excluded_ids = [x for x in excluded_ids if x not in remove_set]

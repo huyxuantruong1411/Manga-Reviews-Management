@@ -440,7 +440,7 @@ class InMemoryAsyncCollection:
         update: dict[str, Any],
         *,
         upsert: bool = False,
-        return_document: ReturnDocument = ReturnDocument.BEFORE,
+        return_document: bool | ReturnDocument = ReturnDocument.BEFORE,
     ):
         for d in self._docs:
             if _matches_query(d, filter_query):
@@ -499,7 +499,7 @@ class InMemoryMinioService:
         self.objects: dict[str, tuple[bytes, str, datetime]] = {}
 
     def put_object_bytes(self, object_name: str, data: bytes, content_type: str = "application/octet-stream") -> bool:
-        self.objects[object_name] = (bytes(data), content_type, datetime.now(timezone.utc))
+        self.objects[object_name] = (data, content_type, datetime.now(timezone.utc))
         return True
 
     def get_object_stream(self, object_name: str) -> tuple[bytes, str]:

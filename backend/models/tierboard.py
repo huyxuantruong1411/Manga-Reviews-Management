@@ -11,7 +11,6 @@ from backend.models.tierlist import (
     CardAspectRatio,
     CardSize,
     HydratedTierItem,
-    HydratedTierRow,
     PresetKind,
     TierColorKey,
     TierRowModel,
@@ -90,8 +89,18 @@ class TierboardHydratedItem(HydratedTierItem):
     last_read_at: Optional[datetime] = None
 
 
-class TierboardHydratedRow(HydratedTierRow):
+class TierboardHydratedRow(BaseModel):
+    """Hydrated tierboard row with stream-safe items and row statistics."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    row_id: str
+    label: str
+    color_key: TierColorKey = "crimson"
+    description: Optional[str] = None
     items: List[TierboardHydratedItem] = Field(default_factory=list)
+    item_count: int = 0
+    average_rating: Optional[float] = None
 
 
 class TierboardAnalyticsSummary(BaseModel):
