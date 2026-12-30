@@ -14,9 +14,12 @@ import { semanticApi } from "@/api/semantic";
 import { useRegisterShortcuts } from "@/hooks/useShortcuts";
 import {
 	type ClientActionTrace,
+	type ClientTransferProgress,
 	clearClientActions,
 	getClientActions,
+	getClientTransfers,
 	subscribeClientActions,
+	subscribeClientTransfers,
 } from "@/lib/activityBus";
 import type { ActivityEventDTO, ActivitySnapshotDTO } from "@/types/semantic";
 
@@ -46,6 +49,7 @@ interface ActivityContextValue {
 	events: ActivityEventDTO[];
 	unifiedEvents: ActivityEventDTO[];
 	actions: ClientActionTrace[];
+	transfers: ClientTransferProgress[];
 	sseConnected: boolean;
 	summary: ActivitySummary;
 	latestUnseenError: ClientActionTrace | null;
@@ -119,6 +123,9 @@ function normalizeSnapshot(raw: unknown): ActivitySnapshotDTO | null {
 		active_ops: Array.isArray(obj.active_ops)
 			? (obj.active_ops as ActivitySnapshotDTO["active_ops"])
 			: [],
+		active_exports: Array.isArray(obj.active_exports)
+			? (obj.active_exports as ActivitySnapshotDTO["active_exports"])
+			: [],
 		events: Array.isArray(obj.events)
 			? (obj.events as ActivitySnapshotDTO["events"])
 			: [],
@@ -146,6 +153,11 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 		subscribeClientActions,
 		getClientActions,
 		getClientActions,
+	);
+	const transfers = useSyncExternalStore(
+		subscribeClientTransfers,
+		getClientTransfers,
+		getClientTransfers,
 	);
 
 	const mergeEvents = useCallback((incoming: ActivityEventDTO[]) => {
@@ -196,7 +208,8 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 			(snapshot.active_pipelines?.length ?? 0) > 0 ||
 			(snapshot.active_curations?.length ?? 0) > 0 ||
 			(snapshot.active_jobs?.length ?? 0) > 0 ||
-			(snapshot.active_ops?.length ?? 0) > 0
+			(snapshot.active_ops?.length ?? 0) > 0 ||
+			(snapshot.active_exports?.length ?? 0) > 0
 		);
 	}, [snapshot]);
 
@@ -204,6 +217,7 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 		() => actions.some((a) => a.status === "pending"),
 		[actions],
 	);
+	const hasActiveTransfers = transfers.length > 0;
 
 	// Initial load + listen for Global Settings / Tab 8 config changes
 	useEffect(() => {
@@ -230,7 +244,12 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 			return;
 		}
 		const intervalMs =
-			drawerOpen || hasActiveServerWork || hasPendingActions ? 3000 : 15000;
+			drawerOpen ||
+			hasActiveServerWork ||
+			hasPendingActions ||
+			hasActiveTransfers
+				? 3000
+				: 15000;
 		const id = window.setInterval(() => {
 			void refreshSnapshot();
 		}, intervalMs);
@@ -241,15 +260,19 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 		drawerOpen,
 		hasActiveServerWork,
 		hasPendingActions,
+		hasActiveTransfers,
 		refreshSnapshot,
 	]);
 
-	// SSE bridge when drawer is open or work is actively running
+	// SSE bridge when drawer is open or any work/request/download is actively running
 	useEffect(() => {
 		if (
 			isDedicatedReaderRoute ||
 			!semanticAvailable ||
-			(!drawerOpen && !hasActiveServerWork)
+			(!drawerOpen &&
+				!hasActiveServerWork &&
+				!hasPendingActions &&
+				!hasActiveTransfers)
 		) {
 			setSseConnected(false);
 			return;
@@ -292,6 +315,8 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 		semanticAvailable,
 		drawerOpen,
 		hasActiveServerWork,
+		hasPendingActions,
+		hasActiveTransfers,
 		mergeEvents,
 	]);
 
@@ -371,6 +396,7 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 		const curations = snapshot?.active_curations ?? [];
 		const jobs = snapshot?.active_jobs ?? [];
 		const ops = snapshot?.active_ops ?? [];
+		const exportsActive = snapshot?.active_exports ?? [];
 		const stalledPipelines = pipelines.filter((p) => p.is_stalled);
 		const stalledJobs = jobs.filter((j) => j.is_stalled);
 		const totalStalled = stalledPipelines.length + stalledJobs.length;
@@ -382,6 +408,8 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 			curations.length +
 			jobs.length +
 			ops.length +
+			exportsActive.length +
+			transfers.length +
 			pendingActionsCount;
 
 		if (totalStalled > 0) {
@@ -464,6 +492,35 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 			};
 		}
 
+		if (exportsActive.length > 0) {
+			const ex = exportsActive[0];
+			const countText =
+				ex.total > 0 ? ` (${ex.current}/${ex.total} ${ex.unit})` : "";
+			return {
+				mode: "running",
+				activeCount,
+				stalledCount: 0,
+				pendingActionsCount,
+				headline: `Đóng gói ${ex.progress_pct}%`,
+				subline: `${ex.step_label}${countText}`,
+			};
+		}
+
+		if (transfers.length > 0) {
+			const tr = transfers[0];
+			return {
+				mode: "running",
+				activeCount,
+				stalledCount: 0,
+				pendingActionsCount,
+				headline:
+					tr.phase === "preparing"
+						? `Đang tạo ${tr.filename}`
+						: `Đang tải ${tr.filename} (${tr.progressPct}%)`,
+				subline: tr.phaseLabel,
+			};
+		}
+
 		if (ops.length > 0) {
 			const o = ops[0];
 			return {
@@ -512,7 +569,7 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 				? `Gần nhất: ${actions[0].label}`
 				: "Sẵn sàng theo dõi mọi thao tác & tiến trình",
 		};
-	}, [snapshot, actions, latestUnseenError]);
+	}, [snapshot, actions, transfers, latestUnseenError]);
 
 	const value = useMemo<ActivityContextValue>(
 		() => ({
@@ -529,6 +586,7 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 			events: serverEvents,
 			unifiedEvents,
 			actions,
+			transfers,
 			sseConnected,
 			summary,
 			latestUnseenError,
@@ -547,6 +605,7 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({
 			serverEvents,
 			unifiedEvents,
 			actions,
+			transfers,
 			sseConnected,
 			summary,
 			latestUnseenError,

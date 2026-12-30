@@ -28,6 +28,11 @@ import {
 	parseUtcDate,
 	useOptionalActivityTracker,
 } from "@/hooks/useActivityTracker";
+import { useAlert } from "@/hooks/useAlert";
+import {
+	createExportOperationId,
+	useExportOperationProgress,
+} from "@/hooks/useExportOperationProgress";
 import type {
 	PipelinePhaseDTO,
 	PipelinePhaseKey,
@@ -190,7 +195,9 @@ export const PipelineRunsPanel: React.FC<PipelineRunsPanelProps> = ({
 	const [auditResultsByPipeline, setAuditResultsByPipeline] = useState<
 		Record<string, { export_id: string; files: string[] }>
 	>({});
+	const [auditOpId, setAuditOpId] = useState<string | null>(null);
 	const feedback = useActionFeedback();
+	const { showToast } = useAlert();
 
 	const controlMutation = useMutation({
 		mutationFn: async (
@@ -248,14 +255,20 @@ export const PipelineRunsPanel: React.FC<PipelineRunsPanelProps> = ({
 		pipelines[0];
 
 	const auditExportMutation = useMutation({
-		mutationFn: async (run: PipelineRunDTO) => {
+		mutationFn: async (vars: { run: PipelineRunDTO; opId: string }) => {
+			const { run, opId } = vars;
 			const existingExpId = run.refs.export_id;
 			const hasPdf = (run.refs.export_files ?? []).includes("audit_report.pdf");
+			showToast(
+				`Đang tạo gói kiểm định AI (PDF + ảnh + ZIP) cho ${run.name}…`,
+				"info",
+			);
 			if (existingExpId && !hasPdf) {
 				return semanticApi.generateExportAuditPdf(existingExpId, {
 					include_layers: true,
 					include_original: true,
 					force: false,
+					operation_id: opId,
 				});
 			}
 			const setId = run.refs.page_set_id ?? undefined;
@@ -271,13 +284,14 @@ export const PipelineRunsPanel: React.FC<PipelineRunsPanelProps> = ({
 				compact: true,
 				include_layers: true,
 				include_original: true,
+				operation_id: opId,
 				note: `Gói kiểm định AI từ Auto-Pipeline ${run.pipeline_id} (${run.name})`,
 			});
 		},
-		onSuccess: (exp, run) => {
+		onSuccess: (exp, vars) => {
 			setAuditResultsByPipeline((prev) => ({
 				...prev,
-				[run.pipeline_id]: {
+				[vars.run.pipeline_id]: {
 					export_id: exp.export_id,
 					files: exp.files.map((f) => f.name),
 				},
@@ -287,14 +301,30 @@ export const PipelineRunsPanel: React.FC<PipelineRunsPanelProps> = ({
 				`Đã tạo gói kiểm định AI ${exp.export_id} (PDF + JSONL + DQ + ZIP).`,
 			);
 		},
-		onError: (err, run) => {
+		onError: (err, vars) => {
 			feedback.notifyError(
 				err,
 				"Không thể tạo gói kiểm định AI từ lượt chạy pipeline.",
-				() => auditExportMutation.mutateAsync(run),
+				() => {
+					const retryOp = createExportOperationId("pipe");
+					setAuditOpId(retryOp);
+					return auditExportMutation.mutateAsync({
+						run: vars.run,
+						opId: retryOp,
+					});
+				},
 			);
 		},
+		onSettled: () => {
+			setAuditOpId(null);
+		},
 	});
+
+	const auditProgress = useExportOperationProgress(
+		auditOpId,
+		auditExportMutation.isPending,
+		"Đang khởi tạo gói kiểm định AI từ Auto-Pipeline…",
+	);
 
 	const filteredLogs = useMemo(() => {
 		const logs = activeRun?.logs ?? [];
@@ -611,11 +641,22 @@ export const PipelineRunsPanel: React.FC<PipelineRunsPanelProps> = ({
 								}
 								onInspectJob={onInspectJob}
 								onNavigateTab={onNavigateTab}
-								onExportAuditPdf={() => auditExportMutation.mutate(activeRun)}
+								onExportAuditPdf={() => {
+									const opId = createExportOperationId("pipe");
+									setAuditOpId(opId);
+									auditExportMutation.mutate({ run: activeRun, opId });
+								}}
 								exportAuditPending={
 									auditExportMutation.isPending &&
-									auditExportMutation.variables?.pipeline_id ===
+									auditExportMutation.variables?.run.pipeline_id ===
 										activeRun.pipeline_id
+								}
+								exportAuditProgress={
+									auditExportMutation.isPending &&
+									auditExportMutation.variables?.run.pipeline_id ===
+										activeRun.pipeline_id
+										? auditProgress
+										: null
 								}
 								auditExportResult={
 									auditResultsByPipeline[activeRun.pipeline_id] ?? null

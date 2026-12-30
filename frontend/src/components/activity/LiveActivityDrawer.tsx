@@ -39,6 +39,7 @@ import {
 	parseUtcDate,
 	useActivityTracker,
 } from "@/hooks/useActivityTracker";
+import { formatBytes } from "@/lib/semanticFormat";
 
 interface LiveActivityDrawerProps {
 	sidebarCollapsed: boolean;
@@ -80,6 +81,7 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 		semanticAvailable,
 		unifiedEvents,
 		actions,
+		transfers,
 		sseConnected,
 		summary,
 		latestUnseenError,
@@ -215,7 +217,15 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 	const activeCurations = snapshot?.active_curations ?? [];
 	const activeJobs = snapshot?.active_jobs ?? [];
 	const activeOps = snapshot?.active_ops ?? [];
+	const activeExports = snapshot?.active_exports ?? [];
 	const worker = snapshot?.worker;
+	const totalLiveCount =
+		activePipelines.length +
+		activeCurations.length +
+		activeJobs.length +
+		activeOps.length +
+		activeExports.length +
+		transfers.length;
 
 	return (
 		<aside
@@ -344,7 +354,7 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 							[
 								{
 									id: "live",
-									label: `Tiến trình sống (${activePipelines.length + activeCurations.length + activeJobs.length + activeOps.length})`,
+									label: `Tiến trình sống (${totalLiveCount})`,
 									icon: Activity,
 								},
 								{
@@ -457,10 +467,7 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 									</div>
 								)}
 
-								{activePipelines.length === 0 &&
-								activeCurations.length === 0 &&
-								activeJobs.length === 0 &&
-								activeOps.length === 0 ? (
+								{totalLiveCount === 0 ? (
 									<div className="rounded-xl border border-dashed border-border p-6 text-center space-y-2">
 										<CheckCircle2
 											className="mx-auto h-7 w-7 text-emerald-600 dark:text-emerald-400"
@@ -743,6 +750,77 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 									);
 								})}
 
+								{activeExports.map((ex) => (
+									<div
+										key={ex.operation_id}
+										data-testid={`drawer-export-${ex.operation_id}`}
+										className="rounded-xl border border-info-border bg-info-subtle p-3 space-y-2"
+									>
+										<div className="flex flex-wrap items-center justify-between gap-2">
+											<div className="flex flex-wrap items-center gap-2 min-w-0">
+												<span className="font-semibold text-foreground truncate">
+													{ex.title}
+												</span>
+												<Badge variant="outline" className="font-mono text-xs">
+													{ex.phase}
+												</Badge>
+											</div>
+											<Badge variant="default" className="font-mono text-xs">
+												{ex.progress_pct}%
+											</Badge>
+										</div>
+										<Progress
+											value={ex.progress_pct}
+											aria-label={`Tiến độ ${ex.title}`}
+										/>
+										<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+											<span>
+												{ex.step_label}
+												{ex.detail ? ` · ${ex.detail}` : ""}
+											</span>
+											<span className="font-mono">
+												{ex.total > 0
+													? `${ex.current}/${ex.total} ${ex.unit} · `
+													: ""}
+												{formatDurationMs(ex.elapsed_ms)}
+											</span>
+										</div>
+									</div>
+								))}
+
+								{transfers.map((tr) => (
+									<div
+										key={tr.id}
+										data-testid="drawer-active-transfer"
+										className="rounded-xl border border-success-border bg-success-subtle p-3 space-y-2"
+									>
+										<div className="flex flex-wrap items-center justify-between gap-2">
+											<span className="font-semibold text-foreground truncate">
+												{tr.filename}
+											</span>
+											<Badge variant="outline" className="font-mono text-xs">
+												{tr.phase === "preparing"
+													? "Chuẩn bị"
+													: tr.phase === "saving"
+														? "Đang lưu"
+														: `${tr.progressPct}%`}
+											</Badge>
+										</div>
+										<Progress
+											value={tr.progressPct}
+											aria-label={`Tiến độ tải ${tr.filename}`}
+										/>
+										<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+											<span>{tr.phaseLabel}</span>
+											<span className="font-mono">
+												{tr.speedBps != null && tr.speedBps > 0
+													? `${formatBytes(tr.speedBps)}/s`
+													: formatBytes(tr.loadedBytes)}
+											</span>
+										</div>
+									</div>
+								))}
+
 								{activeOps.map((o) => (
 									<div
 										key={o.task_id}
@@ -773,6 +851,7 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 											{ k: "pipeline", label: "Pipeline" },
 											{ k: "curation", label: "Tinh tuyển" },
 											{ k: "extract", label: "Trích xuất" },
+											{ k: "export", label: "Xuất & Tải" },
 											{ k: "worker", label: "Worker" },
 										] as const
 									).map((src) => (

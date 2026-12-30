@@ -1,4 +1,5 @@
 import type {
+	ActiveExportOperationDTO,
 	ActivitySnapshotDTO,
 	AdminBackfillResponseDTO,
 	AdminReconcileResponseDTO,
@@ -16,6 +17,7 @@ import type {
 	DriftListResponseDTO,
 	ExportDqReportDTO,
 	ExportFormat,
+	ExtractedMangasSummaryResponse,
 	ExtractedPageListItem,
 	FeatureHeadItem,
 	GoldCsvImportResponse,
@@ -539,10 +541,21 @@ export const semanticApi = {
 		return res.data;
 	},
 
+	listExtractedMangasSummary:
+		async (): Promise<ExtractedMangasSummaryResponse> => {
+			const res = await client.get<ExtractedMangasSummaryResponse>(
+				"/api/semantic/pages/summary-by-manga",
+			);
+			return res.data;
+		},
+
 	// Exports (Tab 7)
 	createExport: async (body: {
 		set_id?: string;
 		job_id?: string;
+		manga_id?: string;
+		chapter_ids?: string[];
+		page_uids?: string[];
 		format?: ExportFormat;
 		stages?: string[];
 		coords?: CoordMode;
@@ -551,12 +564,25 @@ export const semanticApi = {
 		note?: string;
 		include_layers?: boolean;
 		include_original?: boolean;
+		include_page_images?: boolean;
+		include_pdf?: boolean;
+		overlay_layers?: string[];
 		pdf_max_pages?: number;
+		operation_id?: string;
 	}): Promise<SemanticExportItem> => {
 		const res = await client.post<SemanticExportItem>(
 			"/api/semantic/exports",
 			body,
-			body.format === "audit_pdf" ? { timeout: 180_000 } : undefined,
+			body.format === "audit_pdf" ? { timeout: 300_000 } : undefined,
+		);
+		return res.data;
+	},
+
+	getExportOperationStatus: async (
+		operationId: string,
+	): Promise<ActiveExportOperationDTO> => {
+		const res = await client.get<ActiveExportOperationDTO>(
+			`/api/semantic/exports/operations/${encodeURIComponent(operationId)}`,
 		);
 		return res.data;
 	},
@@ -566,14 +592,18 @@ export const semanticApi = {
 		body?: {
 			include_layers?: boolean;
 			include_original?: boolean;
+			include_page_images?: boolean;
+			include_pdf?: boolean;
+			overlay_layers?: string[];
 			pdf_max_pages?: number;
 			force?: boolean;
+			operation_id?: string;
 		},
 	): Promise<SemanticExportItem> => {
 		const res = await client.post<SemanticExportItem>(
 			`/api/semantic/exports/${encodeURIComponent(exportId)}/audit-pdf`,
 			body ?? {},
-			{ timeout: 180_000 },
+			{ timeout: 300_000 },
 		);
 		return res.data;
 	},
@@ -586,6 +616,7 @@ export const semanticApi = {
 			include_layers?: boolean;
 			include_original?: boolean;
 			compact?: boolean;
+			operation_id?: string;
 		},
 	): string => {
 		const qs = new URLSearchParams();
@@ -601,6 +632,9 @@ export const semanticApi = {
 		}
 		if (params?.compact !== undefined) {
 			qs.set("compact", String(params.compact));
+		}
+		if (params?.operation_id) {
+			qs.set("operation_id", params.operation_id);
 		}
 		const query = qs.toString();
 		return `/api/semantic/pages/${encodeURIComponent(pageUid)}/audit.pdf${query ? `?${query}` : ""}`;
@@ -614,6 +648,7 @@ export const semanticApi = {
 			include_layers?: boolean;
 			include_original?: boolean;
 			compact?: boolean;
+			operation_id?: string;
 		},
 	): string => {
 		const qs = new URLSearchParams();
@@ -629,6 +664,9 @@ export const semanticApi = {
 		}
 		if (params?.compact !== undefined) {
 			qs.set("compact", String(params.compact));
+		}
+		if (params?.operation_id) {
+			qs.set("operation_id", params.operation_id);
 		}
 		const query = qs.toString();
 		return `/api/semantic/pages/${encodeURIComponent(pageUid)}/audit-bundle.zip${query ? `?${query}` : ""}`;

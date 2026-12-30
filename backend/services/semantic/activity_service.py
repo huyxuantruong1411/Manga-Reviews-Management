@@ -6,6 +6,7 @@ from typing import Any
 
 from backend.config import settings
 from backend.services.semantic.config import SemanticSettings
+from backend.services.semantic.export.progress import get_export_progress_registry
 from backend.services.semantic.ops_service import semantic_ops_runner
 from backend.services.semantic.orchestrator.events import get_event_broker
 from backend.services.semantic.orchestrator.liveness import annotate_curation_stall, annotate_job_stall
@@ -83,6 +84,7 @@ class SemanticActivityService:
                 active_jobs.append(annotate_job_stall(cleaned))
 
         ops_tasks = [t for t in semantic_ops_runner.list_tasks(limit=20) if t.get("state") in {"queued", "running"}]
+        active_exports = get_export_progress_registry().list_active()
         events = await get_event_broker().get_recent_activity(limit=event_limit)
 
         return {
@@ -91,5 +93,6 @@ class SemanticActivityService:
             "active_curations": active_curations,
             "active_jobs": active_jobs,
             "active_ops": ops_tasks,
+            "active_exports": active_exports,
             "events": events,
         }

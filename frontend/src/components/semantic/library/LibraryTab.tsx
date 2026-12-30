@@ -4,6 +4,7 @@ import {
 	AlertTriangle,
 	BookOpen,
 	CheckCircle2,
+	FolderDown,
 	RefreshCw,
 	Search,
 } from "lucide-react";
@@ -11,6 +12,7 @@ import type React from "react";
 import { useMemo, useState } from "react";
 import { semanticApi } from "@/api/semantic";
 import { ActionFeedbackBanner } from "@/components/semantic/ActionFeedbackBanner";
+import { MangaBulkAuditExportDialog } from "@/components/semantic/exports/MangaBulkAuditExportDialog";
 import { ComparePages } from "@/components/semantic/library/ComparePages";
 import { GraphExplorer } from "@/components/semantic/library/GraphExplorer";
 import { LibraryPageInspector } from "@/components/semantic/library/LibraryPageInspector";
@@ -71,11 +73,12 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 	const [searchInput, setSearchInput] = useState("");
 	const [hasSearched, setHasSearched] = useState(false);
 	const [compareUid, setCompareUid] = useState<string | null>(null);
+	const [bulkExportOpen, setBulkExportOpen] = useState(false);
 
 	const pagesQuery = useExtractedPages({
 		manga_id: selectedMangaId !== "all" ? selectedMangaId : undefined,
 		is_stale: onlyStale ? true : undefined,
-		limit: 60,
+		limit: 200,
 	});
 
 	const items = pagesQuery.data?.items ?? [];
@@ -291,15 +294,17 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 
 	const handleDownloadRecordJson = () => {
 		if (!displayRec) return;
+		const filename = `page-record-${displayRec.page.page_uid}.json`;
 		const blob = new Blob([JSON.stringify(displayRec, null, 2)], {
 			type: "application/json",
 		});
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement("a");
 		a.href = url;
-		a.download = `page-record-${displayRec.page.page_uid}.json`;
+		a.download = filename;
 		a.click();
 		URL.revokeObjectURL(url);
+		feedback.notifySuccess(`Đã tải xuống ${filename}.`);
 	};
 
 	return (
@@ -329,6 +334,15 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 							ariaLabel="Lọc thư viện đặc trưng theo bộ manga"
 							testId="library-manga-picker"
 						/>
+						<Button
+							type="button"
+							size="sm"
+							data-testid="library-bulk-manga-export-btn"
+							onClick={() => setBulkExportOpen(true)}
+						>
+							<FolderDown className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+							Tải hàng loạt theo Manga
+						</Button>
 						<div className="flex items-center gap-2 text-xs">
 							<Checkbox
 								id="lib-only-stale"
@@ -536,6 +550,19 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 				onOpenPage={(uid) => {
 					onSelectPage(uid);
 				}}
+			/>
+
+			<MangaBulkAuditExportDialog
+				open={bulkExportOpen}
+				onOpenChange={setBulkExportOpen}
+				initialMangaId={
+					selectedMangaId !== "all"
+						? selectedMangaId
+						: (rec?.page.manga_id ?? null)
+				}
+				initialCoords={coordsMode}
+				initialLayers={activeOverlayLayers}
+				onGoExtract={onGoExtract}
 			/>
 		</div>
 	);

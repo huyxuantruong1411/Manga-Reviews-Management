@@ -925,6 +925,12 @@ def _record_export_svc() -> PageRecordAndExportService:
     return PageRecordAndExportService(db=db, minio_svc=minio_service)
 
 
+@router.get("/pages/summary-by-manga")
+async def list_extracted_mangas_summary() -> dict[str, Any]:
+    """Group all extracted/bundled pages by manga and chapter for bulk audit export UX."""
+    return await _record_export_svc().list_extracted_mangas_summary()
+
+
 @router.get("/pages")
 async def list_extracted_semantic_pages(
     manga_id: str | None = Query(default=None),
@@ -1047,6 +1053,7 @@ async def get_semantic_page_audit_pdf(
     include_layers: bool = Query(default=True),
     include_original: bool = Query(default=True),
     compact: bool = Query(default=False),
+    operation_id: str | None = Query(default=None, max_length=128),
 ) -> Response:
     """Generate and download a single-page AI audit PDF with original image + SVG overlay + stage tables."""
     layer_set = {s.strip() for s in layers.split(",") if s.strip()}
@@ -1058,6 +1065,7 @@ async def get_semantic_page_audit_pdf(
             include_layers=include_layers,
             include_original=include_original,
             compact=compact,
+            operation_id=operation_id,
         )
     except SemanticRecordNotFoundError as exc:
         raise semantic_error(404, "PAGE_NOT_FOUND", str(exc)) from exc
@@ -1065,7 +1073,10 @@ async def get_semantic_page_audit_pdf(
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "Content-Length": str(len(pdf_bytes)),
+        },
     )
 
 
@@ -1077,6 +1088,7 @@ async def get_semantic_page_audit_bundle_zip(
     include_layers: bool = Query(default=True),
     include_original: bool = Query(default=True),
     compact: bool = Query(default=False),
+    operation_id: str | None = Query(default=None, max_length=128),
 ) -> Response:
     """Download a ZIP bundle containing single-page `audit_report.pdf`, `page_record.json`, and `ai_audit_prompt.md`."""
     layer_set = {s.strip() for s in layers.split(",") if s.strip()}
@@ -1088,6 +1100,7 @@ async def get_semantic_page_audit_bundle_zip(
             include_layers=include_layers,
             include_original=include_original,
             compact=compact,
+            operation_id=operation_id,
         )
     except SemanticRecordNotFoundError as exc:
         raise semantic_error(404, "PAGE_NOT_FOUND", str(exc)) from exc
@@ -1095,7 +1108,10 @@ async def get_semantic_page_audit_bundle_zip(
     return Response(
         content=zip_bytes,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "Content-Length": str(len(zip_bytes)),
+        },
     )
 
 
@@ -1116,11 +1132,14 @@ async def invalidate_semantic_features(body: FeatureInvalidateRequest) -> dict[s
 
 @router.post("/exports", status_code=202)
 async def create_semantic_export(body: ExportCreateRequest) -> dict[str, Any]:
-    """Create a JSONL / Parquet / Audit PDF+ZIP semantic dataset export (`09 §7`)."""
+    """Create a JSONL / Parquet / Audit PDF+Images+ZIP semantic dataset export (`09 §7`)."""
     try:
         return await _record_export_svc().create_export(
             set_id=body.set_id,
             job_id=body.job_id,
+            manga_id=body.manga_id,
+            chapter_ids=body.chapter_ids,
+            page_uids_filter=body.page_uids,
             export_format=body.format,
             stages=body.stages,
             coords=body.coords,
@@ -1129,12 +1148,31 @@ async def create_semantic_export(body: ExportCreateRequest) -> dict[str, Any]:
             note=body.note,
             include_layers=body.include_layers,
             include_original=body.include_original,
+            include_page_images=body.include_page_images,
+            include_pdf=body.include_pdf,
+            overlay_layers=body.overlay_layers,
             pdf_max_pages=body.pdf_max_pages,
+            operation_id=body.operation_id,
         )
     except ExportValidationError as exc:
         raise semantic_error(exc.status_code, exc.code, exc.message) from exc
     except SemanticRecordNotFoundError as exc:
         raise semantic_error(404, "EXPORT_SOURCE_NOT_FOUND", str(exc)) from exc
+
+
+@router.get("/exports/operations/{operation_id}")
+async def get_semantic_export_operation_status(operation_id: str) -> dict[str, Any]:
+    """Fetch live progress snapshot for an active or recently finished export/PDF operation."""
+    from backend.services.semantic.export.progress import get_export_progress_registry
+
+    op = get_export_progress_registry().get_operation(operation_id)
+    if op is None:
+        raise semantic_error(
+            404,
+            "EXPORT_OPERATION_NOT_FOUND",
+            f"Không tìm thấy tiến trình xuất '{operation_id}'.",
+        )
+    return op
 
 
 @router.post("/exports/{export_id}/audit-pdf")
@@ -1148,8 +1186,12 @@ async def generate_semantic_export_audit_pdf(
             export_id,
             include_layers=body.include_layers,
             include_original=body.include_original,
+            include_page_images=body.include_page_images,
+            include_pdf=body.include_pdf,
+            overlay_layers=body.overlay_layers,
             pdf_max_pages=body.pdf_max_pages,
             force=body.force,
+            operation_id=body.operation_id,
         )
     except ExportValidationError as exc:
         raise semantic_error(exc.status_code, exc.code, exc.message) from exc
@@ -1215,7 +1257,10 @@ async def download_semantic_export_file(export_id: str, file_name: str) -> Respo
     return Response(
         content=data,
         media_type=content_type,
-        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "Content-Length": str(len(data)),
+        },
     )
 
 

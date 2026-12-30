@@ -105,7 +105,14 @@ const EXACT_ROUTE_LABELS: Array<[RegExp, string]> = [
 	[/\/api\/semantic\/models\/.*\/install/i, "Tải & cài đặt Model AI"],
 	[/\/api\/semantic\/models\/.*\/verify/i, "Kiểm tra checksum Model AI"],
 	[/\/api\/semantic\/settings/i, "Cập nhật cấu hình Semantic Lab"],
-	[/\/api\/semantic\/exports/i, "Xuất dữ liệu Semantic"],
+	[/\/api\/semantic\/pages\/.+\/audit\.pdf/i, "Tạo & tải PDF kiểm định trang"],
+	[
+		/\/api\/semantic\/pages\/.+\/audit-bundle\.zip/i,
+		"Tạo & tải gói AI kiểm định trang (.zip)",
+	],
+	[/\/api\/semantic\/exports\/.+\/audit-pdf/i, "Tạo PDF & gói kiểm định AI"],
+	[/\/api\/semantic\/exports\/.+\/download\//i, "Tải tệp gói xuất dữ liệu"],
+	[/\/api\/semantic\/exports/i, "Đóng gói xuất dữ liệu Semantic"],
 	[/\/api\/semantic\/qa\/hitl/i, "Duyệt HITL chất lượng"],
 	[/\/api\/semantic\/ops\/tasks/i, "Chạy tác vụ chẩn đoán Ops"],
 	[/\/api\/downloads/i, "Thao tác tải chương truyện"],
@@ -163,5 +170,59 @@ export function removeClientAction(id: string): void {
 	if (next.length !== actionsStore.length) {
 		actionsStore = next;
 		notify();
+	}
+}
+
+export type ClientTransferPhase = "preparing" | "downloading" | "saving";
+
+export interface ClientTransferProgress {
+	id: string;
+	filename: string;
+	label: string;
+	phase: ClientTransferPhase;
+	phaseLabel: string;
+	loadedBytes: number;
+	totalBytes: number | null;
+	progressPct: number;
+	speedBps: number | null;
+	startedAtMs: number;
+	operationId?: string;
+}
+
+let transfersStore: ClientTransferProgress[] = [];
+const transferListeners = new Set<() => void>();
+
+function notifyTransfers() {
+	for (const fn of transferListeners) {
+		fn();
+	}
+}
+
+export function subscribeClientTransfers(fn: () => void): () => void {
+	transferListeners.add(fn);
+	return () => {
+		transferListeners.delete(fn);
+	};
+}
+
+export function getClientTransfers(): ClientTransferProgress[] {
+	return transfersStore;
+}
+
+export function upsertClientTransfer(item: ClientTransferProgress): void {
+	const idx = transfersStore.findIndex((t) => t.id === item.id);
+	if (idx === -1) {
+		transfersStore = [item, ...transfersStore];
+	} else {
+		transfersStore = transfersStore.map((t) => (t.id === item.id ? item : t));
+	}
+	notifyTransfers();
+}
+
+export function removeClientTransfer(id: string): void {
+	const next = transfersStore.filter((t) => t.id !== id);
+	if (next.length !== transfersStore.length) {
+		transfersStore = next;
+		notifyTransfers();
 	}
 }

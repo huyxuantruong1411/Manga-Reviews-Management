@@ -167,6 +167,8 @@ app.add_middleware(
         "X-Pages-Revision",
         "X-Content-SHA256",
         "X-Media-Bucket",
+        "Content-Disposition",
+        "Content-Length",
     ],
 )
 app.add_middleware(RequestLoggingMiddleware)

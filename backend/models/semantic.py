@@ -320,6 +320,9 @@ class FeatureInvalidateRequest(StrictRequestModel):
 class ExportCreateRequest(StrictRequestModel):
     set_id: str | None = Field(default=None, max_length=128)
     job_id: str | None = Field(default=None, max_length=128)
+    manga_id: str | None = Field(default=None, max_length=128)
+    chapter_ids: list[str] | None = Field(default=None, max_length=500)
+    page_uids: list[str] | None = Field(default=None, max_length=2000)
     format: ExportFormat = "jsonl"
     stages: list[str] | None = Field(default=None, max_length=64)
     coords: CoordMode = "normalized"
@@ -328,14 +331,22 @@ class ExportCreateRequest(StrictRequestModel):
     note: str | None = Field(default=None, max_length=500)
     include_layers: bool = True
     include_original: bool = True
-    pdf_max_pages: int = Field(default=80, ge=1, le=200)
+    include_page_images: bool = True
+    include_pdf: bool = True
+    overlay_layers: list[str] | None = Field(default=None, max_length=10)
+    pdf_max_pages: int = Field(default=120, ge=1, le=300)
+    operation_id: str | None = Field(default=None, max_length=128)
 
 
 class ExportAuditPdfRequest(StrictRequestModel):
     include_layers: bool = True
     include_original: bool = True
-    pdf_max_pages: int = Field(default=80, ge=1, le=200)
+    include_page_images: bool = True
+    include_pdf: bool = True
+    overlay_layers: list[str] | None = Field(default=None, max_length=10)
+    pdf_max_pages: int = Field(default=120, ge=1, le=300)
     force: bool = False
+    operation_id: str | None = Field(default=None, max_length=128)
 
 
 class ExportUpdateRequest(StrictRequestModel):

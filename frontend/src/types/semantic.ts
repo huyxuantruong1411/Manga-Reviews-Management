@@ -564,6 +564,29 @@ export interface SemanticJobEvent {
 	progress?: SemanticJobDTO["progress"];
 }
 
+export interface ExtractedChapterSummaryDTO {
+	chapter_id: string;
+	chapter_number: string;
+	page_count: number;
+	stale_pages: number;
+	page_uids: string[];
+}
+
+export interface ExtractedMangaSummaryDTO {
+	manga_id: string;
+	manga_title: string;
+	total_pages: number;
+	stale_pages: number;
+	updated_at: string;
+	chapters: ExtractedChapterSummaryDTO[];
+}
+
+export interface ExtractedMangasSummaryResponse {
+	items: ExtractedMangaSummaryDTO[];
+	total_mangas: number;
+	total_pages: number;
+}
+
 export interface ExtractedPageListItem {
 	page_uid: string;
 	manga_id: string;
@@ -1402,6 +1425,31 @@ export interface PipelineRecoverPayload {
 	restart?: boolean;
 }
 
+export interface ActiveExportOperationDTO {
+	operation_id: string;
+	export_id: string | null;
+	kind:
+		| "dataset_export"
+		| "audit_pdf_attach"
+		| "single_page_pdf"
+		| "single_page_bundle"
+		| string;
+	title: string;
+	state: "running" | "completed" | "failed" | string;
+	phase: string;
+	step_label: string;
+	progress_pct: number;
+	current: number;
+	total: number;
+	unit: string;
+	detail: string | null;
+	started_at: string;
+	updated_at: string;
+	elapsed_ms: number;
+	total_bytes: number | null;
+	error: string | null;
+}
+
 export interface ActivityEventDTO {
 	id: string;
 	ts: string;
@@ -1409,6 +1457,7 @@ export interface ActivityEventDTO {
 		| "pipeline"
 		| "curation"
 		| "extract"
+		| "export"
 		| "worker"
 		| "ops"
 		| "system"
@@ -1468,6 +1517,7 @@ export interface ActivitySnapshotDTO {
 		}
 	>;
 	active_ops: SemanticOpsTaskDTO[];
+	active_exports?: ActiveExportOperationDTO[];
 	events: ActivityEventDTO[];
 }
 

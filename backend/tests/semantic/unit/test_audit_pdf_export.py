@@ -525,3 +525,142 @@ class AuditPdfExportUnitTests(unittest.IsolatedAsyncioTestCase):
             names = sorted(zf.namelist())
             self.assertEqual(names, ["ai_audit_prompt.md", "audit_report.pdf"])
             self.assertEqual(zf.read("audit_report.pdf"), b"%PDF-1.4\nfake")
+
+    def test_format_page_file_stem_natural_sorting(self) -> None:
+        from backend.services.semantic.export.audit_pdf import format_page_file_stem
+
+        self.assertEqual(format_page_file_stem("2", 26, "8a567a18-a0d0-4dfc"), "ch002_p026_8a567a18")
+        self.assertEqual(format_page_file_stem("12.5", 3, "abcdef12-9999"), "ch012_5_p003_abcdef12")
+        self.assertEqual(format_page_file_stem("Oneshot", 1, "11112222-3333"), "chOneshot_p001_11112222")
+        self.assertEqual(format_page_file_stem("", 7, "deadbeef"), "ch000_p007_deadbeef")
+
+    def test_render_annotated_overlay_bytes_all_modes_and_missing_image(self) -> None:
+        from backend.services.semantic.export.audit_pdf import render_annotated_overlay_bytes
+
+        raw_png = _tiny_png_bytes(400, 600)
+        for mode in ("normalized", "pixel", "lmm_1000"):
+            rec = _sample_record(coords=mode)
+            out = render_annotated_overlay_bytes(raw_png, rec, coords_mode=mode)
+            self.assertTrue(out.startswith(b"\x89PNG"), f"Expected PNG for mode {mode}")
+            with Image.open(io.BytesIO(out)) as im:
+                self.assertEqual(im.size, (400, 600))
+
+        # Missing base image should render cleanly onto a fallback canvas
+        out_missing = render_annotated_overlay_bytes(None, _sample_record(), coords_mode="normalized")
+        self.assertTrue(out_missing.startswith(b"\x89PNG"))
+        with Image.open(io.BytesIO(out_missing)) as im:
+            self.assertEqual(im.size, (831, 1200))
+
+    async def test_build_dataset_audit_artifacts_with_bulk_images_and_no_pdf(self) -> None:
+        from unittest.mock import AsyncMock, MagicMock
+
+        from backend.services.semantic.export.audit_pdf import SemanticAuditPdfService
+
+        rec = _sample_record()
+        fake_db = MagicMock()
+        fake_db.mangas = None
+        fake_db.chapters = None
+        fake_rec_svc = MagicMock()
+        fake_rec_svc.get_page_image_bytes = AsyncMock(return_value=(_tiny_png_bytes(200, 300), "image/png"))
+        fake_rec_svc.get_page_layer_bytes = AsyncMock(return_value=(_tiny_png_bytes(200, 300), "image/png"))
+
+        svc = SemanticAuditPdfService(fake_db, fake_rec_svc)
+        bundle = await svc.build_dataset_audit_artifacts(
+            [rec],
+            export_id="exp-bulk",
+            source_label="Psyren Ch.2",
+            manga_titles=["Psyren"],
+            coords="normalized",
+            compact=True,
+            dq_report=None,
+            options=AuditPdfOptions(
+                include_layer_strips=True,
+                include_page_images=True,
+                include_pdf=False,
+                render_engine="pillow",
+            ),
+        )
+        self.assertIsNone(bundle.pdf_bytes)
+        self.assertIsNone(bundle.engine_used)
+        self.assertEqual(bundle.rendered_pages, 0)
+        self.assertGreaterEqual(bundle.image_files_count, 3)  # original + overlay + layer
+        keys = set(bundle.extra_zip_files.keys())
+        self.assertTrue(any(k.startswith("images/original/") and k.endswith(".png") for k in keys))
+        self.assertTrue(any(k.startswith("images/overlay/") and k.endswith("_overlay.png") for k in keys))
+        self.assertTrue(any(k.startswith("images/layers/") and "text_mask" in k for k in keys))
+        self.assertTrue(any(k.startswith("pages_json/") and k.endswith(".json") for k in keys))
+
+    async def test_export_progress_registry_and_tracker_lifecycle(self) -> None:
+        from backend.services.semantic.export.progress import get_export_progress_registry
+        from backend.services.semantic.orchestrator.events import get_event_broker
+
+        registry = get_export_progress_registry()
+        registry.clear()
+        broker = get_event_broker()
+
+        tracker = registry.start_operation(
+            operation_id="op-unit-1",
+            kind="dataset_export",
+            title="Kiểm định Test Manga",
+            total=10,
+            unit="trang",
+        )
+        active = registry.list_active()
+        self.assertEqual(len(active), 1)
+        self.assertEqual(active[0]["operation_id"], "op-unit-1")
+        self.assertEqual(active[0]["state"], "running")
+
+        await tracker.update(
+            phase="media",
+            step_label="Đang tải ảnh gốc & lớp ảnh phụ",
+            progress_pct=45,
+            current=5,
+            total=10,
+            detail="5/10 trang",
+        )
+        mid = registry.get_operation("op-unit-1")
+        self.assertIsNotNone(mid)
+        assert mid is not None
+        self.assertEqual(mid["phase"], "media")
+        self.assertEqual(mid["progress_pct"], 45)
+        self.assertEqual(mid["current"], 5)
+        self.assertEqual(mid["total"], 10)
+        self.assertEqual(mid["step_label"], "Đang tải ảnh gốc & lớp ảnh phụ")
+
+        await tracker.complete(
+            message="Hoàn tất đóng gói op-unit-1",
+            export_id="exp-unit-1",
+            total_bytes=123456,
+        )
+        self.assertEqual(registry.list_active(), [])
+        done = registry.get_operation("op-unit-1")
+        self.assertIsNotNone(done)
+        assert done is not None
+        self.assertEqual(done["state"], "completed")
+        self.assertEqual(done["progress_pct"], 100)
+        self.assertEqual(done["export_id"], "exp-unit-1")
+        self.assertEqual(done["total_bytes"], 123456)
+
+        recent = await broker.get_recent_activity(limit=50)
+        op_events = [e for e in recent if e.get("source") == "export" and e.get("run_id") == "op-unit-1"]
+        self.assertGreaterEqual(len(op_events), 2)
+        self.assertEqual(op_events[0]["phase"], "media")
+        self.assertEqual(op_events[-1]["phase"], "done")
+
+        # Failure path removes from active list and records error
+        fail_tracker = registry.start_operation(
+            operation_id="op-unit-fail",
+            kind="single_page_pdf",
+            title="PDF lỗi",
+            total=1,
+            unit="trang",
+        )
+        self.assertEqual(len(registry.list_active()), 1)
+        await fail_tracker.fail(message="Lỗi kết xuất", error="boom")
+        self.assertEqual(registry.list_active(), [])
+        failed = registry.get_operation("op-unit-fail")
+        self.assertIsNotNone(failed)
+        assert failed is not None
+        self.assertEqual(failed["state"], "failed")
+        self.assertEqual(failed["error"], "boom")
+        registry.clear()

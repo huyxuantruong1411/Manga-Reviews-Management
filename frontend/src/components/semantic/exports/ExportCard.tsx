@@ -23,11 +23,18 @@ import type React from "react";
 import { memo, useEffect, useState } from "react";
 import { semanticApi } from "@/api/semantic";
 import { ExportDqReportPanel } from "@/components/semantic/exports/ExportDqReportPanel";
+import { ExportLiveProgressCard } from "@/components/semantic/exports/ExportLiveProgressCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAlert } from "@/hooks/useAlert";
+import type { ExportOperationProgressState } from "@/hooks/useExportOperationProgress";
+import {
+	type DownloadProgressSnapshot,
+	downloadFileWithProgress,
+} from "@/lib/downloadWithProgress";
 import {
 	formatBytes,
 	formatExpiryVi,
@@ -44,6 +51,8 @@ interface ExportCardProps {
 	isSavingNote: boolean;
 	isRunningDq: boolean;
 	isGeneratingPdf: boolean;
+	generatingPdfProgress?: ExportOperationProgressState | null;
+	onOpenLiveDrawer?: () => void;
 	onCopyManifest: (exportId: string, manifest: Record<string, unknown>) => void;
 	onSaveNote: (exportId: string, note: string | null) => Promise<void>;
 	onRunDqReport: (exportId: string) => Promise<void>;
@@ -76,15 +85,24 @@ function getSourceLabel(exp: SemanticExportItem): {
 	label: string;
 } | null {
 	const src = exp.source ?? {};
-	const isJob = src.type === "job";
+	const srcType = typeof src.type === "string" ? src.type : "";
 	const rawName =
 		(typeof exp.source_label === "string" && exp.source_label.trim()) ||
 		(typeof src.name === "string" && src.name.trim()) ||
 		(typeof src.set_id === "string" && src.set_id.trim()) ||
 		(typeof src.job_id === "string" && src.job_id.trim()) ||
+		(typeof src.manga_id === "string" && src.manga_id.trim()) ||
 		"";
 	if (!rawName) return null;
-	return { prefix: isJob ? "Job" : "Tập trang", label: rawName };
+	const prefix =
+		srcType === "job"
+			? "Job"
+			: srcType === "manga"
+				? "Manga"
+				: srcType === "pages"
+					? "Trang chọn"
+					: "Tập trang";
+	return { prefix, label: rawName };
 }
 
 const STATUS_META: Record<
@@ -141,14 +159,56 @@ export const ExportCard: React.FC<ExportCardProps> = memo(
 		isSavingNote,
 		isRunningDq,
 		isGeneratingPdf,
+		generatingPdfProgress = null,
+		onOpenLiveDrawer,
 		onCopyManifest,
 		onSaveNote,
 		onRunDqReport,
 		onGenerateAuditPdf,
 	}) => {
+		const { showToast } = useAlert();
 		const [editingNote, setEditingNote] = useState(false);
 		const [noteDraft, setNoteDraft] = useState(exp.note ?? "");
 		const [showDqReport, setShowDqReport] = useState(false);
+		const [downloadingFile, setDownloadingFile] = useState<string | null>(null);
+		const [dlProgress, setDlProgress] =
+			useState<DownloadProgressSnapshot | null>(null);
+		const [dlError, setDlError] = useState<string | null>(null);
+
+		const handleDownloadFile = async (fileName: string) => {
+			setDlError(null);
+			setDownloadingFile(fileName);
+			setDlProgress({
+				phase: "preparing",
+				phaseLabel: `Đang chuẩn bị tải ${fileName}…`,
+				loadedBytes: 0,
+				totalBytes: null,
+				progressPct: 4,
+				speedBps: null,
+				elapsedSec: 0,
+			});
+			showToast(`Đang bắt đầu tải ${fileName}…`, "info");
+			try {
+				const result = await downloadFileWithProgress({
+					url: semanticApi.getExportDownloadUrl(exp.export_id, fileName),
+					filename: fileName,
+					label: `Tải ${fileName} (${exp.export_id})`,
+					onProgress: (snap) => setDlProgress(snap),
+				});
+				showToast(
+					`Đã tải xong ${result.filename} (${formatBytes(result.bytes)}).`,
+					"success",
+				);
+			} catch (err) {
+				const msg =
+					err instanceof Error ? err.message : `Không thể tải ${fileName}.`;
+				setDlError(msg);
+				showToast(msg, "error");
+			} finally {
+				setDownloadingFile(null);
+				setDlProgress(null);
+			}
+		};
 
 		useEffect(() => {
 			if (!editingNote) {
@@ -510,6 +570,59 @@ export const ExportCard: React.FC<ExportCardProps> = memo(
 						<ExportDqReportPanel report={exp.dq_report} />
 					) : null}
 
+					{/* Live PDF generation / Download progress */}
+					{isGeneratingPdf && generatingPdfProgress ? (
+						<ExportLiveProgressCard
+							title={`Đang tạo gói kiểm định AI cho ${exp.export_id}`}
+							variant="audit_bulk"
+							phase={generatingPdfProgress.phase}
+							stepLabel={generatingPdfProgress.stepLabel}
+							progressPct={generatingPdfProgress.progressPct}
+							current={generatingPdfProgress.current}
+							total={generatingPdfProgress.total}
+							unit={generatingPdfProgress.unit}
+							detail={generatingPdfProgress.detail}
+							elapsedSec={generatingPdfProgress.elapsedSec}
+							logs={generatingPdfProgress.logs}
+							onOpenLiveDrawer={onOpenLiveDrawer}
+						/>
+					) : null}
+
+					{downloadingFile && dlProgress ? (
+						<ExportLiveProgressCard
+							title={`Đang tải ${downloadingFile}`}
+							variant="download"
+							phase={dlProgress.phase}
+							stepLabel={dlProgress.phaseLabel}
+							progressPct={dlProgress.progressPct}
+							detail={
+								dlProgress.speedBps != null && dlProgress.speedBps > 0
+									? `${formatBytes(dlProgress.speedBps)}/s`
+									: null
+							}
+							elapsedSec={dlProgress.elapsedSec}
+							compact
+						/>
+					) : null}
+
+					{dlError ? (
+						<div
+							role="alert"
+							className="rounded-md border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs text-destructive-foreground flex items-center justify-between gap-2"
+						>
+							<span className="break-words">{dlError}</span>
+							<Button
+								type="button"
+								size="sm"
+								variant="ghost"
+								className="h-7 px-2 text-xs shrink-0"
+								onClick={() => setDlError(null)}
+							>
+								Đóng
+							</Button>
+						</div>
+					) : null}
+
 					{/* Files row */}
 					<div className="flex flex-wrap gap-2">
 						{exp.files.map((file) => {
@@ -523,6 +636,7 @@ export const ExportCard: React.FC<ExportCardProps> = memo(
 								: file.name.endsWith(".zip")
 									? Archive
 									: Download;
+							const isDownloadingThis = downloadingFile === file.name;
 							const buttonClass =
 								canHighlightPrimary && isPrimaryDataFile
 									? "bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer"
@@ -532,31 +646,24 @@ export const ExportCard: React.FC<ExportCardProps> = memo(
 									key={file.name}
 									type="button"
 									size="sm"
+									disabled={downloadingFile !== null}
 									variant={
 										canHighlightPrimary && isPrimaryDataFile
 											? "default"
 											: "secondary"
 									}
 									className={buttonClass}
-									asChild
+									onClick={() => void handleDownloadFile(file.name)}
 								>
-									<a
-										href={semanticApi.getExportDownloadUrl(
-											exp.export_id,
-											file.name,
-										)}
-										download={file.name}
-										className="cursor-pointer"
-									>
-										<FileIcon
-											className="mr-1.5 h-3.5 w-3.5 shrink-0"
-											aria-hidden={true}
-										/>
-										<span>
-											{file.name} ({formatBytes(file.bytes)} •{" "}
-											{file.sha256.slice(0, 8)}…)
-										</span>
-									</a>
+									<FileIcon
+										className="mr-1.5 h-3.5 w-3.5 shrink-0"
+										aria-hidden={true}
+									/>
+									<span>
+										{isDownloadingThis
+											? `Đang tải ${file.name}… ${dlProgress?.progressPct ?? 0}%`
+											: `${file.name} (${formatBytes(file.bytes)} • ${file.sha256.slice(0, 8)}…)`}
+									</span>
 								</Button>
 							);
 						})}

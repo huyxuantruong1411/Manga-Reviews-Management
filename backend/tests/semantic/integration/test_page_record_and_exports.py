@@ -732,16 +732,19 @@ class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(r_zip.status_code, 200)
                 self.assertTrue(r_zip.headers["content-type"].startswith("application/zip"))
                 with zipfile.ZipFile(io.BytesIO(r_zip.content), "r") as zf:
-                    self.assertEqual(
-                        set(zf.namelist()),
-                        {
-                            "audit_report.pdf",
-                            "records.jsonl",
-                            "dq_report.json",
-                            "ai_audit_prompt.md",
-                            "manifest.json",
-                        },
-                    )
+                    znames = set(zf.namelist())
+                    for core_file in (
+                        "audit_report.pdf",
+                        "records.jsonl",
+                        "dq_report.json",
+                        "ai_audit_prompt.md",
+                        "manifest.json",
+                    ):
+                        self.assertIn(core_file, znames)
+                    self.assertTrue(any(n.startswith("images/original/") for n in znames))
+                    self.assertTrue(any(n.startswith("images/overlay/") for n in znames))
+                    self.assertTrue(any(n.startswith("images/layers/") for n in znames))
+                    self.assertTrue(any(n.startswith("pages_json/") for n in znames))
 
                 # Verify SHA-256 of audit_report.pdf matches manifest/files metadata
                 expected_pdf_sha = next(f["sha256"] for f in exp["files"] if f["name"] == "audit_report.pdf")
@@ -798,3 +801,159 @@ class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(r_missing_zip.status_code, 404)
                 r_missing_exp = await client.post("/api/semantic/exports/exp-missing/audit-pdf", json={})
                 self.assertEqual(r_missing_exp.status_code, 404)
+
+    async def test_summary_by_manga_and_bulk_manga_export_modes(self) -> None:
+        import zipfile
+
+        with (
+            patch("backend.routers.semantic.get_db_safe", return_value=self.db),
+            patch("backend.routers.semantic.minio_service", self.minio),
+            patch(
+                "backend.services.semantic.export.audit_pdf._render_playwright_pdf_sync",
+                side_effect=RuntimeError("Force pillow fallback"),
+            ),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8000") as client:
+                # 1. Summary grouped by manga/chapter with no object_key leakage
+                r_sum = await client.get("/api/semantic/pages/summary-by-manga")
+                self.assertEqual(r_sum.status_code, 200)
+                body = r_sum.json()
+                self.assertEqual(body["total_mangas"], 1)
+                self.assertEqual(body["total_pages"], 1)
+                self.assertEqual(body["items"][0]["manga_id"], self.manga_id)
+                self.assertEqual(body["items"][0]["manga_title"], "Test Manga")
+                self.assertEqual(body["items"][0]["chapters"][0]["chapter_id"], self.chap_id)
+                self.assertEqual(body["items"][0]["chapters"][0]["page_uids"], [self.page_uid])
+                self.assertNotIn(self.secret_obj_key, json.dumps(body))
+
+                # 2. Bulk export by manga_id + chapter_ids with images ONLY (include_pdf=False)
+                r_imgs_only = await client.post(
+                    "/api/semantic/exports",
+                    json={
+                        "manga_id": self.manga_id,
+                        "chapter_ids": [self.chap_id],
+                        "format": "audit_pdf",
+                        "coords": "normalized",
+                        "include_page_images": True,
+                        "include_pdf": False,
+                        "include_layers": True,
+                        "overlay_layers": ["panels", "text"],
+                    },
+                )
+                self.assertEqual(r_imgs_only.status_code, 202)
+                exp_imgs = r_imgs_only.json()
+                self.assertEqual(exp_imgs["source"]["type"], "manga")
+                self.assertEqual(exp_imgs["manga_titles"], ["Test Manga"])
+                self.assertNotIn("audit_report.pdf", {f["name"] for f in exp_imgs["files"]})
+                r_zip1 = await client.get(f"/api/semantic/exports/{exp_imgs['export_id']}/download/audit_bundle.zip")
+                self.assertEqual(r_zip1.status_code, 200)
+                with zipfile.ZipFile(io.BytesIO(r_zip1.content), "r") as zf:
+                    names = set(zf.namelist())
+                    self.assertNotIn("audit_report.pdf", names)
+                    self.assertTrue(any(n.startswith("images/original/ch001_p007_") for n in names))
+                    self.assertTrue(any(n.startswith("images/overlay/ch001_p007_") for n in names))
+                    self.assertTrue(any(n.startswith("pages_json/ch001_p007_") for n in names))
+
+                # 3. Compact 5-file ZIP (include_page_images=False, include_pdf=True)
+                r_pdf_only = await client.post(
+                    "/api/semantic/exports",
+                    json={
+                        "manga_id": self.manga_id,
+                        "format": "audit_pdf",
+                        "coords": "pixel",
+                        "include_page_images": False,
+                        "include_pdf": True,
+                    },
+                )
+                self.assertEqual(r_pdf_only.status_code, 202)
+                exp_pdf = r_pdf_only.json()
+                r_zip2 = await client.get(f"/api/semantic/exports/{exp_pdf['export_id']}/download/audit_bundle.zip")
+                self.assertEqual(r_zip2.status_code, 200)
+                with zipfile.ZipFile(io.BytesIO(r_zip2.content), "r") as zf:
+                    self.assertEqual(
+                        set(zf.namelist()),
+                        {
+                            "audit_report.pdf",
+                            "records.jsonl",
+                            "dq_report.json",
+                            "ai_audit_prompt.md",
+                            "manifest.json",
+                        },
+                    )
+
+    async def test_export_progress_events_and_operation_status_endpoints(self) -> None:
+        from backend.services.semantic.export.progress import get_export_progress_registry
+        from backend.services.semantic.orchestrator.events import get_event_broker
+
+        registry = get_export_progress_registry()
+        registry.clear()
+        broker = get_event_broker()
+
+        with (
+            patch("backend.routers.semantic.get_db_safe", return_value=self.db),
+            patch("backend.routers.semantic.minio_service", self.minio),
+            patch(
+                "backend.services.semantic.export.audit_pdf._render_playwright_pdf_sync",
+                side_effect=RuntimeError("Force pillow fallback"),
+            ),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8000") as client:
+                # 1. Unknown operation returns 404
+                r_404 = await client.get("/api/semantic/exports/operations/op-does-not-exist")
+                self.assertEqual(r_404.status_code, 404)
+                self.assertEqual(r_404.json()["detail"]["code"], "EXPORT_OPERATION_NOT_FOUND")
+
+                # 2. Bulk export with operation_id emits ordered events and stores completed status
+                r_exp = await client.post(
+                    "/api/semantic/exports",
+                    json={
+                        "manga_id": self.manga_id,
+                        "format": "audit_pdf",
+                        "coords": "normalized",
+                        "include_page_images": True,
+                        "include_pdf": True,
+                        "operation_id": "op-int-1",
+                    },
+                )
+                self.assertEqual(r_exp.status_code, 202)
+                exp_id = r_exp.json()["export_id"]
+
+                r_op = await client.get("/api/semantic/exports/operations/op-int-1")
+                self.assertEqual(r_op.status_code, 200)
+                op_data = r_op.json()
+                self.assertEqual(op_data["state"], "completed")
+                self.assertEqual(op_data["progress_pct"], 100)
+                self.assertEqual(op_data["export_id"], exp_id)
+
+                recent = await broker.get_recent_activity(limit=200)
+                phases = [
+                    e.get("phase") for e in recent if e.get("source") == "export" and e.get("run_id") == "op-int-1"
+                ]
+                for expected_phase in ("resolve", "records", "dq", "media", "pdf", "overlays", "package", "done"):
+                    self.assertIn(expected_phase, phases, f"Missing phase {expected_phase} in {phases}")
+                self.assertEqual(phases[-1], "done")
+
+                # Activity snapshot exposes active_exports and clears finished job
+                r_snap = await client.get("/api/semantic/activity/snapshot")
+                self.assertEqual(r_snap.status_code, 200)
+                self.assertEqual(r_snap.json()["active_exports"], [])
+
+                # 3. Single-page PDF & ZIP emit progress events & expose operation status
+                r_pg_pdf = await client.get(f"/api/semantic/pages/{self.page_uid}/audit.pdf?operation_id=op-pg-1")
+                self.assertEqual(r_pg_pdf.status_code, 200)
+                r_op_pg1 = await client.get("/api/semantic/exports/operations/op-pg-1")
+                self.assertEqual(r_op_pg1.status_code, 200)
+                self.assertEqual(r_op_pg1.json()["state"], "completed")
+
+                r_pg_zip = await client.get(
+                    f"/api/semantic/pages/{self.page_uid}/audit-bundle.zip?operation_id=op-pg-2"
+                )
+                self.assertEqual(r_pg_zip.status_code, 200)
+                r_op_pg2 = await client.get("/api/semantic/exports/operations/op-pg-2")
+                self.assertEqual(r_op_pg2.status_code, 200)
+                self.assertEqual(r_op_pg2.json()["state"], "completed")
+
+                recent2 = await broker.get_recent_activity(limit=200)
+                self.assertTrue(any(e.get("source") == "export" and e.get("run_id") == "op-pg-1" for e in recent2))
+                self.assertTrue(any(e.get("source") == "export" and e.get("run_id") == "op-pg-2" for e in recent2))
+        registry.clear()

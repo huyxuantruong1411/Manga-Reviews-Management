@@ -805,6 +805,64 @@ async function setupSemanticMockRoutes(
 				});
 			}
 
+			if (
+				path === "/api/semantic/pages/summary-by-manga" &&
+				req.method() === "GET"
+			) {
+				const byManga = new Map<
+					string,
+					{
+						manga_id: string;
+						manga_title: string;
+						total_pages: number;
+						stale_pages: number;
+						updated_at: string;
+						chapters: Array<{
+							chapter_id: string;
+							chapter_number: string;
+							page_count: number;
+							stale_pages: number;
+							page_uids: string[];
+						}>;
+					}
+				>();
+				for (const item of extractedPages) {
+					let entry = byManga.get(item.manga_id);
+					if (!entry) {
+						entry = {
+							manga_id: item.manga_id,
+							manga_title: item.manga_title || item.manga_id,
+							total_pages: 0,
+							stale_pages: 0,
+							updated_at: item.updated_at,
+							chapters: [],
+						};
+						byManga.set(item.manga_id, entry);
+					}
+					entry.total_pages += 1;
+					if (item.is_stale || pageMarkedStale) entry.stale_pages += 1;
+					let ch = entry.chapters.find((c) => c.chapter_id === item.chapter_id);
+					if (!ch) {
+						ch = {
+							chapter_id: item.chapter_id,
+							chapter_number: item.chapter_number,
+							page_count: 0,
+							stale_pages: 0,
+							page_uids: [],
+						};
+						entry.chapters.push(ch);
+					}
+					ch.page_count += 1;
+					ch.page_uids.push(item.page_uid);
+				}
+				const items = Array.from(byManga.values());
+				return reply(route, {
+					items,
+					total_mangas: items.length,
+					total_pages: extractedPages.length,
+				});
+			}
+
 			const recordMatch = /^\/api\/semantic\/pages\/([^/]+)\/record$/.exec(
 				path,
 			);
@@ -1742,6 +1800,12 @@ test.describe("Semantic Lab Phase 1 (Curation, Selection, ReviewQueue, A11y & Re
 	test("supports ReviewQueue K/X shortcuts while ignoring keystrokes inside note input", async ({
 		page,
 	}) => {
+		await page.addInitScript(() => {
+			localStorage.setItem(
+				"appearance.v1",
+				JSON.stringify({ singleKeyShortcuts: true }),
+			);
+		});
 		const tracker = await setupSemanticMockRoutes(page, {
 			semanticEnabled: true,
 		});
@@ -1981,6 +2045,17 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		await page.locator("#ov-show-panels").click();
 		await expect(svgOverlay.locator("rect")).toHaveCount(1);
 
+		// Open Bulk Manga Audit Export dialog from Tab 5 and verify scope summary
+		await page.getByTestId("library-bulk-manga-export-btn").click();
+		const bulkDialog = page.getByTestId("manga-bulk-audit-dialog");
+		await expect(bulkDialog).toBeVisible();
+		await expect(bulkDialog.getByText(/Đã chọn:/)).toBeVisible();
+		await expect(
+			bulkDialog.getByText(/Tự động tải tệp về máy ngay sau khi đóng gói xong/),
+		).toBeVisible();
+		await bulkDialog.getByRole("button", { name: "Đóng" }).first().click();
+		await expect(bulkDialog).toBeHidden();
+
 		// Mark features stale -> updates badge to `Cũ`
 		await page.getByRole("button", { name: "Đánh dấu cũ" }).click();
 		await expect(
@@ -2216,6 +2291,12 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 	test("supports UP-08 HITL reason filter, Top-K speakers, uncertainty badges, J/K/U undo & UP-09 alerts/metrics", async ({
 		page,
 	}) => {
+		await page.addInitScript(() => {
+			localStorage.setItem(
+				"appearance.v1",
+				JSON.stringify({ singleKeyShortcuts: true }),
+			);
+		});
 		await setupSemanticMockRoutes(page, {
 			semanticEnabled: true,
 			extraHitlItems: true,
@@ -3327,7 +3408,7 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		await expect(page.getByText("auto-csm-42", { exact: true })).toBeVisible();
 		await page.getByRole("button", { name: /4\. Xuất dữ liệu/ }).click();
 		await expect(
-			page.getByRole("link", { name: "records.parquet" }),
+			page.getByRole("button", { name: "records.parquet" }),
 		).toBeVisible();
 		await page.getByRole("button", { name: /3\. Trích xuất/ }).click();
 		await expect(page.getByText("job-e2e-1")).toBeVisible();

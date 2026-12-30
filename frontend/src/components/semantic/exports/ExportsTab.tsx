@@ -4,6 +4,7 @@ import {
 	Download,
 	FileJson,
 	FilterX,
+	FolderDown,
 	PackagePlus,
 	RefreshCw,
 } from "lucide-react";
@@ -12,6 +13,7 @@ import { useCallback, useMemo, useState } from "react";
 import { semanticApi } from "@/api/semantic";
 import { ActionFeedbackBanner } from "@/components/semantic/ActionFeedbackBanner";
 import { ExportCard } from "@/components/semantic/exports/ExportCard";
+import { ExportLiveProgressCard } from "@/components/semantic/exports/ExportLiveProgressCard";
 import {
 	type ExportCoordFilter,
 	type ExportFormatFilter,
@@ -19,6 +21,7 @@ import {
 	type ExportStatusFilter,
 	ExportToolbar,
 } from "@/components/semantic/exports/ExportToolbar";
+import { MangaBulkAuditExportDialog } from "@/components/semantic/exports/MangaBulkAuditExportDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -32,6 +35,12 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useActionFeedback } from "@/hooks/useActionFeedback";
+import { useOptionalActivityTracker } from "@/hooks/useActivityTracker";
+import { useAlert } from "@/hooks/useAlert";
+import {
+	createExportOperationId,
+	useExportOperationProgress,
+} from "@/hooks/useExportOperationProgress";
 import { formatViNumber } from "@/lib/semanticFormat";
 import type {
 	CoordMode,
@@ -68,19 +77,26 @@ function getCreatedMs(exp: SemanticExportItem): number {
 
 export const ExportsTab: React.FC = () => {
 	const queryClient = useQueryClient();
-	const [sourceType, setSourceType] = useState<"set" | "job">("set");
+	const [sourceType, setSourceType] = useState<"set" | "job" | "manga">("set");
 	const [selectedSetId, setSelectedSetId] = useState("");
 	const [selectedJobId, setSelectedJobId] = useState("");
+	const [selectedMangaId, setSelectedMangaId] = useState("");
+	const [selectedChapterId, setSelectedChapterId] = useState("all");
+	const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
 	const [format, setFormat] = useState<ExportFormat>("jsonl");
 	const [coords, setCoords] = useState<CoordMode>("normalized");
 	const [compact, setCompact] = useState(true);
 	const [includeLayers, setIncludeLayers] = useState(true);
 	const [includeOriginal, setIncludeOriginal] = useState(true);
+	const [includePageImages, setIncludePageImages] = useState(true);
+	const [includePdf, setIncludePdf] = useState(true);
 	const [createNote, setCreateNote] = useState("");
 	const [copiedExportId, setCopiedExportId] = useState<string | null>(null);
 	const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
 	const [runningDqId, setRunningDqId] = useState<string | null>(null);
 	const [generatingPdfId, setGeneratingPdfId] = useState<string | null>(null);
+	const [createOpId, setCreateOpId] = useState<string | null>(null);
+	const [pdfOpId, setPdfOpId] = useState<string | null>(null);
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<ExportStatusFilter>("all");
@@ -89,6 +105,8 @@ export const ExportsTab: React.FC = () => {
 	const [sortMode, setSortMode] = useState<ExportSortMode>("newest");
 
 	const feedback = useActionFeedback();
+	const { showToast } = useAlert();
+	const activity = useOptionalActivityTracker();
 
 	const exportsQuery = useQuery({
 		queryKey: ["semantic", "exports"],
@@ -102,24 +120,42 @@ export const ExportsTab: React.FC = () => {
 		queryKey: ["semantic", "jobs"],
 		queryFn: () => semanticApi.listJobs({ limit: 30 }),
 	});
+	const mangasSummaryQuery = useQuery({
+		queryKey: ["semantic", "extracted-mangas-summary"],
+		queryFn: semanticApi.listExtractedMangasSummary,
+		staleTime: 15_000,
+	});
 
 	const sets = setsQuery.data ?? [];
 	const jobs = jobsQuery.data?.items ?? [];
+	const extractedMangas = mangasSummaryQuery.data?.items ?? [];
 	const effSetId = selectedSetId || sets[0]?.set_id || "";
 	const effJobId = selectedJobId || jobs[0]?.job_id || "";
+	const effMangaId = selectedMangaId || extractedMangas[0]?.manga_id || "";
+	const activeSummaryManga =
+		extractedMangas.find((m) => m.manga_id === effMangaId) ?? null;
 
 	const createMutation = useMutation({
-		mutationFn: async () => {
+		mutationFn: async (opId?: string) => {
 			const trimmedNote = createNote.trim();
 			return semanticApi.createExport({
 				set_id: sourceType === "set" ? effSetId : undefined,
 				job_id: sourceType === "job" ? effJobId : undefined,
+				manga_id: sourceType === "manga" ? effMangaId : undefined,
+				chapter_ids:
+					sourceType === "manga" && selectedChapterId !== "all"
+						? [selectedChapterId]
+						: undefined,
 				format,
 				coords,
 				compact,
 				note: trimmedNote || undefined,
 				include_layers: format === "audit_pdf" ? includeLayers : undefined,
 				include_original: format === "audit_pdf" ? includeOriginal : undefined,
+				include_page_images:
+					format === "audit_pdf" ? includePageImages : undefined,
+				include_pdf: format === "audit_pdf" ? includePdf : undefined,
+				operation_id: opId,
 			});
 		},
 		onSuccess: (created) => {
@@ -130,11 +166,29 @@ export const ExportsTab: React.FC = () => {
 			);
 		},
 		onError: (err) => {
-			feedback.notifyError(err, "Không thể tạo gói xuất bản dữ liệu.", () =>
-				createMutation.mutateAsync(),
-			);
+			feedback.notifyError(err, "Không thể tạo gói xuất bản dữ liệu.", () => {
+				const retryOp = createExportOperationId("exp");
+				setCreateOpId(retryOp);
+				return createMutation.mutateAsync(retryOp);
+			});
+		},
+		onSettled: () => {
+			setCreateOpId(null);
 		},
 	});
+
+	const createProgress = useExportOperationProgress(
+		createOpId,
+		createMutation.isPending,
+		"Đang khởi tạo gói xuất bản trên máy chủ…",
+	);
+
+	const handleStartCreateExport = () => {
+		const opId = createExportOperationId("exp");
+		setCreateOpId(opId);
+		showToast(`Đang bắt đầu tạo gói xuất bản (${format})…`, "info");
+		createMutation.mutate(opId);
+	};
 
 	const updateNoteMutation = useMutation({
 		mutationFn: async (vars: { exportId: string; note: string | null }) => {
@@ -205,10 +259,20 @@ export const ExportsTab: React.FC = () => {
 	);
 
 	const generatePdfMutation = useMutation({
-		mutationFn: async (vars: { exportId: string; force: boolean }) => {
+		mutationFn: async (vars: {
+			exportId: string;
+			force: boolean;
+			opId: string;
+		}) => {
 			setGeneratingPdfId(vars.exportId);
+			setPdfOpId(vars.opId);
+			showToast(
+				`Đang bắt đầu tạo PDF & gói kiểm định AI cho ${vars.exportId}…`,
+				"info",
+			);
 			return semanticApi.generateExportAuditPdf(vars.exportId, {
 				force: vars.force,
+				operation_id: vars.opId,
 			});
 		},
 		onSuccess: (updated) => {
@@ -221,17 +285,33 @@ export const ExportsTab: React.FC = () => {
 			feedback.notifyError(
 				err,
 				`Không thể tạo PDF kiểm định cho gói ${vars.exportId}.`,
-				() => generatePdfMutation.mutateAsync(vars),
+				() =>
+					generatePdfMutation.mutateAsync({
+						exportId: vars.exportId,
+						force: vars.force,
+						opId: createExportOperationId("pdf"),
+					}),
 			);
 		},
 		onSettled: () => {
 			setGeneratingPdfId(null);
+			setPdfOpId(null);
 		},
 	});
 
+	const pdfProgress = useExportOperationProgress(
+		pdfOpId,
+		generatePdfMutation.isPending,
+		"Đang khởi tạo tạo PDF kiểm định AI…",
+	);
+
 	const handleGenerateAuditPdf = useCallback(
 		async (exportId: string, force: boolean) => {
-			await generatePdfMutation.mutateAsync({ exportId, force });
+			await generatePdfMutation.mutateAsync({
+				exportId,
+				force,
+				opId: createExportOperationId("pdf"),
+			});
 		},
 		[generatePdfMutation],
 	);
@@ -340,7 +420,12 @@ export const ExportsTab: React.FC = () => {
 	};
 
 	const canCreate =
-		(sourceType === "set" ? Boolean(effSetId) : Boolean(effJobId)) &&
+		(sourceType === "set"
+			? Boolean(effSetId)
+			: sourceType === "job"
+				? Boolean(effJobId)
+				: Boolean(effMangaId)) &&
+		(format !== "audit_pdf" || includePageImages || includePdf) &&
 		!createMutation.isPending;
 
 	return (
@@ -357,13 +442,24 @@ export const ExportsTab: React.FC = () => {
 			{/* Export Builder */}
 			<Card>
 				<CardHeader className="pb-3">
-					<CardTitle className="text-base flex items-center gap-2">
-						<PackagePlus
-							className="h-4 w-4 text-brand-orange"
-							aria-hidden="true"
-						/>
-						<span>Đóng gói xuất bản dữ liệu &amp; Báo cáo kiểm định AI</span>
-					</CardTitle>
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<CardTitle className="text-base flex items-center gap-2">
+							<PackagePlus
+								className="h-4 w-4 text-brand-orange"
+								aria-hidden="true"
+							/>
+							<span>Đóng gói xuất bản dữ liệu &amp; Báo cáo kiểm định AI</span>
+						</CardTitle>
+						<Button
+							type="button"
+							size="sm"
+							data-testid="exports-bulk-manga-btn"
+							onClick={() => setBulkDialogOpen(true)}
+						>
+							<FolderDown className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+							Tải hàng loạt theo Manga (PDF + Ảnh + ZIP)
+						</Button>
+					</div>
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -373,7 +469,9 @@ export const ExportsTab: React.FC = () => {
 							</span>
 							<Select
 								value={sourceType}
-								onValueChange={(v) => setSourceType(v as "set" | "job")}
+								onValueChange={(v) =>
+									setSourceType(v as "set" | "job" | "manga")
+								}
 							>
 								<SelectTrigger
 									aria-label="Loại nguồn xuất bản"
@@ -384,13 +482,20 @@ export const ExportsTab: React.FC = () => {
 								<SelectContent>
 									<SelectItem value="set">Từ Tập trang (PageSet)</SelectItem>
 									<SelectItem value="job">Từ Job đã chạy</SelectItem>
+									<SelectItem value="manga">
+										Theo bộ Manga (toàn bộ trang)
+									</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>
 
 						<div className="space-y-1">
 							<span className="text-xs font-medium text-muted-foreground">
-								{sourceType === "set" ? "Chọn tập trang" : "Chọn job"}
+								{sourceType === "set"
+									? "Chọn tập trang"
+									: sourceType === "job"
+										? "Chọn job"
+										: "Chọn bộ manga"}
 							</span>
 							{sourceType === "set" ? (
 								<Select value={effSetId} onValueChange={setSelectedSetId}>
@@ -408,7 +513,7 @@ export const ExportsTab: React.FC = () => {
 										))}
 									</SelectContent>
 								</Select>
-							) : (
+							) : sourceType === "job" ? (
 								<Select value={effJobId} onValueChange={setSelectedJobId}>
 									<SelectTrigger
 										aria-label="Chọn job để xuất"
@@ -420,6 +525,28 @@ export const ExportsTab: React.FC = () => {
 										{jobs.map((j) => (
 											<SelectItem key={j.job_id} value={j.job_id}>
 												{j.name || j.job_id}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							) : (
+								<Select
+									value={effMangaId}
+									onValueChange={(val) => {
+										setSelectedMangaId(val);
+										setSelectedChapterId("all");
+									}}
+								>
+									<SelectTrigger
+										aria-label="Chọn bộ manga để xuất"
+										className="w-full min-w-0 cursor-pointer"
+									>
+										<SelectValue placeholder="Chưa có manga đã trích xuất" />
+									</SelectTrigger>
+									<SelectContent>
+										{extractedMangas.map((m) => (
+											<SelectItem key={m.manga_id} value={m.manga_id}>
+												{m.manga_title} ({m.total_pages} trang)
 											</SelectItem>
 										))}
 									</SelectContent>
@@ -501,14 +628,65 @@ export const ExportsTab: React.FC = () => {
 							type="button"
 							disabled={!canCreate}
 							className="cursor-pointer disabled:cursor-not-allowed shrink-0"
-							onClick={() => createMutation.mutate()}
+							onClick={handleStartCreateExport}
 						>
 							<Download className="mr-2 h-4 w-4" aria-hidden="true" />
 							{createMutation.isPending
-								? "Đang tạo gói xuất bản..."
+								? `Đang tạo gói… ${createProgress.progressPct}%`
 								: "Tạo gói xuất bản"}
 						</Button>
 					</div>
+
+					{createMutation.isPending ? (
+						<ExportLiveProgressCard
+							testId="exports-create-progress"
+							title={`Đang tạo gói xuất bản (${format.toUpperCase()})`}
+							variant={
+								format === "audit_pdf" ? "audit_bulk" : "standard_export"
+							}
+							phase={createProgress.phase}
+							stepLabel={createProgress.stepLabel}
+							progressPct={createProgress.progressPct}
+							current={createProgress.current}
+							total={createProgress.total}
+							unit={createProgress.unit}
+							detail={createProgress.detail}
+							elapsedSec={createProgress.elapsedSec}
+							logs={createProgress.logs}
+							onOpenLiveDrawer={
+								activity ? () => activity.openDrawerAt("live") : undefined
+							}
+						/>
+					) : null}
+
+					{sourceType === "manga" && activeSummaryManga ? (
+						<div className="max-w-xs space-y-1">
+							<span className="text-xs font-medium text-muted-foreground">
+								Phạm vi chương
+							</span>
+							<Select
+								value={selectedChapterId}
+								onValueChange={setSelectedChapterId}
+							>
+								<SelectTrigger
+									aria-label="Chọn chương để xuất"
+									className="w-full min-w-0 cursor-pointer"
+								>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">
+										Tất cả chương ({activeSummaryManga.total_pages} trang)
+									</SelectItem>
+									{activeSummaryManga.chapters.map((ch) => (
+										<SelectItem key={ch.chapter_id} value={ch.chapter_id}>
+											Ch.{ch.chapter_number || "?"} ({ch.page_count} trang)
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+					) : null}
 
 					<div className="flex flex-wrap gap-x-6 gap-y-2">
 						<label
@@ -529,6 +707,20 @@ export const ExportsTab: React.FC = () => {
 						{format === "audit_pdf" ? (
 							<>
 								<label
+									htmlFor="export-include-page-images-checkbox"
+									className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none"
+								>
+									<Checkbox
+										id="export-include-page-images-checkbox"
+										checked={includePageImages}
+										onCheckedChange={(v) => setIncludePageImages(Boolean(v))}
+										className="cursor-pointer"
+									/>
+									<span>
+										Xuất hàng loạt ảnh gốc + ảnh lớp phủ + JSON từng trang
+									</span>
+								</label>
+								<label
 									htmlFor="export-include-layers-checkbox"
 									className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none"
 								>
@@ -544,17 +736,31 @@ export const ExportsTab: React.FC = () => {
 									</span>
 								</label>
 								<label
-									htmlFor="export-include-original-checkbox"
+									htmlFor="export-include-pdf-checkbox"
 									className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none"
 								>
 									<Checkbox
-										id="export-include-original-checkbox"
-										checked={includeOriginal}
-										onCheckedChange={(v) => setIncludeOriginal(Boolean(v))}
+										id="export-include-pdf-checkbox"
+										checked={includePdf}
+										onCheckedChange={(v) => setIncludePdf(Boolean(v))}
 										className="cursor-pointer"
 									/>
-									<span>Hiển thị song song Ảnh gốc + Lớp phủ SVG</span>
+									<span>Tạo báo cáo PDF tổng hợp</span>
 								</label>
+								{includePdf ? (
+									<label
+										htmlFor="export-include-original-checkbox"
+										className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none"
+									>
+										<Checkbox
+											id="export-include-original-checkbox"
+											checked={includeOriginal}
+											onCheckedChange={(v) => setIncludeOriginal(Boolean(v))}
+											className="cursor-pointer"
+										/>
+										<span>Trong PDF: song song Ảnh gốc + Lớp phủ SVG</span>
+									</label>
+								) : null}
 							</>
 						) : null}
 					</div>
@@ -663,6 +869,12 @@ export const ExportsTab: React.FC = () => {
 									isSavingNote={savingNoteId === exp.export_id}
 									isRunningDq={runningDqId === exp.export_id}
 									isGeneratingPdf={generatingPdfId === exp.export_id}
+									generatingPdfProgress={
+										generatingPdfId === exp.export_id ? pdfProgress : null
+									}
+									onOpenLiveDrawer={
+										activity ? () => activity.openDrawerAt("live") : undefined
+									}
 									onCopyManifest={handleCopyManifest}
 									onSaveNote={handleSaveNote}
 									onRunDqReport={handleRunDqReport}
@@ -673,6 +885,13 @@ export const ExportsTab: React.FC = () => {
 					)}
 				</div>
 			)}
+
+			<MangaBulkAuditExportDialog
+				open={bulkDialogOpen}
+				onOpenChange={setBulkDialogOpen}
+				initialMangaId={selectedMangaId || null}
+				initialCoords={coords}
+			/>
 		</div>
 	);
 };

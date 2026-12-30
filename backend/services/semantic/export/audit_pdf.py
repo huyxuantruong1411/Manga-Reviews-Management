@@ -57,16 +57,18 @@ _LARGE_HTML_THRESHOLD_BYTES = 8 * 1024 * 1024
 
 @dataclass(frozen=True)
 class AuditPdfOptions:
-    """Rendering options for Semantic AI Audit PDF reports."""
+    """Rendering options for Semantic AI Audit PDF reports and bulk image bundles."""
 
     layers: frozenset[str] = DEFAULT_OVERLAY_LAYERS
     include_layer_strips: bool = True
     include_original: bool = True
+    include_page_images: bool = True
+    include_pdf: bool = True
     image_max_width: int = 960
     image_jpeg_quality: int = 76
     layer_thumb_width: int = 320
     layer_jpeg_quality: int = 68
-    max_pages: int = 80
+    max_pages: int = 120
     render_engine: RenderEngineChoice = "auto"
 
 
@@ -74,12 +76,176 @@ class AuditPdfOptions:
 class AuditArtifactBundle:
     """Generated audit artifacts for a dataset export."""
 
-    pdf_bytes: bytes
+    pdf_bytes: bytes | None
     prompt_md_bytes: bytes
     dq_json_bytes: bytes
-    engine_used: RenderEngineUsed
+    engine_used: RenderEngineUsed | None
     rendered_pages: int
     total_pages: int
+    extra_zip_files: dict[str, bytes]
+    image_files_count: int
+
+
+def format_page_file_stem(chapter_number: str, page_number: int, page_uid: str) -> str:
+    """Build a naturally sortable deterministic filename stem for a manga page."""
+    raw_ch = (chapter_number or "").strip()
+    ch_part = "ch000"
+    if raw_ch:
+        try:
+            num = float(raw_ch)
+            if num.is_integer():
+                ch_part = f"ch{int(num):03d}"
+            else:
+                whole, frac = raw_ch.split(".", 1)
+                ch_part = f"ch{int(whole):03d}_{frac[:4]}" if whole.isdigit() else f"ch{raw_ch}"
+        except ValueError:
+            safe_ch = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in raw_ch)[:24].strip("_")
+            ch_part = f"ch{safe_ch or '000'}"
+    uid_short = "".join(c for c in (page_uid or "") if c.isalnum())[:8] or "page"
+    return f"{ch_part}_p{max(0, int(page_number)):03d}_{uid_short}"
+
+
+def _detect_image_ext(raw_bytes: bytes) -> str:
+    if raw_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
+        return ".webp"
+    if raw_bytes.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    return ".jpg"
+
+
+def render_annotated_overlay_bytes(
+    raw_img_bytes: bytes | None,
+    record: dict[str, Any],
+    *,
+    coords_mode: str = "normalized",
+    layers: frozenset[str] = DEFAULT_OVERLAY_LAYERS,
+) -> bytes:
+    """Render crisp RGBA-blended annotated overlay PNG matching `LibrarySvgViewer`."""
+    orig_w, orig_h = _get_page_dims(record)
+    base_rgb: Image.Image
+    if raw_img_bytes:
+        try:
+            with Image.open(io.BytesIO(raw_img_bytes)) as src:
+                base_rgb = _to_rgb_white_bg(src).copy()
+        except Exception:
+            base_rgb = Image.new("RGB", (orig_w, orig_h), (248, 250, 252))
+    else:
+        base_rgb = Image.new("RGB", (orig_w, orig_h), (248, 250, 252))
+
+    w, h = base_rgb.size
+    canvas = base_rgb.convert("RGBA")
+    fill_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    fd = ImageDraw.Draw(fill_layer)
+    stroke_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(stroke_layer)
+
+    # Map coordinates from record's coords_mode onto actual rendered image dimensions (w, h)
+    stroke_base = max(2, round(w / 320.0))
+    font_lg = _load_unicode_font(max(13, round(w / 46.0)))
+    font_sm = _load_unicode_font(max(11, round(w / 62.0)))
+    bundle = record.get("bundle") if isinstance(record.get("bundle"), dict) else {}
+
+    def _to_xy(pt: Any) -> tuple[float, float]:
+        vx, vy = _point_to_viewbox(pt, coords_mode, orig_w, orig_h)
+        return (vx * (w / orig_w), vy * (h / orig_h))
+
+    def _to_box(bbox: Any) -> tuple[float, float, float, float]:
+        x1, y1, x2, y2 = _bbox_to_viewbox(bbox, coords_mode, orig_w, orig_h)
+        sx, sy = (w / orig_w), (h / orig_h)
+        return (x1 * sx, y1 * sy, x2 * sx, y2 * sy)
+
+    def _draw_pill(x: float, y: float, label: str, bg_rgba: tuple[int, int, int, int], fnt: Any) -> None:
+        if not label:
+            return
+        try:
+            tb = sd.textbbox((0, 0), label, font=fnt)
+            tw = tb[2] - tb[0]
+            th = tb[3] - tb[1]
+        except Exception:
+            tw = len(label) * 7
+            th = 13
+        pad_x, pad_y = 4, 2
+        px = max(0.0, min(float(w - tw - pad_x * 2 - 2), x))
+        py = max(0.0, min(float(h - th - pad_y * 2 - 2), y))
+        sd.rounded_rectangle([px, py, px + tw + pad_x * 2, py + th + pad_y * 2], radius=3, fill=bg_rgba)
+        sd.text((px + pad_x, py + pad_y), label, fill=(255, 255, 255, 255), font=fnt)
+
+    if "panels" in layers:
+        for p in bundle.get("panels") or []:
+            if not isinstance(p, dict):
+                continue
+            x1, y1, x2, y2 = _to_box(p.get("bbox"))
+            poly = p.get("polygon")
+            if isinstance(poly, list) and len(poly) >= 3:
+                pts = [_to_xy(pt) for pt in poly]
+                fd.polygon(pts, fill=(249, 115, 22, 18))
+                sd.polygon(pts, outline=(249, 115, 22, 240), width=stroke_base)
+            else:
+                fd.rectangle([x1, y1, x2, y2], fill=(249, 115, 22, 18))
+                sd.rectangle([x1, y1, x2, y2], outline=(249, 115, 22, 240), width=stroke_base)
+            order = int(p.get("order", 0))
+            pid = str(p.get("panel_id") or f"p{order}")
+            _draw_pill(x1 + 3, y1 + 3, f"#{order + 1} ({pid})", (234, 88, 12, 230), font_lg)
+
+    if "balloons" in layers:
+        bw = max(2, round(stroke_base * 0.85))
+        for b in bundle.get("balloons") or []:
+            if not isinstance(b, dict):
+                continue
+            x1, y1, x2, y2 = _to_box(b.get("bbox"))
+            poly = b.get("polygon")
+            if isinstance(poly, list) and len(poly) >= 3:
+                pts = [_to_xy(pt) for pt in poly]
+                fd.polygon(pts, fill=(14, 165, 233, 24))
+                sd.polygon(pts, outline=(14, 165, 233, 240), width=bw)
+            else:
+                fd.rectangle([x1, y1, x2, y2], fill=(14, 165, 233, 24))
+                sd.rectangle([x1, y1, x2, y2], outline=(14, 165, 233, 240), width=bw)
+            tail = b.get("tail_tip")
+            if isinstance(tail, (list, tuple)) and len(tail) >= 2:
+                tx, ty = _to_xy(tail)
+                r = max(4, stroke_base * 2)
+                sd.ellipse(
+                    [tx - r, ty - r, tx + r, ty + r], fill=(14, 165, 233, 255), outline=(255, 255, 255, 255), width=2
+                )
+            bid = str(b.get("balloon_id") or "")
+            if bid:
+                _draw_pill(x1, max(0.0, y1 - 18), bid, (2, 132, 199, 230), font_sm)
+
+    if "text" in layers:
+        tw_s = max(2, round(stroke_base * 0.75))
+        for t in bundle.get("text_elements") or []:
+            if not isinstance(t, dict):
+                continue
+            x1, y1, x2, y2 = _to_box(t.get("bbox"))
+            fd.rectangle([x1, y1, x2, y2], fill=(34, 197, 94, 28))
+            sd.rectangle([x1, y1, x2, y2], outline=(34, 197, 94, 245), width=tw_s)
+            order = t.get("global_reading_order")
+            tid = str(t.get("text_id") or "")
+            lbl = f"{order}:{tid}" if order is not None else tid
+            if lbl:
+                _draw_pill(x1, max(0.0, y2 - 17), lbl, (22, 163, 74, 230), font_sm)
+
+    if "entities" in layers:
+        ew = max(2, round(stroke_base * 0.75))
+        ents_sorted = sorted(
+            [e for e in (bundle.get("entities") or []) if isinstance(e, dict)],
+            key=lambda e: 0 if str(e.get("kind") or "") == "body" else 1,
+        )
+        for e in ents_sorted:
+            x1, y1, x2, y2 = _to_box(e.get("bbox"))
+            kind = str(e.get("kind") or "")
+            fd.rectangle([x1, y1, x2, y2], fill=(168, 85, 247, 18 if kind == "body" else 26))
+            sd.rectangle([x1, y1, x2, y2], outline=(168, 85, 247, 240), width=ew)
+            short_lbl = _short_entity_label(str(e.get("entity_id") or ""), kind)
+            _draw_pill(max(0.0, x2 - 28), y1 + 2, short_lbl, (147, 51, 234, 230), font_sm)
+
+    merged = Image.alpha_composite(Image.alpha_composite(canvas, fill_layer), stroke_layer).convert("RGB")
+    out = io.BytesIO()
+    merged.save(out, format="PNG", optimize=True)
+    return out.getvalue()
 
 
 def _esc(val: Any) -> str:
@@ -1857,10 +2023,15 @@ class SemanticAuditPdfService:
         records: list[dict[str, Any]],
         *,
         include_layer_strips: bool,
+        progress_tracker: Any | None = None,
+        pct_start: int = 28,
+        pct_end: int = 48,
     ) -> tuple[dict[str, bytes], dict[str, dict[str, bytes]]]:
         page_images: dict[str, bytes] = {}
         page_layers: dict[str, dict[str, bytes]] = {}
-        for rec in records:
+        total = len(records)
+        emit_every = 1 if total <= 10 else max(1, total // 12)
+        for idx, rec in enumerate(records, 1):
             puid = str((rec.get("page") or {}).get("page_uid") or "")
             if not puid:
                 continue
@@ -1885,6 +2056,16 @@ class SemanticAuditPdfService:
                         continue
                 if pg_l:
                     page_layers[puid] = pg_l
+            if progress_tracker is not None and (idx == 1 or idx == total or idx % emit_every == 0):
+                pct = pct_start + ((pct_end - pct_start) * idx / max(1, total))
+                await progress_tracker.update(
+                    phase="media",
+                    step_label="Đang tải ảnh gốc & lớp ảnh phụ từ MinIO",
+                    progress_pct=pct,
+                    current=idx,
+                    total=total,
+                    detail=f"{idx}/{total} trang",
+                )
         return page_images, page_layers
 
     async def build_dataset_audit_artifacts(
@@ -1898,8 +2079,29 @@ class SemanticAuditPdfService:
         compact: bool,
         dq_report: dict[str, Any] | None,
         options: AuditPdfOptions | None = None,
+        progress_tracker: Any | None = None,
+        progress_range: tuple[int, int] = (28, 86),
     ) -> AuditArtifactBundle:
         opts = options or AuditPdfOptions()
+        p_start, p_end = progress_range
+        span = max(1, p_end - p_start)
+        if opts.include_pdf and opts.include_page_images:
+            media_end = p_start + round(span * 0.35)
+            pdf_end = media_end + round(span * 0.35)
+            ov_end = p_end
+        elif opts.include_pdf:
+            media_end = p_start + round(span * 0.45)
+            pdf_end = p_end
+            ov_end = p_end
+        elif opts.include_page_images:
+            media_end = p_start + round(span * 0.45)
+            pdf_end = media_end
+            ov_end = p_end
+        else:
+            media_end = p_end
+            pdf_end = p_end
+            ov_end = p_end
+
         capped = records[: max(1, opts.max_pages)]
         manga_ids = {str((r.get("page") or {}).get("manga_id") or "") for r in records} - {""}
         chapter_ids = {str((r.get("page") or {}).get("chapter_id") or "") for r in records} - {""}
@@ -1907,49 +2109,153 @@ class SemanticAuditPdfService:
         ch_map = await self._resolve_chapter_numbers(chapter_ids)
         resolved_titles = manga_titles or sorted({mt_map[m] for m in manga_ids if m in mt_map})
 
-        page_images, page_layers = await self._fetch_page_media(capped, include_layer_strips=opts.include_layer_strips)
-        html_str = render_audit_html(
-            records,
-            page_images=page_images,
-            page_layers=page_layers,
-            manga_titles_by_id=mt_map,
-            chapter_numbers_by_id=ch_map,
-            export_id=export_id,
-            source_label=source_label,
-            manga_titles=resolved_titles,
-            coords=coords,
-            compact=compact,
-            dq_report=dq_report,
-            options=opts,
+        # Fetch full media for all records when bulk page images are enabled; otherwise only capped PDF pages
+        media_records = records if opts.include_page_images else capped
+        page_images, page_layers = await self._fetch_page_media(
+            media_records,
+            include_layer_strips=opts.include_layer_strips,
+            progress_tracker=progress_tracker,
+            pct_start=p_start,
+            pct_end=media_end,
         )
-        pdf_bytes, engine_used = await render_audit_pdf_bytes(
-            html_str,
-            records,
-            page_images=page_images,
-            manga_titles_by_id=mt_map,
-            chapter_numbers_by_id=ch_map,
-            export_id=export_id,
-            source_label=source_label,
-            manga_titles=resolved_titles,
-            coords=coords,
-            dq_report=dq_report,
-            options=opts,
-        )
+
+        pdf_bytes: bytes | None = None
+        engine_used: RenderEngineUsed | None = None
+        rendered_pages = 0
+        if opts.include_pdf:
+            if progress_tracker is not None:
+                await progress_tracker.update(
+                    phase="pdf",
+                    step_label="Đang dựng HTML & lớp phủ SVG cho báo cáo PDF",
+                    progress_pct=media_end + 1,
+                    current=0,
+                    total=len(capped),
+                    detail=f"{len(capped)} trang",
+                )
+            html_str = render_audit_html(
+                records,
+                page_images=page_images,
+                page_layers=page_layers,
+                manga_titles_by_id=mt_map,
+                chapter_numbers_by_id=ch_map,
+                export_id=export_id,
+                source_label=source_label,
+                manga_titles=resolved_titles,
+                coords=coords,
+                compact=compact,
+                dq_report=dq_report,
+                options=opts,
+            )
+            if progress_tracker is not None:
+                await progress_tracker.update(
+                    phase="pdf",
+                    step_label="Đang kết xuất audit_report.pdf (Chromium / Pillow)",
+                    progress_pct=media_end + max(2, round((pdf_end - media_end) * 0.4)),
+                    current=len(capped),
+                    total=len(capped),
+                    detail=f"Đang in {len(capped)} trang PDF…",
+                )
+            pdf_bytes, engine_used = await render_audit_pdf_bytes(
+                html_str,
+                records,
+                page_images=page_images,
+                manga_titles_by_id=mt_map,
+                chapter_numbers_by_id=ch_map,
+                export_id=export_id,
+                source_label=source_label,
+                manga_titles=resolved_titles,
+                coords=coords,
+                dq_report=dq_report,
+                options=opts,
+            )
+            rendered_pages = len(capped)
+            if progress_tracker is not None:
+                pdf_mb = len(pdf_bytes) / (1024 * 1024)
+                await progress_tracker.update(
+                    phase="pdf",
+                    step_label="Đã kết xuất xong audit_report.pdf",
+                    progress_pct=pdf_end,
+                    current=rendered_pages,
+                    total=rendered_pages,
+                    detail=f"{pdf_mb:.1f} MB · engine={engine_used}",
+                )
+
+        extra_zip_files: dict[str, bytes] = {}
+        image_files_count = 0
+        if opts.include_page_images:
+            total_rec = len(records)
+            emit_every = 1 if total_rec <= 10 else max(1, total_rec // 12)
+            for idx, rec in enumerate(records, 1):
+                page = rec.get("page") or {}
+                puid = str(page.get("page_uid") or "")
+                cid = str(page.get("chapter_id") or "")
+                p_num = int(page.get("page_number") or idx)
+                ch_num = ch_map.get(cid, "")
+                stem = format_page_file_stem(ch_num, p_num, puid)
+
+                raw_img = page_images.get(puid)
+                if raw_img:
+                    ext = _detect_image_ext(raw_img)
+                    extra_zip_files[f"images/original/{stem}{ext}"] = raw_img
+                    image_files_count += 1
+
+                overlay_png = await asyncio.to_thread(
+                    render_annotated_overlay_bytes,
+                    raw_img,
+                    rec,
+                    coords_mode=coords,
+                    layers=opts.layers,
+                )
+                extra_zip_files[f"images/overlay/{stem}_overlay.png"] = overlay_png
+                image_files_count += 1
+
+                if opts.include_layer_strips:
+                    pg_l = page_layers.get(puid) or {}
+                    for lk, _ in AUX_LAYER_ORDER:
+                        lb = pg_l.get(lk)
+                        if lb:
+                            l_ext = _detect_image_ext(lb)
+                            extra_zip_files[f"images/layers/{stem}_{lk}{l_ext}"] = lb
+                            image_files_count += 1
+
+                extra_zip_files[f"pages_json/{stem}.json"] = json.dumps(rec, ensure_ascii=False, indent=2).encode(
+                    "utf-8"
+                )
+                if progress_tracker is not None and (idx == 1 or idx == total_rec or idx % emit_every == 0):
+                    pct = pdf_end + ((ov_end - pdf_end) * idx / max(1, total_rec))
+                    await progress_tracker.update(
+                        phase="overlays",
+                        step_label="Đang vẽ ảnh lớp phủ & xuất JSON từng trang",
+                        progress_pct=pct,
+                        current=idx,
+                        total=total_rec,
+                        detail=f"{idx}/{total_rec} trang · {image_files_count} ảnh",
+                    )
+
+        attached_files = ["records.jsonl", "dq_report.json", "manifest.json"]
+        if pdf_bytes is not None:
+            attached_files.insert(0, "audit_report.pdf")
+        if opts.include_page_images:
+            attached_files.extend(
+                [
+                    "images/original/ (toàn bộ ảnh gốc giữ nguyên chất lượng)",
+                    "images/overlay/ (toàn bộ ảnh đã vẽ lớp phủ khung/bóng/chữ/nhân vật)",
+                    "pages_json/ (JSON đặc trưng từng trang khớp tên 1-1 với ảnh)",
+                ]
+            )
+            if opts.include_layer_strips:
+                attached_files.append("images/layers/ (lineart, screentone_map, text_mask, clean_art_lite)")
+
         prompt_md = build_ai_audit_prompt_markdown(
             export_id=export_id,
             source_label=source_label,
             manga_titles=resolved_titles,
             record_count=len(records),
-            rendered_pages=len(capped),
+            rendered_pages=rendered_pages,
             coords=coords,
             compact=compact,
             dq_report=dq_report,
-            attached_files=[
-                "audit_report.pdf",
-                "records.jsonl",
-                "dq_report.json",
-                "manifest.json",
-            ],
+            attached_files=attached_files,
         )
         dq_json_bytes = json.dumps(dq_report or {}, ensure_ascii=False, indent=2).encode("utf-8")
         return AuditArtifactBundle(
@@ -1957,8 +2263,10 @@ class SemanticAuditPdfService:
             prompt_md_bytes=prompt_md.encode("utf-8"),
             dq_json_bytes=dq_json_bytes,
             engine_used=engine_used,
-            rendered_pages=len(capped),
+            rendered_pages=rendered_pages,
             total_pages=len(records),
+            extra_zip_files=extra_zip_files,
+            image_files_count=image_files_count,
         )
 
     async def build_single_page_audit_pdf(
@@ -1968,8 +2276,17 @@ class SemanticAuditPdfService:
         coords: CoordMode = "normalized",
         options: AuditPdfOptions | None = None,
         compact: bool = False,
+        progress_tracker: Any | None = None,
     ) -> tuple[bytes, RenderEngineUsed, dict[str, Any]]:
         opts = options or AuditPdfOptions()
+        if progress_tracker is not None:
+            await progress_tracker.update(
+                phase="records",
+                step_label="Đang tổng hợp hồ sơ Page Record",
+                progress_pct=12,
+                current=0,
+                total=1,
+            )
         rec = await self.record_svc.assemble_page_record(
             page_uid,
             include_payload=True,
@@ -1985,7 +2302,21 @@ class SemanticAuditPdfService:
         ch_lbl = ch_map.get(cid, cid[:8]) if cid else ""
         src_lbl = f"Single Page · Ch.{ch_lbl} #{p_num}"
 
-        page_images, page_layers = await self._fetch_page_media([rec], include_layer_strips=opts.include_layer_strips)
+        page_images, page_layers = await self._fetch_page_media(
+            [rec],
+            include_layer_strips=opts.include_layer_strips,
+            progress_tracker=progress_tracker,
+            pct_start=25,
+            pct_end=45,
+        )
+        if progress_tracker is not None:
+            await progress_tracker.update(
+                phase="pdf",
+                step_label="Đang kết xuất PDF kiểm định trang (Chromium / Pillow)",
+                progress_pct=60,
+                current=1,
+                total=1,
+            )
         html_str = render_audit_html(
             [rec],
             page_images=page_images,
@@ -2013,6 +2344,15 @@ class SemanticAuditPdfService:
             dq_report=None,
             options=opts,
         )
+        if progress_tracker is not None:
+            await progress_tracker.update(
+                phase="pdf",
+                step_label="Đã kết xuất xong PDF kiểm định trang",
+                progress_pct=82,
+                current=1,
+                total=1,
+                detail=f"{len(pdf_bytes) / 1024:.0f} KB · engine={engine_used}",
+            )
         return pdf_bytes, engine_used, rec
 
     async def build_single_page_audit_zip(
@@ -2022,13 +2362,23 @@ class SemanticAuditPdfService:
         coords: CoordMode = "normalized",
         options: AuditPdfOptions | None = None,
         compact: bool = False,
+        progress_tracker: Any | None = None,
     ) -> tuple[bytes, RenderEngineUsed]:
         pdf_bytes, engine_used, rec = await self.build_single_page_audit_pdf(
             page_uid,
             coords=coords,
             options=options,
             compact=compact,
+            progress_tracker=progress_tracker,
         )
+        if progress_tracker is not None:
+            await progress_tracker.update(
+                phase="package",
+                step_label="Đang đóng gói audit-page.zip",
+                progress_pct=90,
+                current=1,
+                total=1,
+            )
         mid = str((rec.get("page") or {}).get("manga_id") or "")
         mt_map = await self._resolve_manga_titles({mid} if mid else set())
         prompt_md = build_ai_audit_prompt_markdown(
@@ -2043,11 +2393,12 @@ class SemanticAuditPdfService:
             attached_files=["audit_report.pdf", "page_record.json"],
         )
         rec_bytes = json.dumps(rec, ensure_ascii=False, indent=2).encode("utf-8")
-        zip_bytes = build_audit_zip_bytes(
+        zip_bytes = await asyncio.to_thread(
+            build_audit_zip_bytes,
             {
                 "audit_report.pdf": pdf_bytes,
                 "page_record.json": rec_bytes,
                 "ai_audit_prompt.md": prompt_md.encode("utf-8"),
-            }
+            },
         )
         return zip_bytes, engine_used

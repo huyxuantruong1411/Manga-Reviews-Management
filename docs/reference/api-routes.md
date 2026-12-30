@@ -3,7 +3,7 @@
 > **Generated Statically**: Do not edit manually.
 > Run `python scripts/generate_api_routes.py` to regenerate.
 
-Total Endpoints Discovered: **389**
+Total Endpoints Discovered: **391**
 
 | Method | Path | Handler | Tags | Source File | In Schema |
 |:---|:---|:---|:---|:---|:---:|
@@ -212,11 +212,11 @@ Total Endpoints Discovered: **389**
 | `GET` | `/api/panels/{panel_id}/page-image` | `get_panel_page_raw` | vision | [`vision.py:478`](../../backend/routers/vision.py#L478) | Yes |
 | `GET` | `/api/semantic/activity/snapshot` | `get_semantic_activity_snapshot` | semantic | [`semantic.py:895`](../../backend/routers/semantic.py#L895) | Yes |
 | `GET` | `/api/semantic/activity/stream` | `stream_semantic_activity` | semantic | [`semantic.py:903`](../../backend/routers/semantic.py#L903) | Yes |
-| `POST` | `/api/semantic/admin/backfill` | `run_semantic_backfill` | semantic | [`semantic.py:1363`](../../backend/routers/semantic.py#L1363) | Yes |
-| `POST` | `/api/semantic/admin/backup` | `run_semantic_backup` | semantic | [`semantic.py:1373`](../../backend/routers/semantic.py#L1373) | Yes |
-| `POST` | `/api/semantic/admin/backup/verify` | `verify_semantic_backup` | semantic | [`semantic.py:1384`](../../backend/routers/semantic.py#L1384) | Yes |
-| `POST` | `/api/semantic/admin/gc` | `run_semantic_gc` | semantic | [`semantic.py:1351`](../../backend/routers/semantic.py#L1351) | Yes |
-| `POST` | `/api/semantic/admin/reconcile` | `run_semantic_reconcile` | semantic | [`semantic.py:1357`](../../backend/routers/semantic.py#L1357) | Yes |
+| `POST` | `/api/semantic/admin/backfill` | `run_semantic_backfill` | semantic | [`semantic.py:1408`](../../backend/routers/semantic.py#L1408) | Yes |
+| `POST` | `/api/semantic/admin/backup` | `run_semantic_backup` | semantic | [`semantic.py:1418`](../../backend/routers/semantic.py#L1418) | Yes |
+| `POST` | `/api/semantic/admin/backup/verify` | `verify_semantic_backup` | semantic | [`semantic.py:1429`](../../backend/routers/semantic.py#L1429) | Yes |
+| `POST` | `/api/semantic/admin/gc` | `run_semantic_gc` | semantic | [`semantic.py:1396`](../../backend/routers/semantic.py#L1396) | Yes |
+| `POST` | `/api/semantic/admin/reconcile` | `run_semantic_reconcile` | semantic | [`semantic.py:1402`](../../backend/routers/semantic.py#L1402) | Yes |
 | `GET` | `/api/semantic/capabilities` | `get_semantic_capabilities` | semantic | [`semantic.py:216`](../../backend/routers/semantic.py#L216) | Yes |
 | `POST` | `/api/semantic/curation/calibrate` | `start_curation_calibration` | semantic | [`semantic.py:419`](../../backend/routers/semantic.py#L419) | Yes |
 | `GET` | `/api/semantic/curation/calibrate/{run_id}` | `get_curation_calibration_report` | semantic | [`semantic.py:455`](../../backend/routers/semantic.py#L455) | Yes |
@@ -229,19 +229,20 @@ Total Endpoints Discovered: **389**
 | `GET` | `/api/semantic/curation/summary` | `get_curation_summary` | semantic | [`semantic.py:321`](../../backend/routers/semantic.py#L321) | Yes |
 | `GET` | `/api/semantic/curation/thresholds` | `get_curation_thresholds` | semantic | [`semantic.py:394`](../../backend/routers/semantic.py#L394) | Yes |
 | `PUT` | `/api/semantic/curation/thresholds` | `update_curation_thresholds` | semantic | [`semantic.py:407`](../../backend/routers/semantic.py#L407) | Yes |
-| `GET` | `/api/semantic/exports` | `list_semantic_exports` | semantic | [`semantic.py:1161`](../../backend/routers/semantic.py#L1161) | Yes |
-| `POST` | `/api/semantic/exports` | `create_semantic_export` | semantic | [`semantic.py:1118`](../../backend/routers/semantic.py#L1118) | Yes |
-| `GET` | `/api/semantic/exports/{export_id}` | `get_semantic_export` | semantic | [`semantic.py:1167`](../../backend/routers/semantic.py#L1167) | Yes |
-| `PATCH` | `/api/semantic/exports/{export_id}` | `update_semantic_export_note` | semantic | [`semantic.py:1176`](../../backend/routers/semantic.py#L1176) | Yes |
-| `POST` | `/api/semantic/exports/{export_id}/audit-pdf` | `generate_semantic_export_audit_pdf` | semantic | [`semantic.py:1141`](../../backend/routers/semantic.py#L1141) | Yes |
-| `GET` | `/api/semantic/exports/{export_id}/download/{file_name:path}` | `download_semantic_export_file` | semantic | [`semantic.py:1207`](../../backend/routers/semantic.py#L1207) | Yes |
-| `GET` | `/api/semantic/exports/{export_id}/dq-report` | `get_semantic_export_dq_report` | semantic | [`semantic.py:1196`](../../backend/routers/semantic.py#L1196) | Yes |
-| `POST` | `/api/semantic/exports/{export_id}/dq-report` | `run_semantic_export_dq_report` | semantic | [`semantic.py:1185`](../../backend/routers/semantic.py#L1185) | Yes |
-| `POST` | `/api/semantic/features/invalidate` | `invalidate_semantic_features` | semantic | [`semantic.py:1104`](../../backend/routers/semantic.py#L1104) | Yes |
-| `GET` | `/api/semantic/features/{feature_id}` | `get_semantic_feature_by_id` | semantic | [`semantic.py:982`](../../backend/routers/semantic.py#L982) | Yes |
-| `GET` | `/api/semantic/graph/characters` | `list_graph_characters` | semantic | [`semantic.py:1800`](../../backend/routers/semantic.py#L1800) | Yes |
-| `GET` | `/api/semantic/graph/neighbors` | `get_graph_neighbors` | semantic | [`semantic.py:1810`](../../backend/routers/semantic.py#L1810) | Yes |
-| `POST` | `/api/semantic/invalidate` | `invalidate_semantic_features` | semantic | [`semantic.py:1104`](../../backend/routers/semantic.py#L1104) | Yes |
+| `GET` | `/api/semantic/exports` | `list_semantic_exports` | semantic | [`semantic.py:1203`](../../backend/routers/semantic.py#L1203) | Yes |
+| `POST` | `/api/semantic/exports` | `create_semantic_export` | semantic | [`semantic.py:1134`](../../backend/routers/semantic.py#L1134) | Yes |
+| `GET` | `/api/semantic/exports/operations/{operation_id}` | `get_semantic_export_operation_status` | semantic | [`semantic.py:1164`](../../backend/routers/semantic.py#L1164) | Yes |
+| `GET` | `/api/semantic/exports/{export_id}` | `get_semantic_export` | semantic | [`semantic.py:1209`](../../backend/routers/semantic.py#L1209) | Yes |
+| `PATCH` | `/api/semantic/exports/{export_id}` | `update_semantic_export_note` | semantic | [`semantic.py:1218`](../../backend/routers/semantic.py#L1218) | Yes |
+| `POST` | `/api/semantic/exports/{export_id}/audit-pdf` | `generate_semantic_export_audit_pdf` | semantic | [`semantic.py:1179`](../../backend/routers/semantic.py#L1179) | Yes |
+| `GET` | `/api/semantic/exports/{export_id}/download/{file_name:path}` | `download_semantic_export_file` | semantic | [`semantic.py:1249`](../../backend/routers/semantic.py#L1249) | Yes |
+| `GET` | `/api/semantic/exports/{export_id}/dq-report` | `get_semantic_export_dq_report` | semantic | [`semantic.py:1238`](../../backend/routers/semantic.py#L1238) | Yes |
+| `POST` | `/api/semantic/exports/{export_id}/dq-report` | `run_semantic_export_dq_report` | semantic | [`semantic.py:1227`](../../backend/routers/semantic.py#L1227) | Yes |
+| `POST` | `/api/semantic/features/invalidate` | `invalidate_semantic_features` | semantic | [`semantic.py:1120`](../../backend/routers/semantic.py#L1120) | Yes |
+| `GET` | `/api/semantic/features/{feature_id}` | `get_semantic_feature_by_id` | semantic | [`semantic.py:988`](../../backend/routers/semantic.py#L988) | Yes |
+| `GET` | `/api/semantic/graph/characters` | `list_graph_characters` | semantic | [`semantic.py:1845`](../../backend/routers/semantic.py#L1845) | Yes |
+| `GET` | `/api/semantic/graph/neighbors` | `get_graph_neighbors` | semantic | [`semantic.py:1855`](../../backend/routers/semantic.py#L1855) | Yes |
+| `POST` | `/api/semantic/invalidate` | `invalidate_semantic_features` | semantic | [`semantic.py:1120`](../../backend/routers/semantic.py#L1120) | Yes |
 | `GET` | `/api/semantic/jobs` | `list_semantic_jobs` | semantic | [`semantic.py:684`](../../backend/routers/semantic.py#L684) | Yes |
 | `POST` | `/api/semantic/jobs` | `create_semantic_job` | semantic | [`semantic.py:636`](../../backend/routers/semantic.py#L636) | Yes |
 | `GET` | `/api/semantic/jobs/{job_id}` | `get_semantic_job` | semantic | [`semantic.py:694`](../../backend/routers/semantic.py#L694) | Yes |
@@ -251,16 +252,16 @@ Total Endpoints Discovered: **389**
 | `POST` | `/api/semantic/jobs/{job_id}/resume` | `resume_semantic_job` | semantic | [`semantic.py:738`](../../backend/routers/semantic.py#L738) | Yes |
 | `POST` | `/api/semantic/jobs/{job_id}/retry` | `retry_semantic_job` | semantic | [`semantic.py:761`](../../backend/routers/semantic.py#L761) | Yes |
 | `GET` | `/api/semantic/metrics/stages` | `get_semantic_stage_metrics` | semantic | [`semantic.py:776`](../../backend/routers/semantic.py#L776) | Yes |
-| `GET` | `/api/semantic/models` | `list_semantic_models` | semantic | [`semantic.py:1447`](../../backend/routers/semantic.py#L1447) | Yes |
-| `POST` | `/api/semantic/models/plan` | `plan_semantic_models` | semantic | [`semantic.py:1455`](../../backend/routers/semantic.py#L1455) | Yes |
-| `DELETE` | `/api/semantic/models/{model_key}` | `uninstall_semantic_model` | semantic | [`semantic.py:1525`](../../backend/routers/semantic.py#L1525) | Yes |
-| `POST` | `/api/semantic/models/{model_key}/install` | `install_semantic_model_task` | semantic | [`semantic.py:1482`](../../backend/routers/semantic.py#L1482) | Yes |
-| `POST` | `/api/semantic/models/{model_key}/verify` | `verify_semantic_model_task` | semantic | [`semantic.py:1506`](../../backend/routers/semantic.py#L1506) | Yes |
-| `GET` | `/api/semantic/ops/tasks` | `list_semantic_ops_tasks` | semantic | [`semantic.py:1559`](../../backend/routers/semantic.py#L1559) | Yes |
-| `POST` | `/api/semantic/ops/tasks` | `create_semantic_ops_task` | semantic | [`semantic.py:1566`](../../backend/routers/semantic.py#L1566) | Yes |
-| `GET` | `/api/semantic/ops/tasks/{task_id}` | `get_semantic_ops_task` | semantic | [`semantic.py:1584`](../../backend/routers/semantic.py#L1584) | Yes |
-| `POST` | `/api/semantic/ops/tasks/{task_id}/cancel` | `cancel_semantic_ops_task` | semantic | [`semantic.py:1593`](../../backend/routers/semantic.py#L1593) | Yes |
-| `POST` | `/api/semantic/ops/tasks/{task_id}/resume` | `resume_semantic_ops_task` | semantic | [`semantic.py:1604`](../../backend/routers/semantic.py#L1604) | Yes |
+| `GET` | `/api/semantic/models` | `list_semantic_models` | semantic | [`semantic.py:1492`](../../backend/routers/semantic.py#L1492) | Yes |
+| `POST` | `/api/semantic/models/plan` | `plan_semantic_models` | semantic | [`semantic.py:1500`](../../backend/routers/semantic.py#L1500) | Yes |
+| `DELETE` | `/api/semantic/models/{model_key}` | `uninstall_semantic_model` | semantic | [`semantic.py:1570`](../../backend/routers/semantic.py#L1570) | Yes |
+| `POST` | `/api/semantic/models/{model_key}/install` | `install_semantic_model_task` | semantic | [`semantic.py:1527`](../../backend/routers/semantic.py#L1527) | Yes |
+| `POST` | `/api/semantic/models/{model_key}/verify` | `verify_semantic_model_task` | semantic | [`semantic.py:1551`](../../backend/routers/semantic.py#L1551) | Yes |
+| `GET` | `/api/semantic/ops/tasks` | `list_semantic_ops_tasks` | semantic | [`semantic.py:1604`](../../backend/routers/semantic.py#L1604) | Yes |
+| `POST` | `/api/semantic/ops/tasks` | `create_semantic_ops_task` | semantic | [`semantic.py:1611`](../../backend/routers/semantic.py#L1611) | Yes |
+| `GET` | `/api/semantic/ops/tasks/{task_id}` | `get_semantic_ops_task` | semantic | [`semantic.py:1629`](../../backend/routers/semantic.py#L1629) | Yes |
+| `POST` | `/api/semantic/ops/tasks/{task_id}/cancel` | `cancel_semantic_ops_task` | semantic | [`semantic.py:1638`](../../backend/routers/semantic.py#L1638) | Yes |
+| `POST` | `/api/semantic/ops/tasks/{task_id}/resume` | `resume_semantic_ops_task` | semantic | [`semantic.py:1649`](../../backend/routers/semantic.py#L1649) | Yes |
 | `GET` | `/api/semantic/page-sets` | `list_page_sets` | semantic | [`semantic.py:515`](../../backend/routers/semantic.py#L515) | Yes |
 | `POST` | `/api/semantic/page-sets` | `create_page_set` | semantic | [`semantic.py:497`](../../backend/routers/semantic.py#L497) | Yes |
 | `DELETE` | `/api/semantic/page-sets/{set_id}` | `delete_page_set` | semantic | [`semantic.py:597`](../../backend/routers/semantic.py#L597) | Yes |
@@ -271,15 +272,16 @@ Total Endpoints Discovered: **389**
 | `GET` | `/api/semantic/page-sets/{set_id}/export` | `export_page_set` | semantic | [`semantic.py:606`](../../backend/routers/semantic.py#L606) | Yes |
 | `POST` | `/api/semantic/page-sets/{set_id}/freeze` | `freeze_page_set` | semantic | [`semantic.py:560`](../../backend/routers/semantic.py#L560) | Yes |
 | `GET` | `/api/semantic/page-sets/{set_id}/items` | `get_page_set_items` | semantic | [`semantic.py:531`](../../backend/routers/semantic.py#L531) | Yes |
-| `GET` | `/api/semantic/pages` | `list_extracted_semantic_pages` | semantic | [`semantic.py:929`](../../backend/routers/semantic.py#L929) | Yes |
-| `GET` | `/api/semantic/pages/{page_uid}/audit-bundle.zip` | `get_semantic_page_audit_bundle_zip` | semantic | [`semantic.py:1073`](../../backend/routers/semantic.py#L1073) | Yes |
-| `GET` | `/api/semantic/pages/{page_uid}/audit.pdf` | `get_semantic_page_audit_pdf` | semantic | [`semantic.py:1043`](../../backend/routers/semantic.py#L1043) | Yes |
-| `GET` | `/api/semantic/pages/{page_uid}/bundle` | `get_semantic_page_bundle` | semantic | [`semantic.py:991`](../../backend/routers/semantic.py#L991) | Yes |
-| `GET` | `/api/semantic/pages/{page_uid}/features` | `get_semantic_page_features` | semantic | [`semantic.py:973`](../../backend/routers/semantic.py#L973) | Yes |
-| `GET` | `/api/semantic/pages/{page_uid}/image` | `stream_semantic_page_image` | semantic | [`semantic.py:1003`](../../backend/routers/semantic.py#L1003) | Yes |
-| `GET` | `/api/semantic/pages/{page_uid}/layers/{layer_kind}` | `stream_semantic_page_layer` | semantic | [`semantic.py:1017`](../../backend/routers/semantic.py#L1017) | Yes |
-| `GET` | `/api/semantic/pages/{page_uid}/overlay.png` | `get_semantic_page_overlay_png` | semantic | [`semantic.py:1029`](../../backend/routers/semantic.py#L1029) | Yes |
-| `GET` | `/api/semantic/pages/{page_uid}/record` | `get_semantic_page_record` | semantic | [`semantic.py:951`](../../backend/routers/semantic.py#L951) | Yes |
+| `GET` | `/api/semantic/pages` | `list_extracted_semantic_pages` | semantic | [`semantic.py:935`](../../backend/routers/semantic.py#L935) | Yes |
+| `GET` | `/api/semantic/pages/summary-by-manga` | `list_extracted_mangas_summary` | semantic | [`semantic.py:929`](../../backend/routers/semantic.py#L929) | Yes |
+| `GET` | `/api/semantic/pages/{page_uid}/audit-bundle.zip` | `get_semantic_page_audit_bundle_zip` | semantic | [`semantic.py:1084`](../../backend/routers/semantic.py#L1084) | Yes |
+| `GET` | `/api/semantic/pages/{page_uid}/audit.pdf` | `get_semantic_page_audit_pdf` | semantic | [`semantic.py:1049`](../../backend/routers/semantic.py#L1049) | Yes |
+| `GET` | `/api/semantic/pages/{page_uid}/bundle` | `get_semantic_page_bundle` | semantic | [`semantic.py:997`](../../backend/routers/semantic.py#L997) | Yes |
+| `GET` | `/api/semantic/pages/{page_uid}/features` | `get_semantic_page_features` | semantic | [`semantic.py:979`](../../backend/routers/semantic.py#L979) | Yes |
+| `GET` | `/api/semantic/pages/{page_uid}/image` | `stream_semantic_page_image` | semantic | [`semantic.py:1009`](../../backend/routers/semantic.py#L1009) | Yes |
+| `GET` | `/api/semantic/pages/{page_uid}/layers/{layer_kind}` | `stream_semantic_page_layer` | semantic | [`semantic.py:1023`](../../backend/routers/semantic.py#L1023) | Yes |
+| `GET` | `/api/semantic/pages/{page_uid}/overlay.png` | `get_semantic_page_overlay_png` | semantic | [`semantic.py:1035`](../../backend/routers/semantic.py#L1035) | Yes |
+| `GET` | `/api/semantic/pages/{page_uid}/record` | `get_semantic_page_record` | semantic | [`semantic.py:957`](../../backend/routers/semantic.py#L957) | Yes |
 | `GET` | `/api/semantic/pipelines` | `list_semantic_pipelines` | semantic | [`semantic.py:808`](../../backend/routers/semantic.py#L808) | Yes |
 | `POST` | `/api/semantic/pipelines` | `create_semantic_pipeline` | semantic | [`semantic.py:799`](../../backend/routers/semantic.py#L799) | Yes |
 | `GET` | `/api/semantic/pipelines/{pipeline_id}` | `get_semantic_pipeline` | semantic | [`semantic.py:818`](../../backend/routers/semantic.py#L818) | Yes |
@@ -288,36 +290,36 @@ Total Endpoints Discovered: **389**
 | `POST` | `/api/semantic/pipelines/{pipeline_id}/recover` | `recover_semantic_pipeline` | semantic | [`semantic.py:869`](../../backend/routers/semantic.py#L869) | Yes |
 | `POST` | `/api/semantic/pipelines/{pipeline_id}/resume` | `resume_semantic_pipeline` | semantic | [`semantic.py:836`](../../backend/routers/semantic.py#L836) | Yes |
 | `POST` | `/api/semantic/pipelines/{pipeline_id}/retry` | `retry_semantic_pipeline` | semantic | [`semantic.py:860`](../../backend/routers/semantic.py#L860) | Yes |
-| `GET` | `/api/semantic/qa/calibration` | `list_qa_calibration` | semantic | [`semantic.py:1627`](../../backend/routers/semantic.py#L1627) | Yes |
-| `POST` | `/api/semantic/qa/calibration/fit` | `fit_qa_calibration` | semantic | [`semantic.py:1633`](../../backend/routers/semantic.py#L1633) | Yes |
-| `GET` | `/api/semantic/qa/drift` | `get_qa_drift` | semantic | [`semantic.py:1648`](../../backend/routers/semantic.py#L1648) | Yes |
-| `POST` | `/api/semantic/qa/drift/check` | `check_qa_drift` | semantic | [`semantic.py:1665`](../../backend/routers/semantic.py#L1665) | Yes |
-| `GET` | `/api/semantic/qa/gold/eval-runs` | `list_gold_eval_runs` | semantic | [`semantic.py:1783`](../../backend/routers/semantic.py#L1783) | Yes |
-| `POST` | `/api/semantic/qa/gold/import-csv` | `import_gold_csv` | semantic | [`semantic.py:1758`](../../backend/routers/semantic.py#L1758) | Yes |
-| `POST` | `/api/semantic/qa/gold/score` | `score_gold_export` | semantic | [`semantic.py:1772`](../../backend/routers/semantic.py#L1772) | Yes |
-| `GET` | `/api/semantic/qa/golden` | `get_golden_summary` | semantic | [`semantic.py:1705`](../../backend/routers/semantic.py#L1705) | Yes |
-| `POST` | `/api/semantic/qa/golden/build` | `build_golden_set` | semantic | [`semantic.py:1711`](../../backend/routers/semantic.py#L1711) | Yes |
-| `GET` | `/api/semantic/qa/golden/labels` | `list_golden_labels` | semantic | [`semantic.py:1722`](../../backend/routers/semantic.py#L1722) | Yes |
-| `POST` | `/api/semantic/qa/golden/labels` | `add_golden_label` | semantic | [`semantic.py:1733`](../../backend/routers/semantic.py#L1733) | Yes |
-| `GET` | `/api/semantic/qa/hitl` | `list_hitl_items` | semantic | [`semantic.py:1285`](../../backend/routers/semantic.py#L1285) | Yes |
-| `POST` | `/api/semantic/qa/hitl/bulk-resolve` | `bulk_resolve_hitl_items` | semantic | [`semantic.py:1297`](../../backend/routers/semantic.py#L1297) | Yes |
-| `GET` | `/api/semantic/qa/hitl/{item_id}` | `get_hitl_item` | semantic | [`semantic.py:1309`](../../backend/routers/semantic.py#L1309) | Yes |
-| `POST` | `/api/semantic/qa/hitl/{item_id}/resolve` | `resolve_hitl_item` | semantic | [`semantic.py:1318`](../../backend/routers/semantic.py#L1318) | Yes |
-| `POST` | `/api/semantic/qa/hitl/{item_id}/undo` | `undo_hitl_item` | semantic | [`semantic.py:1337`](../../backend/routers/semantic.py#L1337) | Yes |
-| `GET` | `/api/semantic/qa/policy` | `get_qa_policy` | semantic | [`semantic.py:1535`](../../backend/routers/semantic.py#L1535) | Yes |
-| `PUT` | `/api/semantic/qa/policy` | `update_qa_policy` | semantic | [`semantic.py:1542`](../../backend/routers/semantic.py#L1542) | Yes |
-| `POST` | `/api/semantic/qa/policy/reset` | `reset_qa_policy` | semantic | [`semantic.py:1552`](../../backend/routers/semantic.py#L1552) | Yes |
-| `POST` | `/api/semantic/qa/publish-hold` | `manage_qa_publish_hold` | semantic | [`semantic.py:1684`](../../backend/routers/semantic.py#L1684) | Yes |
-| `GET` | `/api/semantic/qa/summary` | `get_qa_summary` | semantic | [`semantic.py:1279`](../../backend/routers/semantic.py#L1279) | Yes |
-| `POST` | `/api/semantic/search` | `semantic_search` | semantic | [`semantic.py:1234`](../../backend/routers/semantic.py#L1234) | Yes |
+| `GET` | `/api/semantic/qa/calibration` | `list_qa_calibration` | semantic | [`semantic.py:1672`](../../backend/routers/semantic.py#L1672) | Yes |
+| `POST` | `/api/semantic/qa/calibration/fit` | `fit_qa_calibration` | semantic | [`semantic.py:1678`](../../backend/routers/semantic.py#L1678) | Yes |
+| `GET` | `/api/semantic/qa/drift` | `get_qa_drift` | semantic | [`semantic.py:1693`](../../backend/routers/semantic.py#L1693) | Yes |
+| `POST` | `/api/semantic/qa/drift/check` | `check_qa_drift` | semantic | [`semantic.py:1710`](../../backend/routers/semantic.py#L1710) | Yes |
+| `GET` | `/api/semantic/qa/gold/eval-runs` | `list_gold_eval_runs` | semantic | [`semantic.py:1828`](../../backend/routers/semantic.py#L1828) | Yes |
+| `POST` | `/api/semantic/qa/gold/import-csv` | `import_gold_csv` | semantic | [`semantic.py:1803`](../../backend/routers/semantic.py#L1803) | Yes |
+| `POST` | `/api/semantic/qa/gold/score` | `score_gold_export` | semantic | [`semantic.py:1817`](../../backend/routers/semantic.py#L1817) | Yes |
+| `GET` | `/api/semantic/qa/golden` | `get_golden_summary` | semantic | [`semantic.py:1750`](../../backend/routers/semantic.py#L1750) | Yes |
+| `POST` | `/api/semantic/qa/golden/build` | `build_golden_set` | semantic | [`semantic.py:1756`](../../backend/routers/semantic.py#L1756) | Yes |
+| `GET` | `/api/semantic/qa/golden/labels` | `list_golden_labels` | semantic | [`semantic.py:1767`](../../backend/routers/semantic.py#L1767) | Yes |
+| `POST` | `/api/semantic/qa/golden/labels` | `add_golden_label` | semantic | [`semantic.py:1778`](../../backend/routers/semantic.py#L1778) | Yes |
+| `GET` | `/api/semantic/qa/hitl` | `list_hitl_items` | semantic | [`semantic.py:1330`](../../backend/routers/semantic.py#L1330) | Yes |
+| `POST` | `/api/semantic/qa/hitl/bulk-resolve` | `bulk_resolve_hitl_items` | semantic | [`semantic.py:1342`](../../backend/routers/semantic.py#L1342) | Yes |
+| `GET` | `/api/semantic/qa/hitl/{item_id}` | `get_hitl_item` | semantic | [`semantic.py:1354`](../../backend/routers/semantic.py#L1354) | Yes |
+| `POST` | `/api/semantic/qa/hitl/{item_id}/resolve` | `resolve_hitl_item` | semantic | [`semantic.py:1363`](../../backend/routers/semantic.py#L1363) | Yes |
+| `POST` | `/api/semantic/qa/hitl/{item_id}/undo` | `undo_hitl_item` | semantic | [`semantic.py:1382`](../../backend/routers/semantic.py#L1382) | Yes |
+| `GET` | `/api/semantic/qa/policy` | `get_qa_policy` | semantic | [`semantic.py:1580`](../../backend/routers/semantic.py#L1580) | Yes |
+| `PUT` | `/api/semantic/qa/policy` | `update_qa_policy` | semantic | [`semantic.py:1587`](../../backend/routers/semantic.py#L1587) | Yes |
+| `POST` | `/api/semantic/qa/policy/reset` | `reset_qa_policy` | semantic | [`semantic.py:1597`](../../backend/routers/semantic.py#L1597) | Yes |
+| `POST` | `/api/semantic/qa/publish-hold` | `manage_qa_publish_hold` | semantic | [`semantic.py:1729`](../../backend/routers/semantic.py#L1729) | Yes |
+| `GET` | `/api/semantic/qa/summary` | `get_qa_summary` | semantic | [`semantic.py:1324`](../../backend/routers/semantic.py#L1324) | Yes |
+| `POST` | `/api/semantic/search` | `semantic_search` | semantic | [`semantic.py:1279`](../../backend/routers/semantic.py#L1279) | Yes |
 | `GET` | `/api/semantic/selection/pages` | `list_selection_grid_pages` | semantic | [`semantic.py:476`](../../backend/routers/semantic.py#L476) | Yes |
 | `POST` | `/api/semantic/selection/preview` | `preview_selection` | semantic | [`semantic.py:465`](../../backend/routers/semantic.py#L465) | Yes |
 | `GET` | `/api/semantic/stages` | `list_semantic_stages` | semantic | [`semantic.py:223`](../../backend/routers/semantic.py#L223) | Yes |
-| `POST` | `/api/semantic/worker/release-gpu` | `release_semantic_warm_gpu` | semantic | [`semantic.py:1430`](../../backend/routers/semantic.py#L1430) | Yes |
-| `POST` | `/api/semantic/worker/restart` | `restart_semantic_worker` | semantic | [`semantic.py:1419`](../../backend/routers/semantic.py#L1419) | Yes |
-| `POST` | `/api/semantic/worker/start` | `start_semantic_worker` | semantic | [`semantic.py:1402`](../../backend/routers/semantic.py#L1402) | Yes |
-| `GET` | `/api/semantic/worker/status` | `get_semantic_worker_status` | semantic | [`semantic.py:1393`](../../backend/routers/semantic.py#L1393) | Yes |
-| `POST` | `/api/semantic/worker/stop` | `stop_semantic_worker` | semantic | [`semantic.py:1413`](../../backend/routers/semantic.py#L1413) | Yes |
+| `POST` | `/api/semantic/worker/release-gpu` | `release_semantic_warm_gpu` | semantic | [`semantic.py:1475`](../../backend/routers/semantic.py#L1475) | Yes |
+| `POST` | `/api/semantic/worker/restart` | `restart_semantic_worker` | semantic | [`semantic.py:1464`](../../backend/routers/semantic.py#L1464) | Yes |
+| `POST` | `/api/semantic/worker/start` | `start_semantic_worker` | semantic | [`semantic.py:1447`](../../backend/routers/semantic.py#L1447) | Yes |
+| `GET` | `/api/semantic/worker/status` | `get_semantic_worker_status` | semantic | [`semantic.py:1438`](../../backend/routers/semantic.py#L1438) | Yes |
+| `POST` | `/api/semantic/worker/stop` | `stop_semantic_worker` | semantic | [`semantic.py:1458`](../../backend/routers/semantic.py#L1458) | Yes |
 | `GET` | `/api/stream-mode` | `read_stream_mode` | Stream Mode | [`stream_mode.py:36`](../../backend/routers/stream_mode.py#L36) | Yes |
 | `PUT` | `/api/stream-mode` | `write_stream_mode` | Stream Mode | [`stream_mode.py:43`](../../backend/routers/stream_mode.py#L43) | Yes |
 | `POST` | `/api/sync/abort-active` | `abort_active_syncs` | Sync Manager | [`sync_manager.py:212`](../../backend/routers/sync_manager.py#L212) | Yes |
@@ -393,6 +395,6 @@ Total Endpoints Discovered: **389**
 | `POST` | `/api/translation/results/{result_id}/publish` | `publish_result` | Translation Studio | [`translation.py:385`](../../backend/routers/translation.py#L385) | Yes |
 | `POST` | `/api/translation/results/{result_id}/regions` | `update_result_regions` | Translation Studio | [`translation.py:343`](../../backend/routers/translation.py#L343) | Yes |
 | `POST` | `/api/translation/results/{result_id}/rerender` | `rerender_result` | Translation Studio | [`translation.py:362`](../../backend/routers/translation.py#L362) | Yes |
-| `GET` | `/health` | `health_check` | - | [`main.py:209`](../../backend/main.py#L209) | Yes |
+| `GET` | `/health` | `health_check` | - | [`main.py:211`](../../backend/main.py#L211) | Yes |
 | `POST` | `/tasks/ocr` | `enqueue_ocr_task` | Tasks | [`tasks.py:128`](../../backend/routers/tasks.py#L128) | Yes |
 | `GET` | `/tasks/{task_id}` | `get_task_status` | Tasks | [`tasks.py:110`](../../backend/routers/tasks.py#L110) | Yes |

@@ -11,10 +11,19 @@ import {
 	Terminal,
 } from "lucide-react";
 import type React from "react";
+import { useState } from "react";
 import { semanticApi } from "@/api/semantic";
+import { ExportLiveProgressCard } from "@/components/semantic/exports/ExportLiveProgressCard";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
+import { useAlert } from "@/hooks/useAlert";
+import type { ExportOperationProgressState } from "@/hooks/useExportOperationProgress";
+import {
+	type DownloadProgressSnapshot,
+	downloadFileWithProgress,
+} from "@/lib/downloadWithProgress";
+import { formatBytes } from "@/lib/semanticFormat";
 import type {
 	PipelinePhaseDTO,
 	PipelinePhaseKey,
@@ -40,6 +49,7 @@ interface PipelinePhaseInspectorProps {
 	onNavigateTab: (tab: string, extra?: Record<string, string | null>) => void;
 	onExportAuditPdf?: () => void;
 	exportAuditPending?: boolean;
+	exportAuditProgress?: ExportOperationProgressState | null;
 	auditExportResult?: { export_id: string; files: string[] } | null;
 	renderPipelineStateBadge: (state: PipelineState | string) => React.ReactNode;
 	formatDuration: (ms: number | null | undefined) => string;
@@ -61,10 +71,56 @@ export const PipelinePhaseInspector: React.FC<PipelinePhaseInspectorProps> = ({
 	onNavigateTab,
 	onExportAuditPdf,
 	exportAuditPending = false,
+	exportAuditProgress = null,
 	auditExportResult = null,
 	renderPipelineStateBadge,
 	formatDuration,
 }) => {
+	const { showToast } = useAlert();
+	const [downloadingFile, setDownloadingFile] = useState<string | null>(null);
+	const [dlProgress, setDlProgress] = useState<DownloadProgressSnapshot | null>(
+		null,
+	);
+	const [dlError, setDlError] = useState<string | null>(null);
+
+	const handleTrackedFileDownload = async (
+		exportId: string,
+		fileName: string,
+	) => {
+		setDlError(null);
+		setDownloadingFile(fileName);
+		setDlProgress({
+			phase: "preparing",
+			phaseLabel: `Đang chuẩn bị tải ${fileName}…`,
+			loadedBytes: 0,
+			totalBytes: null,
+			progressPct: 4,
+			speedBps: null,
+			elapsedSec: 0,
+		});
+		showToast(`Đang bắt đầu tải ${fileName}…`, "info");
+		try {
+			const res = await downloadFileWithProgress({
+				url: semanticApi.getExportDownloadUrl(exportId, fileName),
+				filename: fileName,
+				label: `Tải ${fileName} (${exportId})`,
+				onProgress: (snap) => setDlProgress(snap),
+			});
+			showToast(
+				`Đã tải xong ${res.filename} (${formatBytes(res.bytes)}).`,
+				"success",
+			);
+		} catch (err) {
+			const msg =
+				err instanceof Error ? err.message : `Không thể tải ${fileName}.`;
+			setDlError(msg);
+			showToast(msg, "error");
+		} finally {
+			setDownloadingFile(null);
+			setDlProgress(null);
+		}
+	};
+
 	return (
 		<>
 			{activeRun.is_stalled && (
@@ -393,6 +449,58 @@ export const PipelinePhaseInspector: React.FC<PipelinePhaseInspectorProps> = ({
 									(activeRun.refs.job_ids ?? []).length > 0);
 							return (
 								<div className="space-y-2.5">
+									{exportAuditPending && exportAuditProgress ? (
+										<ExportLiveProgressCard
+											title="Đang tạo gói kiểm định AI (PDF + Ảnh + ZIP)"
+											variant="audit_bulk"
+											phase={exportAuditProgress.phase}
+											stepLabel={exportAuditProgress.stepLabel}
+											progressPct={exportAuditProgress.progressPct}
+											current={exportAuditProgress.current}
+											total={exportAuditProgress.total}
+											unit={exportAuditProgress.unit}
+											detail={exportAuditProgress.detail}
+											elapsedSec={exportAuditProgress.elapsedSec}
+											logs={exportAuditProgress.logs}
+											onOpenLiveDrawer={onOpenDrawerLogs}
+										/>
+									) : null}
+
+									{downloadingFile && dlProgress ? (
+										<ExportLiveProgressCard
+											title={`Đang tải ${downloadingFile}`}
+											variant="download"
+											phase={dlProgress.phase}
+											stepLabel={dlProgress.phaseLabel}
+											progressPct={dlProgress.progressPct}
+											detail={
+												dlProgress.speedBps != null && dlProgress.speedBps > 0
+													? `${formatBytes(dlProgress.speedBps)}/s`
+													: null
+											}
+											elapsedSec={dlProgress.elapsedSec}
+											compact
+										/>
+									) : null}
+
+									{dlError ? (
+										<div
+											role="alert"
+											className="rounded-md border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs text-destructive-foreground flex items-center justify-between gap-2"
+										>
+											<span className="break-words">{dlError}</span>
+											<Button
+												type="button"
+												size="sm"
+												variant="ghost"
+												className="h-7 px-2 text-xs shrink-0"
+												onClick={() => setDlError(null)}
+											>
+												Đóng
+											</Button>
+										</div>
+									) : null}
+
 									{effExportId ? (
 										<>
 											<div className="flex flex-wrap items-center justify-between gap-2">
@@ -412,7 +520,7 @@ export const PipelinePhaseInspector: React.FC<PipelinePhaseInspectorProps> = ({
 																aria-hidden="true"
 															/>
 															{exportAuditPending
-																? "Đang tạo PDF..."
+																? `Đang tạo PDF… ${exportAuditProgress?.progressPct ?? 0}%`
 																: "Xuất gói kiểm định AI (PDF + Đặc trưng)"}
 														</Button>
 													) : null}
@@ -432,21 +540,25 @@ export const PipelinePhaseInspector: React.FC<PipelinePhaseInspectorProps> = ({
 											</div>
 											<div className="flex flex-wrap gap-2">
 												{effFiles.map((fn) => (
-													<a
+													<Button
 														key={fn}
-														href={semanticApi.getExportDownloadUrl(
-															effExportId,
-															fn,
-														)}
-														download={fn}
-														className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 font-mono text-xs font-medium hover:bg-muted"
+														type="button"
+														size="sm"
+														variant="outline"
+														disabled={downloadingFile !== null}
+														className="font-mono text-xs"
+														onClick={() =>
+															void handleTrackedFileDownload(effExportId, fn)
+														}
 													>
 														<Download
-															className="h-3.5 w-3.5"
+															className="mr-1.5 h-3.5 w-3.5"
 															aria-hidden="true"
 														/>
-														{fn}
-													</a>
+														{downloadingFile === fn
+															? `Đang tải… ${dlProgress?.progressPct ?? 0}%`
+															: fn}
+													</Button>
 												))}
 											</div>
 										</>
@@ -469,7 +581,7 @@ export const PipelinePhaseInspector: React.FC<PipelinePhaseInspectorProps> = ({
 														aria-hidden="true"
 													/>
 													{exportAuditPending
-														? "Đang tạo PDF..."
+														? `Đang tạo PDF… ${exportAuditProgress?.progressPct ?? 0}%`
 														: "Xuất gói kiểm định AI (PDF + Đặc trưng)"}
 												</Button>
 											) : null}
