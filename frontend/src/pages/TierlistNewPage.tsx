@@ -314,7 +314,9 @@ export const TierlistNewPage: React.FC = () => {
 											onClick={() => setPreset(p.value)}
 										>
 											<span className="text-xs font-semibold">{p.label}</span>
-											<span className="text-xs font-normal opacity-80">
+											<span
+												className={`text-xs font-normal ${preset === p.value ? "text-primary-foreground" : "text-muted-foreground"}`}
+											>
 												{p.desc}
 											</span>
 										</Button>

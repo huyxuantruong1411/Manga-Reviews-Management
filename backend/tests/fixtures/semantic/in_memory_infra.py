@@ -68,7 +68,11 @@ def _matches_condition(exists: bool, val: Any, cond: Any) -> bool:
             if cond == []:
                 return exists and val == []
             return cond in val
-        return exists and _norm_cmp(val) == _norm_cmp(cond)
+        if not exists:
+            return False
+        if isinstance(val, datetime) or isinstance(cond, datetime):
+            return _norm_cmp(val) == _norm_cmp(cond)
+        return val == cond
     for op, expected in cond.items():
         if op == "$size":
             if not exists or not isinstance(val, list) or len(val) != expected:
@@ -82,28 +86,63 @@ def _matches_condition(exists: bool, val: Any, cond: Any) -> bool:
             if isinstance(val, list):
                 if not any(x in expected for x in val):
                     return False
-            elif not exists or _norm_cmp(val) not in [_norm_cmp(e) for e in expected]:
+            elif not exists:
+                return False
+            elif isinstance(val, datetime):
+                nv = _norm_cmp(val)
+                if not any(isinstance(e, datetime) and _norm_cmp(e) == nv for e in expected):
+                    return False
+            elif val not in expected:
                 return False
         elif op == "$nin":
             if isinstance(val, list):
                 if any(x in expected for x in val):
                     return False
-            elif exists and _norm_cmp(val) in [_norm_cmp(e) for e in expected]:
-                return False
+            elif exists:
+                if isinstance(val, datetime):
+                    nv = _norm_cmp(val)
+                    if any(isinstance(e, datetime) and _norm_cmp(e) == nv for e in expected):
+                        return False
+                elif val in expected:
+                    return False
         elif op == "$ne":
-            if exists and _norm_cmp(val) == _norm_cmp(expected):
-                return False
+            if exists:
+                if isinstance(val, datetime) or isinstance(expected, datetime):
+                    if _norm_cmp(val) == _norm_cmp(expected):
+                        return False
+                elif val == expected:
+                    return False
         elif op == "$lt":
-            if not exists or val is None or not (_norm_cmp(val) < _norm_cmp(expected)):
+            if not exists or val is None:
+                return False
+            if isinstance(val, datetime) or isinstance(expected, datetime):
+                if not (_norm_cmp(val) < _norm_cmp(expected)):
+                    return False
+            elif not (val < expected):
                 return False
         elif op == "$lte":
-            if not exists or val is None or not (_norm_cmp(val) <= _norm_cmp(expected)):
+            if not exists or val is None:
+                return False
+            if isinstance(val, datetime) or isinstance(expected, datetime):
+                if not (_norm_cmp(val) <= _norm_cmp(expected)):
+                    return False
+            elif not (val <= expected):
                 return False
         elif op == "$gt":
-            if not exists or val is None or not (_norm_cmp(val) > _norm_cmp(expected)):
+            if not exists or val is None:
+                return False
+            if isinstance(val, datetime) or isinstance(expected, datetime):
+                if not (_norm_cmp(val) > _norm_cmp(expected)):
+                    return False
+            elif not (val > expected):
                 return False
         elif op == "$gte":
-            if not exists or val is None or not (_norm_cmp(val) >= _norm_cmp(expected)):
+            if not exists or val is None:
+                return False
+            if isinstance(val, datetime) or isinstance(expected, datetime):
+                if not (_norm_cmp(val) >= _norm_cmp(expected)):
+                    return False
+            elif not (val >= expected):
                 return False
         elif op == "$exists":
             if bool(expected) != exists:

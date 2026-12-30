@@ -3,7 +3,7 @@
 > **Generated Statically**: Do not edit manually.
 > Run `python scripts/generate_api_routes.py` to regenerate.
 
-Total Endpoints Discovered: **374**
+Total Endpoints Discovered: **386**
 
 | Method | Path | Handler | Tags | Source File | In Schema |
 |:---|:---|:---|:---|:---|:---:|
@@ -343,6 +343,18 @@ Total Endpoints Discovered: **374**
 | `PUT` | `/api/tags/{tag_id}` | `update_tag` | Tags | [`tags.py:98`](../../backend/routers/tags.py#L98) | Yes |
 | `POST` | `/api/tasks/ocr` | `enqueue_ocr_task` | Tasks | [`tasks.py:128`](../../backend/routers/tasks.py#L128) | No (Alias) |
 | `GET` | `/api/tasks/{task_id}` | `get_task_status` | Tasks | [`tasks.py:110`](../../backend/routers/tasks.py#L110) | No (Alias) |
+| `GET` | `/api/tierboards` | `list_tierboards` | Tierboards | [`tierboards.py:42`](../../backend/routers/tierboards.py#L42) | Yes |
+| `POST` | `/api/tierboards` | `create_tierboard` | Tierboards | [`tierboards.py:48`](../../backend/routers/tierboards.py#L48) | Yes |
+| `POST` | `/api/tierboards/pool-preview` | `preview_tierboard_pool` | Tierboards | [`tierboards.py:36`](../../backend/routers/tierboards.py#L36) | Yes |
+| `DELETE` | `/api/tierboards/{board_id}` | `delete_tierboard` | Tierboards | [`tierboards.py:81`](../../backend/routers/tierboards.py#L81) | Yes |
+| `GET` | `/api/tierboards/{board_id}` | `get_tierboard` | Tierboards | [`tierboards.py:57`](../../backend/routers/tierboards.py#L57) | Yes |
+| `PUT` | `/api/tierboards/{board_id}` | `update_tierboard` | Tierboards | [`tierboards.py:66`](../../backend/routers/tierboards.py#L66) | Yes |
+| `POST` | `/api/tierboards/{board_id}/auto-seed` | `auto_seed_tierboard` | Tierboards | [`tierboards.py:100`](../../backend/routers/tierboards.py#L100) | Yes |
+| `POST` | `/api/tierboards/{board_id}/clone` | `clone_tierboard` | Tierboards | [`tierboards.py:91`](../../backend/routers/tierboards.py#L91) | Yes |
+| `POST` | `/api/tierboards/{board_id}/import` | `import_tierboard_items` | Tierboards | [`tierboards.py:118`](../../backend/routers/tierboards.py#L118) | Yes |
+| `POST` | `/api/tierboards/{board_id}/import-preview` | `preview_tierboard_import` | Tierboards | [`tierboards.py:109`](../../backend/routers/tierboards.py#L109) | Yes |
+| `POST` | `/api/tierboards/{board_id}/sync` | `sync_tierboard` | Tierboards | [`tierboards.py:142`](../../backend/routers/tierboards.py#L142) | Yes |
+| `POST` | `/api/tierboards/{board_id}/sync-preview` | `preview_tierboard_sync` | Tierboards | [`tierboards.py:131`](../../backend/routers/tierboards.py#L131) | Yes |
 | `GET` | `/api/tierlists/manga/{manga_id}/cover-image` | `stream_cover_image` | Creator Tierlists | [`tierlists.py:49`](../../backend/routers/tierlists.py#L49) | Yes |
 | `GET` | `/api/tierlists/manga/{manga_id}/cover-options` | `get_manga_cover_options` | Creator Tierlists | [`tierlists.py:37`](../../backend/routers/tierlists.py#L37) | Yes |
 | `DELETE` | `/api/tierlists/{tierlist_id}` | `delete_tierlist` | Creator Tierlists | [`tierlists.py:225`](../../backend/routers/tierlists.py#L225) | Yes |
@@ -378,6 +390,6 @@ Total Endpoints Discovered: **374**
 | `POST` | `/api/translation/results/{result_id}/publish` | `publish_result` | Translation Studio | [`translation.py:385`](../../backend/routers/translation.py#L385) | Yes |
 | `POST` | `/api/translation/results/{result_id}/regions` | `update_result_regions` | Translation Studio | [`translation.py:343`](../../backend/routers/translation.py#L343) | Yes |
 | `POST` | `/api/translation/results/{result_id}/rerender` | `rerender_result` | Translation Studio | [`translation.py:362`](../../backend/routers/translation.py#L362) | Yes |
-| `GET` | `/health` | `health_check` | - | [`main.py:207`](../../backend/main.py#L207) | Yes |
+| `GET` | `/health` | `health_check` | - | [`main.py:209`](../../backend/main.py#L209) | Yes |
 | `POST` | `/tasks/ocr` | `enqueue_ocr_task` | Tasks | [`tasks.py:128`](../../backend/routers/tasks.py#L128) | Yes |
 | `GET` | `/tasks/{task_id}` | `get_task_status` | Tasks | [`tasks.py:110`](../../backend/routers/tasks.py#L110) | Yes |

@@ -181,6 +181,7 @@ export const ListsPage: React.FC = () => {
 						>
 							<Link
 								to={`/lists/${item._id}`}
+								aria-label={`Mở danh sách ${item.name}`}
 								className="grid h-36 grid-cols-4 gap-0.5 bg-muted"
 							>
 								{Array.from({ length: 4 }).map((_, idx) => {
