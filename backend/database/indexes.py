@@ -193,6 +193,22 @@ SEMANTIC_EVAL_INDEXES = (
     ("sf_eval_runs", [("created_at", -1)], "sf_eval_runs_created", {}),
 )
 
+# Tierlist Studio indexes (manga_lists, tierboards, and audit_logs period acceleration).
+MANGA_LISTS_TIERBOARDS_INDEXES = (
+    ("manga_lists", [("updated_at", -1)], "manga_lists_updated_at", {}),
+    ("manga_lists", [("name_normalized", 1)], "manga_lists_name_normalized", {}),
+    ("manga_lists", "items.manga_id", "manga_lists_item_manga_id", {}),
+    ("tierboards", [("updated_at", -1)], "tierboards_updated_at", {}),
+    ("tierboards", "members.manga_id", "tierboards_member_manga_id", {}),
+    ("tierboards", "tiers.items.manga_id", "tierboards_tier_item_manga_id", {}),
+    ("audit_logs", [("entity_type", 1), ("action", 1), ("timestamp", -1)], "audit_logs_entity_action_ts", {}),
+)
+
+
+async def ensure_manga_lists_tierboards_indexes(db):
+    for collection, keys, name, kwargs in MANGA_LISTS_TIERBOARDS_INDEXES:
+        await db[collection].create_index(keys, name=name, **kwargs)
+
 
 async def ensure_semantic_indexes(db):
     all_semantic = (

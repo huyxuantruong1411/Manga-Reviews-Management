@@ -3,7 +3,7 @@
 > **Generated Statically**: Do not edit manually.
 > Run `python scripts/generate_api_routes.py` to regenerate.
 
-Total Endpoints Discovered: **363**
+Total Endpoints Discovered: **374**
 
 | Method | Path | Handler | Tags | Source File | In Schema |
 |:---|:---|:---|:---|:---|:---:|
@@ -114,6 +114,17 @@ Total Endpoints Discovered: **363**
 | `GET` | `/api/image-tools/scan-progress` | `get_scan_progress` | Image Tools | [`image_tools.py:87`](../../backend/routers/image_tools.py#L87) | Yes |
 | `GET` | `/api/manga` | `list_mangas` | Manga | [`manga.py:41`](../../backend/routers/manga.py#L41) | Yes |
 | `GET` | `/api/manga` | `list_mangas` | Manga | [`manga.py:41`](../../backend/routers/manga.py#L41) | No (Alias) |
+| `GET` | `/api/manga-lists` | `list_manga_lists` | Manga Lists | [`manga_lists.py:34`](../../backend/routers/manga_lists.py#L34) | Yes |
+| `POST` | `/api/manga-lists` | `create_manga_list` | Manga Lists | [`manga_lists.py:40`](../../backend/routers/manga_lists.py#L40) | Yes |
+| `POST` | `/api/manga-lists/resolve` | `resolve_manga_list_inputs` | Manga Lists | [`manga_lists.py:49`](../../backend/routers/manga_lists.py#L49) | Yes |
+| `DELETE` | `/api/manga-lists/{list_id}` | `delete_manga_list` | Manga Lists | [`manga_lists.py:78`](../../backend/routers/manga_lists.py#L78) | Yes |
+| `GET` | `/api/manga-lists/{list_id}` | `get_manga_list` | Manga Lists | [`manga_lists.py:58`](../../backend/routers/manga_lists.py#L58) | Yes |
+| `PATCH` | `/api/manga-lists/{list_id}` | `update_manga_list` | Manga Lists | [`manga_lists.py:67`](../../backend/routers/manga_lists.py#L67) | Yes |
+| `POST` | `/api/manga-lists/{list_id}/clone` | `clone_manga_list` | Manga Lists | [`manga_lists.py:88`](../../backend/routers/manga_lists.py#L88) | Yes |
+| `GET` | `/api/manga-lists/{list_id}/export` | `export_manga_list` | Manga Lists | [`manga_lists.py:143`](../../backend/routers/manga_lists.py#L143) | Yes |
+| `POST` | `/api/manga-lists/{list_id}/items` | `add_manga_list_items` | Manga Lists | [`manga_lists.py:97`](../../backend/routers/manga_lists.py#L97) | Yes |
+| `POST` | `/api/manga-lists/{list_id}/items/from-filter` | `add_manga_list_items_from_filter` | Manga Lists | [`manga_lists.py:130`](../../backend/routers/manga_lists.py#L130) | Yes |
+| `POST` | `/api/manga-lists/{list_id}/items/remove` | `remove_manga_list_items` | Manga Lists | [`manga_lists.py:115`](../../backend/routers/manga_lists.py#L115) | Yes |
 | `POST` | `/api/manga/dex` | `add_manga_from_dex` | Manga | [`manga.py:130`](../../backend/routers/manga.py#L130) | Yes |
 | `POST` | `/api/manga/import-from-recommendation` | `import_manga_from_rec` | Recommendations | [`recommendations.py:51`](../../backend/routers/recommendations.py#L51) | Yes |
 | `POST` | `/api/manga/manual` | `add_manga_manually` | Manga | [`manga.py:167`](../../backend/routers/manga.py#L167) | Yes |
@@ -367,6 +378,6 @@ Total Endpoints Discovered: **363**
 | `POST` | `/api/translation/results/{result_id}/publish` | `publish_result` | Translation Studio | [`translation.py:385`](../../backend/routers/translation.py#L385) | Yes |
 | `POST` | `/api/translation/results/{result_id}/regions` | `update_result_regions` | Translation Studio | [`translation.py:343`](../../backend/routers/translation.py#L343) | Yes |
 | `POST` | `/api/translation/results/{result_id}/rerender` | `rerender_result` | Translation Studio | [`translation.py:362`](../../backend/routers/translation.py#L362) | Yes |
-| `GET` | `/health` | `health_check` | - | [`main.py:205`](../../backend/main.py#L205) | Yes |
+| `GET` | `/health` | `health_check` | - | [`main.py:207`](../../backend/main.py#L207) | Yes |
 | `POST` | `/tasks/ocr` | `enqueue_ocr_task` | Tasks | [`tasks.py:128`](../../backend/routers/tasks.py#L128) | Yes |
 | `GET` | `/tasks/{task_id}` | `get_task_status` | Tasks | [`tasks.py:110`](../../backend/routers/tasks.py#L110) | Yes |

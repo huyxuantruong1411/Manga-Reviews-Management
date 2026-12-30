@@ -53,43 +53,57 @@ def _unset_nested(doc: dict[str, Any], path: str) -> None:
     cur.pop(parts[-1], None)
 
 
+def _norm_cmp(value: Any) -> Any:
+    """Normalize aware/naive UTC datetimes to naive UTC for BSON-like comparisons."""
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            return value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
+    return value
+
+
 def _matches_condition(exists: bool, val: Any, cond: Any) -> bool:
     if not isinstance(cond, dict):
         if isinstance(val, list):
             if cond == []:
                 return exists and val == []
             return cond in val
-        return exists and val == cond
+        return exists and _norm_cmp(val) == _norm_cmp(cond)
     for op, expected in cond.items():
         if op == "$size":
             if not exists or not isinstance(val, list) or len(val) != expected:
+                return False
+        elif op == "$all":
+            if not exists or not isinstance(val, list):
+                return False
+            if not all(item in val for item in expected):
                 return False
         elif op == "$in":
             if isinstance(val, list):
                 if not any(x in expected for x in val):
                     return False
-            elif not exists or val not in expected:
+            elif not exists or _norm_cmp(val) not in [_norm_cmp(e) for e in expected]:
                 return False
         elif op == "$nin":
             if isinstance(val, list):
                 if any(x in expected for x in val):
                     return False
-            elif exists and val in expected:
+            elif exists and _norm_cmp(val) in [_norm_cmp(e) for e in expected]:
                 return False
         elif op == "$ne":
-            if exists and val == expected:
+            if exists and _norm_cmp(val) == _norm_cmp(expected):
                 return False
         elif op == "$lt":
-            if not exists or val is None or not (val < expected):
+            if not exists or val is None or not (_norm_cmp(val) < _norm_cmp(expected)):
                 return False
         elif op == "$lte":
-            if not exists or val is None or not (val <= expected):
+            if not exists or val is None or not (_norm_cmp(val) <= _norm_cmp(expected)):
                 return False
         elif op == "$gt":
-            if not exists or val is None or not (val > expected):
+            if not exists or val is None or not (_norm_cmp(val) > _norm_cmp(expected)):
                 return False
         elif op == "$gte":
-            if not exists or val is None or not (val >= expected):
+            if not exists or val is None or not (_norm_cmp(val) >= _norm_cmp(expected)):
                 return False
         elif op == "$exists":
             if bool(expected) != exists:
@@ -98,10 +112,13 @@ def _matches_condition(exists: bool, val: Any, cond: Any) -> bool:
             if _matches_condition(exists, val, expected):
                 return False
         elif op == "$regex":
-            if not exists or not isinstance(val, str):
+            if not exists:
                 return False
             flags = re.IGNORECASE if "i" in str(cond.get("$options", "")) else 0
-            if re.search(str(expected), val, flags) is None:
+            if isinstance(val, list):
+                if not any(isinstance(elem, str) and re.search(str(expected), elem, flags) is not None for elem in val):
+                    return False
+            elif not isinstance(val, str) or re.search(str(expected), val, flags) is None:
                 return False
         elif op == "$options":
             continue
@@ -266,6 +283,25 @@ class InMemoryAsyncCollection:
                     _set_nested(doc, k, arr)
             elif op == "$pull":
                 for k, target in payload.items():
+                    if ".$[]." in k:
+                        arr_path, sub_field = k.split(".$[].", 1)
+                        exists, arr_val = _get_nested(doc, arr_path)
+                        if exists and isinstance(arr_val, list):
+                            for elem in arr_val:
+                                if not isinstance(elem, dict):
+                                    continue
+                                sub_exists, sub_cur = _get_nested(elem, sub_field)
+                                if sub_exists and isinstance(sub_cur, list):
+                                    if isinstance(target, dict):
+                                        filtered = [
+                                            x
+                                            for x in sub_cur
+                                            if not (isinstance(x, dict) and _matches_query(x, target))
+                                        ]
+                                    else:
+                                        filtered = [x for x in sub_cur if x != target]
+                                    _set_nested(elem, sub_field, filtered)
+                        continue
                     exists, cur = _get_nested(doc, k)
                     if exists and isinstance(cur, list):
                         if isinstance(target, dict):
