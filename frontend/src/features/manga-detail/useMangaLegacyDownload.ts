@@ -60,7 +60,12 @@ export function useMangaLegacyDownload({
 		chapterSearch,
 		selectedChapters,
 	});
-	const { uniqueGroups, displayedChapters, storageChapterMap, filteredChapters } = metrics;
+	const {
+		uniqueGroups,
+		displayedChapters,
+		storageChapterMap,
+		filteredChapters,
+	} = metrics;
 
 	const selection = useLegacyDownloadSelection({
 		manga,
@@ -209,7 +214,9 @@ export function useMangaLegacyDownload({
 	};
 
 	const toggleAllChapters = () => {
-		const targetIds: string[] = filteredChapters.map((c: { id: string }) => c.id);
+		const targetIds: string[] = filteredChapters.map(
+			(c: { id: string }) => c.id,
+		);
 		const allSelected =
 			targetIds.length > 0 &&
 			targetIds.every((id) => selectedChapters.includes(id));

@@ -79,7 +79,9 @@ export const LegacyDownloadModal: React.FC = () => {
 										new Set(
 											chapters
 												.filter((c: any) => selectedChapters.includes(c.id))
-												.map((c: any) => String(c.chapter).trim().toLowerCase()),
+												.map((c: any) =>
+													String(c.chapter).trim().toLowerCase(),
+												),
 										).size
 									}{" "}
 									chap độc nhất)
