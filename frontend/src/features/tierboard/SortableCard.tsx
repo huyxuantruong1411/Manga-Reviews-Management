@@ -80,57 +80,60 @@ export const SortableCard = memo<SortableCardProps>(
 			.join(" · ");
 
 		return (
-			<div
-				ref={ref}
-				data-tierboard-card-id={item.manga_id}
-				data-tierboard-group={group}
-				data-tierboard-index={index}
-				data-selected={selected ? "true" : "false"}
-				onPointerEnter={() => onHoverChange(item.manga_id)}
-				onPointerLeave={() => onHoverChange(null)}
-				onFocus={() => onFocusCard(item.manga_id)}
-				onClick={(e) => onCardClick(item.manga_id, containerItemIds, e)}
-				onContextMenu={(e) => {
-					e.preventDefault();
-					setMenuOpen(true);
-				}}
-				onKeyDown={(e) => {
-					if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+			<div className="group/tbcard relative shrink-0">
+				{/* biome-ignore lint/a11y/noStaticElementInteractions: @dnd-kit/react attaches keyboard drag semantics on ref */}
+				<div
+					ref={ref}
+					data-tierboard-card-id={item.manga_id}
+					data-tierboard-group={group}
+					data-tierboard-index={index}
+					data-selected={selected ? "true" : "false"}
+					onPointerEnter={() => onHoverChange(item.manga_id)}
+					onPointerLeave={() => onHoverChange(null)}
+					onFocus={() => onFocusCard(item.manga_id)}
+					onClick={(e) => onCardClick(item.manga_id, containerItemIds, e)}
+					onContextMenu={(e) => {
 						e.preventDefault();
 						setMenuOpen(true);
-					}
-				}}
-				className={cn(
-					"group/tbcard relative shrink-0 select-none rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-					dragDisabled
-						? "cursor-pointer"
-						: "cursor-grab active:cursor-grabbing",
-				)}
-			>
-				<Tooltip delayDuration={350}>
-					<TooltipTrigger asChild>
-						<div>
-							<CardView
-								item={item}
-								size={settings.card_size}
-								aspectRatio={settings.card_aspect}
-								showTitle={settings.show_title}
-								showRating={settings.show_rating}
-								showRoleBadge={settings.show_role_badge}
-								selected={selected}
-								isPlaceholder={showPlaceholder}
-							/>
-						</div>
-					</TooltipTrigger>
-					{!showPlaceholder && (
-						<TooltipContent side="top" className="max-w-xs">
-							<p className="font-semibold">{item.title}</p>
-							{tooltipMeta && (
-								<p className="text-xs opacity-85">{tooltipMeta}</p>
-							)}
-						</TooltipContent>
+					}}
+					onKeyDown={(e) => {
+						if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+							e.preventDefault();
+							setMenuOpen(true);
+						}
+					}}
+					className={cn(
+						"relative shrink-0 select-none rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+						dragDisabled
+							? "cursor-pointer"
+							: "cursor-grab active:cursor-grabbing",
 					)}
-				</Tooltip>
+				>
+					<Tooltip delayDuration={350}>
+						<TooltipTrigger asChild>
+							<div>
+								<CardView
+									item={item}
+									size={settings.card_size}
+									aspectRatio={settings.card_aspect}
+									showTitle={settings.show_title}
+									showRating={settings.show_rating}
+									showRoleBadge={settings.show_role_badge}
+									selected={selected}
+									isPlaceholder={showPlaceholder}
+								/>
+							</div>
+						</TooltipTrigger>
+						{!showPlaceholder && (
+							<TooltipContent side="top" className="max-w-xs">
+								<p className="font-semibold">{item.title}</p>
+								{tooltipMeta && (
+									<p className="text-xs opacity-85">{tooltipMeta}</p>
+								)}
+							</TooltipContent>
+						)}
+					</Tooltip>
+				</div>
 
 				{!showPlaceholder && (
 					<CardMenu

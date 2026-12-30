@@ -46,9 +46,6 @@ const DataLakePoolPage = lazy(() => import("./pages/DataLakePoolPage"));
 const SemanticLabPage = lazy(() => import("./pages/SemanticLabPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const DesignSystemPage = lazy(() => import("./pages/DesignSystemPage"));
-const TierboardPrototypePage = lazy(
-	() => import("./pages/TierboardPrototypePage"),
-);
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
 const MANGA_TAB_SET = new Set([
@@ -172,7 +169,6 @@ const router = createBrowserRouter([
 					{ path: "semantic-lab", element: <SemanticLabPage /> },
 					{ path: "settings", element: <SettingsPage /> },
 					{ path: "design-system", element: <DesignSystemPage /> },
-					{ path: "tierboard-prototype", element: <TierboardPrototypePage /> },
 					{ path: "*", element: <NotFoundPage /> },
 				],
 			},

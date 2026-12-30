@@ -1,6 +1,6 @@
 import {
+	AlertTriangle,
 	Check,
-	Columns2,
 	Copy,
 	Download,
 	FileDown,
@@ -11,15 +11,13 @@ import {
 	Plus,
 	Redo2,
 	RotateCw,
-	Rows2,
-	Save,
 	Sparkles,
 	Star,
 	Trash2,
 	Undo2,
 } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	autoSeedTierlist,
 	cloneTierlist,
@@ -28,20 +26,21 @@ import {
 	fetchCreatorTierlists,
 	fetchTierlistDetail,
 	updateTierlist,
-} from "../../api/tierlists";
-import { useMangaBlur } from "../../hooks/useMangaBlur";
-import type {
-	CardSize,
-	HydratedTierItem,
-	HydratedTierRow,
-	MangaCoverOption,
-	PresetKind,
-	TierColorKey,
-	TierlistDetail,
-	TierlistSummary,
-} from "../../types/tierlist";
-import { Button } from "../ui/button";
-import { Checkbox } from "../ui/checkbox";
+} from "@/api/tierlists";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -49,8 +48,48 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from "../ui/dialog";
-import { Label } from "../ui/label";
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import {
+	buildCreatorTierlistUpdatePayload,
+	type CreatorBoardMeta,
+	computeBoardAnalytics,
+	hydrateTierlistDetailFromBoard,
+	type ItemCustomization,
+	isCreatorMetaEqual,
+	matchesCreatorRoleFilter,
+	tierlistDetailToBoardState,
+} from "@/features/tierboard/adapters";
+import type { BoardState } from "@/features/tierboard/model";
+import { TierBoard } from "@/features/tierboard/TierBoard";
+import type { BoardCardItem } from "@/features/tierboard/types";
+import { useAutosave } from "@/features/tierboard/useAutosave";
+import { useBoardHistory } from "@/features/tierboard/useBoardHistory";
+import { useMangaBlur } from "@/hooks/useMangaBlur";
+import type {
+	CardSize,
+	CreatorRoleFilter,
+	HydratedTierItem,
+	MangaCoverOption,
+	PresetKind,
+	TierlistDetail,
+	TierlistSummary,
+} from "@/types/tierlist";
 import { TierItemCustomizeModal } from "./TierItemCustomizeModal";
 import {
 	exportTierlistToJson,
@@ -60,46 +99,6 @@ import {
 } from "./TierlistExportService";
 import { ConfirmModal, NoticeModal } from "./TierlistFeedbackModal";
 import { TierlistVersionCompareModal } from "./TierlistVersionCompareModal";
-import { TierRow } from "./TierRow";
-import { UnrankedMangaPool } from "./UnrankedMangaPool";
-
-const recomputeTiersStats = (
-	tiers: HydratedTierRow[],
-	showRating: boolean,
-): HydratedTierRow[] =>
-	tiers.map((row) => {
-		const count = row.items.length;
-		if (!showRating || count === 0) {
-			return { ...row, item_count: count, average_rating: null };
-		}
-		const scores = row.items
-			.map((i) => i.personal_rating)
-			.filter((s): s is number => s !== null && s !== undefined);
-		const avg =
-			scores.length > 0
-				? Math.round(
-						(scores.reduce((a, b) => a + b, 0) / scores.length) * 100,
-					) / 100
-				: null;
-		return { ...row, item_count: count, average_rating: avg };
-	});
-
-const calculateOverallAvg = (
-	tiers: HydratedTierRow[],
-	showRating: boolean,
-): number | null => {
-	if (!showRating) return null;
-	const allScores = tiers.flatMap((r) =>
-		r.items
-			.map((i) => i.personal_rating)
-			.filter((s): s is number => s !== null && s !== undefined),
-	);
-	return allScores.length > 0
-		? Math.round(
-				(allScores.reduce((a, b) => a + b, 0) / allScores.length) * 100,
-			) / 100
-		: null;
-};
 
 interface CreatorTierlistWorkspaceProps {
 	creatorName: string;
@@ -108,23 +107,53 @@ interface CreatorTierlistWorkspaceProps {
 	onDirtyChange?: (isDirty: boolean) => void;
 }
 
+interface CreatorDraftSnapshot {
+	board: BoardState;
+	meta: CreatorBoardMeta;
+	customizations: Record<string, ItemCustomization>;
+}
+
+const EMPTY_BOARD: BoardState = { rows: [], poolIds: [], excludedIds: [] };
+const DEFAULT_META: CreatorBoardMeta = {
+	title: "",
+	description: null,
+	category_tag: "Tổng hợp",
+	settings: {
+		card_aspect: "portrait",
+		card_size: "normal",
+		show_title: true,
+		show_rating: true,
+		show_role_badge: false,
+		role_filter: "all",
+	},
+};
+
+function customizationsMapToRecord(
+	map: ReadonlyMap<string, ItemCustomization>,
+): Record<string, ItemCustomization> {
+	const rec: Record<string, ItemCustomization> = {};
+	for (const [key, value] of map.entries()) {
+		rec[key] = value;
+	}
+	return rec;
+}
+
 export const CreatorTierlistWorkspace: React.FC<
 	CreatorTierlistWorkspaceProps
 > = ({ creatorName, activeTierlistId, onSelectTierlistId, onDirtyChange }) => {
 	const { rules: streamRules, shouldBlur } = useMangaBlur();
-	// Main states
-	const [summaries, setSummaries] = useState<TierlistSummary[]>([]);
-	const [activeTierlist, setActiveTierlist] = useState<TierlistDetail | null>(
-		null,
-	);
-	const [loading, setLoading] = useState(true);
-	const [saving, setSaving] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-	const [isDirty, setIsDirty] = useState(false);
 
-	// In-session Undo / Redo history
-	const [history, setHistory] = useState<TierlistDetail[]>([]);
-	const [historyIndex, setHistoryIndex] = useState(-1);
+	const [summaries, setSummaries] = useState<TierlistSummary[]>([]);
+	const [baseDetail, setBaseDetail] = useState<TierlistDetail | null>(null);
+	const [itemsById, setItemsById] = useState<Map<string, HydratedTierItem>>(
+		() => new Map(),
+	);
+	const [customizationsById, setCustomizationsById] = useState<
+		Map<string, ItemCustomization>
+	>(() => new Map());
+	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState<string | null>(null);
+	const [roleFilter, setRoleFilter] = useState<CreatorRoleFilter>("all");
 
 	// Modals
 	const [showCreateModal, setShowCreateModal] = useState(false);
@@ -138,22 +167,18 @@ export const CreatorTierlistWorkspace: React.FC<
 	const [cloneAsDefault, setCloneAsDefault] = useState(false);
 
 	const [showCompareModal, setShowCompareModal] = useState(false);
-
 	const [customizingItem, setCustomizingItem] =
 		useState<HydratedTierItem | null>(null);
 
-	const [showExportMenu, setShowExportMenu] = useState(false);
+	const [exportMenuOpen, setExportMenuOpen] = useState(false);
 	const [exportingPng, setExportingPng] = useState(false);
 	const [safeExportPng, setSafeExportPng] = useState(true);
 	const [copiedMarkdown, setCopiedMarkdown] = useState(false);
 
 	useEffect(() => {
-		if (streamRules.enabled) {
-			setSafeExportPng(true);
-		}
+		if (streamRules.enabled) setSafeExportPng(true);
 	}, [streamRules.enabled]);
 
-	// Feedback Dialogs (professional replacements for window.confirm & alert)
 	const [confirmModal, setConfirmModal] = useState<{
 		isOpen: boolean;
 		title: string;
@@ -183,83 +208,62 @@ export const CreatorTierlistWorkspace: React.FC<
 		type: "info",
 	});
 
-	// Layout mode & resizable split pane
-	const [layoutMode, setLayoutMode] = useState<"stacked" | "split">(() => {
-		return (
-			(localStorage.getItem("creator_tierlist_layout_mode") as
-				| "stacked"
-				| "split") || "split"
-		);
+	const history = useBoardHistory<CreatorBoardMeta>(
+		{ board: EMPTY_BOARD, meta: DEFAULT_META },
+		isCreatorMetaEqual,
+	);
+	const currentMeta = history.present.meta ?? DEFAULT_META;
+	const baseDetailRef = useRef<TierlistDetail | null>(null);
+	baseDetailRef.current = baseDetail;
+	const customRef = useRef<Map<string, ItemCustomization>>(customizationsById);
+	customRef.current = customizationsById;
+
+	const autosave = useAutosave<CreatorDraftSnapshot>({
+		entityKey: baseDetail ? `creator:${baseDetail._id}` : null,
+		initialRevision: baseDetail?.revision ?? 1,
+		enableRouteBlocker: Boolean(baseDetail),
+		serializeDraft: (snap) => snap,
+		saveFn: async (snap, expectedRevision) => {
+			const id = baseDetailRef.current?._id;
+			if (!id) throw new Error("Không tìm thấy bảng xếp hạng đang mở.");
+			const payload = buildCreatorTierlistUpdatePayload(
+				snap.board,
+				new Map(Object.entries(snap.customizations)),
+				snap.meta,
+				expectedRevision,
+			);
+			const saved = await updateTierlist(id, payload);
+			// Refresh version summary list without overwriting live board state
+			fetchCreatorTierlists(creatorName)
+				.then(setSummaries)
+				.catch(() => {});
+			return { revision: saved.revision };
+		},
+		fetchLatestRevisionFn: async () => {
+			const id = baseDetailRef.current?._id;
+			if (!id) throw new Error("Missing tierlist id");
+			const fresh = await fetchTierlistDetail(id);
+			return fresh.revision;
+		},
 	});
-	const [splitRatio, setSplitRatio] = useState<number>(() => {
-		const saved = localStorage.getItem("creator_tierlist_split_ratio");
-		return saved ? Math.min(Math.max(Number(saved), 25), 75) : 58;
-	});
-	const [isResizing, setIsResizing] = useState(false);
-	const [isLargeScreen, setIsLargeScreen] = useState<boolean>(() => {
-		return typeof window !== "undefined" ? window.innerWidth >= 1024 : true;
-	});
-	const splitContainerRef = useRef<HTMLDivElement>(null);
-
-	const handleMouseDownResize = (e: React.MouseEvent) => {
-		e.preventDefault();
-		setIsResizing(true);
-	};
 
 	useEffect(() => {
-		const handleResize = () => {
-			setIsLargeScreen(window.innerWidth >= 1024);
-		};
-		window.addEventListener("resize", handleResize);
-		return () => window.removeEventListener("resize", handleResize);
-	}, []);
+		onDirtyChange?.(autosave.hasUnsavedChanges);
+	}, [autosave.hasUnsavedChanges, onDirtyChange]);
 
-	useEffect(() => {
-		if (!isResizing) return;
-
-		const handleMouseMove = (e: MouseEvent) => {
-			if (!splitContainerRef.current) return;
-			const rect = splitContainerRef.current.getBoundingClientRect();
-			const offsetX = e.clientX - rect.left;
-			const newRatio = (offsetX / rect.width) * 100;
-			const clamped = Math.min(Math.max(newRatio, 25), 75);
-			setSplitRatio(clamped);
-		};
-
-		const handleMouseUp = () => {
-			setIsResizing(false);
-		};
-
-		window.addEventListener("mousemove", handleMouseMove);
-		window.addEventListener("mouseup", handleMouseUp);
-		document.body.style.cursor = "col-resize";
-		document.body.style.userSelect = "none";
-
-		return () => {
-			window.removeEventListener("mousemove", handleMouseMove);
-			window.removeEventListener("mouseup", handleMouseUp);
-			document.body.style.cursor = "";
-			document.body.style.userSelect = "";
-		};
-	}, [isResizing]);
-
-	useEffect(() => {
-		localStorage.setItem("creator_tierlist_layout_mode", layoutMode);
-	}, [layoutMode]);
-
-	useEffect(() => {
-		localStorage.setItem("creator_tierlist_split_ratio", splitRatio.toString());
-	}, [splitRatio]);
-
-	// Sync isDirty upstream
-	const markDirty = (dirty: boolean) => {
-		setIsDirty(dirty);
-		if (onDirtyChange) onDirtyChange(dirty);
-	};
-
-	// -------------------------------------------------------------------------
-	// Data Fetching
-	// -------------------------------------------------------------------------
+	const applyLoadedDetail = useCallback(
+		(detail: TierlistDetail) => {
+			const adapted = tierlistDetailToBoardState(detail);
+			setBaseDetail(detail);
+			setItemsById(adapted.itemsById);
+			setCustomizationsById(adapted.customizationsById);
+			customRef.current = adapted.customizationsById;
+			setRoleFilter(adapted.meta.settings.role_filter ?? "all");
+			history.reset({ board: adapted.board, meta: adapted.meta });
+			autosave.resetSync(detail.revision);
+		},
+		[autosave.resetSync, history.reset],
+	);
 
 	const loadSummariesAndDetail = useCallback(
 		async (targetId?: string | null) => {
@@ -272,15 +276,13 @@ export const CreatorTierlistWorkspace: React.FC<
 				setSummaries(list);
 
 				if (list.length === 0) {
-					setActiveTierlist(null);
+					setBaseDetail(null);
 					setLoading(false);
 					return;
 				}
 
-				// Determine which ID to load
 				let idToLoad = targetId || activeTierlistId;
 				if (!idToLoad || !list.some((s) => s._id === idToLoad)) {
-					// Default version or first
 					const def = list.find((s) => s.is_default) || list[0];
 					idToLoad = def._id;
 				}
@@ -290,657 +292,152 @@ export const CreatorTierlistWorkspace: React.FC<
 				}
 
 				const detail = await fetchTierlistDetail(idToLoad);
-				setActiveTierlist(detail);
-				setHistory([detail]);
-				setHistoryIndex(0);
-				markDirty(false);
-			} catch (err: any) {
-				console.error("Failed to load tierlists for creator", err);
-				setError(
-					err.response?.data?.detail ||
-						"Không thể tải danh sách bảng xếp hạng của tác giả.",
-				);
+				applyLoadedDetail(detail);
+			} catch (err: unknown) {
+				const msg =
+					(err as { response?: { data?: { detail?: string } } })?.response?.data
+						?.detail || "Không thể tải danh sách bảng xếp hạng của tác giả.";
+				setError(msg);
 			} finally {
 				setLoading(false);
 			}
 		},
-		[creatorName, activeTierlistId, onSelectTierlistId],
+		[activeTierlistId, applyLoadedDetail, creatorName, onSelectTierlistId],
 	);
 
 	useEffect(() => {
-		loadSummariesAndDetail();
+		void loadSummariesAndDetail();
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [creatorName]);
 
-	// When user clicks a different version from switcher
-	const handleSelectVersion = (tierlistId: string) => {
-		if (tierlistId === activeTierlist?._id) return;
-		if (isDirty) {
-			setConfirmModal({
-				isOpen: true,
-				title: "Chuyển phiên bản xếp hạng?",
-				description:
-					"Bạn có thay đổi chưa lưu trên bảng xếp hạng này. Chuyển phiên bản sẽ làm mất các thay đổi chưa lưu. Bạn có muốn tiếp tục?",
-				confirmText: "Chuyển phiên bản",
-				cancelText: "Ở lại lưu",
-				variant: "warning",
-				iconType: "warning",
-				onConfirm: () => {
-					setConfirmModal((prev) => ({ ...prev, isOpen: false }));
-					switchVersion(tierlistId);
-				},
+	const commitChange = useCallback(
+		(
+			nextBoard: BoardState,
+			nextMeta?: CreatorBoardMeta,
+			nextCustomizations?: Map<string, ItemCustomization>,
+		) => {
+			const metaToUse = nextMeta ?? currentMeta;
+			const customToUse = nextCustomizations ?? customRef.current;
+			history.commit(nextBoard, metaToUse);
+			if (nextCustomizations) {
+				customRef.current = nextCustomizations;
+				setCustomizationsById(nextCustomizations);
+			}
+			autosave.queueSave({
+				board: nextBoard,
+				meta: metaToUse,
+				customizations: customizationsMapToRecord(customToUse),
 			});
-			return;
-		}
-		switchVersion(tierlistId);
-	};
+		},
+		[autosave.queueSave, currentMeta, history.commit],
+	);
 
-	const switchVersion = async (tierlistId: string) => {
-		if (onSelectTierlistId) onSelectTierlistId(tierlistId);
-		try {
-			setLoading(true);
-			const detail = await fetchTierlistDetail(tierlistId);
-			setActiveTierlist(detail);
-			setHistory([detail]);
-			setHistoryIndex(0);
-			markDirty(false);
-		} catch (err: any) {
-			console.error("Failed to fetch tierlist detail", err);
-			setNoticeModal({
-				isOpen: true,
-				title: "Lỗi chuyển phiên bản",
-				description:
-					err.message || "Không thể tải chi tiết phiên bản bảng xếp hạng.",
-				type: "error",
+	const handleUndo = useCallback(() => {
+		const prev = history.undo();
+		if (prev) {
+			autosave.queueSave({
+				board: prev.board,
+				meta: prev.meta ?? currentMeta,
+				customizations: customizationsMapToRecord(customRef.current),
 			});
-		} finally {
-			setLoading(false);
 		}
-	};
-
-	// -------------------------------------------------------------------------
-	// History / Undo / Redo
-	// -------------------------------------------------------------------------
-
-	const pushHistory = (newDetail: TierlistDetail) => {
-		const newHistory = history.slice(0, historyIndex + 1);
-		newHistory.push(newDetail);
-		setHistory(newHistory);
-		setHistoryIndex(newHistory.length - 1);
-		setActiveTierlist(newDetail);
-		markDirty(true);
-	};
-
-	const handleUndo = () => {
-		if (historyIndex > 0) {
-			const nextIdx = historyIndex - 1;
-			setHistoryIndex(nextIdx);
-			setActiveTierlist(history[nextIdx]);
-			markDirty(true);
-		}
-	};
-
-	const handleRedo = () => {
-		if (historyIndex < history.length - 1) {
-			const nextIdx = historyIndex + 1;
-			setHistoryIndex(nextIdx);
-			setActiveTierlist(history[nextIdx]);
-			markDirty(true);
-		}
-	};
-
-	// -------------------------------------------------------------------------
-	// Board Mutations
-	// -------------------------------------------------------------------------
-
-	const handleDropManga = (
-		mangaId: string,
-		targetRowId: string,
-		_fromRowId?: string,
-	) => {
-		if (!activeTierlist) return;
-
-		// 1. Locate the item
-		let foundItem: HydratedTierItem | null = null;
-
-		// Check unranked pool
-		const unrankedIdx = activeTierlist.unranked_pool.findIndex(
-			(i) => i.manga_id === mangaId,
-		);
-		if (unrankedIdx !== -1) {
-			foundItem = activeTierlist.unranked_pool[unrankedIdx];
-		} else {
-			// Check tiers
-			for (const r of activeTierlist.tiers) {
-				const idx = r.items.findIndex((i) => i.manga_id === mangaId);
-				if (idx !== -1) {
-					foundItem = r.items[idx];
-					break;
-				}
-			}
-		}
-
-		if (!foundItem) return;
-
-		// 2. Remove from all tiers and unranked pool
-		const rawTiers = activeTierlist.tiers.map((row) => ({
-			...row,
-			items: row.items.filter((i) => i.manga_id !== mangaId),
-		}));
-
-		const updatedUnranked = activeTierlist.unranked_pool.filter(
-			(i) => i.manga_id !== mangaId,
-		);
-
-		// 3. Append to target row
-		const targetRow = rawTiers.find((r) => r.row_id === targetRowId);
-		if (targetRow) {
-			targetRow.items.push(foundItem);
-		}
-
-		// Recompute all tiers stats with show_rating respected
-		const updatedTiers = recomputeTiersStats(
-			rawTiers,
-			activeTierlist.settings.show_rating,
-		);
-
-		const totalRanked = updatedTiers.reduce(
-			(acc, r) => acc + r.items.length,
-			0,
-		);
-		const totalManga = activeTierlist.analytics.total_creator_mangas;
-		const newOverallAvg = calculateOverallAvg(
-			updatedTiers,
-			activeTierlist.settings.show_rating,
-		);
-
-		const nextState: TierlistDetail = {
-			...activeTierlist,
-			tiers: updatedTiers,
-			unranked_pool: updatedUnranked,
-			analytics: {
-				...activeTierlist.analytics,
-				ranked_count: totalRanked,
-				unranked_count: updatedUnranked.length,
-				completion_pct:
-					totalManga > 0
-						? Math.round((totalRanked / totalManga) * 1000) / 10
-						: 0,
-				overall_ranked_avg_rating: newOverallAvg,
-			},
-		};
-
-		pushHistory(nextState);
-	};
-
-	const handleDropMangaToPool = (mangaId: string, _fromRowId?: string) => {
-		if (!activeTierlist) return;
-
-		let foundItem: HydratedTierItem | null = null;
-		for (const r of activeTierlist.tiers) {
-			const idx = r.items.findIndex((i) => i.manga_id === mangaId);
-			if (idx !== -1) {
-				foundItem = r.items[idx];
-				break;
-			}
-		}
-
-		if (!foundItem) return;
-
-		// Remove from tiers and add back to pool
-		const rawTiers = activeTierlist.tiers.map((row) => ({
-			...row,
-			items: row.items.filter((i) => i.manga_id !== mangaId),
-		}));
-
-		const updatedTiers = recomputeTiersStats(
-			rawTiers,
-			activeTierlist.settings.show_rating,
-		);
-
-		const updatedUnranked = [...activeTierlist.unranked_pool, foundItem];
-		const totalRanked = updatedTiers.reduce(
-			(acc, r) => acc + r.items.length,
-			0,
-		);
-		const totalManga = activeTierlist.analytics.total_creator_mangas;
-		const newOverallAvg = calculateOverallAvg(
-			updatedTiers,
-			activeTierlist.settings.show_rating,
-		);
-
-		const nextState: TierlistDetail = {
-			...activeTierlist,
-			tiers: updatedTiers,
-			unranked_pool: updatedUnranked,
-			analytics: {
-				...activeTierlist.analytics,
-				ranked_count: totalRanked,
-				unranked_count: updatedUnranked.length,
-				completion_pct:
-					totalManga > 0
-						? Math.round((totalRanked / totalManga) * 1000) / 10
-						: 0,
-				overall_ranked_avg_rating: newOverallAvg,
-			},
-		};
-
-		pushHistory(nextState);
-	};
-
-	const handleQuickMove = (
-		mangaId: string,
-		targetRowId: string | "pool" | "exclude",
-	) => {
-		if (!activeTierlist) return;
-
-		if (targetRowId === "pool") {
-			handleDropMangaToPool(mangaId);
-		} else if (targetRowId === "exclude") {
-			// Hide from board: put into excluded_pool and update settings.excluded_manga_ids
-			let foundItem: HydratedTierItem | null = null;
-
-			// Remove from tiers or unranked
-			const rawTiers = activeTierlist.tiers.map((row) => ({
-				...row,
-				items: row.items.filter((i) => {
-					if (i.manga_id === mangaId) {
-						foundItem = i;
-						return false;
-					}
-					return true;
-				}),
-			}));
-
-			let updatedUnranked = activeTierlist.unranked_pool;
-			if (!foundItem) {
-				const uIdx = activeTierlist.unranked_pool.findIndex(
-					(i) => i.manga_id === mangaId,
-				);
-				if (uIdx !== -1) {
-					foundItem = activeTierlist.unranked_pool[uIdx];
-					updatedUnranked = activeTierlist.unranked_pool.filter(
-						(i) => i.manga_id !== mangaId,
-					);
-				}
-			}
-
-			if (!foundItem) return;
-
-			const updatedTiers = recomputeTiersStats(
-				rawTiers,
-				activeTierlist.settings.show_rating,
-			);
-			const totalRanked = updatedTiers.reduce(
-				(acc, r) => acc + r.items.length,
-				0,
-			);
-			const totalManga = activeTierlist.analytics.total_creator_mangas;
-			const newOverallAvg = calculateOverallAvg(
-				updatedTiers,
-				activeTierlist.settings.show_rating,
-			);
-
-			const nextExcludedIds = Array.from(
-				new Set([...activeTierlist.settings.excluded_manga_ids, mangaId]),
-			);
-			const updatedExcludedPool = [...activeTierlist.excluded_pool, foundItem];
-
-			const nextState: TierlistDetail = {
-				...activeTierlist,
-				settings: {
-					...activeTierlist.settings,
-					excluded_manga_ids: nextExcludedIds,
-				},
-				tiers: updatedTiers,
-				unranked_pool: updatedUnranked,
-				excluded_pool: updatedExcludedPool,
-				analytics: {
-					...activeTierlist.analytics,
-					ranked_count: totalRanked,
-					excluded_count: updatedExcludedPool.length,
-					unranked_count: updatedUnranked.length,
-					completion_pct:
-						totalManga > 0
-							? Math.round((totalRanked / totalManga) * 1000) / 10
-							: 0,
-					overall_ranked_avg_rating: newOverallAvg,
-				},
-			};
-
-			pushHistory(nextState);
-		} else {
-			handleDropManga(mangaId, targetRowId);
-		}
-	};
-
-	const handleRestoreExcluded = (mangaId: string) => {
-		if (!activeTierlist) return;
-
-		const target = activeTierlist.excluded_pool.find(
-			(i) => i.manga_id === mangaId,
-		);
-		if (!target) return;
-
-		const updatedExcludedPool = activeTierlist.excluded_pool.filter(
-			(i) => i.manga_id !== mangaId,
-		);
-		const updatedExcludedIds =
-			activeTierlist.settings.excluded_manga_ids.filter((id) => id !== mangaId);
-		const updatedUnranked = [...activeTierlist.unranked_pool, target];
-
-		const nextState: TierlistDetail = {
-			...activeTierlist,
-			settings: {
-				...activeTierlist.settings,
-				excluded_manga_ids: updatedExcludedIds,
-			},
-			excluded_pool: updatedExcludedPool,
-			unranked_pool: updatedUnranked,
-			analytics: {
-				...activeTierlist.analytics,
-				excluded_count: updatedExcludedPool.length,
-				unranked_count: updatedUnranked.length,
-			},
-		};
-
-		pushHistory(nextState);
-	};
-
-	const handleMoveWithinRow = (
-		mangaId: string,
-		direction: "left" | "right",
-	) => {
-		if (!activeTierlist) return;
-
-		const updatedTiers = activeTierlist.tiers.map((row) => {
-			const idx = row.items.findIndex((i) => i.manga_id === mangaId);
-			if (idx === -1) return row;
-
-			const newItems = [...row.items];
-			if (direction === "left" && idx > 0) {
-				const temp = newItems[idx - 1];
-				newItems[idx - 1] = newItems[idx];
-				newItems[idx] = temp;
-			} else if (direction === "right" && idx < newItems.length - 1) {
-				const temp = newItems[idx + 1];
-				newItems[idx + 1] = newItems[idx];
-				newItems[idx] = temp;
-			}
-			return { ...row, items: newItems };
-		});
-
-		pushHistory({ ...activeTierlist, tiers: updatedTiers });
-	};
-
-	const handleApplyCustomization = (
-		mangaId: string,
-		coverOption: MangaCoverOption | null,
-		note: string,
-	) => {
-		if (!activeTierlist) return;
-
-		const applyToItem = (item: HydratedTierItem) => {
-			if (item.manga_id !== mangaId) return item;
-			return {
-				...item,
-				note: note || null,
-				selected_minio_key: coverOption ? coverOption.minio_key : null,
-				selected_cover_art_id: coverOption ? coverOption.cover_art_id : null,
-				cover_url: coverOption ? coverOption.cover_url : item.default_cover_url,
-			};
-		};
-
-		const updatedTiers = activeTierlist.tiers.map((row) => ({
-			...row,
-			items: row.items.map(applyToItem),
-		}));
-
-		const updatedUnranked = activeTierlist.unranked_pool.map(applyToItem);
-
-		pushHistory({
-			...activeTierlist,
-			tiers: updatedTiers,
-			unranked_pool: updatedUnranked,
-		});
-	};
-
-	// -------------------------------------------------------------------------
-	// Row Structure Operations (Label, Color, Insert, Delete, Move, Clear)
-	// -------------------------------------------------------------------------
-
-	const handleUpdateRowLabel = (rowId: string, newLabel: string) => {
-		if (!activeTierlist) return;
-		const updated = activeTierlist.tiers.map((r) =>
-			r.row_id === rowId ? { ...r, label: newLabel } : r,
-		);
-		pushHistory({ ...activeTierlist, tiers: updated });
-	};
-
-	const handleUpdateRowColor = (rowId: string, newColor: TierColorKey) => {
-		if (!activeTierlist) return;
-		const updated = activeTierlist.tiers.map((r) =>
-			r.row_id === rowId ? { ...r, color_key: newColor } : r,
-		);
-		pushHistory({ ...activeTierlist, tiers: updated });
-	};
-
-	const handleUpdateRowDescription = (
-		rowId: string,
-		newDescription: string,
-	) => {
-		if (!activeTierlist) return;
-		const updated = activeTierlist.tiers.map((r) =>
-			r.row_id === rowId ? { ...r, description: newDescription } : r,
-		);
-		pushHistory({ ...activeTierlist, tiers: updated });
-	};
-
-	const handleMoveRow = (rowId: string, direction: "up" | "down") => {
-		if (!activeTierlist) return;
-		const idx = activeTierlist.tiers.findIndex((r) => r.row_id === rowId);
-		if (idx === -1) return;
-
-		const targetIdx = direction === "up" ? idx - 1 : idx + 1;
-		if (targetIdx < 0 || targetIdx >= activeTierlist.tiers.length) return;
-
-		const nextTiers = [...activeTierlist.tiers];
-		const temp = nextTiers[targetIdx];
-		nextTiers[targetIdx] = nextTiers[idx];
-		nextTiers[idx] = temp;
-
-		pushHistory({ ...activeTierlist, tiers: nextTiers });
-	};
-
-	const handleInsertRow = (
-		targetRowId: string,
-		position: "above" | "below",
-	) => {
-		if (!activeTierlist) return;
-		const idx = activeTierlist.tiers.findIndex((r) => r.row_id === targetRowId);
-		if (idx === -1) return;
-
-		const insertIdx = position === "above" ? idx : idx + 1;
-		const newRow: HydratedTierRow = {
-			row_id: `row-${Date.now()}`,
-			label: "MỚI",
-			color_key: "cyan",
-			description: null,
-			items: [],
-			item_count: 0,
-			average_rating: null,
-		};
-
-		const nextTiers = [...activeTierlist.tiers];
-		nextTiers.splice(insertIdx, 0, newRow);
-		pushHistory({ ...activeTierlist, tiers: nextTiers });
-	};
-
-	const handleClearRow = (rowId: string) => {
-		if (!activeTierlist) return;
-		const targetRow = activeTierlist.tiers.find((r) => r.row_id === rowId);
-		if (!targetRow || targetRow.items.length === 0) return;
-
-		const returnedItems = targetRow.items;
-		const rawTiers = activeTierlist.tiers.map((r) =>
-			r.row_id === rowId ? { ...r, items: [] } : r,
-		);
-		const updatedTiers = recomputeTiersStats(
-			rawTiers,
-			activeTierlist.settings.show_rating,
-		);
-		const updatedUnranked = [...activeTierlist.unranked_pool, ...returnedItems];
-
-		const totalRanked = updatedTiers.reduce(
-			(acc, r) => acc + r.items.length,
-			0,
-		);
-		const totalManga = activeTierlist.analytics.total_creator_mangas;
-		const newOverallAvg = calculateOverallAvg(
-			updatedTiers,
-			activeTierlist.settings.show_rating,
-		);
-
-		const nextState: TierlistDetail = {
-			...activeTierlist,
-			tiers: updatedTiers,
-			unranked_pool: updatedUnranked,
-			analytics: {
-				...activeTierlist.analytics,
-				ranked_count: totalRanked,
-				unranked_count: updatedUnranked.length,
-				completion_pct:
-					totalManga > 0
-						? Math.round((totalRanked / totalManga) * 1000) / 10
-						: 0,
-				overall_ranked_avg_rating: newOverallAvg,
-			},
-		};
-
-		pushHistory(nextState);
-	};
-
-	const handleDeleteRow = (rowId: string) => {
-		if (!activeTierlist) return;
-		if (activeTierlist.tiers.length <= 1) {
-			setNoticeModal({
-				isOpen: true,
-				title: "Không thể xóa hàng",
-				description:
-					"Bảng xếp hạng cần duy trì tối thiểu 1 hàng để xếp các tác phẩm.",
-				type: "warning",
+	}, [autosave.queueSave, currentMeta, history.undo]);
+
+	const handleRedo = useCallback(() => {
+		const next = history.redo();
+		if (next) {
+			autosave.queueSave({
+				board: next.board,
+				meta: next.meta ?? currentMeta,
+				customizations: customizationsMapToRecord(customRef.current),
 			});
-			return;
 		}
+	}, [autosave.queueSave, currentMeta, history.redo]);
 
-		const targetRow = activeTierlist.tiers.find((r) => r.row_id === rowId);
-		const returnedItems = targetRow?.items || [];
-
-		const rawTiers = activeTierlist.tiers.filter((r) => r.row_id !== rowId);
-		const updatedTiers = recomputeTiersStats(
-			rawTiers,
-			activeTierlist.settings.show_rating,
-		);
-		const updatedUnranked = [...activeTierlist.unranked_pool, ...returnedItems];
-
-		const totalRanked = updatedTiers.reduce(
-			(acc, r) => acc + r.items.length,
-			0,
-		);
-		const totalManga = activeTierlist.analytics.total_creator_mangas;
-		const newOverallAvg = calculateOverallAvg(
-			updatedTiers,
-			activeTierlist.settings.show_rating,
-		);
-
-		const nextState: TierlistDetail = {
-			...activeTierlist,
-			tiers: updatedTiers,
-			unranked_pool: updatedUnranked,
-			analytics: {
-				...activeTierlist.analytics,
-				ranked_count: totalRanked,
-				unranked_count: updatedUnranked.length,
-				completion_pct:
-					totalManga > 0
-						? Math.round((totalRanked / totalManga) * 1000) / 10
-						: 0,
-				overall_ranked_avg_rating: newOverallAvg,
-			},
-		};
-
-		pushHistory(nextState);
-	};
-
-	// -------------------------------------------------------------------------
-	// Save, Auto-Seed, Delete & Clone Operations
-	// -------------------------------------------------------------------------
-
-	const handleSave = async () => {
-		if (!activeTierlist) return;
-		try {
-			setSaving(true);
-			const payload = {
-				title: activeTierlist.title,
-				description: activeTierlist.description,
-				category_tag: activeTierlist.category_tag,
-				settings: activeTierlist.settings,
-				tiers: activeTierlist.tiers.map((r) => ({
-					row_id: r.row_id,
-					label: r.label,
-					color_key: r.color_key,
-					description: r.description,
-					items: r.items.map((i) => ({
-						manga_id: i.manga_id,
-						selected_cover_art_id: i.selected_cover_art_id,
-						selected_minio_key: i.selected_minio_key,
-						note: i.note,
-					})),
-				})),
-				expected_revision: activeTierlist.revision,
-			};
-
-			const saved = await updateTierlist(activeTierlist._id, payload);
-			setActiveTierlist(saved);
-			setHistory([saved]);
-			setHistoryIndex(0);
-			markDirty(false);
-
-			// Refresh summaries in background
-			fetchCreatorTierlists(creatorName)
-				.then(setSummaries)
-				.catch(console.error);
-		} catch (err: any) {
-			if (err.response?.status === 409) {
+	const switchVersion = useCallback(
+		async (tierlistId: string) => {
+			onSelectTierlistId?.(tierlistId);
+			try {
+				setLoading(true);
+				const detail = await fetchTierlistDetail(tierlistId);
+				applyLoadedDetail(detail);
+			} catch (err: unknown) {
 				setNoticeModal({
 					isOpen: true,
-					title: "Xung đột phiên bản (409)",
+					title: "Lỗi chuyển phiên bản",
 					description:
-						"Bảng xếp hạng này đã được cập nhật từ một phiên khác. Vui lòng tải lại trang để nhận dữ liệu mới nhất.",
-					type: "warning",
-				});
-			} else {
-				setNoticeModal({
-					isOpen: true,
-					title: "Lỗi lưu bảng xếp hạng",
-					description:
-						err.response?.data?.detail ||
-						err.message ||
-						"Không thể lưu các thay đổi lên máy chủ lúc này.",
+						(err as { message?: string })?.message ||
+						"Không thể tải chi tiết phiên bản bảng xếp hạng.",
 					type: "error",
 				});
+			} finally {
+				setLoading(false);
 			}
-		} finally {
-			setSaving(false);
-		}
-	};
+		},
+		[applyLoadedDetail, onSelectTierlistId],
+	);
 
-	const handleAutoSeed = () => {
-		if (!activeTierlist) return;
+	const handleSelectVersion = useCallback(
+		async (tierlistId: string) => {
+			if (!baseDetail || tierlistId === baseDetail._id) return;
+			const flushed = await autosave.flush();
+			if (!flushed) {
+				setConfirmModal({
+					isOpen: true,
+					title: "Chưa lưu được thay đổi",
+					description:
+						"Hệ thống chưa thể lưu các thay đổi gần nhất lên máy chủ. Chuyển phiên bản bây giờ có thể làm mất bản chỉnh sửa chưa lưu.",
+					confirmText: "Vẫn chuyển",
+					cancelText: "Ở lại",
+					variant: "warning",
+					iconType: "warning",
+					onConfirm: () => {
+						setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+						void switchVersion(tierlistId);
+					},
+				});
+				return;
+			}
+			void switchVersion(tierlistId);
+		},
+		[autosave, baseDetail, switchVersion],
+	);
+
+	const handleApplyCustomization = useCallback(
+		(mangaId: string, coverOption: MangaCoverOption | null, note: string) => {
+			const nextCustom = new Map(customRef.current);
+			nextCustom.set(mangaId, {
+				selected_cover_art_id: coverOption ? coverOption.cover_art_id : null,
+				selected_minio_key: coverOption ? coverOption.minio_key : null,
+				note: note || null,
+			});
+			setItemsById((prev) => {
+				const existing = prev.get(mangaId);
+				if (!existing) return prev;
+				const nextMap = new Map(prev);
+				nextMap.set(mangaId, {
+					...existing,
+					note: note || null,
+					selected_cover_art_id: coverOption ? coverOption.cover_art_id : null,
+					selected_minio_key: coverOption ? coverOption.minio_key : null,
+					cover_url: coverOption
+						? coverOption.cover_url
+						: existing.default_cover_url,
+				});
+				return nextMap;
+			});
+			commitChange(history.board, currentMeta, nextCustom);
+		},
+		[commitChange, currentMeta, history.board],
+	);
+
+	const handleAutoSeed = useCallback(() => {
+		if (!baseDetail) return;
 		setConfirmModal({
 			isOpen: true,
 			title: "Tự động phân bổ theo điểm số?",
 			description:
-				"Thao tác này sẽ tự động phân loại các manga có điểm cá nhân vào các hàng S, A, B, C, D dựa trên điểm đánh giá của bạn. Vị trí hiện tại trên bảng sẽ được cập nhật lại.",
+				"Thao tác này sẽ lưu thay đổi hiện tại rồi phân loại toàn bộ manga có điểm cá nhân vào các hàng theo điểm số. Lịch sử Hoàn tác sẽ được đặt lại.",
 			confirmText: "Xác nhận phân bổ",
 			cancelText: "Hủy bỏ",
 			variant: "primary",
@@ -949,24 +446,23 @@ export const CreatorTierlistWorkspace: React.FC<
 				setConfirmModal((prev) => ({ ...prev, isOpen: false }));
 				try {
 					setLoading(true);
-					const seeded = await autoSeedTierlist(activeTierlist._id);
-					setActiveTierlist(seeded);
-					setHistory([seeded]);
-					setHistoryIndex(0);
-					markDirty(false);
+					await autosave.flush();
+					const seeded = await autoSeedTierlist(baseDetail._id);
+					applyLoadedDetail(seeded);
 					setNoticeModal({
 						isOpen: true,
 						title: "Đã phân bổ thành công",
 						description:
-							"Toàn bộ tác phẩm có điểm số đã được tự động xếp vào các hàng tương ứng!",
+							"Toàn bộ tác phẩm có điểm số đã được tự động xếp vào các hàng tương ứng.",
 						type: "success",
 					});
-				} catch (err: any) {
+				} catch (err: unknown) {
 					setNoticeModal({
 						isOpen: true,
 						title: "Lỗi xếp hạng tự động",
 						description:
-							err.message || "Không thể tự động xếp hạng theo điểm lúc này.",
+							(err as { message?: string })?.message ||
+							"Không thể tự động xếp hạng theo điểm lúc này.",
 						type: "error",
 					});
 				} finally {
@@ -974,28 +470,29 @@ export const CreatorTierlistWorkspace: React.FC<
 				}
 			},
 		});
-	};
+	}, [applyLoadedDetail, autosave, baseDetail]);
 
 	const handleCreateNew = async () => {
 		if (!newTitle.trim()) return;
 		try {
 			setLoading(true);
 			setShowCreateModal(false);
-
+			await autosave.flush();
 			const created = await createCreatorTierlist(creatorName, {
 				title: newTitle.trim(),
 				category_tag: newCategory.trim() || "Tổng hợp",
 				preset: newPreset,
 				auto_seed_by_rating: newAutoSeed,
 			});
-
 			setNewTitle("");
 			await loadSummariesAndDetail(created._id);
-		} catch (err: any) {
+		} catch (err: unknown) {
 			setNoticeModal({
 				isOpen: true,
 				title: "Lỗi tạo bảng mới",
-				description: err.message || "Không thể tạo bảng xếp hạng mới lúc này.",
+				description:
+					(err as { message?: string })?.message ||
+					"Không thể tạo bảng xếp hạng mới lúc này.",
 				type: "error",
 			});
 		} finally {
@@ -1004,24 +501,25 @@ export const CreatorTierlistWorkspace: React.FC<
 	};
 
 	const handleClone = async () => {
-		if (!activeTierlist || !cloneTitle.trim()) return;
+		if (!baseDetail || !cloneTitle.trim()) return;
 		try {
 			setLoading(true);
 			setShowCloneModal(false);
-
+			await autosave.flush();
 			const cloned = await cloneTierlist(
-				activeTierlist._id,
+				baseDetail._id,
 				cloneTitle.trim(),
 				cloneAsDefault,
 			);
-
 			setCloneTitle("");
 			await loadSummariesAndDetail(cloned._id);
-		} catch (err: any) {
+		} catch (err: unknown) {
 			setNoticeModal({
 				isOpen: true,
 				title: "Lỗi nhân bản",
-				description: err.message || "Không thể nhân bản bảng xếp hạng này.",
+				description:
+					(err as { message?: string })?.message ||
+					"Không thể nhân bản bảng xếp hạng này.",
 				type: "error",
 			});
 		} finally {
@@ -1030,11 +528,12 @@ export const CreatorTierlistWorkspace: React.FC<
 	};
 
 	const handleDelete = () => {
-		if (!activeTierlist) return;
+		if (!baseDetail) return;
+		const deletingTitle = currentMeta.title;
 		setConfirmModal({
 			isOpen: true,
-			title: `Xóa phiên bản "${activeTierlist.title}"?`,
-			description: `Bạn có chắc chắn muốn xóa phiên bản bảng xếp hạng "${activeTierlist.title}"? Hành động này sẽ xóa vĩnh viễn phiên bản này và không thể hoàn tác.`,
+			title: `Xóa phiên bản "${deletingTitle}"?`,
+			description: `Bạn có chắc chắn muốn xóa phiên bản bảng xếp hạng "${deletingTitle}"? Hành động này không thể hoàn tác.`,
 			confirmText: "Xác nhận xóa",
 			cancelText: "Hủy bỏ",
 			variant: "destructive",
@@ -1043,19 +542,21 @@ export const CreatorTierlistWorkspace: React.FC<
 				setConfirmModal((prev) => ({ ...prev, isOpen: false }));
 				try {
 					setLoading(true);
-					await deleteTierlist(activeTierlist._id);
+					await deleteTierlist(baseDetail._id);
 					await loadSummariesAndDetail();
 					setNoticeModal({
 						isOpen: true,
 						title: "Đã xóa thành công",
-						description: `Phiên bản "${activeTierlist.title}" đã được xóa.`,
+						description: `Phiên bản "${deletingTitle}" đã được xóa.`,
 						type: "success",
 					});
-				} catch (err: any) {
+				} catch (err: unknown) {
 					setNoticeModal({
 						isOpen: true,
 						title: "Lỗi xóa bảng",
-						description: err.message || "Không thể xóa bảng xếp hạng này.",
+						description:
+							(err as { message?: string })?.message ||
+							"Không thể xóa bảng xếp hạng này.",
 						type: "error",
 					});
 				} finally {
@@ -1065,12 +566,32 @@ export const CreatorTierlistWorkspace: React.FC<
 		});
 	};
 
+	const buildExportDetail = useCallback((): TierlistDetail | null => {
+		if (!baseDetail) return null;
+		return hydrateTierlistDetailFromBoard(
+			baseDetail,
+			history.board,
+			itemsById,
+			customizationsById,
+			currentMeta,
+			autosave.revision,
+		);
+	}, [
+		autosave.revision,
+		baseDetail,
+		currentMeta,
+		customizationsById,
+		history.board,
+		itemsById,
+	]);
+
 	const handleExportPng = async () => {
-		if (!activeTierlist) return;
+		const exportDetail = buildExportDetail();
+		if (!exportDetail) return;
 		try {
 			setExportingPng(true);
 			const useSafe = safeExportPng || streamRules.enabled;
-			await exportTierlistToPng(activeTierlist, {
+			await exportTierlistToPng(exportDetail, {
 				safeExport: useSafe,
 				streaming: streamRules.enabled,
 				isCensored: (it) =>
@@ -1079,84 +600,177 @@ export const CreatorTierlistWorkspace: React.FC<
 						: shouldBlur(it) ||
 							(it.content_rating ?? "unknown").toLowerCase() !== "safe",
 			});
-		} catch (err: any) {
-			console.error("Export PNG failed", err);
+		} catch (err: unknown) {
 			setNoticeModal({
 				isOpen: true,
 				title: "Lỗi xuất ảnh PNG",
 				description:
-					err.message || "Không thể kết xuất ảnh bảng xếp hạng lúc này.",
+					(err as { message?: string })?.message ||
+					"Không thể kết xuất ảnh bảng xếp hạng lúc này.",
 				type: "error",
 			});
 		} finally {
 			setExportingPng(false);
-			setShowExportMenu(false);
 		}
 	};
 
 	const handleCopyMarkdown = async () => {
-		if (!activeTierlist) return;
-		const md = generateTierlistMarkdown(activeTierlist);
-		await navigator.clipboard.writeText(md);
+		const exportDetail = buildExportDetail();
+		if (!exportDetail) return;
+		await navigator.clipboard.writeText(generateTierlistMarkdown(exportDetail));
 		setCopiedMarkdown(true);
 		setTimeout(() => setCopiedMarkdown(false), 2000);
 	};
 
-	// -------------------------------------------------------------------------
-	// Render Views: Loading, Error, Empty, Normal
-	// -------------------------------------------------------------------------
+	const handleCardSizeChange = useCallback(
+		(size: CardSize) => {
+			commitChange(history.board, {
+				...currentMeta,
+				settings: { ...currentMeta.settings, card_size: size },
+			});
+		},
+		[commitChange, currentMeta, history.board],
+	);
+
+	const analytics = useMemo(
+		() =>
+			computeBoardAnalytics(
+				history.board,
+				itemsById,
+				currentMeta.settings.show_rating,
+				baseDetail?.analytics.total_creator_mangas ?? 0,
+			),
+		[
+			baseDetail?.analytics.total_creator_mangas,
+			currentMeta.settings.show_rating,
+			history.board,
+			itemsById,
+		],
+	);
+
+	const poolItemPredicate = useCallback(
+		(item: BoardCardItem) =>
+			matchesCreatorRoleFilter(item.creator_role, roleFilter),
+		[roleFilter],
+	);
+
+	const roleFilterSelect = (
+		<Select
+			value={roleFilter}
+			onValueChange={(v) => setRoleFilter(v as CreatorRoleFilter)}
+		>
+			<SelectTrigger
+				className="h-8 w-32 text-xs"
+				aria-label="Lọc vai trò tác giả"
+			>
+				<SelectValue />
+			</SelectTrigger>
+			<SelectContent>
+				<SelectItem value="all">Mọi vai trò</SelectItem>
+				<SelectItem value="author">Chỉ Tác giả</SelectItem>
+				<SelectItem value="artist">Chỉ Họa sĩ</SelectItem>
+				<SelectItem value="both">Cả hai</SelectItem>
+			</SelectContent>
+		</Select>
+	);
+
+	const renderSaveStatus = () => {
+		if (autosave.status === "saving" || autosave.status === "pending") {
+			return (
+				<Badge variant="secondary" data-testid="tierlist-save-status">
+					Đang lưu…
+				</Badge>
+			);
+		}
+		if (autosave.status === "saved") {
+			return (
+				<Badge
+					variant="outline"
+					className="border-emerald-500/40 text-emerald-700 dark:text-emerald-400"
+					data-testid="tierlist-save-status"
+				>
+					<Check className="mr-1 size-3" aria-hidden="true" />
+					Đã lưu
+				</Badge>
+			);
+		}
+		if (autosave.status === "error") {
+			return (
+				<Button
+					type="button"
+					size="sm"
+					variant="destructive"
+					onClick={() => void autosave.retry()}
+					data-testid="tierlist-save-status"
+				>
+					<AlertTriangle className="mr-1 size-3.5" aria-hidden="true" />
+					Lưu lỗi – Thử lại
+				</Button>
+			);
+		}
+		if (autosave.status === "conflict") {
+			return (
+				<Badge variant="destructive" data-testid="tierlist-save-status">
+					Xung đột phiên bản (409)
+				</Badge>
+			);
+		}
+		return (
+			<Badge variant="outline" data-testid="tierlist-save-status">
+				Đã lưu ✓
+			</Badge>
+		);
+	};
 
 	if (loading) {
 		return (
-			<div className="py-24 flex flex-col items-center justify-center space-y-4">
-				<div className="animate-spin rounded-full h-10 w-10 border-2 border-primary border-t-transparent" />
-				<span className="text-xs text-muted-foreground font-medium">
-					Đang nạp bảng xếp hạng và thư viện bìa...
-				</span>
+			<div className="space-y-3 py-4" role="status" aria-label="Đang tải bảng">
+				<Skeleton className="h-16 w-full rounded-xl" />
+				<Skeleton className="h-28 w-full rounded-xl" />
+				<Skeleton className="h-28 w-full rounded-xl" />
+				<Skeleton className="h-28 w-full rounded-xl" />
 			</div>
 		);
 	}
 
-	if (error && !activeTierlist) {
+	if (error && !baseDetail) {
 		return (
-			<div className="max-w-md mx-auto py-16 text-center space-y-4">
-				<div className="p-4 rounded-2xl bg-destructive/10 text-destructive text-sm font-medium border border-destructive/20">
-					{error}
-				</div>
+			<div className="mx-auto max-w-md space-y-4 py-12 text-center">
+				<Alert variant="destructive">
+					<AlertDescription>{error}</AlertDescription>
+				</Alert>
 				<Button
 					type="button"
 					variant="outline"
-					onClick={() => loadSummariesAndDetail()}
+					onClick={() => void loadSummariesAndDetail()}
 				>
-					<RotateCw size={14} className="mr-2" />
+					<RotateCw className="mr-2 size-4" aria-hidden="true" />
 					Thử lại
 				</Button>
 			</div>
 		);
 	}
 
-	// Empty State: Author has 0 tierlists created
-	if (!activeTierlist) {
+	if (!baseDetail) {
 		return (
-			<div className="py-16 px-4 max-w-xl mx-auto text-center space-y-6 bg-card border border-border rounded-3xl p-8 shadow-sm">
-				<div className="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto shadow-inner">
-					<Layers size={32} />
+			<div className="mx-auto max-w-xl space-y-6 rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
+				<div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+					<Layers className="size-7" aria-hidden="true" />
 				</div>
-
 				<div className="space-y-2">
-					<h3 className="text-2xl font-spartan font-extrabold text-foreground">
+					<h3 className="font-spartan text-2xl font-extrabold text-foreground">
 						Chưa có Bảng xếp hạng nào
 					</h3>
 					<p className="text-sm text-muted-foreground">
-						Hãy tạo bảng xếp hạng đầu tiên cho tác giả{" "}
-						<strong className="text-foreground">{creatorName}</strong> để sắp
-						xếp và so sánh các tác phẩm theo tiêu chuẩn TierMaker chuyên nghiệp.
+						Tạo bảng xếp hạng đầu tiên cho tác giả{" "}
+						<strong className="text-foreground">{creatorName}</strong>.
 					</p>
 				</div>
-
-				<div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4">
-					<button
+				<div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
+					<Button
 						type="button"
+						variant="outline"
+						className="h-auto flex-col items-start gap-1 whitespace-normal p-4 text-left"
 						onClick={async () => {
 							try {
 								setLoading(true);
@@ -1165,30 +779,29 @@ export const CreatorTierlistWorkspace: React.FC<
 									preset: "standard",
 								});
 								await loadSummariesAndDetail(created._id);
-							} catch (e: any) {
+							} catch (e: unknown) {
 								setNoticeModal({
 									isOpen: true,
 									title: "Lỗi khởi tạo mẫu",
 									description:
-										e.message || "Không thể tạo bảng xếp hạng mẫu lúc này.",
+										(e as { message?: string })?.message ||
+										"Không thể tạo bảng xếp hạng mẫu.",
 									type: "error",
 								});
 							} finally {
 								setLoading(false);
 							}
 						}}
-						className="p-4 rounded-2xl border border-border bg-background hover:border-primary hover:bg-primary/5 text-left transition space-y-1.5 shadow-xs"
 					>
-						<span className="font-bold text-xs text-foreground block">
-							Chuẩn S - D
+						<span className="text-sm font-bold">Chuẩn S – D</span>
+						<span className="text-xs font-normal text-muted-foreground">
+							5 hàng S, A, B, C, D tiêu chuẩn.
 						</span>
-						<p className="text-[11px] text-muted-foreground leading-snug">
-							5 hàng S, A, B, C, D tiêu chuẩn quốc tế.
-						</p>
-					</button>
-
-					<button
+					</Button>
+					<Button
 						type="button"
+						variant="secondary"
+						className="h-auto flex-col items-start gap-1 whitespace-normal p-4 text-left"
 						onClick={async () => {
 							try {
 								setLoading(true);
@@ -1198,31 +811,32 @@ export const CreatorTierlistWorkspace: React.FC<
 									auto_seed_by_rating: true,
 								});
 								await loadSummariesAndDetail(created._id);
-							} catch (e: any) {
+							} catch (e: unknown) {
 								setNoticeModal({
 									isOpen: true,
 									title: "Lỗi khởi tạo mẫu",
 									description:
-										e.message || "Không thể tạo bảng xếp hạng mẫu lúc này.",
+										(e as { message?: string })?.message ||
+										"Không thể tạo bảng xếp hạng mẫu.",
 									type: "error",
 								});
 							} finally {
 								setLoading(false);
 							}
 						}}
-						className="p-4 rounded-2xl border border-primary/40 bg-primary/10 hover:bg-primary/15 text-left transition space-y-1.5 shadow-xs"
 					>
-						<span className="font-bold text-xs text-primary flex items-center gap-1">
-							<Sparkles size={13} />
+						<span className="flex items-center gap-1 text-sm font-bold text-primary">
+							<Sparkles className="size-3.5" aria-hidden="true" />
 							Tự xếp theo điểm
 						</span>
-						<p className="text-[11px] text-muted-foreground leading-snug">
-							Tự động phân bổ vào S/A/B/C/D dựa trên điểm cá nhân.
-						</p>
-					</button>
-
-					<button
+						<span className="text-xs font-normal text-muted-foreground">
+							Phân bổ theo điểm đánh giá cá nhân.
+						</span>
+					</Button>
+					<Button
 						type="button"
+						variant="outline"
+						className="h-auto flex-col items-start gap-1 whitespace-normal p-4 text-left"
 						onClick={async () => {
 							try {
 								setLoading(true);
@@ -1231,30 +845,26 @@ export const CreatorTierlistWorkspace: React.FC<
 									preset: "critic",
 								});
 								await loadSummariesAndDetail(created._id);
-							} catch (e: any) {
+							} catch (e: unknown) {
 								setNoticeModal({
 									isOpen: true,
 									title: "Lỗi khởi tạo mẫu",
 									description:
-										e.message || "Không thể tạo bảng xếp hạng mẫu lúc này.",
+										(e as { message?: string })?.message ||
+										"Không thể tạo bảng xếp hạng mẫu.",
 									type: "error",
 								});
 							} finally {
 								setLoading(false);
 							}
 						}}
-						className="p-4 rounded-2xl border border-border bg-background hover:border-primary hover:bg-primary/5 text-left transition space-y-1.5 shadow-xs"
 					>
-						<span className="font-bold text-xs text-foreground block">
-							Tiêu chí Phê bình
+						<span className="text-sm font-bold">Tiêu chí phê bình</span>
+						<span className="text-xs font-normal text-muted-foreground">
+							Tuyệt tác, Xuất sắc, Đáng đọc…
 						</span>
-						<p className="text-[11px] text-muted-foreground leading-snug">
-							Tuyệt tác, Xuất sắc, Đáng đọc, Gây thất vọng.
-						</p>
-					</button>
+					</Button>
 				</div>
-
-				{/* Notice Modal in empty state */}
 				<NoticeModal
 					isOpen={noticeModal.isOpen}
 					onClose={() => setNoticeModal((prev) => ({ ...prev, isOpen: false }))}
@@ -1267,49 +877,90 @@ export const CreatorTierlistWorkspace: React.FC<
 		);
 	}
 
+	const anyModalOpen =
+		showCreateModal ||
+		showCloneModal ||
+		showCompareModal ||
+		Boolean(customizingItem) ||
+		confirmModal.isOpen ||
+		noticeModal.isOpen ||
+		autosave.status === "conflict" ||
+		autosave.blockerState === "blocked";
+
 	return (
-		<div className="space-y-6">
-			{/* Top Management Bar */}
-			<div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 p-4 rounded-2xl bg-card border border-border shadow-xs">
-				{/* Version Switcher */}
+		<div className="space-y-4">
+			{/* Draft restore banner */}
+			{autosave.restorableDraft && (
+				<Alert>
+					<AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+						<span className="text-xs">
+							Phát hiện bản nháp cục bộ chưa lưu lên máy chủ. Bạn có muốn khôi
+							phục?
+						</span>
+						<div className="flex items-center gap-2">
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								onClick={() => autosave.discardRestorableDraft()}
+							>
+								Bỏ qua
+							</Button>
+							<Button
+								type="button"
+								size="sm"
+								onClick={() => {
+									const draft = autosave.acceptRestorableDraft();
+									if (!draft) return;
+									const restoredCustom = new Map(
+										Object.entries(draft.snapshot.customizations ?? {}),
+									);
+									commitChange(
+										draft.snapshot.board,
+										draft.snapshot.meta,
+										restoredCustom,
+									);
+								}}
+							>
+								Khôi phục bản nháp
+							</Button>
+						</div>
+					</AlertDescription>
+				</Alert>
+			)}
+
+			{/* Version Switcher & Actions */}
+			<div className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-3 lg:flex-row lg:items-center">
 				<div className="flex flex-wrap items-center gap-2">
-					<span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+					<span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
 						Phiên bản ({summaries.length}):
 					</span>
 					<div className="flex flex-wrap items-center gap-1.5">
 						{summaries.map((s) => {
-							const isActive = s._id === activeTierlist._id;
+							const isActive = s._id === baseDetail._id;
 							return (
-								<button
+								<Button
 									key={s._id}
 									type="button"
-									onClick={() => handleSelectVersion(s._id)}
-									className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-										isActive
-											? "bg-primary text-primary-foreground shadow-xs"
-											: "bg-muted text-muted-foreground hover:text-foreground hover:bg-accent"
-									}`}
+									size="sm"
+									variant={isActive ? "default" : "secondary"}
+									onClick={() => void handleSelectVersion(s._id)}
+									className="max-w-52 gap-1.5"
 								>
-									{s.is_default && <Star size={11} className="fill-current" />}
-									<span className="truncate max-w-[140px] sm:max-w-[200px]">
-										{s.title}
+									{s.is_default && (
+										<Star className="size-3 fill-current" aria-hidden="true" />
+									)}
+									<span className="truncate">{s.title}</span>
+									<span className="text-xs opacity-75">
+										(v{isActive ? autosave.revision : s.revision})
 									</span>
-									<span className="opacity-75 text-[10px]">
-										(v{s.revision})
-									</span>
-								</button>
+								</Button>
 							);
 						})}
 					</div>
-
-					{isDirty && (
-						<span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold text-[10px] border border-amber-500/30 animate-pulse">
-							Chưa lưu
-						</span>
-					)}
+					{renderSaveStatus()}
 				</div>
 
-				{/* Version Action Buttons */}
 				<div className="flex flex-wrap items-center gap-2">
 					<Button
 						type="button"
@@ -1317,23 +968,21 @@ export const CreatorTierlistWorkspace: React.FC<
 						variant="outline"
 						onClick={() => setShowCreateModal(true)}
 					>
-						<Plus size={14} className="mr-1.5" />
+						<Plus className="mr-1.5 size-3.5" aria-hidden="true" />
 						Tạo mới
 					</Button>
-
 					<Button
 						type="button"
 						size="sm"
 						variant="outline"
 						onClick={() => {
-							setCloneTitle(`${activeTierlist.title} (Bản sao)`);
+							setCloneTitle(`${currentMeta.title} (Bản sao)`);
 							setShowCloneModal(true);
 						}}
 					>
-						<Copy size={14} className="mr-1.5" />
+						<Copy className="mr-1.5 size-3.5" aria-hidden="true" />
 						Nhân bản
 					</Button>
-
 					{summaries.length > 1 && (
 						<Button
 							type="button"
@@ -1341,11 +990,10 @@ export const CreatorTierlistWorkspace: React.FC<
 							variant="outline"
 							onClick={() => setShowCompareModal(true)}
 						>
-							<GitCompare size={14} className="mr-1.5" />
+							<GitCompare className="mr-1.5 size-3.5" aria-hidden="true" />
 							So sánh
 						</Button>
 					)}
-
 					<Button
 						type="button"
 						size="sm"
@@ -1353,525 +1001,348 @@ export const CreatorTierlistWorkspace: React.FC<
 						className="text-destructive hover:bg-destructive/10"
 						onClick={handleDelete}
 					>
-						<Trash2 size={14} className="mr-1.5" />
+						<Trash2 className="mr-1.5 size-3.5" aria-hidden="true" />
 						Xóa
 					</Button>
 				</div>
 			</div>
 
 			{/* Board Toolbar */}
-			<div className="p-4 rounded-2xl bg-card border border-border shadow-xs space-y-4">
-				<div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-					{/* Editable Title & Metadata */}
-					<div className="space-y-1 w-full md:max-w-md">
-						<input
-							type="text"
-							value={activeTierlist.title}
+			<div className="space-y-3 rounded-xl border border-border bg-card p-3">
+				<div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+					<div className="w-full space-y-1.5 md:max-w-md">
+						<Input
+							value={currentMeta.title}
 							onChange={(e) =>
-								pushHistory({ ...activeTierlist, title: e.target.value })
+								commitChange(history.board, {
+									...currentMeta,
+									title: e.target.value,
+								})
 							}
-							className="text-xl md:text-2xl font-spartan font-extrabold text-foreground bg-transparent border-b border-transparent hover:border-border focus:border-primary outline-hidden w-full transition"
+							aria-label="Tiêu đề bảng xếp hạng"
+							className="font-spartan text-lg font-extrabold"
 						/>
-						<div className="flex items-center gap-2 text-xs text-muted-foreground">
+						<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
 							<span>Phân loại:</span>
-							<input
-								type="text"
-								value={activeTierlist.category_tag}
+							<Input
+								value={currentMeta.category_tag}
 								onChange={(e) =>
-									pushHistory({
-										...activeTierlist,
+									commitChange(history.board, {
+										...currentMeta,
 										category_tag: e.target.value,
 									})
 								}
-								className="px-2 py-0.5 rounded-md bg-muted text-foreground text-xs font-semibold outline-hidden focus:ring-1 focus:ring-primary w-28"
+								aria-label="Phân loại bảng"
+								className="h-7 w-32 text-xs"
 							/>
-							<span>· Tiến độ: {activeTierlist.analytics.completion_pct}%</span>
+							<span>
+								· Đã xếp: {analytics.ranked_count}/
+								{analytics.total_creator_mangas} ({analytics.completion_pct}%)
+							</span>
 						</div>
 					</div>
 
-					{/* Action Buttons: Undo/Redo, Auto-Seed, Export, Save */}
-					<div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
-						{/* Undo / Redo */}
-						<div className="inline-flex rounded-xl border border-border bg-background p-0.5">
-							<button
+					<div className="flex flex-wrap items-center justify-end gap-2">
+						<div className="inline-flex rounded-lg border border-border bg-background p-0.5">
+							<Button
 								type="button"
-								disabled={historyIndex <= 0}
+								size="icon-sm"
+								variant="ghost"
+								disabled={!history.canUndo}
 								onClick={handleUndo}
-								title="Hoàn tác (Undo)"
-								className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground disabled:opacity-30 disabled:cursor-not-allowed transition"
+								title="Hoàn tác (Ctrl+Z)"
+								aria-label="Hoàn tác"
 							>
-								<Undo2 size={15} />
-							</button>
-							<button
+								<Undo2 className="size-4" aria-hidden="true" />
+							</Button>
+							<Button
 								type="button"
-								disabled={historyIndex >= history.length - 1}
+								size="icon-sm"
+								variant="ghost"
+								disabled={!history.canRedo}
 								onClick={handleRedo}
-								title="Làm lại (Redo)"
-								className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground disabled:opacity-30 disabled:cursor-not-allowed transition"
+								title="Làm lại (Ctrl+Shift+Z)"
+								aria-label="Làm lại"
 							>
-								<Redo2 size={15} />
-							</button>
+								<Redo2 className="size-4" aria-hidden="true" />
+							</Button>
 						</div>
 
-						{/* Auto-Seed */}
 						<Button
 							type="button"
 							size="sm"
 							variant="outline"
 							onClick={handleAutoSeed}
-							title="Tự động phân loại vào các hàng dựa trên điểm cá nhân"
 						>
-							<Sparkles size={14} className="mr-1.5 text-primary" />
+							<Sparkles
+								className="mr-1.5 size-3.5 text-primary"
+								aria-hidden="true"
+							/>
 							Xếp theo điểm
 						</Button>
 
-						{/* Export Menu */}
-						<div className="relative">
-							<Button
-								type="button"
-								size="sm"
-								variant="outline"
-								onClick={() => setShowExportMenu((prev) => !prev)}
+						<Popover open={exportMenuOpen} onOpenChange={setExportMenuOpen}>
+							<PopoverTrigger asChild>
+								<Button type="button" size="sm" variant="outline">
+									<Download className="mr-1.5 size-3.5" aria-hidden="true" />
+									Xuất bảng
+								</Button>
+							</PopoverTrigger>
+							<PopoverContent
+								align="end"
+								className="flex w-60 flex-col gap-1 p-1.5"
 							>
-								<Download size={14} className="mr-1.5" />
-								Xuất bảng
-							</Button>
-
-							{showExportMenu && (
-								<>
-									<button
-										type="button"
-										aria-label="Đóng menu xuất"
-										className="fixed inset-0 z-40 cursor-default bg-transparent border-0"
-										onClick={() => setShowExportMenu(false)}
+								<div className="flex items-center gap-2 border-b border-border/60 px-2 py-1.5">
+									<Checkbox
+										id="tierlist-safe-export-toggle"
+										checked={safeExportPng || streamRules.enabled}
+										disabled={streamRules.enabled}
+										onCheckedChange={(checked) =>
+											setSafeExportPng(Boolean(checked))
+										}
 									/>
-									<div className="absolute right-0 top-full mt-1 w-60 rounded-2xl bg-popover text-popover-foreground border border-border shadow-xl p-1.5 z-50 flex flex-col gap-1 text-xs animate-in fade-in-50 zoom-in-95">
-										<div className="flex items-center gap-2 px-3 py-2 rounded-xl border-b border-border/60">
-											<Checkbox
-												id="tierlist-safe-export-toggle"
-												checked={safeExportPng || streamRules.enabled}
-												disabled={streamRules.enabled}
-												onCheckedChange={(checked) =>
-													setSafeExportPng(Boolean(checked))
-												}
-											/>
-											<Label
-												htmlFor="tierlist-safe-export-toggle"
-												className="text-xs font-medium cursor-pointer"
-											>
-												Xuất bản an toàn (che 18+)
-											</Label>
-										</div>
-										<button
-											type="button"
-											disabled={exportingPng}
-											onClick={handleExportPng}
-											className="flex items-center gap-2 px-3 py-2 rounded-xl text-left hover:bg-accent transition font-medium"
-										>
-											<ImageIcon size={14} className="text-primary" />
-											<span>
-												{exportingPng
-													? "Đang dựng ảnh..."
-													: "Xuất ảnh PNG sắc nét"}
-											</span>
-										</button>
-										<button
-											type="button"
-											onClick={handleCopyMarkdown}
-											className="flex items-center gap-2 px-3 py-2 rounded-xl text-left hover:bg-accent transition font-medium"
-										>
-											{copiedMarkdown ? (
-												<Check size={14} className="text-emerald-500" />
-											) : (
-												<Copy size={14} className="text-muted-foreground" />
-											)}
-											<span>
-												{copiedMarkdown
-													? "Đã sao chép Markdown!"
-													: "Sao chép Markdown"}
-											</span>
-										</button>
-										<button
-											type="button"
-											onClick={() => {
-												exportTierlistToMarkdown(activeTierlist);
-												setShowExportMenu(false);
-											}}
-											className="flex items-center gap-2 px-3 py-2 rounded-xl text-left hover:bg-accent transition font-medium"
-										>
-											<FileText size={14} className="text-muted-foreground" />
-											<span>Tải file Markdown (.md)</span>
-										</button>
-										<button
-											type="button"
-											onClick={() => {
-												exportTierlistToJson(activeTierlist);
-												setShowExportMenu(false);
-											}}
-											className="flex items-center gap-2 px-3 py-2 rounded-xl text-left hover:bg-accent transition font-medium"
-										>
-											<FileDown size={14} className="text-muted-foreground" />
-											<span>Tải file JSON (.json)</span>
-										</button>
-									</div>
-								</>
-							)}
-						</div>
-
-						{/* Save Button */}
-						<Button
-							type="button"
-							size="sm"
-							disabled={saving || !isDirty}
-							onClick={handleSave}
-							className="font-bold"
-						>
-							<Save size={14} className="mr-1.5" />
-							{saving ? "Đang lưu..." : "Lưu thay đổi"}
-						</Button>
+									<Label
+										htmlFor="tierlist-safe-export-toggle"
+										className="cursor-pointer text-xs font-medium"
+									>
+										Xuất bản an toàn (che 18+)
+									</Label>
+								</div>
+								<Button
+									type="button"
+									size="sm"
+									variant="ghost"
+									className="justify-start"
+									disabled={exportingPng}
+									onClick={() => {
+										setExportMenuOpen(false);
+										void handleExportPng();
+									}}
+								>
+									<ImageIcon
+										className="mr-2 size-3.5 text-primary"
+										aria-hidden="true"
+									/>
+									{exportingPng ? "Đang dựng ảnh…" : "Xuất ảnh PNG sắc nét"}
+								</Button>
+								<Button
+									type="button"
+									size="sm"
+									variant="ghost"
+									className="justify-start"
+									onClick={() => {
+										setExportMenuOpen(false);
+										void handleCopyMarkdown();
+									}}
+								>
+									{copiedMarkdown ? (
+										<Check
+											className="mr-2 size-3.5 text-emerald-500"
+											aria-hidden="true"
+										/>
+									) : (
+										<Copy className="mr-2 size-3.5" aria-hidden="true" />
+									)}
+									{copiedMarkdown
+										? "Đã sao chép Markdown!"
+										: "Sao chép Markdown"}
+								</Button>
+								<Button
+									type="button"
+									size="sm"
+									variant="ghost"
+									className="justify-start"
+									onClick={() => {
+										const detail = buildExportDetail();
+										if (detail) exportTierlistToMarkdown(detail);
+										setExportMenuOpen(false);
+									}}
+								>
+									<FileText className="mr-2 size-3.5" aria-hidden="true" />
+									Tải file Markdown (.md)
+								</Button>
+								<Button
+									type="button"
+									size="sm"
+									variant="ghost"
+									className="justify-start"
+									onClick={() => {
+										const detail = buildExportDetail();
+										if (detail) exportTierlistToJson(detail);
+										setExportMenuOpen(false);
+									}}
+								>
+									<FileDown className="mr-2 size-3.5" aria-hidden="true" />
+									Tải file JSON (.json)
+								</Button>
+							</PopoverContent>
+						</Popover>
 					</div>
 				</div>
 
-				{/* Display Settings Toggles */}
-				<div className="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-3 text-xs">
-					<div className="flex flex-wrap items-center gap-3">
-						{/* Aspect Ratio */}
-						<div className="flex items-center gap-1.5">
-							<span className="text-muted-foreground font-semibold">
-								Tỷ lệ thẻ:
-							</span>
-							<button
-								type="button"
-								onClick={() =>
-									pushHistory({
-										...activeTierlist,
-										settings: {
-											...activeTierlist.settings,
-											card_aspect: "portrait",
-										},
-									})
-								}
-								className={`px-2 py-1 rounded-md text-[11px] font-bold transition ${
-									activeTierlist.settings.card_aspect === "portrait"
-										? "bg-primary/10 text-primary border border-primary/30"
-										: "text-muted-foreground hover:text-foreground"
-								}`}
-							>
-								Dọc 2:3
-							</button>
-							<button
-								type="button"
-								onClick={() =>
-									pushHistory({
-										...activeTierlist,
-										settings: {
-											...activeTierlist.settings,
-											card_aspect: "square",
-										},
-									})
-								}
-								className={`px-2 py-1 rounded-md text-[11px] font-bold transition ${
-									activeTierlist.settings.card_aspect === "square"
-										? "bg-primary/10 text-primary border border-primary/30"
-										: "text-muted-foreground hover:text-foreground"
-								}`}
-							>
-								Vuông 1:1
-							</button>
-						</div>
-
-						{/* Card Size */}
-						<div className="flex items-center gap-1.5">
-							<span className="text-muted-foreground font-semibold">
-								Cỡ thẻ:
-							</span>
-							{(["compact", "normal", "large"] as CardSize[]).map((sz) => (
-								<button
-									key={sz}
-									type="button"
-									onClick={() =>
-										pushHistory({
-											...activeTierlist,
-											settings: {
-												...activeTierlist.settings,
-												card_size: sz,
-											},
-										})
-									}
-									className={`px-2 py-1 rounded-md text-[11px] capitalize font-bold transition ${
-										activeTierlist.settings.card_size === sz
-											? "bg-primary/10 text-primary border border-primary/30"
-											: "text-muted-foreground hover:text-foreground"
-									}`}
-								>
-									{sz}
-								</button>
-							))}
-						</div>
+				<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-2.5 text-xs">
+					<div className="flex flex-wrap items-center gap-2">
+						<span className="font-semibold text-muted-foreground">
+							Tỷ lệ thẻ:
+						</span>
+						<Button
+							type="button"
+							size="sm"
+							variant={
+								currentMeta.settings.card_aspect === "portrait"
+									? "secondary"
+									: "ghost"
+							}
+							className="h-7 px-2 text-xs"
+							onClick={() =>
+								commitChange(history.board, {
+									...currentMeta,
+									settings: {
+										...currentMeta.settings,
+										card_aspect: "portrait",
+									},
+								})
+							}
+						>
+							Dọc 2:3
+						</Button>
+						<Button
+							type="button"
+							size="sm"
+							variant={
+								currentMeta.settings.card_aspect === "square"
+									? "secondary"
+									: "ghost"
+							}
+							className="h-7 px-2 text-xs"
+							onClick={() =>
+								commitChange(history.board, {
+									...currentMeta,
+									settings: {
+										...currentMeta.settings,
+										card_aspect: "square",
+									},
+								})
+							}
+						>
+							Vuông 1:1
+						</Button>
 					</div>
 
-					{/* Layout Mode & Toggles */}
 					<div className="flex flex-wrap items-center gap-4">
-						{/* Layout Mode Switcher */}
-						<div className="flex items-center gap-1.5">
-							<span className="text-muted-foreground font-semibold">
-								Bố cục:
-							</span>
-							<button
-								type="button"
-								onClick={() => setLayoutMode("split")}
-								className={`px-2 py-1 rounded-md text-[11px] font-bold transition flex items-center gap-1 ${
-									layoutMode === "split"
-										? "bg-primary/10 text-primary border border-primary/30"
-										: "text-muted-foreground hover:text-foreground"
-								}`}
-								title="Hiển thị 2 cột song song (Tierlist bên trái, Kho thẻ bên phải)"
-							>
-								<Columns2 size={13} />
-								<span className="hidden sm:inline">2 Cột song song</span>
-							</button>
-							<button
-								type="button"
-								onClick={() => setLayoutMode("stacked")}
-								className={`px-2 py-1 rounded-md text-[11px] font-bold transition flex items-center gap-1 ${
-									layoutMode === "stacked"
-										? "bg-primary/10 text-primary border border-primary/30"
-										: "text-muted-foreground hover:text-foreground"
-								}`}
-								title="Xếp chồng dọc (Tierlist ở trên, Kho thẻ ở dưới)"
-							>
-								<Rows2 size={13} />
-								<span className="hidden sm:inline">Xếp chồng dọc</span>
-							</button>
-							{layoutMode === "split" && (
-								<div className="hidden lg:flex items-center gap-1 pl-1.5 border-l border-border text-[10px] text-muted-foreground">
-									<span>Tỷ lệ:</span>
-									<button
-										type="button"
-										onClick={() => setSplitRatio(50)}
-										className={`px-1.5 py-0.5 rounded transition ${
-											splitRatio === 50
-												? "font-bold text-primary bg-primary/10"
-												: "hover:text-foreground"
-										}`}
-									>
-										50:50
-									</button>
-									<button
-										type="button"
-										onClick={() => setSplitRatio(58)}
-										className={`px-1.5 py-0.5 rounded transition ${
-											splitRatio === 58
-												? "font-bold text-primary bg-primary/10"
-												: "hover:text-foreground"
-										}`}
-									>
-										60:40
-									</button>
-									<button
-										type="button"
-										onClick={() => setSplitRatio(70)}
-										className={`px-1.5 py-0.5 rounded transition ${
-											splitRatio === 70
-												? "font-bold text-primary bg-primary/10"
-												: "hover:text-foreground"
-										}`}
-									>
-										70:30
-									</button>
-								</div>
-							)}
+						<div className="flex items-center gap-2">
+							<Switch
+								id="creator-tl-show-title"
+								checked={currentMeta.settings.show_title}
+								onCheckedChange={(checked) =>
+									commitChange(history.board, {
+										...currentMeta,
+										settings: {
+											...currentMeta.settings,
+											show_title: checked,
+										},
+									})
+								}
+							/>
+							<Label htmlFor="creator-tl-show-title" className="text-xs">
+								Hiện tên truyện
+							</Label>
 						</div>
-
-						{/* Toggles: Title & Rating */}
-						<div className="flex items-center gap-4 border-l border-border pl-3">
-							<label className="flex items-center gap-1.5 cursor-pointer text-muted-foreground hover:text-foreground">
-								<input
-									type="checkbox"
-									checked={activeTierlist.settings.show_title}
-									onChange={(e) =>
-										pushHistory({
-											...activeTierlist,
-											settings: {
-												...activeTierlist.settings,
-												show_title: e.target.checked,
-											},
-										})
-									}
-									className="rounded text-primary focus:ring-primary"
-								/>
-								<span>Hiện tên truyện</span>
-							</label>
-
-							<label className="flex items-center gap-1.5 cursor-pointer text-muted-foreground hover:text-foreground">
-								<input
-									type="checkbox"
-									checked={activeTierlist.settings.show_rating}
-									onChange={(e) => {
-										const newShowRating = e.target.checked;
-										const updatedTiers = recomputeTiersStats(
-											activeTierlist.tiers,
-											newShowRating,
-										);
-										const newOverallAvg = calculateOverallAvg(
-											updatedTiers,
-											newShowRating,
-										);
-										pushHistory({
-											...activeTierlist,
-											settings: {
-												...activeTierlist.settings,
-												show_rating: newShowRating,
-											},
-											tiers: updatedTiers,
-											analytics: {
-												...activeTierlist.analytics,
-												overall_ranked_avg_rating: newOverallAvg,
-											},
-										});
-									}}
-									className="rounded text-primary focus:ring-primary"
-								/>
-								<span>Hiện điểm số</span>
-							</label>
+						<div className="flex items-center gap-2">
+							<Switch
+								id="creator-tl-show-rating"
+								checked={currentMeta.settings.show_rating}
+								onCheckedChange={(checked) =>
+									commitChange(history.board, {
+										...currentMeta,
+										settings: {
+											...currentMeta.settings,
+											show_rating: checked,
+										},
+									})
+								}
+							/>
+							<Label htmlFor="creator-tl-show-rating" className="text-xs">
+								Hiện điểm số
+							</Label>
 						</div>
 					</div>
 				</div>
 			</div>
 
-			{/* Board & Pool Workspace Area */}
-			{layoutMode === "split" ? (
-				<div
-					ref={splitContainerRef}
-					className="flex flex-col lg:flex-row items-stretch lg:items-start relative gap-4 lg:gap-0"
-				>
-					{/* Left Column: Tier Rows */}
-					<div
-						className="w-full lg:flex-shrink-0 space-y-3"
-						style={{
-							width: isLargeScreen ? `calc(${splitRatio}% - 10px)` : "100%",
-						}}
-					>
-						{activeTierlist.tiers.map((row, idx) => (
-							<TierRow
-								key={row.row_id}
-								row={row}
-								rowIndex={idx}
-								totalRows={activeTierlist.tiers.length}
-								allRows={activeTierlist.tiers}
-								settings={activeTierlist.settings}
-								onDropManga={handleDropManga}
-								onQuickMove={handleQuickMove}
-								onMoveWithinRow={handleMoveWithinRow}
-								onCustomizeItem={(item) => setCustomizingItem(item)}
-								onUpdateRowLabel={handleUpdateRowLabel}
-								onUpdateRowColor={handleUpdateRowColor}
-								onUpdateRowDescription={handleUpdateRowDescription}
-								onMoveRow={handleMoveRow}
-								onInsertRow={handleInsertRow}
-								onClearRow={handleClearRow}
-								onDeleteRow={handleDeleteRow}
-							/>
-						))}
-					</div>
+			{/* Shared TierBoard Engine */}
+			<TierBoard
+				board={history.board}
+				itemsById={itemsById}
+				settings={currentMeta.settings}
+				onCommitBoard={(nextBoard) => commitChange(nextBoard)}
+				onUndo={handleUndo}
+				onRedo={handleRedo}
+				canUndo={history.canUndo}
+				canRedo={history.canRedo}
+				onCardSizeChange={handleCardSizeChange}
+				onCustomizeItem={(item) => {
+					const full = itemsById.get(item.manga_id);
+					if (full) setCustomizingItem(full);
+				}}
+				poolExtraFilters={roleFilterSelect}
+				poolItemPredicate={poolItemPredicate}
+				shortcutsActive={!anyModalOpen}
+			/>
 
-					{/* Resizable Divider Handle (Desktop only) */}
-					<div
-						onMouseDown={handleMouseDownResize}
-						className={`hidden lg:flex flex-col items-center justify-center w-5 -mx-0.5 z-20 cursor-col-resize select-none group relative transition-colors self-stretch min-h-[400px] ${
-							isResizing ? "bg-primary/20" : "hover:bg-primary/10"
-						}`}
-						title="Kéo sang trái/phải để điều chỉnh độ rộng 2 cột (Nhấp đúp để đặt lại 60:40)"
-						onDoubleClick={() => setSplitRatio(58)}
-					>
-						<div
-							className={`w-1.5 h-28 rounded-full transition-colors ${
-								isResizing
-									? "bg-primary ring-2 ring-primary/30"
-									: "bg-border group-hover:bg-primary/80"
-							}`}
-						/>
-						<div
-							className={`absolute top-4 px-2 py-0.5 rounded-md bg-popover text-popover-foreground text-[10px] font-bold border border-border shadow-md whitespace-nowrap pointer-events-none transition-opacity ${
-								isResizing ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-							}`}
+			{/* 409 Conflict Dialog */}
+			<AlertDialog open={autosave.status === "conflict"}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Xung đột phiên bản (409)</AlertDialogTitle>
+						<AlertDialogDescription>
+							Bảng xếp hạng này đã được sửa từ một tab hoặc thiết bị khác. Chọn
+							cách xử lý:
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel
+							onClick={() => void switchVersion(baseDetail._id)}
 						>
-							{Math.round(splitRatio)}% : {Math.round(100 - splitRatio)}%
-						</div>
-					</div>
+							Tải bản mới
+						</AlertDialogCancel>
+						<AlertDialogAction onClick={() => void autosave.forceOverwrite()}>
+							Ghi đè bằng bản của tôi
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 
-					{/* Right Column: Unranked Manga Pool */}
-					<div
-						className="w-full lg:flex-shrink-0 lg:sticky lg:top-4"
-						style={{
-							width: isLargeScreen
-								? `calc(${100 - splitRatio}% - 10px)`
-								: "100%",
-						}}
-					>
-						<UnrankedMangaPool
-							unrankedPool={activeTierlist.unranked_pool}
-							excludedPool={activeTierlist.excluded_pool}
-							settings={activeTierlist.settings}
-							isSplitLayout={true}
-							availableRows={activeTierlist.tiers.map((r) => ({
-								row_id: r.row_id,
-								label: r.label,
-								color_key: r.color_key,
-							}))}
-							onQuickMove={handleQuickMove}
-							onRestoreExcluded={handleRestoreExcluded}
-							onCustomizeItem={(item) => setCustomizingItem(item)}
-							onDropMangaToPool={handleDropMangaToPool}
-						/>
-					</div>
-				</div>
-			) : (
-				/* Stacked Mode: Tierlist on top, Unranked Pool below */
-				<div className="space-y-6">
-					<div className="space-y-3">
-						{activeTierlist.tiers.map((row, idx) => (
-							<TierRow
-								key={row.row_id}
-								row={row}
-								rowIndex={idx}
-								totalRows={activeTierlist.tiers.length}
-								allRows={activeTierlist.tiers}
-								settings={activeTierlist.settings}
-								onDropManga={handleDropManga}
-								onQuickMove={handleQuickMove}
-								onMoveWithinRow={handleMoveWithinRow}
-								onCustomizeItem={(item) => setCustomizingItem(item)}
-								onUpdateRowLabel={handleUpdateRowLabel}
-								onUpdateRowColor={handleUpdateRowColor}
-								onUpdateRowDescription={handleUpdateRowDescription}
-								onMoveRow={handleMoveRow}
-								onInsertRow={handleInsertRow}
-								onClearRow={handleClearRow}
-								onDeleteRow={handleDeleteRow}
-							/>
-						))}
-					</div>
+			{/* Route Leave Blocker Dialog */}
+			<AlertDialog open={autosave.blockerState === "blocked"}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Đang có thay đổi chưa lưu</AlertDialogTitle>
+						<AlertDialogDescription>
+							Bảng xếp hạng còn thay đổi chưa đồng bộ lên máy chủ. Bạn muốn xử
+							lý thế nào?
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel onClick={() => autosave.stayBlocked()}>
+							Ở lại
+						</AlertDialogCancel>
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => autosave.proceedBlocked()}
+						>
+							Rời đi không lưu
+						</Button>
+						<AlertDialogAction
+							onClick={() => void autosave.saveAndProceedBlocked()}
+						>
+							Lưu & Rời đi
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 
-					<UnrankedMangaPool
-						unrankedPool={activeTierlist.unranked_pool}
-						excludedPool={activeTierlist.excluded_pool}
-						settings={activeTierlist.settings}
-						isSplitLayout={false}
-						availableRows={activeTierlist.tiers.map((r) => ({
-							row_id: r.row_id,
-							label: r.label,
-							color_key: r.color_key,
-						}))}
-						onQuickMove={handleQuickMove}
-						onRestoreExcluded={handleRestoreExcluded}
-						onCustomizeItem={(item) => setCustomizingItem(item)}
-						onDropMangaToPool={handleDropMangaToPool}
-					/>
-				</div>
-			)}
-
-			{/* Modal: Customize Item (Volume Cover / Note) */}
 			<TierItemCustomizeModal
 				item={customizingItem}
 				isOpen={Boolean(customizingItem)}
@@ -1883,83 +1354,74 @@ export const CreatorTierlistWorkspace: React.FC<
 			<Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
 				<DialogContent className="max-w-md p-6">
 					<DialogHeader>
-						<DialogTitle className="font-spartan font-bold text-lg">
+						<DialogTitle className="font-spartan text-lg font-bold">
 							Tạo bảng xếp hạng mới
 						</DialogTitle>
 						<DialogDescription>
 							Khởi tạo bảng xếp hạng mới cho tác giả {creatorName}.
 						</DialogDescription>
 					</DialogHeader>
-
 					<div className="space-y-4 py-2">
 						<div className="space-y-1.5">
-							<label
-								htmlFor="new-tierlist-title"
-								className="text-xs font-bold text-foreground block"
-							>
+							<Label htmlFor="new-tierlist-title" className="text-xs font-bold">
 								Tiêu đề bảng:
-							</label>
-							<input
+							</Label>
+							<Input
 								id="new-tierlist-title"
-								type="text"
 								value={newTitle}
 								onChange={(e) => setNewTitle(e.target.value)}
-								placeholder="Ví dụ: Bảng xếp hạng 2026, Oneshot hay nhất..."
-								className="w-full px-3 py-2 rounded-xl border border-border bg-background text-foreground text-xs outline-hidden focus:ring-1 focus:ring-primary"
+								placeholder="Ví dụ: Bảng xếp hạng 2026…"
 							/>
 						</div>
-
 						<div className="space-y-1.5">
-							<label
+							<Label
 								htmlFor="new-tierlist-category"
-								className="text-xs font-bold text-foreground block"
+								className="text-xs font-bold"
 							>
-								Phân loại / Thẻ danh mục:
-							</label>
-							<input
+								Phân loại:
+							</Label>
+							<Input
 								id="new-tierlist-category"
-								type="text"
 								value={newCategory}
 								onChange={(e) => setNewCategory(e.target.value)}
-								className="w-full px-3 py-2 rounded-xl border border-border bg-background text-foreground text-xs outline-hidden focus:ring-1 focus:ring-primary"
 							/>
 						</div>
-
 						<div className="space-y-1.5">
-							<label
+							<Label
 								htmlFor="new-tierlist-preset"
-								className="text-xs font-bold text-foreground block"
+								className="text-xs font-bold"
 							>
-								Mẫu hàng có sẵn (Preset):
-							</label>
-							<select
-								id="new-tierlist-preset"
+								Mẫu hàng:
+							</Label>
+							<Select
 								value={newPreset}
-								onChange={(e) => setNewPreset(e.target.value as PresetKind)}
-								className="w-full px-3 py-2 rounded-xl border border-border bg-background text-foreground text-xs outline-hidden focus:ring-1 focus:ring-primary"
+								onValueChange={(v) => setNewPreset(v as PresetKind)}
 							>
-								<option value="standard">Chuẩn S, A, B, C, D</option>
-								<option value="critic">
-									Góc nhìn phê bình (Tuyệt tác, Xuất sắc...)
-								</option>
-								<option value="score_based">
-									Theo thang điểm (9-10, 8-8.5...)
-								</option>
-								<option value="empty">Trống (1 hàng S mặc định)</option>
-							</select>
+								<SelectTrigger id="new-tierlist-preset">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="standard">Chuẩn S, A, B, C, D</SelectItem>
+									<SelectItem value="critic">Góc nhìn phê bình</SelectItem>
+									<SelectItem value="score_based">Theo thang điểm</SelectItem>
+									<SelectItem value="empty">Trống (1 hàng S)</SelectItem>
+								</SelectContent>
+							</Select>
 						</div>
-
-						<label className="flex items-center gap-2 cursor-pointer text-xs pt-1">
-							<input
-								type="checkbox"
+						<div className="flex items-center gap-2 pt-1">
+							<Checkbox
+								id="new-tierlist-autoseed"
 								checked={newAutoSeed}
-								onChange={(e) => setNewAutoSeed(e.target.checked)}
-								className="rounded text-primary focus:ring-primary"
+								onCheckedChange={(checked) => setNewAutoSeed(Boolean(checked))}
 							/>
-							<span>Tự động xếp hạng ban đầu theo điểm cá nhân</span>
-						</label>
+							<Label
+								htmlFor="new-tierlist-autoseed"
+								className="cursor-pointer text-xs"
+							>
+								Tự động xếp hạng theo điểm cá nhân
+							</Label>
+						</div>
 					</div>
-
 					<DialogFooter>
 						<Button
 							type="button"
@@ -1971,7 +1433,7 @@ export const CreatorTierlistWorkspace: React.FC<
 						<Button
 							type="button"
 							disabled={!newTitle.trim()}
-							onClick={handleCreateNew}
+							onClick={() => void handleCreateNew()}
 						>
 							Tạo bảng
 						</Button>
@@ -1983,43 +1445,43 @@ export const CreatorTierlistWorkspace: React.FC<
 			<Dialog open={showCloneModal} onOpenChange={setShowCloneModal}>
 				<DialogContent className="max-w-md p-6">
 					<DialogHeader>
-						<DialogTitle className="font-spartan font-bold text-lg">
+						<DialogTitle className="font-spartan text-lg font-bold">
 							Nhân bản Bảng xếp hạng
 						</DialogTitle>
 						<DialogDescription>
-							Tạo một bản sao độc lập từ bảng hiện tại để thử nghiệm cấu hình
-							mới.
+							Tạo bản sao độc lập từ bảng hiện tại.
 						</DialogDescription>
 					</DialogHeader>
-
 					<div className="space-y-4 py-2">
 						<div className="space-y-1.5">
-							<label
+							<Label
 								htmlFor="clone-tierlist-title"
-								className="text-xs font-bold text-foreground block"
+								className="text-xs font-bold"
 							>
 								Tiêu đề bản sao mới:
-							</label>
-							<input
+							</Label>
+							<Input
 								id="clone-tierlist-title"
-								type="text"
 								value={cloneTitle}
 								onChange={(e) => setCloneTitle(e.target.value)}
-								className="w-full px-3 py-2 rounded-xl border border-border bg-background text-foreground text-xs outline-hidden focus:ring-1 focus:ring-primary"
 							/>
 						</div>
-
-						<label className="flex items-center gap-2 cursor-pointer text-xs">
-							<input
-								type="checkbox"
+						<div className="flex items-center gap-2">
+							<Checkbox
+								id="clone-as-default"
 								checked={cloneAsDefault}
-								onChange={(e) => setCloneAsDefault(e.target.checked)}
-								className="rounded text-primary focus:ring-primary"
+								onCheckedChange={(checked) =>
+									setCloneAsDefault(Boolean(checked))
+								}
 							/>
-							<span>Đặt bản sao này làm mặc định cho tác giả</span>
-						</label>
+							<Label
+								htmlFor="clone-as-default"
+								className="cursor-pointer text-xs"
+							>
+								Đặt bản sao này làm mặc định
+							</Label>
+						</div>
 					</div>
-
 					<DialogFooter>
 						<Button
 							type="button"
@@ -2031,7 +1493,7 @@ export const CreatorTierlistWorkspace: React.FC<
 						<Button
 							type="button"
 							disabled={!cloneTitle.trim()}
-							onClick={handleClone}
+							onClick={() => void handleClone()}
 						>
 							Nhân bản ngay
 						</Button>
@@ -2039,16 +1501,14 @@ export const CreatorTierlistWorkspace: React.FC<
 				</DialogContent>
 			</Dialog>
 
-			{/* Modal: Compare Versions */}
 			<TierlistVersionCompareModal
 				creatorName={creatorName}
 				availableVersions={summaries}
-				currentTierlistId={activeTierlist._id}
+				currentTierlistId={baseDetail._id}
 				isOpen={showCompareModal}
 				onClose={() => setShowCompareModal(false)}
 			/>
 
-			{/* Shared Confirm Modal */}
 			<ConfirmModal
 				isOpen={confirmModal.isOpen}
 				onClose={() => setConfirmModal((prev) => ({ ...prev, isOpen: false }))}
@@ -2061,7 +1521,6 @@ export const CreatorTierlistWorkspace: React.FC<
 				iconType={confirmModal.iconType}
 			/>
 
-			{/* Shared Notice Modal */}
 			<NoticeModal
 				isOpen={noticeModal.isOpen}
 				onClose={() => setNoticeModal((prev) => ({ ...prev, isOpen: false }))}

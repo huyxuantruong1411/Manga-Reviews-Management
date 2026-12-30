@@ -33,7 +33,7 @@ import type { BoardCardItem, BoardViewSettings, PoolSortMode } from "./types";
 const BATCH_SIZE = 500;
 const MIN_POOL_HEIGHT = 140;
 const MAX_POOL_HEIGHT = 520;
-const DEFAULT_POOL_HEIGHT = 230;
+const DEFAULT_POOL_HEIGHT = 176;
 
 interface PoolDockProps {
 	poolIds: readonly string[];
