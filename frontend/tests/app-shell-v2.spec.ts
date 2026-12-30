@@ -157,9 +157,7 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 		await page
 			.getByRole("button", { name: "Tìm kiếm và lệnh nhanh (Ctrl+K)" })
 			.click();
-		const cmdInput = page.getByPlaceholder(
-			/Tìm manga, chuyển trang/i,
-		);
+		const cmdInput = page.getByPlaceholder(/Tìm manga, chuyển trang/i);
 		await expect(cmdInput).toBeVisible();
 		await cmdInput.fill("Berserk");
 		await expect(page.getByText("Berserk", { exact: true })).toBeVisible({
@@ -202,8 +200,9 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 				[["main"]],
 			);
 
-			// Toggle to dark mode & re-audit
+			// Toggle to dark mode via menu & re-audit
 			await page.getByRole("button", { name: "Toggle Theme" }).click();
+			await page.getByRole("menuitemradio", { name: "Tối" }).click();
 			await page.waitForTimeout(150);
 			await assertUxInvariants(page, {
 				label: `${routePath} dark (${testInfo.project.name})`,
@@ -214,8 +213,9 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 				[["main"]],
 			);
 
-			// Toggle back for next route
+			// Toggle back to light for next route
 			await page.getByRole("button", { name: "Toggle Theme" }).click();
+			await page.getByRole("menuitemradio", { name: "Sáng" }).click();
 		}
 	});
 
@@ -270,9 +270,7 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 		await page
 			.getByRole("button", { name: "Tìm kiếm và lệnh nhanh (Ctrl+K)" })
 			.click();
-		const cmdInput = page.getByPlaceholder(
-			/Tìm manga, chuyển trang/i,
-		);
+		const cmdInput = page.getByPlaceholder(/Tìm manga, chuyển trang/i);
 		await expect(cmdInput).toBeVisible();
 
 		// Alt-title search returned by server must NOT be filtered out by cmdk

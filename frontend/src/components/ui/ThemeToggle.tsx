@@ -1,31 +1,108 @@
-import { Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Palette, Sun } from "lucide-react";
 import type React from "react";
-import { useTheme } from "../../hooks/useTheme";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuLabel,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+	type AppearanceMode,
+	type AppearancePalette,
+	PALETTE_OPTIONS,
+	useAppearance,
+} from "@/hooks/useAppearance";
+import { applyWithReveal, getEventOrigin } from "@/lib/applyWithReveal";
 import { Button } from "./button";
 
 export const ThemeToggle: React.FC = () => {
-	const { theme, toggleTheme } = useTheme();
+	const { mode, palette, resolvedMode, resolvedMotion, setMode, setPalette } =
+		useAppearance();
+
+	const handleModeChange = (next: string, event?: Event) => {
+		const { x, y } = getEventOrigin(event as MouseEvent | undefined);
+		void applyWithReveal(
+			() => setMode(next as AppearanceMode),
+			x,
+			y,
+			resolvedMotion,
+		);
+	};
+
+	const handlePaletteChange = (next: string, event?: Event) => {
+		const { x, y } = getEventOrigin(event as MouseEvent | undefined);
+		void applyWithReveal(
+			() => setPalette(next as AppearancePalette),
+			x,
+			y,
+			resolvedMotion,
+		);
+	};
 
 	return (
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon"
-			onClick={toggleTheme}
-			aria-label="Toggle Theme"
-			title={
-				theme === "light"
-					? "Chuyển sang giao diện tối"
-					: "Chuyển sang giao diện sáng"
-			}
-			className="size-9 rounded-xl text-muted-foreground hover:text-foreground"
-		>
-			{theme === "light" ? (
-				<Moon className="size-5" />
-			) : (
-				<Sun className="size-5" />
-			)}
-		</Button>
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon"
+					aria-label="Toggle Theme"
+					title="Đổi giao diện & bộ màu (Shift+T)"
+					className="size-9 rounded-xl text-muted-foreground hover:text-foreground"
+				>
+					{resolvedMode === "dark" ? (
+						<Moon className="size-5" aria-hidden="true" />
+					) : (
+						<Sun className="size-5" aria-hidden="true" />
+					)}
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="w-56">
+				<DropdownMenuLabel className="flex items-center gap-1.5 text-xs text-muted-foreground">
+					<Sun className="size-3.5" aria-hidden="true" />
+					<span>Chế độ</span>
+				</DropdownMenuLabel>
+				<DropdownMenuRadioGroup value={mode} onValueChange={handleModeChange}>
+					<DropdownMenuRadioItem value="system">
+						<Monitor className="size-4" aria-hidden="true" />
+						<span>Theo hệ thống</span>
+					</DropdownMenuRadioItem>
+					<DropdownMenuRadioItem value="light">
+						<Sun className="size-4" aria-hidden="true" />
+						<span>Sáng</span>
+					</DropdownMenuRadioItem>
+					<DropdownMenuRadioItem value="dark">
+						<Moon className="size-4" aria-hidden="true" />
+						<span>Tối</span>
+					</DropdownMenuRadioItem>
+				</DropdownMenuRadioGroup>
+
+				<DropdownMenuSeparator />
+
+				<DropdownMenuLabel className="flex items-center gap-1.5 text-xs text-muted-foreground">
+					<Palette className="size-3.5" aria-hidden="true" />
+					<span>Bộ màu</span>
+				</DropdownMenuLabel>
+				<DropdownMenuRadioGroup
+					value={palette}
+					onValueChange={handlePaletteChange}
+				>
+					{PALETTE_OPTIONS.map((opt) => (
+						<DropdownMenuRadioItem key={opt.id} value={opt.id}>
+							<span
+								data-swatch-palette={opt.id}
+								aria-hidden="true"
+								className="swatch-accent inline-block size-3 shrink-0 rounded-full border border-border"
+							/>
+							<span>{opt.label}</span>
+						</DropdownMenuRadioItem>
+					))}
+				</DropdownMenuRadioGroup>
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 };
 

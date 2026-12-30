@@ -1,15 +1,18 @@
 import {
 	ArrowUpRight,
 	Bell,
+	BookOpen,
 	EyeOff,
 	FolderDown,
 	Info,
 	Keyboard,
 	Microscope,
+	Monitor,
 	Moon,
 	Palette,
 	Save,
 	Settings,
+	Sparkles,
 	Sun,
 } from "lucide-react";
 import type React from "react";
@@ -36,12 +39,21 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+	type AppearanceMode,
+	type AppearancePalette,
+	type MotionLevel,
+	PALETTE_OPTIONS,
+	type ReaderTransition,
+	useAppearance,
+} from "@/hooks/useAppearance";
 import { useMangaBlur } from "@/hooks/useMangaBlur";
 import { useShortcuts } from "@/hooks/useShortcuts";
-import { useTheme } from "@/hooks/useTheme";
+import { applyWithReveal, getEventOrigin } from "@/lib/applyWithReveal";
 import {
 	getDesktopNotificationPermission,
 	isDesktopNotificationEnabled,
@@ -49,8 +61,21 @@ import {
 } from "@/services/notificationService";
 
 export const SettingsPage: React.FC = () => {
-	const { theme, setTheme } = useTheme();
+	const {
+		mode,
+		palette,
+		motion,
+		readerTransition,
+		effects,
+		resolvedMotion,
+		setMode,
+		setPalette,
+		setMotion,
+		setReaderTransition,
+		setEffects,
+	} = useAppearance();
 	const { singleKeyShortcuts, setSingleKeyShortcuts } = useShortcuts();
+	const [motionDemoKey, setMotionDemoKey] = useState(0);
 	const {
 		rules: streamRules,
 		hideRating,
@@ -225,70 +250,237 @@ export const SettingsPage: React.FC = () => {
 				<TabsContent value="appearance" className="space-y-4">
 					<Card>
 						<CardHeader>
-							<CardTitle>Chủ đề màu sắc</CardTitle>
+							<CardTitle>Chế độ hiển thị</CardTitle>
 							<CardDescription>
-								Tất cả màu sắc đạt độ tương phản tối thiểu chuẩn WCAG 2.2 AA.
+								Chọn Sáng, Tối hoặc tự động đồng bộ theo hệ điều hành.
 							</CardDescription>
 						</CardHeader>
-						<CardContent className="grid max-w-2xl gap-3 sm:grid-cols-2">
-							<Button
-								type="button"
-								variant="outline"
-								aria-pressed={theme === "dark"}
-								onClick={() => setTheme("dark")}
-								className={
-									theme === "dark"
-										? "h-auto justify-start gap-3.5 rounded-xl border-2 border-primary bg-primary/10 p-4 text-left whitespace-normal text-foreground hover:bg-primary/15"
-										: "h-auto justify-start gap-3.5 rounded-xl p-4 text-left whitespace-normal text-foreground hover:bg-muted/60"
-								}
+						<CardContent>
+							<div
+								role="group"
+								aria-label="Chế độ hiển thị"
+								className="grid max-w-2xl gap-2.5 sm:grid-cols-3"
 							>
-								<div
-									className={
-										theme === "dark"
-											? "flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"
-											: "flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"
-									}
-								>
-									<Moon className="size-5" />
-								</div>
-								<div className="min-w-0 flex-1">
-									<div className="font-heading text-sm font-bold text-foreground">
-										Giao diện Tối (Khuyến nghị)
-									</div>
-									<div className="mt-0.5 text-xs font-normal text-muted-foreground">
-										Nền charcoal dịu mắt khi đọc manga và làm việc dài giờ.
-									</div>
-								</div>
-							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								aria-pressed={theme === "light"}
-								onClick={() => setTheme("light")}
-								className={
-									theme === "light"
-										? "h-auto justify-start gap-3.5 rounded-xl border-2 border-primary bg-primary/10 p-4 text-left whitespace-normal text-foreground hover:bg-primary/15"
-										: "h-auto justify-start gap-3.5 rounded-xl p-4 text-left whitespace-normal text-foreground hover:bg-muted/60"
-								}
+								{(
+									[
+										{ id: "system", label: "Theo hệ thống", icon: Monitor },
+										{ id: "light", label: "Sáng", icon: Sun },
+										{ id: "dark", label: "Tối", icon: Moon },
+									] as const
+								).map((opt) => {
+									const Icon = opt.icon;
+									const active = mode === opt.id;
+									return (
+										<Button
+											key={opt.id}
+											type="button"
+											variant={active ? "default" : "outline"}
+											aria-pressed={active}
+											onClick={(e) => {
+												const { x, y } = getEventOrigin(e);
+												void applyWithReveal(
+													() => setMode(opt.id as AppearanceMode),
+													x,
+													y,
+													resolvedMotion,
+												);
+											}}
+											className="h-11 justify-center gap-2 rounded-xl"
+										>
+											<Icon className="size-4" aria-hidden="true" />
+											<span>{opt.label}</span>
+										</Button>
+									);
+								})}
+							</div>
+						</CardContent>
+					</Card>
+
+					<Card>
+						<CardHeader>
+							<CardTitle>Bộ màu</CardTitle>
+							<CardDescription>
+								Tất cả 10 tổ hợp bộ màu (5 bộ × sáng/tối) đều đạt chuẩn tương
+								phản WCAG AA. Có thể bấm <code>Shift+T</code> để xem trước
+								nhanh.
+							</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<RadioGroup
+								value={palette}
+								onValueChange={(val) => {
+									const { x, y } = getEventOrigin();
+									void applyWithReveal(
+										() => setPalette(val as AppearancePalette),
+										x,
+										y,
+										resolvedMotion,
+									);
+								}}
+								aria-label="Chọn bộ màu"
+								className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
 							>
-								<div
-									className={
-										theme === "light"
-											? "flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"
-											: "flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"
-									}
-								>
-									<Sun className="size-5" />
+								{PALETTE_OPTIONS.map((opt) => {
+									const active = palette === opt.id;
+									return (
+										<label
+											key={opt.id}
+											htmlFor={`palette-${opt.id}`}
+											className={
+												active
+													? "flex cursor-pointer flex-col gap-2 rounded-xl border-2 border-primary bg-primary/5 p-3 transition-colors"
+													: "flex cursor-pointer flex-col gap-2 rounded-xl border border-border bg-card p-3 transition-colors hover:bg-muted/40"
+											}
+										>
+											<div
+												data-swatch-palette={opt.id}
+												aria-hidden="true"
+												className="swatch-card-preview flex h-14 flex-col justify-between rounded-lg border border-border/60 p-2"
+											>
+												<div className="flex items-center justify-between gap-1">
+													<span className="swatch-surface h-2.5 w-10 rounded-sm border border-border/40" />
+													<span className="swatch-accent h-3 w-5 rounded-full" />
+												</div>
+												<div className="flex gap-1">
+													<span className="swatch-muted h-2 flex-1 rounded-sm" />
+													<span className="swatch-muted h-2 w-6 rounded-sm" />
+												</div>
+											</div>
+											<div className="flex items-start gap-2">
+												<RadioGroupItem
+													id={`palette-${opt.id}`}
+													value={opt.id}
+													className="mt-0.5"
+												/>
+												<div className="min-w-0">
+													<div className="font-heading text-sm font-bold text-foreground">
+														{opt.label}
+													</div>
+													<p className="text-xs leading-snug text-muted-foreground">
+														{opt.description}
+													</p>
+												</div>
+											</div>
+										</label>
+									);
+								})}
+							</RadioGroup>
+						</CardContent>
+					</Card>
+
+					<Card>
+						<CardHeader>
+							<CardTitle className="flex items-center gap-2">
+								<Sparkles className="size-5 text-primary" aria-hidden="true" />
+								<span>Chuyển động &amp; Hiệu ứng</span>
+							</CardTitle>
+							<CardDescription>
+								Spinner trạng thái luôn quay ở mọi mức để báo hệ thống đang xử
+								lý.
+							</CardDescription>
+						</CardHeader>
+						<CardContent className="space-y-5">
+							<div className="space-y-2">
+								<Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+									Mức chuyển động
+								</Label>
+								<div className="flex flex-wrap gap-2">
+									{(
+										[
+											{ id: "system", label: "Theo hệ thống" },
+											{ id: "full", label: "Đầy đủ" },
+											{ id: "subtle", label: "Nhẹ" },
+											{ id: "off", label: "Tắt" },
+										] as const
+									).map((opt) => (
+										<Button
+											key={opt.id}
+											type="button"
+											size="sm"
+											variant={motion === opt.id ? "default" : "outline"}
+											aria-pressed={motion === opt.id}
+											onClick={() => {
+												setMotion(opt.id as MotionLevel);
+												setMotionDemoKey((k) => k + 1);
+											}}
+										>
+											{opt.label}
+										</Button>
+									))}
 								</div>
-								<div className="min-w-0 flex-1">
-									<div className="font-heading text-sm font-bold text-foreground">
-										Giao diện Sáng
+								<div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 p-3">
+									<div
+										key={motionDemoKey}
+										className="library-stagger-card text-xs font-medium text-foreground"
+									>
+										Mẫu xem thử: mức hiện tại là{" "}
+										<strong>{resolvedMotion}</strong>
 									</div>
-									<div className="mt-0.5 text-xs font-normal text-muted-foreground">
-										Nền sáng rõ nét cho môi trường nhiều ánh sáng.
-									</div>
+									<Button
+										type="button"
+										variant="ghost"
+										size="xs"
+										onClick={() => setMotionDemoKey((k) => k + 1)}
+									>
+										Chạy thử
+									</Button>
 								</div>
-							</Button>
+							</div>
+
+							<Separator />
+
+							<div className="space-y-2">
+								<Label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+									<BookOpen className="size-3.5" aria-hidden="true" />
+									<span>Chuyển trang trình đọc</span>
+								</Label>
+								<div className="flex flex-wrap gap-2">
+									{(
+										[
+											{ id: "slide", label: "Trượt" },
+											{ id: "fade", label: "Mờ dần" },
+											{ id: "none", label: "Tắt" },
+										] as const
+									).map((opt) => (
+										<Button
+											key={opt.id}
+											type="button"
+											size="sm"
+											variant={
+												readerTransition === opt.id ? "default" : "outline"
+											}
+											aria-pressed={readerTransition === opt.id}
+											onClick={() =>
+												setReaderTransition(opt.id as ReaderTransition)
+											}
+										>
+											{opt.label}
+										</Button>
+									))}
+								</div>
+							</div>
+
+							<Separator />
+
+							<div className="flex items-center justify-between gap-4">
+								<div className="space-y-0.5">
+									<Label
+										htmlFor="settings-decorative-effects"
+										className="font-semibold"
+									>
+										Hiệu ứng trang trí
+									</Label>
+									<p className="text-xs text-muted-foreground">
+										Bật cánh hoa rơi ở bộ Sakura và nghiêng 3D bìa truyện trên
+										trang chi tiết (tắt theo mặc định).
+									</p>
+								</div>
+								<Switch
+									id="settings-decorative-effects"
+									checked={effects}
+									onCheckedChange={setEffects}
+								/>
+							</div>
 						</CardContent>
 					</Card>
 
