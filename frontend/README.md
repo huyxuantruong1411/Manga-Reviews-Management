@@ -4,9 +4,9 @@
 
 ## Quick Overview
 
-- **Core Framework**: React 19, TypeScript 6, Vite 8
-- **UI & Styling**: Tailwind CSS v4, shadcn/ui (`radix-nova`), Lucide Icons
-- **Analytics & Rich Editor**: Recharts + Perspective WASM (`@perspective-dev/*` in `/analytics?tab=olap-lab`), TipTap WYSIWYG with Gemini AI assistant
+- **Core Framework**: React 19, TypeScript 6, Vite 8, React Router v7 Data Router (`createBrowserRouter` + `useBlocker`)
+- **UI, Themes & Shortcuts**: Tailwind CSS v4, shadcn/ui (`radix-nova`), Lucide Icons, 5-palette appearance (`useAppearance` + `src/themes.css`), centralized keyboard shortcuts (`ShortcutProvider` + `?` help dialog)
+- **Analytics & Rich Editor**: Recharts + Perspective WASM (`@perspective-dev/*` in `/insights?view=explorer`), TipTap WYSIWYG with Gemini AI assistant
 - **Path Alias**: `@/*` maps to `src/*`
 
 ## Common Commands

@@ -1,7 +1,7 @@
 # AI Context & Project Orientation
 
 > **Target Audience**: AI Coding Assistants (Claude, GPT, Gemini, Cursor, Copilot) & External Contributors.  
-> **Source Updated**: `2026-12-27` (`main`)  
+> **Source Updated**: `2026-12-30` (`main`)  
 > **Primary Rule**: Code, manifests, and test fixtures are the authoritative ground truth. This document is an orientation guide.
 
 ---
@@ -20,6 +20,7 @@
 - **Medallion OLAP & Insight Studio** ([`analytics/`](../analytics/)): Bronze Parquet, DuckDB/dbt 23 Silver & 13 Gold Arrow IPC marts (`v2.0`) -> `/insights` (10 views incl. lazy Perspective WASM `/insights?view=explorer`, zero-CLI UI pipeline runner & custom X-axis cohort slicing).
 - **Semantic Feature Extraction Lab** (`/semantic-lab`, default `SEMANTIC_ENABLED=false`): 8-tab GUI, 41 stages (AST I/O contracts + 15-check real-data DQ gate in [`data-quality-baseline.md`](./semantic/data-quality-baseline.md)), Page Bundle v1, ARQ Auto-Pipeline, LanceDB RRF, MNKG, QA/HITL & tour ([`adr-002`](semantic/adr-002-semantic-feature-extraction.md)).
 - **Stream-Safe Covers** (`/api/stream-mode`, `/api/covers/safe`): Server-side `CoverGuardMiddleware` with irreversible `0–100%` grid-first cover abstraction, safe tierlist PNG export, and safe lightbox zoom.
+- **Keyboard-First Shell & 5-Palette Appearance** ([`adr-003`](./adr-003-app-shell-v2.md)): Unified `ShortcutProvider` (`?` help, `g <key>` chords, roving grid), `appearance.v1` (5 palettes × light/dark, 4 motion levels, `Shift+T` live preview), and React Router Data Router (`useBlocker` + `useDraft` review autosave).
 
 ---
 
@@ -32,7 +33,7 @@ Always refer to project manifests and lockfiles rather than assumptions:
 | **Backend** | [`backend/pyproject.toml`](../backend/pyproject.toml) | Python `>=3.10` (CI: 3.12), FastAPI `>=0.100.0`, Motor `>=3.2.0`, Pydantic `>=2.0.0`, Uvicorn | Async REST API, DB abstraction, background coordination |
 | **Vision & NLP** | [`backend/pyproject.toml`](../backend/pyproject.toml) | OpenCV (headless), RapidOCR-ONNX, spaCy (`en_core_web_sm`), wordninja, manga-ocr | Panel segmentation, text detection, lemmatization |
 | **Caching & Queue** | [`backend/pyproject.toml`](../backend/pyproject.toml) | Redis-py `>=5.0.0`, ARQ `>=0.26.0` | In-memory key-value cache, async background OCR queue |
-| **Frontend** | [`frontend/package.json`](../frontend/package.json) | React `^19.2.6`, Vite `^8.0.12`, TypeScript `~6.0.2`, Tailwind CSS `^4.3.0`, shadcn/ui (`radix-nova`), TipTap `^3.23.5`, `@perspective-dev/*` `5.10.0` | SPA reader, review editor, search UI, OLAP tab |
+| **Frontend** | [`frontend/package.json`](../frontend/package.json) | React `^19.2.6`, Vite `^8.0.12`, TypeScript `~6.0.2`, Tailwind CSS `^4.3.0`, shadcn/ui (`radix-nova`), TipTap `^3.23.5`, `@perspective-dev/*` `5.10.0`, React Router v7 (Data Router), `@axe-core/playwright` | SPA reader, review editor, search UI, OLAP tab |
 | **Medallion OLAP** | [`analytics/pyproject.toml`](../analytics/pyproject.toml) | DuckDB `>=1.2`, `dbt-duckdb`, PyArrow, PyYAML, PyMongo | Offline Bronze Parquet, Silver/Gold models, Arrow IPC |
 | **Datastores** | External / [`backend/docker-compose.yml`](../backend/docker-compose.yml) | MongoDB 6.0+ (standalone), MinIO S3 (pages/covers), Redis 7+ Alpine | Persistent metadata, S3 media storage, transient caching/jobs |
 
