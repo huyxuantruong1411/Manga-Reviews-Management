@@ -169,6 +169,7 @@ const CoverImage: React.FC<BlurredCoverProps> = ({
 				}
 				loading="lazy"
 				decoding="async"
+				draggable={false}
 			/>
 
 			{showStreamTitleOverlay && (
