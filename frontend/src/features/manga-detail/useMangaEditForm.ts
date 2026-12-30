@@ -70,7 +70,7 @@ export function useMangaEditForm({
 		setEditDescription(manga.description || "");
 		setEditYear(manga.year || "");
 		setEditStatus(manga.status || "");
-		setEditContentRating(manga.content_rating || "safe");
+		setEditContentRating(manga.content_rating || "");
 		setEditPublicationDemographic(manga.publication_demographic || "");
 		setEditOriginalLanguage(manga.original_language || "");
 		setEditPublishedStartDate(manga.published_start_date || "");
@@ -88,25 +88,29 @@ export function useMangaEditForm({
 		if (!manga || !id) return;
 		try {
 			setUpdating(true);
-			const formData = new FormData();
-			formData.append("title", editTitle);
-			formData.append("author", editAuthor);
-			formData.append("artist", editArtist);
-			formData.append("description", editDescription);
-			formData.append("year", editYear);
-			formData.append("status", editStatus);
-			formData.append("content_rating", editContentRating);
-			formData.append("publication_demographic", editPublicationDemographic);
-			formData.append("original_language", editOriginalLanguage);
-			formData.append("published_start_date", editPublishedStartDate);
-			formData.append("published_end_date", editPublishedEndDate);
-			if (editVolumes !== "") formData.append("volumes", String(editVolumes));
-			if (editChapters !== "")
-				formData.append("chapters", String(editChapters));
-			formData.append("tag_ids", JSON.stringify(editTags));
+			const payload = {
+				title: editTitle,
+				author: editAuthor,
+				artist: editArtist,
+				description: editDescription,
+				year: editYear || null,
+				status: editStatus || null,
+				content_rating: editContentRating || null,
+				publication_demographic: editPublicationDemographic || null,
+				original_language: editOriginalLanguage || null,
+				published_start_date: editPublishedStartDate || null,
+				published_end_date: editPublishedEndDate || null,
+				volumes: editVolumes === "" ? null : Number(editVolumes),
+				chapters: editChapters === "" ? null : Number(editChapters),
+				read_status: manga.read_status || "unread",
+				tag_ids: editTags,
+				personal_rating: manga.personal_rating ?? null,
+			};
 
+			const formData = new FormData();
+			formData.append("metadata", JSON.stringify(payload));
 			if (editCoverFile) {
-				formData.append("cover_file", editCoverFile);
+				formData.append("cover", editCoverFile);
 			}
 
 			const res = await client.put(`/api/manga/${manga._id}`, formData, {
@@ -114,8 +118,18 @@ export function useMangaEditForm({
 					"Content-Type": "multipart/form-data",
 				},
 			});
-			setManga(res.data);
+			setManga((prev) =>
+				prev
+					? {
+							...prev,
+							...res.data,
+							cover_url: res.data.cover_url || prev.cover_url || null,
+						}
+					: res.data,
+			);
 			setIsEditOpen(false);
+			setEditCoverFile(null);
+			setEditCoverPreview(null);
 			showToast("Metadata updated successfully!", "success");
 
 			const historyRes = await client.get(`/api/manga/${id}/history`);

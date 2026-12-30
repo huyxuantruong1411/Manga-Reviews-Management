@@ -110,7 +110,7 @@ export const MangaDetailPage: React.FC = () => {
 	const activeTask = tasks.find((t) => {
 		if (t.manga_id !== id) return false;
 		if (t._id === dismissedTaskId) return false;
-		if (t.status === "queued" || t.status === "downloading") return true;
+		if (["pending", "queued", "downloading"].includes(t.status)) return true;
 		return Boolean(seenActiveTaskIds[t._id]);
 	});
 
@@ -160,13 +160,24 @@ export const MangaDetailPage: React.FC = () => {
 		confirm,
 		activeTask,
 		cancelGlobalTask,
+		onReviewCreated: (reviewId) => {
+			setSearchParams(
+				(prev) => {
+					const next = new URLSearchParams(prev);
+					next.set("tab", "reviews");
+					next.set("review", reviewId);
+					return next;
+				},
+				{ replace: true },
+			);
+		},
 	});
 
 	useEffect(() => {
 		const relevant = tasks.filter(
 			(t) =>
 				t.manga_id === id &&
-				(t.status === "queued" || t.status === "downloading"),
+				["pending", "queued", "downloading"].includes(t.status),
 		);
 		if (relevant.length > 0) {
 			setSeenActiveTaskIds((prev) => {
@@ -178,6 +189,7 @@ export const MangaDetailPage: React.FC = () => {
 	}, [tasks, id]);
 
 	const tabParam = searchParams.get("tab");
+	const reviewParam = searchParams.get("review");
 	const activeTab = useMemo<MangaDetailTabKey>(() => {
 		if (tabParam && VALID_TABS.includes(tabParam as MangaDetailTabKey)) {
 			return tabParam as MangaDetailTabKey;
@@ -223,6 +235,63 @@ export const MangaDetailPage: React.FC = () => {
 			{ replace: true },
 		);
 	};
+
+	const openExistingReview = (review: Review) => {
+		actions.handleSelectReview(review);
+		setSearchParams((prev) => {
+			const next = new URLSearchParams(prev);
+			next.set("tab", "reviews");
+			next.set("review", review._id);
+			return next;
+		});
+	};
+
+	const openNewReview = () => {
+		actions.handleStartCreateReview();
+		setSearchParams((prev) => {
+			const next = new URLSearchParams(prev);
+			next.set("tab", "reviews");
+			next.set("review", "new");
+			return next;
+		});
+	};
+
+	const closeReviewEditor = () => {
+		actions.setSelectedReview(null);
+		actions.setIsCreatingReview(false);
+		setSearchParams(
+			(prev) => {
+				const next = new URLSearchParams(prev);
+				next.delete("review");
+				if (next.get("tab") !== "reviews") next.set("tab", "reviews");
+				return next;
+			},
+			{ replace: true },
+		);
+	};
+
+	// Keep ReviewEditor state synchronized with URL ?review= parameter so breadcrumbs and browser Back always exit cleanly
+	useEffect(() => {
+		if (!reviewParam) {
+			if (actions.selectedReview || actions.isCreatingReview) {
+				actions.setSelectedReview(null);
+				actions.setIsCreatingReview(false);
+			}
+			return;
+		}
+		if (reviewParam === "new") {
+			if (!actions.isCreatingReview && !actions.selectedReview) {
+				actions.handleStartCreateReview();
+			}
+			return;
+		}
+		if (actions.selectedReview?._id !== reviewParam) {
+			const found = reviews.find((r) => r._id === reviewParam);
+			if (found) {
+				actions.handleSelectReview(found);
+			}
+		}
+	}, [reviewParam, reviews]);
 
 	const fetchCounts = async (mangaId: string, signal?: AbortSignal) => {
 		const [coversRes, recsRes] = await Promise.allSettled([
@@ -298,6 +367,14 @@ export const MangaDetailPage: React.FC = () => {
 
 	useEffect(() => {
 		setVisitedTabs(new Set<MangaDetailTabKey>(["details", activeTab]));
+		actions.setSelectedReview(null);
+		actions.setIsCreatingReview(false);
+		editForm.setIsEditOpen(false);
+		altTitlesState.setIsEditingAltTitles(false);
+		syncState.setIsSyncModalOpen(false);
+		setIsSourceDownloadOpen(false);
+		setIsMetadataComparisonOpen(false);
+		setZoomedCoverUrl(null);
 		dlState.setIsDownloadOpen(false);
 		dlState.setChapters([]);
 		dlState.setSelectedChapters([]);
@@ -313,16 +390,26 @@ export const MangaDetailPage: React.FC = () => {
 	const isEditingReview = Boolean(
 		actions.selectedReview || actions.isCreatingReview,
 	);
+	const hasOpenDetailModal = Boolean(
+		editForm.isEditOpen ||
+			syncState.isSyncModalOpen ||
+			isSourceDownloadOpen ||
+			isMetadataComparisonOpen ||
+			dlState.isDownloadOpen ||
+			dlState.isTitleModalOpen ||
+			dlState.isOverwriteConfirmOpen,
+	);
 	useMangaDetailShortcuts({
 		manga,
 		activeTab,
 		setActiveTab,
 		isEditingReview,
+		hasOpenModal: hasOpenDetailModal,
 		lastReadProgress: dlState.lastReadProgress,
 		zoomedCoverUrl,
 		setZoomedCoverUrl,
 		navigate,
-		onStartCreateReview: actions.handleStartCreateReview,
+		onStartCreateReview: openNewReview,
 		onOpenEdit: editForm.handleOpenEdit,
 	});
 
@@ -351,25 +438,24 @@ export const MangaDetailPage: React.FC = () => {
 				reviewTitle={actions.reviewTitle}
 				onTitleChange={actions.setReviewTitle}
 				onSave={actions.handleSaveReview}
-				onBack={() => {
-					actions.setSelectedReview(null);
-					actions.setIsCreatingReview(false);
-				}}
+				onBack={closeReviewEditor}
 				onCleanup={actions.handleCleanupTabs}
 				lastUpdated={actions.selectedReview?.updated_at}
 			/>
 		);
 	}
 
-	const genres = manga.tag_ids
+	const tagIds = manga.tag_ids || [];
+	const links = manga.links || [];
+	const genres = tagIds
 		.map((tid) => allTags.find((t) => t._id === tid))
 		.filter((t): t is Tag => !!t && t.group === "genre");
-	const themes = manga.tag_ids
+	const themes = tagIds
 		.map((tid) => allTags.find((t) => t._id === tid))
 		.filter(
 			(t): t is Tag => !!t && (t.group === "theme" || t.group === "content"),
 		);
-	const formats = manga.tag_ids
+	const formats = tagIds
 		.map((tid) => allTags.find((t) => t._id === tid))
 		.filter(
 			(t): t is Tag =>
@@ -378,10 +464,10 @@ export const MangaDetailPage: React.FC = () => {
 				t.group !== "theme" &&
 				t.group !== "content",
 		);
-	const trackers = manga.links.filter((link) =>
+	const trackers = links.filter((link) =>
 		TRACKER_TITLES.includes(link.title.toLowerCase()),
 	);
-	const providers = manga.links.filter(
+	const providers = links.filter(
 		(link) => !TRACKER_TITLES.includes(link.title.toLowerCase()),
 	);
 
@@ -419,6 +505,8 @@ export const MangaDetailPage: React.FC = () => {
 		providers,
 		fetchMangaDetails,
 		...actions,
+		handleSelectReview: openExistingReview,
+		handleStartCreateReview: openNewReview,
 		...historyState,
 		...editForm,
 		...altTitlesState,

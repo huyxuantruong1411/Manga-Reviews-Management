@@ -15,42 +15,42 @@ export const getReadStatusInfo = (status: string) => {
 			return {
 				label: "Reading",
 				badgeClass:
-					"bg-blue-100 dark:bg-blue-950/40 text-blue-500 border-blue-200 dark:border-blue-900/50",
+					"bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-900/50",
 				colorCode: "#3b82f6",
 			};
 		case "completed":
 			return {
 				label: "Completed",
 				badgeClass:
-					"bg-green-100 dark:bg-green-950/40 text-green-500 border-green-200 dark:border-green-900/50",
+					"bg-green-100 dark:bg-green-950/40 text-green-700 dark:text-green-300 border-green-200 dark:border-green-900/50",
 				colorCode: "#22c55e",
 			};
 		case "dropped":
 			return {
 				label: "Dropped",
 				badgeClass:
-					"bg-red-100 dark:bg-red-950/40 text-red-500 border-red-200 dark:border-red-900/50",
+					"bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900/50",
 				colorCode: "#ef4444",
 			};
 		case "on_hold":
 			return {
 				label: "On Hold",
 				badgeClass:
-					"bg-yellow-100 dark:bg-yellow-950/40 text-yellow-600 dark:text-yellow-500 border-yellow-200 dark:border-yellow-900/50",
+					"bg-yellow-100 dark:bg-yellow-950/40 text-yellow-700 dark:text-yellow-300 border-yellow-200 dark:border-yellow-900/50",
 				colorCode: "#eab308",
 			};
 		case "plan_to_read":
 			return {
 				label: "Plan to Read",
 				badgeClass:
-					"bg-purple-100 dark:bg-purple-950/40 text-purple-500 border-purple-200 dark:border-purple-900/50",
+					"bg-purple-100 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-900/50",
 				colorCode: "#a855f7",
 			};
 		case "re_reading":
 			return {
 				label: "Re-Reading",
 				badgeClass:
-					"bg-pink-100 dark:bg-pink-950/40 text-pink-500 border-pink-200 dark:border-pink-900/50",
+					"bg-pink-100 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-900/50",
 				colorCode: "#ec4899",
 			};
 		default:
@@ -158,15 +158,15 @@ export const ORIGINAL_LANGUAGES = [
 export const getTrackerStyle = (title: string) => {
 	switch (title.toLowerCase()) {
 		case "myanimelist":
-			return "bg-[#2e51a2]/10 hover:bg-[#2e51a2]/20 text-[#2e51a2] border-[#2e51a2]/20";
+			return "bg-[#2e51a2]/10 hover:bg-[#2e51a2]/20 text-[#2e51a2] border-[#2e51a2]/20 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 dark:text-blue-300 dark:border-blue-400/30";
 		case "anilist":
 			return "bg-[#02a9ff]/10 hover:bg-[#02a9ff]/20 text-[#02a9ff] border-[#02a9ff]/20";
 		case "anime-planet":
-			return "bg-[#c51d25]/10 hover:bg-[#c51d25]/20 text-[#c51d25] border-[#c51d25]/20";
+			return "bg-[#c51d25]/10 hover:bg-[#c51d25]/20 text-[#c51d25] border-[#c51d25]/20 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 dark:text-rose-300 dark:border-rose-400/30";
 		case "kitsu":
 			return "bg-[#f35f4c]/10 hover:bg-[#f35f4c]/20 text-[#f35f4c] border-[#f35f4c]/20";
 		case "mangaupdates":
-			return "bg-[#006097]/10 hover:bg-[#006097]/20 text-[#006097] border-[#006097]/20";
+			return "bg-[#006097]/10 hover:bg-[#006097]/20 text-[#006097] border-[#006097]/20 dark:bg-sky-500/15 dark:hover:bg-sky-500/25 dark:text-sky-300 dark:border-sky-400/30";
 		default:
 			return "bg-zinc-100 dark:bg-zinc-800 text-[var(--text-primary)] border-[var(--border-primary)]";
 	}
@@ -206,17 +206,17 @@ export const getProviderStyle = (title: string) => {
 		case "amazon":
 			return "bg-[#ff9900]/10 hover:bg-[#ff9900]/20 text-[#ff9900] border-[#ff9900]/25";
 		case "ebookjapan":
-			return "bg-[#e60012]/10 hover:bg-[#e60012]/20 text-[#e60012] border-[#e60012]/25";
+			return "bg-[#e60012]/10 hover:bg-[#e60012]/20 text-[#e60012] border-[#e60012]/25 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 dark:text-rose-300 dark:border-rose-400/30";
 		case "cdjapan":
 			return "bg-[#0099ff]/10 hover:bg-[#0099ff]/20 text-[#0099ff] border-[#0099ff]/25";
 		case "bookwalker":
 			return "bg-[#00a0e9]/10 hover:bg-[#00a0e9]/20 text-[#00a0e9] border-[#00a0e9]/25";
 		case "novelupdates":
-			return "bg-[#7b1fa2]/10 hover:bg-[#7b1fa2]/20 text-[#7b1fa2] border-[#7b1fa2]/25";
+			return "bg-[#7b1fa2]/10 hover:bg-[#7b1fa2]/20 text-[#7b1fa2] border-[#7b1fa2]/25 dark:bg-purple-500/15 dark:hover:bg-purple-500/25 dark:text-purple-300 dark:border-purple-400/30";
 		case "official raw":
-			return "bg-[#2e7d32]/10 hover:bg-[#2e7d32]/20 text-[#2e7d32] border-[#2e7d32]/25";
+			return "bg-[#2e7d32]/10 hover:bg-[#2e7d32]/20 text-[#2e7d32] border-[#2e7d32]/25 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 dark:text-emerald-300 dark:border-emerald-400/30";
 		case "official english":
-			return "bg-[#3f51b5]/10 hover:bg-[#3f51b5]/20 text-[#3f51b5] border-[#3f51b5]/25";
+			return "bg-[#3f51b5]/10 hover:bg-[#3f51b5]/20 text-[#3f51b5] border-[#3f51b5]/25 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 dark:text-indigo-300 dark:border-indigo-400/30";
 		default:
 			return "bg-zinc-100 dark:bg-zinc-800 text-[var(--text-primary)] border-[var(--border-primary)] hover:bg-zinc-200 dark:hover:bg-zinc-700";
 	}

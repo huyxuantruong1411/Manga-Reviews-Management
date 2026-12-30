@@ -1,7 +1,7 @@
 # AI Context & Project Orientation
 
 > **Target Audience**: AI Coding Assistants (Claude, GPT, Gemini, Cursor, Copilot) & External Contributors.  
-> **Source Updated**: `2026-12-30` (`main`)  
+> **Source Updated**: `2026-12-31` (`main`)  
 > **Primary Rule**: Code, manifests, and test fixtures are the authoritative ground truth. This document is an orientation guide.
 
 ---
@@ -18,9 +18,9 @@
 - **Translation Studio** (UI/orchestration present; real ML inference unavailable — synthetic harness only): in-reader compare slider, canvas re-render, font glyph validation, subprocess isolation.
 - **Data Lake Pool & Connector**: `manga-reader-package:2.0` served via [`backend/connector_app.py`](../backend/connector_app.py) (`:8001`, `/api/connector/v1/*`) with HMAC-SHA256 webhooks.
 - **Medallion OLAP & Insight Studio** ([`analytics/`](../analytics/)): Bronze Parquet, DuckDB/dbt 23 Silver & 13 Gold Arrow IPC marts (`v2.0`) -> `/insights` (10 views incl. lazy Perspective WASM `/insights?view=explorer`, zero-CLI UI pipeline runner & custom X-axis cohort slicing).
-- **Semantic Feature Extraction Lab** (`/semantic-lab`, default `SEMANTIC_ENABLED=false`): 8-tab GUI, 41 stages (AST I/O contracts + 15-check real-data DQ gate in [`data-quality-baseline.md`](./semantic/data-quality-baseline.md)), Page Bundle v1, ARQ Auto-Pipeline, LanceDB RRF, MNKG, QA/HITL & tour ([`adr-002`](semantic/adr-002-semantic-feature-extraction.md)).
+- **Semantic Feature Extraction Lab** (`/semantic-lab`, default `SEMANTIC_ENABLED=false`): 8-tab GUI, 41 stages (AST I/O + 15-check DQ gate [`data-quality-baseline.md`](./semantic/data-quality-baseline.md)), Page Bundle v1, ARQ Auto-Pipeline, bulk AI audit PDF/ZIP exports with live `operation_id` progress, LanceDB RRF, MNKG, QA/HITL & tour ([`adr-002`](semantic/adr-002-semantic-feature-extraction.md)).
 - **Stream-Safe Covers** (`/api/stream-mode`, `/api/covers/safe`): Server-side `CoverGuardMiddleware` with irreversible `0–100%` grid-first cover abstraction, safe tierlist PNG export, and safe lightbox zoom.
-- **Keyboard-First Shell & 5-Palette Appearance** ([`adr-003`](./adr-003-app-shell-v2.md)): Unified `ShortcutProvider` (`?` help, `g <key>` chords, roving grid), `appearance.v1` (5 palettes × light/dark, 4 motion levels, `Shift+T` live preview), and React Router Data Router (`useBlocker` + `useDraft` review autosave).
+- **Keyboard-First Shell & 5-Palette Appearance** ([`adr-003`](./adr-003-app-shell-v2.md)): `ShortcutProvider` (`singleKeyShortcuts` opt-in `false` default, locked in `ReviewEditor`, `?` help, `g <key>` chords), `appearance.v1` (5 palettes × light/dark, WCAG AA `tagContrast.ts`), and Data Router (`?review=` breadcrumb sync, 3-choice unsaved-exit guard + `useDraft`).
 
 ---
 

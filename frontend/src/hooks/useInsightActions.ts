@@ -138,9 +138,18 @@ export function useInsightActions(releaseId: string | null) {
 
 				// Step 2: Execute via operational business API (never /api/analytics-lab/*)
 				if (input.kind === "status" && input.targetStatus) {
-					await client.put(`/api/manga/${encodeURIComponent(mangaId)}`, {
-						read_status: input.targetStatus,
-					});
+					const formData = new FormData();
+					formData.append(
+						"metadata",
+						JSON.stringify({ read_status: input.targetStatus }),
+					);
+					await client.put(
+						`/api/manga/${encodeURIComponent(mangaId)}`,
+						formData,
+						{
+							headers: { "Content-Type": "multipart/form-data" },
+						},
+					);
 					markDone(mangaId);
 					const msg = `Đã chuyển "${input.manga.manga_title}" từ ${input.manga.read_status} → ${input.targetStatus}. Sẽ phản ánh sau lần chạy pipeline tới.`;
 					if (!silent) toast.success(msg);
@@ -148,9 +157,18 @@ export function useInsightActions(releaseId: string | null) {
 				}
 
 				if (input.kind === "rating" && typeof input.targetRating === "number") {
-					await client.put(`/api/manga/${encodeURIComponent(mangaId)}`, {
-						personal_rating: input.targetRating,
-					});
+					const formData = new FormData();
+					formData.append(
+						"metadata",
+						JSON.stringify({ personal_rating: input.targetRating }),
+					);
+					await client.put(
+						`/api/manga/${encodeURIComponent(mangaId)}`,
+						formData,
+						{
+							headers: { "Content-Type": "multipart/form-data" },
+						},
+					);
 					markDone(mangaId);
 					const msg = `Đã chấm ${input.targetRating}/10 cho "${input.manga.manga_title}". Sẽ phản ánh sau lần chạy pipeline tới.`;
 					if (!silent) toast.success(msg);

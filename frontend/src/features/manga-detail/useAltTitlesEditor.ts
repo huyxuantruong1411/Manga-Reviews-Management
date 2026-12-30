@@ -41,10 +41,11 @@ export function useAltTitlesEditor({
 	const handleAddAltTitle = () => {
 		const trimmed = newAltTitle.trim();
 		if (!trimmed) return;
-		const formatted = newAltLang
-			? `[${newAltLang.toUpperCase()}] ${trimmed}`
-			: trimmed;
-		setLocalAltTitles((prev) => [...prev, formatted]);
+		const lang = newAltLang.trim().toLowerCase();
+		const formatted = lang ? `${lang}|${trimmed}` : trimmed;
+		setLocalAltTitles((prev) =>
+			prev.includes(formatted) ? prev : [...prev, formatted],
+		);
 		setNewAltTitle("");
 	};
 
@@ -57,12 +58,23 @@ export function useAltTitlesEditor({
 		try {
 			setSavingAltTitles(true);
 			const formData = new FormData();
-			formData.append("alt_titles", JSON.stringify(localAltTitles));
+			formData.append(
+				"metadata",
+				JSON.stringify({ alt_titles: localAltTitles }),
+			);
 
 			const res = await client.put(`/api/manga/${manga._id}`, formData, {
 				headers: { "Content-Type": "multipart/form-data" },
 			});
-			setManga(res.data);
+			setManga((prev) =>
+				prev
+					? {
+							...prev,
+							...res.data,
+							cover_url: res.data.cover_url || prev.cover_url || null,
+						}
+					: res.data,
+			);
 			setIsEditingAltTitles(false);
 
 			const historyRes = await client.get(`/api/manga/${id}/history`);

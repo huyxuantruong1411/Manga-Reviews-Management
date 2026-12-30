@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
 	AnimatedTabPill,
@@ -146,6 +147,9 @@ export const MangaListPage: React.FC = () => {
 				"view-transition-name",
 				`manga-cover-${mangaId}`,
 			);
+			window.setTimeout(() => {
+				cardCover.style.removeProperty("view-transition-name");
+			}, 600);
 		}
 		navigate(`/manga/${mangaId}`, {
 			viewTransition: document.documentElement.dataset.motion === "full",
@@ -2788,7 +2792,7 @@ export const MangaListPage: React.FC = () => {
 															}}
 															className={`pl-6 pr-2 py-1 rounded-xl text-xs font-bold border border-[var(--border-primary)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none cursor-pointer appearance-none shadow-sm transition hover:border-zinc-450 ${
 																manga.personal_rating !== null
-																	? "text-yellow-600 dark:text-yellow-455 font-extrabold"
+																	? "text-yellow-600 dark:text-yellow-400 font-extrabold"
 																	: "text-zinc-400"
 															}`}
 														>
@@ -3879,45 +3883,49 @@ export const MangaListPage: React.FC = () => {
 			</ModalMotion>
 
 			{/* Lightbox Zoom Portal/Overlay */}
-			<AnimatePresence>
-				{zoomedCoverUrl && (
-					<motion.div
-						role="dialog"
-						aria-modal="true"
-						aria-label="Zoomed cover preview"
-						data-testid="manga-list-cover-lightbox"
-						initial={{ opacity: 0 }}
-						animate={{ opacity: 1 }}
-						exit={{ opacity: 0 }}
-						transition={{ duration: 0.16, ease: MOTION_EASE }}
-						className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 cursor-zoom-out"
-						onClick={() => setZoomedCoverUrl(null)}
-					>
-						<button
-							type="button"
-							aria-label="Đóng xem ảnh bìa"
-							onClick={() => setZoomedCoverUrl(null)}
-							className="absolute top-6 right-6 p-2 rounded-full bg-zinc-800/80 hover:bg-zinc-700/80 text-white transition cursor-pointer"
-						>
-							<X size={24} />
-						</button>
-						<motion.div
-							initial={{ opacity: 0, scale: 0.92 }}
-							animate={{ opacity: 1, scale: 1 }}
-							exit={{ opacity: 0, scale: 0.94 }}
-							transition={MOTION_SPRING}
-							className="relative max-w-full max-h-[90vh] rounded-2xl overflow-hidden shadow-2xl border border-zinc-800"
-							onClick={(e) => e.stopPropagation()}
-						>
-							<img
-								src={zoomedCoverUrl}
-								alt="Zoomed cover"
-								className="max-w-full max-h-[90vh] object-contain"
-							/>
-						</motion.div>
-					</motion.div>
+			{typeof document !== "undefined" &&
+				createPortal(
+					<AnimatePresence>
+						{zoomedCoverUrl && (
+							<motion.div
+								role="dialog"
+								aria-modal="true"
+								aria-label="Zoomed cover preview"
+								data-testid="manga-list-cover-lightbox"
+								initial={{ opacity: 0 }}
+								animate={{ opacity: 1 }}
+								exit={{ opacity: 0 }}
+								transition={{ duration: 0.16, ease: MOTION_EASE }}
+								className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 cursor-zoom-out"
+								onClick={() => setZoomedCoverUrl(null)}
+							>
+								<button
+									type="button"
+									aria-label="Đóng xem ảnh bìa"
+									onClick={() => setZoomedCoverUrl(null)}
+									className="absolute top-6 right-6 p-2 rounded-full bg-zinc-800/80 hover:bg-zinc-700/80 text-white transition cursor-pointer"
+								>
+									<X size={24} />
+								</button>
+								<motion.div
+									initial={{ opacity: 0, scale: 0.92 }}
+									animate={{ opacity: 1, scale: 1 }}
+									exit={{ opacity: 0, scale: 0.94 }}
+									transition={MOTION_SPRING}
+									className="relative max-w-full max-h-[90vh] rounded-2xl overflow-hidden shadow-2xl border border-zinc-800"
+									onClick={(e) => e.stopPropagation()}
+								>
+									<img
+										src={zoomedCoverUrl}
+										alt="Zoomed cover"
+										className="max-w-full max-h-[90vh] object-contain"
+									/>
+								</motion.div>
+							</motion.div>
+						)}
+					</AnimatePresence>,
+					document.body,
 				)}
-			</AnimatePresence>
 			<SaveFilterToListDialog
 				open={saveToListOpen}
 				onOpenChange={setSaveToListOpen}

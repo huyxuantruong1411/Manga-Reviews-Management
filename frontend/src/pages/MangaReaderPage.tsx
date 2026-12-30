@@ -210,7 +210,12 @@ export const MangaReaderPage: React.FC = () => {
 		hideControlsTimerRef.current = window.setTimeout(() => {
 			const active = document.activeElement;
 			const header = document.querySelector("header");
-			if (header && active && header.contains(active)) return;
+			if (
+				header &&
+				(header.matches(":hover") || (active && header.contains(active)))
+			) {
+				return;
+			}
 			setShowControls(false);
 		}, 2500);
 	}, [showSidebar]);

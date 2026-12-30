@@ -843,6 +843,9 @@ html.theme-switching::view-transition-new(root) {
 html.theme-switching * {
 	transition: none !important;
 }
+html.theme-switching [data-vt-cover="true"] {
+	view-transition-name: none !important;
+}
 
 /* Shared cover element View Transition duration (T3.6 #13) */
 ::view-transition-group(*) {

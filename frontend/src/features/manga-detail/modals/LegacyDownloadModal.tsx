@@ -1,5 +1,6 @@
 import { Download, Loader2, X } from "lucide-react";
 import type React from "react";
+import { useLayoutEffect } from "react";
 import { useMangaDetailContext } from "../MangaDetailContext";
 import { LegacyDownloadChapterGrid } from "./LegacyDownloadChapterGrid";
 import { LegacyDownloadConfigSection } from "./LegacyDownloadConfigSection";
@@ -17,10 +18,34 @@ export const LegacyDownloadModal: React.FC = () => {
 		duplicatesInfo,
 	} = useMangaDetailContext();
 
+	useLayoutEffect(() => {
+		if (!isDownloadOpen) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key !== "Escape" || e.defaultPrevented || downloading) return;
+			const openDialogs = document.querySelectorAll(
+				'[role="dialog"], [role="alertdialog"]',
+			);
+			for (const d of openDialogs) {
+				if (d.getAttribute("data-testid") !== "legacy-download-modal") return;
+			}
+			e.preventDefault();
+			e.stopPropagation();
+			setIsDownloadOpen(false);
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [isDownloadOpen, downloading, setIsDownloadOpen]);
+
 	if (!isDownloadOpen) return null;
 
 	return (
-		<div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto">
+		<div
+			role="dialog"
+			aria-modal="true"
+			aria-label="Download Chapters"
+			data-testid="legacy-download-modal"
+			className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto"
+		>
 			<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl relative overflow-hidden animate-in fade-in zoom-in-95 duration-200">
 				{/* Header */}
 				<div className="px-6 py-4.5 border-b border-[var(--border-primary)] bg-[var(--bg-card)]/90 backdrop-blur flex justify-between items-center z-10 shrink-0">

@@ -219,21 +219,24 @@ export const PanelLexisTab: React.FC<PanelLexisTabProps> = ({
 		};
 	}, [mangaId, isActive, isScanning]);
 
-	useRegisterShortcuts([
-		{
-			id: "panels.search",
-			scope: "detail",
-			keys: "/",
-			label: "Tìm trong Panel & Hội thoại",
-			group: "Trang này",
-			priority: 5,
-			enabled: isActive,
-			handler: (event) => {
-				event.preventDefault();
-				searchInputRef.current?.focus();
+	useRegisterShortcuts(
+		[
+			{
+				id: "panels.search",
+				scope: "detail",
+				keys: "/",
+				label: "Tìm trong Panel & Hội thoại",
+				group: "Trang này",
+				priority: 5,
+				enabled: isActive,
+				handler: (event) => {
+					event.preventDefault();
+					searchInputRef.current?.focus();
+				},
 			},
-		},
-	]);
+		],
+		isActive,
+	);
 
 	const handleSearchSubmit = (event: React.FormEvent) => {
 		event.preventDefault();

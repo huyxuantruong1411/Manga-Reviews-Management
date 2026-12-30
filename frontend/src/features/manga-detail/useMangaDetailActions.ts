@@ -27,6 +27,7 @@ interface UseMangaDetailActionsParams {
 	}) => Promise<boolean>;
 	activeTask: { _id: string } | undefined;
 	cancelGlobalTask: (taskId: string) => Promise<boolean>;
+	onReviewCreated?: (reviewId: string) => void;
 }
 
 export function useMangaDetailActions({
@@ -41,6 +42,7 @@ export function useMangaDetailActions({
 	confirm,
 	activeTask,
 	cancelGlobalTask,
+	onReviewCreated,
 }: UseMangaDetailActionsParams) {
 	const [pushingToPool, setPushingToPool] = useState(false);
 	const [enrichingTrackers, setEnrichingTrackers] = useState(false);
@@ -83,8 +85,18 @@ export function useMangaDetailActions({
 		if (!manga) return;
 		try {
 			setEnrichingTrackers(true);
-			const res = await client.post(`/api/manga/${manga._id}/enrich-trackers`);
-			setManga(res.data);
+			const res = await client.post(
+				`/api/manga/${manga._id}/enrich-trackers?force_refresh=true`,
+			);
+			setManga((prev) =>
+				prev
+					? {
+							...prev,
+							...res.data,
+							cover_url: res.data.cover_url || prev.cover_url || null,
+						}
+					: res.data,
+			);
 			const historyRes = await client.get(`/api/manga/${id}/history`);
 			setHistory(historyRes.data);
 			showToast("Đã làm giàu metadata từ trackers.", "success");
@@ -124,10 +136,25 @@ export function useMangaDetailActions({
 	const handleQuickUpdateStatus = async (newStatus: string) => {
 		if (!manga || manga.read_status === newStatus) return;
 		try {
+			const payload = {
+				read_status: newStatus,
+				tag_ids: manga.tag_ids,
+				personal_rating: manga.personal_rating,
+			};
 			const formData = new FormData();
-			formData.append("read_status", newStatus);
-			const res = await client.put(`/api/manga/${manga._id}`, formData);
-			setManga(res.data);
+			formData.append("metadata", JSON.stringify(payload));
+			const res = await client.put(`/api/manga/${manga._id}`, formData, {
+				headers: { "Content-Type": "multipart/form-data" },
+			});
+			setManga((prev) =>
+				prev
+					? {
+							...prev,
+							...res.data,
+							cover_url: res.data.cover_url || prev.cover_url || null,
+						}
+					: res.data,
+			);
 			const historyRes = await client.get(`/api/manga/${id}/history`);
 			setHistory(historyRes.data);
 			showToast("Đã cập nhật trạng thái đọc.", "success");
@@ -139,13 +166,25 @@ export function useMangaDetailActions({
 	const handleQuickUpdateRating = async (newRating: number | null) => {
 		if (!manga) return;
 		try {
+			const payload = {
+				read_status: manga.read_status,
+				tag_ids: manga.tag_ids,
+				personal_rating: newRating,
+			};
 			const formData = new FormData();
-			formData.append(
-				"personal_rating",
-				newRating === null ? "" : String(newRating),
+			formData.append("metadata", JSON.stringify(payload));
+			const res = await client.put(`/api/manga/${manga._id}`, formData, {
+				headers: { "Content-Type": "multipart/form-data" },
+			});
+			setManga((prev) =>
+				prev
+					? {
+							...prev,
+							...res.data,
+							cover_url: res.data.cover_url || prev.cover_url || null,
+						}
+					: res.data,
 			);
-			const res = await client.put(`/api/manga/${manga._id}`, formData);
-			setManga(res.data);
 			const historyRes = await client.get(`/api/manga/${id}/history`);
 			setHistory(historyRes.data);
 			showToast("Đã cập nhật điểm đánh giá.", "success");
@@ -221,6 +260,7 @@ export function useMangaDetailActions({
 
 	const handleSaveReview = async (
 		contentJson: Record<string, unknown>,
+		options?: { skipUrlSync?: boolean },
 	): Promise<boolean> => {
 		if (!manga) return false;
 		if (!reviewTitle.trim()) {
@@ -252,6 +292,9 @@ export function useMangaDetailActions({
 			]);
 			setSelectedReview(res.data);
 			setIsCreatingReview(false);
+			if (!options?.skipUrlSync && res.data?._id) {
+				onReviewCreated?.(res.data._id);
+			}
 			showToast("Đã lưu review.", "success");
 			return true;
 		} catch {

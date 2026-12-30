@@ -195,14 +195,87 @@ test.describe("T0.2 Review draft autosave, recovery, and exit guards", () => {
 		});
 		expect(prevented).toBe(true);
 
-		// Clicking Back button shows confirm dialog
+		// Clicking Back button shows unified 3-choice confirm dialog
 		await page.getByRole("button", { name: "Quay lại" }).click();
 		const dialog = page.getByRole("alertdialog");
 		await expect(dialog).toBeVisible();
 		await expect(dialog).toContainText("Chưa lưu thay đổi");
+		await expect(dialog.getByRole("button", { name: "Ở lại" })).toBeFocused();
+		await expect(
+			dialog.getByRole("button", { name: "Rời đi", exact: true }),
+		).toBeVisible();
+		await expect(
+			dialog.getByRole("button", { name: "Lưu & Rời đi" }),
+		).toBeVisible();
 		await dialog.getByRole("button", { name: "Ở lại" }).click();
 		await expect(dialog).toBeHidden();
 		await expect(page.getByPlaceholder("Review chưa đặt tên")).toBeVisible();
+	});
+
+	test("breadcrumb navigation to Manga Detail prompts when unsaved and exits cleanly when saved", async ({
+		page,
+	}, testInfo) => {
+		test.skip(
+			testInfo.project.name === "mobile-chrome",
+			"Desktop breadcrumb navigation check",
+		);
+		await setupReviewMocks(page);
+		await page.goto("/manga/m-draft?tab=reviews", {
+			waitUntil: "domcontentloaded",
+		});
+
+		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
+		await expect(page).toHaveURL(/\/manga\/m-draft\?tab=reviews&review=new$/);
+		const breadcrumb = page.locator("nav[aria-label='breadcrumb']");
+		await expect(breadcrumb).toContainText("Viết đánh giá");
+
+		// Unsaved -> clicking "Chi tiết Manga" breadcrumb shows 3-choice dialog
+		await page.getByPlaceholder("Review chưa đặt tên").fill("Review chưa lưu");
+		await page.locator(".ProseMirror").click();
+		await page.keyboard.type("Nội dung đang viết dở.");
+		await expect(page.getByText("Chưa lưu")).toBeVisible();
+
+		await breadcrumb.getByRole("link", { name: "Chi tiết Manga" }).click();
+		const leaveDialog = page.getByRole("alertdialog");
+		await expect(leaveDialog).toBeVisible();
+		await leaveDialog.getByRole("button", { name: "Ở lại" }).click();
+		await expect(leaveDialog).toBeHidden();
+		await expect(page.getByPlaceholder("Review chưa đặt tên")).toBeVisible();
+
+		// Save & Leave via breadcrumb exits cleanly to Manga Detail
+		await breadcrumb.getByRole("link", { name: "Chi tiết Manga" }).click();
+		await expect(leaveDialog).toBeVisible();
+		await leaveDialog.getByRole("button", { name: "Lưu & Rời đi" }).click();
+		await expect(page).toHaveURL(/\/manga\/m-draft$/);
+		await expect(
+			page.getByRole("heading", { name: "Draft Test Manga" }),
+		).toBeVisible();
+
+		// Open review again, make no changes -> clicking breadcrumb exits immediately without dialog
+		await page.getByRole("tab", { name: /Bài đánh giá/ }).click();
+		await page.getByText("Review chưa lưu").click();
+		await expect(page).toHaveURL(/review=rev-created-1/);
+		await breadcrumb.getByRole("link", { name: "Chi tiết Manga" }).click();
+		await expect(page.getByRole("alertdialog")).toHaveCount(0);
+		await expect(page).toHaveURL(/\/manga\/m-draft$/);
+		await expect(
+			page.getByRole("heading", { name: "Draft Test Manga" }),
+		).toBeVisible();
+
+		// Dirty -> clicking "< Quay lại" -> "Rời đi" exits once (no double dialog) back to reviews tab
+		await page.getByRole("tab", { name: /Bài đánh giá/ }).click();
+		await page.getByText("Review chưa lưu").click();
+		await page.getByPlaceholder("Review chưa đặt tên").fill("Sửa lần hai");
+		await page.getByRole("button", { name: "Quay lại" }).click();
+		await expect(leaveDialog).toBeVisible();
+		await leaveDialog
+			.getByRole("button", { name: "Rời đi", exact: true })
+			.click();
+		await expect(page.getByRole("alertdialog")).toHaveCount(0);
+		await expect(page).toHaveURL(/\/manga\/m-draft\?tab=reviews$/);
+		await expect(
+			page.getByRole("button", { name: "Viết bài Review mới" }),
+		).toBeVisible();
 	});
 
 	test("clears draft on save success and keeps draft on save failure", async ({

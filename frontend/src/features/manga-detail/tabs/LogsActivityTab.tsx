@@ -12,6 +12,7 @@ export const LogsActivityTab: React.FC = () => {
 	const {
 		filteredHistory,
 		history,
+		allTags,
 		historySearch,
 		setHistorySearch,
 		historyActionFilter,
@@ -113,8 +114,16 @@ export const LogsActivityTab: React.FC = () => {
 					<div className="relative border-l-2 border-zinc-200 dark:border-zinc-800/80 pl-6 space-y-6 ml-3">
 						{paginatedHistory.map((log: any) => {
 							const badge = getActionBadge(log.action);
-							const formattedOld = formatHistoryValue(log.field, log.old_value);
-							const formattedNew = formatHistoryValue(log.field, log.new_value);
+							const formattedOld = formatHistoryValue(
+								log.field,
+								log.old_value,
+								allTags,
+							);
+							const formattedNew = formatHistoryValue(
+								log.field,
+								log.new_value,
+								allTags,
+							);
 							const hasDiff =
 								(log.old_value !== null &&
 									log.old_value !== undefined &&

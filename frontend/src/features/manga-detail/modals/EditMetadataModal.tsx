@@ -10,6 +10,7 @@ import {
 	X,
 } from "lucide-react";
 import type React from "react";
+import { useLayoutEffect } from "react";
 import { MangaEditCoverPreview } from "../../../components/manga/MangaEditCoverPreview";
 import { CreatorLiveSearchInput } from "../../../components/ui/CreatorLiveSearchInput";
 import { GroupedTagSelector } from "../../../components/ui/GroupedTagSelector";
@@ -59,11 +60,36 @@ export const EditMetadataModal: React.FC = () => {
 		handleEditCoverChange,
 		updating,
 	} = useMangaDetailContext();
+
+	useLayoutEffect(() => {
+		if (!isEditOpen) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key !== "Escape" || e.defaultPrevented || updating) return;
+			const openDialogs = document.querySelectorAll(
+				'[role="dialog"], [role="alertdialog"]',
+			);
+			for (const d of openDialogs) {
+				if (d.getAttribute("data-testid") !== "edit-metadata-modal") return;
+			}
+			e.preventDefault();
+			e.stopPropagation();
+			setIsEditOpen(false);
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [isEditOpen, updating, setIsEditOpen]);
+
 	return (
 		<>
 			{/* Edit Metadata Modal */}
 			{isEditOpen && (
-				<div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto">
+				<div
+					role="dialog"
+					aria-modal="true"
+					aria-label="Edit Manga & Review Metadata"
+					data-testid="edit-metadata-modal"
+					className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto"
+				>
 					<form
 						onSubmit={handleSaveEdit}
 						className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl relative overflow-hidden animate-in fade-in zoom-in-95 duration-200"

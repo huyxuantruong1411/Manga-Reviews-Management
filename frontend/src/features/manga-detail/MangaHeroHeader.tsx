@@ -108,6 +108,7 @@ export const MangaHeroHeader: React.FC = () => {
 				);
 				return (
 					<div
+						data-vt-cover="true"
 						ref={(el) => {
 							if (!el) return;
 							el.style.setProperty(
@@ -342,10 +343,7 @@ export const MangaHeroHeader: React.FC = () => {
 					<Button
 						type="button"
 						variant="outline"
-						onClick={() => {
-							setActiveTab("reviews");
-							handleStartCreateReview();
-						}}
+						onClick={() => handleStartCreateReview()}
 						className="gap-2 rounded-xl font-semibold"
 						title="Viết bài đánh giá mới (N)"
 					>

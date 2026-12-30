@@ -269,7 +269,9 @@ export function resolveRouteMeta(pathname: string, search = ""): RouteMeta {
 			recommendations: "Gợi ý",
 			logs: "Nhật ký",
 		};
-		const queryTab = new URLSearchParams(search).get("tab") ?? undefined;
+		const params = new URLSearchParams(search);
+		const queryTab = params.get("tab") ?? undefined;
+		const queryReview = params.get("review") ?? undefined;
 		const rawTab = segments[2] || queryTab;
 		const sub =
 			rawTab && rawTab !== "details" && rawTab !== "overview"
@@ -282,6 +284,20 @@ export function resolveRouteMeta(pathname: string, search = ""): RouteMeta {
 				: { label: "Chi tiết Manga" },
 		];
 		if (sub) {
+			if (sub === "Đánh giá" && queryReview) {
+				const reviewLabel =
+					queryReview === "new" ? "Viết đánh giá" : "Chỉnh sửa đánh giá";
+				breadcrumbs.push({
+					label: sub,
+					to: `/manga/${segments[1]}?tab=reviews`,
+				});
+				breadcrumbs.push({ label: reviewLabel });
+				return {
+					title: `Chi tiết Manga · ${reviewLabel}`,
+					group: "Thư viện",
+					breadcrumbs,
+				};
+			}
 			breadcrumbs.push({ label: sub });
 		}
 		return {

@@ -24,6 +24,7 @@ export interface UseDraftResult {
 	restoreDraft: () => ReviewDraftPayload | null;
 	discardDraft: () => void;
 	notifyContentChange: (nextContent: unknown) => void;
+	syncInitialContentBaseline: (normalizedContent: unknown) => void;
 }
 
 function safeSerialize(value: unknown): string {
@@ -216,6 +217,18 @@ export function useDraft({
 		[recomputeDirty],
 	);
 
+	// Align empty/loaded baseline with TipTap's normalized JSON document before user edits
+	const syncInitialContentBaseline = useCallback(
+		(normalizedContent: unknown) => {
+			if (hasEditedSinceMountRef.current || isDirtyRef.current) return;
+			const serialized = safeSerialize(normalizedContent);
+			baselineContentRef.current = serialized;
+			latestContentObjRef.current = normalizedContent;
+			latestContentStrRef.current = serialized;
+		},
+		[],
+	);
+
 	// Flush pending draft synchronously on unmount (handles fast sidebar navigation)
 	useEffect(() => {
 		return () => {
@@ -284,5 +297,6 @@ export function useDraft({
 		restoreDraft,
 		discardDraft,
 		notifyContentChange,
+		syncInitialContentBaseline,
 	};
 }

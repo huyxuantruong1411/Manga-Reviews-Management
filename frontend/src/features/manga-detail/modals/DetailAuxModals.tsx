@@ -1,5 +1,7 @@
 import { AlertTriangle, X } from "lucide-react";
 import type React from "react";
+import { useLayoutEffect } from "react";
+import { createPortal } from "react-dom";
 import { CountryFlag } from "@/components/ui/CountryFlag";
 import { SourceDownloadDialog } from "../../../components/manga/download/SourceDownloadDialog";
 import { MetadataComparisonDrawer } from "../../../components/manga/MetadataComparisonDrawer";
@@ -25,11 +27,41 @@ export const DetailAuxModals: React.FC = () => {
 		setIsMetadataComparisonOpen,
 		fetchMangaDetails,
 	} = useMangaDetailContext();
+
+	useLayoutEffect(() => {
+		if (!isOverwriteConfirmOpen && !isTitleModalOpen) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key !== "Escape" || e.defaultPrevented) return;
+			if (isTitleModalOpen) {
+				e.preventDefault();
+				e.stopPropagation();
+				setIsTitleModalOpen(false);
+			} else if (isOverwriteConfirmOpen) {
+				e.preventDefault();
+				e.stopPropagation();
+				setIsOverwriteConfirmOpen(false);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [
+		isOverwriteConfirmOpen,
+		isTitleModalOpen,
+		setIsOverwriteConfirmOpen,
+		setIsTitleModalOpen,
+	]);
+
 	return (
 		<>
 			{/* Overwrite Confirmation Modal */}
 			{isOverwriteConfirmOpen && (
-				<div className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+				<div
+					role="dialog"
+					aria-modal="true"
+					aria-label="Cảnh báo thư mục tải xuống"
+					data-testid="overwrite-confirm-modal"
+					className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+				>
 					<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl w-full max-w-md overflow-hidden flex flex-col shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
 						{/* Header */}
 						<div className="p-6 border-b border-[var(--border-primary)] flex justify-between items-center">
@@ -76,38 +108,47 @@ export const DetailAuxModals: React.FC = () => {
 			)}
 
 			{/* Lightbox Zoom Portal/Overlay */}
-			{zoomedCoverUrl && (
-				<div
-					role="dialog"
-					aria-modal="true"
-					aria-label="Zoomed cover preview"
-					data-testid="hero-cover-lightbox"
-					className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 cursor-zoom-out animate-in fade-in duration-200"
-					onClick={() => setZoomedCoverUrl(null)}
-				>
-					<button
-						type="button"
-						aria-label="Close cover preview"
-						onClick={(e) => {
-							e.stopPropagation();
-							setZoomedCoverUrl(null);
-						}}
-						className="absolute top-3 right-3 sm:top-5 sm:right-5 p-2.5 rounded-full bg-black/40 hover:bg-white/15 text-white/70 hover:text-white transition cursor-pointer"
+			{zoomedCoverUrl &&
+				typeof document !== "undefined" &&
+				createPortal(
+					<div
+						role="dialog"
+						aria-modal="true"
+						aria-label="Zoomed cover preview"
+						data-testid="hero-cover-lightbox"
+						className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 cursor-zoom-out animate-in fade-in duration-200"
+						onClick={() => setZoomedCoverUrl(null)}
 					>
-						<X size={22} />
-					</button>
-					<img
-						src={zoomedCoverUrl}
-						alt="Zoomed cover"
-						onClick={(e) => e.stopPropagation()}
-						className="max-w-[94vw] max-h-[88vh] sm:max-h-[92vh] w-auto h-auto object-contain rounded-lg shadow-2xl cursor-default animate-in zoom-in-95 duration-200"
-					/>
-				</div>
-			)}
+						<button
+							type="button"
+							aria-label="Close cover preview"
+							onClick={(e) => {
+								e.stopPropagation();
+								setZoomedCoverUrl(null);
+							}}
+							className="absolute top-3 right-3 sm:top-5 sm:right-5 p-2.5 rounded-full bg-black/40 hover:bg-white/15 text-white/70 hover:text-white transition cursor-pointer"
+						>
+							<X size={22} />
+						</button>
+						<img
+							src={zoomedCoverUrl}
+							alt="Zoomed cover"
+							onClick={(e) => e.stopPropagation()}
+							className="max-w-[94vw] max-h-[88vh] sm:max-h-[92vh] w-auto h-auto object-contain rounded-lg shadow-2xl cursor-default animate-in zoom-in-95 duration-200"
+						/>
+					</div>,
+					document.body,
+				)}
 
 			{/* Select Title to Append Popup Modal */}
 			{isTitleModalOpen && (
-				<div className="fixed inset-0 z-[130] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+				<div
+					role="dialog"
+					aria-modal="true"
+					aria-label="Select Title to Append"
+					data-testid="select-title-modal"
+					className="fixed inset-0 z-[130] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+				>
 					<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl w-full max-w-lg p-6 space-y-4 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
 						{/* Header */}
 						<div className="flex justify-between items-center border-b border-[var(--border-primary)] pb-3">

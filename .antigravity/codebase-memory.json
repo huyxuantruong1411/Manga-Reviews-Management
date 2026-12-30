@@ -1,6 +1,6 @@
 {
-  "last_synced_commit": "f710a9a4a28663440419397578db7ba96581c1cc",
-  "last_synced_at": "2026-12-30T04:05:12.519381+00:00",
+  "last_synced_commit": "41dc22d424576d8debfa3cbabf5e6581a0560b2c",
+  "last_synced_at": "2026-12-30T15:32:36.002164+00:00",
   "architectural_decisions": [
     {
       "id": "ADR-001",
@@ -46,6 +46,45 @@
     }
   ],
   "recent_modifications": [
+    {
+      "commit": "41dc22d424576d8debfa3cbabf5e6581a0560b2c",
+      "short_hash": "41dc22d",
+      "subject": "fix(ui): portal CoverArtGallery lightbox to document.body to escape tab transform",
+      "author": "Huy1411",
+      "timestamp": "2026-12-30T22:32:29+07:00",
+      "files_count": 1,
+      "files": [
+        "frontend/src/components/manga/CoverArtGallery.tsx"
+      ]
+    },
+    {
+      "commit": "4f18bbd8e4589d24be43abafef94b0eeaed6a5a2",
+      "short_hash": "4f18bbd",
+      "subject": "feat(semantic): add AI audit PDF and feature bundle export",
+      "author": "Huy1411",
+      "timestamp": "2026-12-30T22:12:38+07:00",
+      "files_count": 18,
+      "files": [
+        "backend/models/semantic.py",
+        "backend/routers/semantic.py",
+        "backend/services/semantic/export/audit_pdf.py",
+        "backend/services/semantic/export/record_assembler.py",
+        "backend/tests/semantic/integration/test_page_record_and_exports.py",
+        "backend/tests/semantic/unit/test_audit_pdf_export.py",
+        "backend/tests/semantic/unit/test_pipeline_orchestrator.py",
+        "docs/reference/api-routes.md",
+        "frontend/src/api/semantic.ts",
+        "frontend/src/components/semantic/exports/ExportCard.tsx",
+        "frontend/src/components/semantic/exports/ExportToolbar.tsx",
+        "frontend/src/components/semantic/exports/ExportsTab.tsx",
+        "frontend/src/components/semantic/library/LibraryPageInspector.tsx",
+        "frontend/src/components/semantic/library/LibraryTab.tsx",
+        "frontend/src/components/semantic/pipeline/AutoPipelineExtractionSection.tsx",
+        "frontend/src/components/semantic/pipeline/PipelinePhaseInspector.tsx",
+        "frontend/src/components/semantic/pipeline/PipelineRunsPanel.tsx",
+        "frontend/src/types/semantic.ts"
+      ]
+    },
     {
       "commit": "f710a9a4a28663440419397578db7ba96581c1cc",
       "short_hash": "f710a9a",

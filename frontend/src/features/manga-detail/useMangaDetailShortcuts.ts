@@ -10,6 +10,7 @@ interface UseMangaDetailShortcutsParams {
 	activeTab: MangaDetailTabKey;
 	setActiveTab: (tab: MangaDetailTabKey) => void;
 	isEditingReview: boolean;
+	hasOpenModal?: boolean;
 	lastReadProgress: {
 		last_read_chapter_id?: string;
 		last_read_chapter_number?: string | number;
@@ -27,6 +28,7 @@ export function useMangaDetailShortcuts({
 	activeTab,
 	setActiveTab,
 	isEditingReview,
+	hasOpenModal = false,
 	lastReadProgress,
 	zoomedCoverUrl,
 	setZoomedCoverUrl,
@@ -56,7 +58,7 @@ export function useMangaDetailShortcuts({
 	}, [zoomedCoverUrl, setZoomedCoverUrl]);
 
 	const detailShortcutsActive = Boolean(
-		manga && !isEditingReview && !zoomedCoverUrl,
+		manga && !isEditingReview && !zoomedCoverUrl && !hasOpenModal,
 	);
 	useShortcutScope("detail", detailShortcutsActive);
 
@@ -182,7 +184,6 @@ export function useMangaDetailShortcuts({
 				label: "Viết review mới",
 				group: "Trang này" as const,
 				handler: () => {
-					setActiveTab("reviews");
 					onStartCreateReview();
 				},
 			},
@@ -257,7 +258,6 @@ export function useMangaDetailShortcuts({
 				keywords: ["review", "viet", "danh gia", "new"],
 				shortcut: ["N"],
 				onSelect: () => {
-					setActiveTab("reviews");
 					onStartCreateReview();
 				},
 			},

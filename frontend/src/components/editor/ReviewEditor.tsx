@@ -60,7 +60,6 @@ import {
 import { Input } from "@/components/ui/input";
 import client from "../../api/client";
 import { useAlert } from "../../hooks/useAlert";
-import { useConfirm } from "../../hooks/useConfirm";
 import { formatTimeHHMM, useDraft } from "../../hooks/useDraft";
 import { useMangaBlur } from "../../hooks/useMangaBlur";
 import {
@@ -367,7 +366,10 @@ interface ReviewEditorProps {
 	initialContent?: any;
 	reviewTitle: string;
 	onTitleChange: (title: string) => void;
-	onSave: (contentJson: any) => Promise<boolean>;
+	onSave: (
+		contentJson: any,
+		options?: { skipUrlSync?: boolean },
+	) => Promise<boolean>;
 	onBack: () => void;
 	onCleanup: () => Promise<void>;
 	lastUpdated?: string;
@@ -386,7 +388,6 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 	lastUpdated,
 }) => {
 	const { showToast } = useAlert();
-	const { confirm } = useConfirm();
 	const [editorWidth, setEditorWidth] = useState<EditorWidth>("standard");
 	const [isSaving, setIsSaving] = useState(false);
 	const { shouldBlur } = useMangaBlur();
@@ -1484,6 +1485,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 		restoreDraft,
 		discardDraft,
 		notifyContentChange,
+		syncInitialContentBaseline,
 	} = useDraft({
 		storageKey: draftStorageKey,
 		title: reviewTitle,
@@ -1492,6 +1494,20 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 		initialContent: initialContent ?? {},
 		serverUpdatedAt: lastUpdated,
 	});
+
+	const isDirtyRef = useRef(isDirty);
+	isDirtyRef.current = isDirty;
+	const allowExitRef = useRef(false);
+	const [backGuardOpen, setBackGuardOpen] = useState(false);
+
+	useEffect(() => {
+		allowExitRef.current = false;
+	}, [draftStorageKey]);
+
+	useEffect(() => {
+		if (!editor) return;
+		syncInitialContentBaseline(editor.getJSON());
+	}, [editor, draftStorageKey, syncInitialContentBaseline]);
 
 	useEffect(() => {
 		if (!editor) return;
@@ -1505,40 +1521,45 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 	}, [editor, notifyContentChange]);
 
 	const isSavingRef = useRef(false);
-	const handleSave = useCallback(async (): Promise<boolean> => {
-		if (!editor || isSavingRef.current || isSaving || uploadingMedia) {
-			return false;
-		}
-		isSavingRef.current = true;
-		setIsSaving(true);
-		try {
-			const snapshot = editor.getJSON();
-			const ok = await onSaveRef.current(snapshot);
-			if (ok !== false) {
-				markSaved(reviewTitle, snapshot);
-				return true;
+	const handleSave = useCallback(
+		async (options?: { skipUrlSync?: boolean }): Promise<boolean> => {
+			if (!editor || isSavingRef.current || isSaving || uploadingMedia) {
+				return false;
 			}
-			return false;
-		} finally {
-			isSavingRef.current = false;
-			setIsSaving(false);
-		}
-	}, [editor, isSaving, uploadingMedia, markSaved, reviewTitle]);
+			isSavingRef.current = true;
+			setIsSaving(true);
+			try {
+				const snapshot = editor.getJSON();
+				const ok = await onSaveRef.current(snapshot, options);
+				if (ok !== false) {
+					markSaved(reviewTitle, snapshot);
+					return true;
+				}
+				return false;
+			} finally {
+				isSavingRef.current = false;
+				setIsSaving(false);
+			}
+		},
+		[editor, isSaving, uploadingMedia, markSaved, reviewTitle],
+	);
 
-	const handleBack = useCallback(async () => {
-		if (isDirty) {
-			const accepted = await confirm({
-				title: "Chưa lưu thay đổi",
-				message:
-					"Bài review đang có thay đổi chưa lưu. Bạn có muốn rời khỏi trình soạn thảo không? (Bản nháp cục bộ vẫn được lưu tự động)",
-				confirmLabel: "Rời khỏi",
-				cancelLabel: "Ở lại",
-				variant: "warning",
-			});
-			if (!accepted) return;
-		}
-		onBack();
-	}, [isDirty, confirm, onBack]);
+	const handleBack = useCallback(
+		(trigger?: HTMLElement | null) => {
+			if (isDirtyRef.current) {
+				exitDialogTriggerRef.current =
+					trigger ??
+					(document.activeElement instanceof HTMLElement
+						? document.activeElement
+						: null);
+				setBackGuardOpen(true);
+				return;
+			}
+			allowExitRef.current = true;
+			onBack();
+		},
+		[onBack],
+	);
 
 	const handleRestoreDraft = useCallback(() => {
 		const draft = restoreDraft();
@@ -1551,8 +1572,32 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 	}, [restoreDraft, onTitleChange, editor, showToast]);
 
 	const shortcutCtx = useOptionalShortcuts();
-	const blocker = useBlocker(isDirty);
+	const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+		if (allowExitRef.current || !isDirtyRef.current) return false;
+		// Never block silent URL upgrade review=new -> review=<id> on same manga after save
+		if (
+			currentLocation.pathname === nextLocation.pathname &&
+			new URLSearchParams(currentLocation.search).get("review") === "new" &&
+			new URLSearchParams(nextLocation.search).get("review")
+		) {
+			return false;
+		}
+		return (
+			currentLocation.pathname !== nextLocation.pathname ||
+			currentLocation.search !== nextLocation.search
+		);
+	});
 	const stayButtonRef = useRef<HTMLButtonElement>(null);
+	const exitDialogTriggerRef = useRef<HTMLElement | null>(null);
+
+	useEffect(() => {
+		if (blocker.state === "blocked" && !exitDialogTriggerRef.current) {
+			exitDialogTriggerRef.current =
+				document.activeElement instanceof HTMLElement
+					? document.activeElement
+					: null;
+		}
+	}, [blocker.state]);
 	const [linkDialogOpen, setLinkDialogOpen] = useState(false);
 	const [linkDialogUrl, setLinkDialogUrl] = useState("");
 	const openLinkDialog = useCallback(() => {
@@ -1661,7 +1706,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 				<div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
 					<button
 						type="button"
-						onClick={() => void handleBack()}
+						onClick={(e) => handleBack(e.currentTarget)}
 						className="flex items-center space-x-2 text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition py-1.5 px-3 rounded-xl hover:bg-gray-100 dark:hover:bg-zinc-800 shrink-0"
 					>
 						<svg
@@ -1756,7 +1801,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 					</span>
 					<button
 						type="button"
-						onClick={handleSave}
+						onClick={() => void handleSave()}
 						disabled={isSaving || uploadingMedia}
 						className="px-4 py-1.5 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm transition disabled:opacity-60 shrink-0 whitespace-nowrap"
 					>
@@ -2887,7 +2932,8 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 
 			{/* Floating Save Button */}
 			<button
-				onClick={handleSave}
+				type="button"
+				onClick={() => void handleSave()}
 				disabled={isSaving}
 				className="fixed bottom-20 right-6 z-[100] w-12 h-12 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground rounded-full flex items-center justify-center shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-110 active:scale-95 group focus:outline-none disabled:opacity-60"
 				title="Lưu bài viết (Ctrl + S)"
@@ -2973,10 +3019,13 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 			</Dialog>
 
 			<AlertDialog
-				open={blocker.state === "blocked"}
+				open={blocker.state === "blocked" || backGuardOpen}
 				onOpenChange={(open) => {
-					if (!open && blocker.state === "blocked") {
-						blocker.reset();
+					if (!open) {
+						setBackGuardOpen(false);
+						if (blocker.state === "blocked") {
+							blocker.reset();
+						}
 					}
 				}}
 			>
@@ -2985,6 +3034,14 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 					onOpenAutoFocus={(e) => {
 						e.preventDefault();
 						stayButtonRef.current?.focus();
+					}}
+					onCloseAutoFocus={(e) => {
+						e.preventDefault();
+						const el = exitDialogTriggerRef.current;
+						exitDialogTriggerRef.current = null;
+						if (el && document.contains(el)) {
+							el.focus();
+						}
 					}}
 				>
 					<AlertDialogHeader>
@@ -2999,23 +3056,48 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 							ref={stayButtonRef}
 							type="button"
 							variant="outline"
-							onClick={() => blocker.reset?.()}
+							onClick={() => {
+								setBackGuardOpen(false);
+								if (blocker.state === "blocked") {
+									blocker.reset?.();
+								}
+							}}
 						>
 							Ở lại
 						</Button>
 						<Button
 							type="button"
 							variant="secondary"
-							onClick={() => blocker.proceed?.()}
+							onClick={() => {
+								if (blocker.state === "blocked") {
+									blocker.proceed?.();
+								} else {
+									setBackGuardOpen(false);
+									allowExitRef.current = true;
+									onBack();
+								}
+							}}
 						>
 							Rời đi
 						</Button>
 						<Button
 							type="button"
 							onClick={async () => {
-								const ok = await handleSave();
-								if (ok) blocker.proceed?.();
-								else blocker.reset?.();
+								const ok = await handleSave({ skipUrlSync: true });
+								if (ok) {
+									if (blocker.state === "blocked") {
+										blocker.proceed?.();
+									} else {
+										setBackGuardOpen(false);
+										allowExitRef.current = true;
+										onBack();
+									}
+								} else {
+									setBackGuardOpen(false);
+									if (blocker.state === "blocked") {
+										blocker.reset?.();
+									}
+								}
 							}}
 						>
 							Lưu &amp; Rời đi

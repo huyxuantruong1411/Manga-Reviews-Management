@@ -17,6 +17,23 @@ const CORS_HEADERS = {
 const jsonReply = (route: Route, body: unknown, status = 200) =>
 	route.fulfill({ headers: CORS_HEADERS, json: body, status });
 
+function parseMultipartMetadata(req: {
+	headers: () => Record<string, string>;
+	postData: () => string | null;
+	postDataJSON: () => unknown;
+}): unknown {
+	const ct = req.headers()["content-type"] || "";
+	if (ct.includes("multipart/form-data")) {
+		const raw = req.postData() || "";
+		const match = raw.match(/name="metadata"\r?\n\r?\n([\s\S]*?)\r?\n--/);
+		if (match) {
+			return JSON.parse(match[1].trim());
+		}
+		return null;
+	}
+	return req.postDataJSON();
+}
+
 async function setupInsightsMocks(
 	page: Page,
 	opts?: {
@@ -168,7 +185,7 @@ async function setupInsightsMocks(
 
 			if (path === "/api/manga/m-next-1") {
 				if (req.method() === "PUT") {
-					opts?.onPutManga?.("m-next-1", req.postDataJSON());
+					opts?.onPutManga?.("m-next-1", parseMultipartMetadata(req));
 					return jsonReply(route, { id: "m-next-1", read_status: "reading" });
 				}
 				return jsonReply(route, {
@@ -184,7 +201,7 @@ async function setupInsightsMocks(
 			}
 			if (path === "/api/manga/m-conflict-1") {
 				if (req.method() === "PUT") {
-					opts?.onPutManga?.("m-conflict-1", req.postDataJSON());
+					opts?.onPutManga?.("m-conflict-1", parseMultipartMetadata(req));
 					return jsonReply(route, {
 						id: "m-conflict-1",
 						read_status: "reading",
@@ -352,7 +369,16 @@ test.describe("Insight Studio (/insights)", () => {
 			.filter({ has: page.getByRole("button", { name: "Bắt đầu đọc" }) })
 			.last();
 		await validRow.getByRole("button", { name: "Bắt đầu đọc" }).click();
-		await expect.poll(() => puts.some((p) => p.id === "m-next-1")).toBe(true);
+		await expect
+			.poll(() =>
+				puts.some(
+					(p) =>
+						p.id === "m-next-1" &&
+						(p.body as { read_status?: string } | null)?.read_status ===
+							"reading",
+				),
+			)
+			.toBe(true);
 		await expect(page.getByText("Pluto (Next Read)")).toHaveCount(0);
 	});
 
