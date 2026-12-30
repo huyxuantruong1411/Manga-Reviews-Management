@@ -221,7 +221,7 @@ class MangaListService:
 
     async def create_list(self, payload: MangaListCreateRequest) -> MangaListDetail:
         now = datetime.now(timezone.utc)
-        unique_ids = list(dict.fromkeys(str(i).strip() for i in payload.initial_manga_ids if str(i).strip()))
+        unique_ids = list(dict.fromkeys(i.strip() for i in payload.initial_manga_ids if i.strip()))
         if len(unique_ids) > MAX_LIST_ITEMS:
             raise MangaListValidationError(f"List cannot exceed {MAX_LIST_ITEMS} items")
 
@@ -310,7 +310,7 @@ class MangaListService:
         existing_items = list(doc.get("items") or [])
         existing_ids: Set[str] = {str(e.get("manga_id") or "") for e in existing_items}
 
-        requested = list(dict.fromkeys(str(mid).strip() for mid in manga_ids if str(mid).strip()))
+        requested = list(dict.fromkeys(mid.strip() for mid in manga_ids if mid.strip()))
         valid_map = await self._hydrate_mangas_map(requested)
 
         now = datetime.now(timezone.utc)
@@ -363,7 +363,7 @@ class MangaListService:
         if expected_revision is not None and expected_revision != current_rev:
             raise MangaListRevisionConflictError(f"Revision conflict updating manga list '{list_id}'")
 
-        remove_set = {str(mid).strip() for mid in manga_ids if str(mid).strip()}
+        remove_set = {mid.strip() for mid in manga_ids if mid.strip()}
         existing_items = list(doc.get("items") or [])
         kept = [e for e in existing_items if str(e.get("manga_id") or "") not in remove_set]
         removed = len(existing_items) - len(kept)

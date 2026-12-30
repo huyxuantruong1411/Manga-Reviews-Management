@@ -71,6 +71,7 @@ async def test_pull_all_positional_nested_items():
     )
 
     doc = await db.tierboards.find_one({"_id": "tb1"})
+    assert doc is not None
     assert doc["revision"] == 2
     assert doc["members"] == [{"manga_id": "m2"}]
     assert doc["excluded_ids"] == ["m3"]

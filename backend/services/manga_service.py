@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, overload
 
 from bson import ObjectId
 
@@ -81,6 +81,14 @@ def _build_fallback_creator_refs(
                 }
             )
     return refs
+
+
+@overload
+def serialize_doc(doc: Dict[str, Any]) -> Dict[str, Any]: ...
+
+
+@overload
+def serialize_doc(doc: None) -> None: ...
 
 
 def serialize_doc(doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -255,7 +263,7 @@ class MangaService:
 
         should_rank_by_relevance = bool(search and search.strip()) and (sort_by in ("relevance", "added_at"))
 
-        if should_rank_by_relevance:
+        if should_rank_by_relevance and search is not None:
             # When searching with default or relevance sort, fetch all matching documents
             # to apply multi-factor Information Retrieval (IR) scoring in memory.
             # This ensures that exact/prefix/phrase matches (e.g. "Sekai Oni") rank at the top,
@@ -550,7 +558,11 @@ class MangaService:
 
         await delete_cache_pattern("analytics:*")
         effective_cover_key = manga_doc.get("minio_cover_key") or minio_cover_key
-        manga_doc["cover_url"] = minio_service.get_presigned_url(effective_cover_key) if effective_cover_key else None
+        manga_doc["cover_url"] = (
+            minio_service.get_presigned_url(effective_cover_key)
+            if isinstance(effective_cover_key, str) and effective_cover_key
+            else None
+        )
         return serialize_doc(manga_doc)
 
     async def import_manga_by_dex_stream(self, dex_data: MangaCreateDex):
@@ -754,7 +766,11 @@ class MangaService:
 
         await delete_cache_pattern("analytics:*")
         effective_cover_key = manga_doc.get("minio_cover_key") or minio_cover_key
-        manga_doc["cover_url"] = minio_service.get_presigned_url(effective_cover_key) if effective_cover_key else None
+        manga_doc["cover_url"] = (
+            minio_service.get_presigned_url(effective_cover_key)
+            if isinstance(effective_cover_key, str) and effective_cover_key
+            else None
+        )
 
         yield {
             "step": "done",
