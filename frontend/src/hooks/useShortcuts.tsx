@@ -72,6 +72,7 @@ const SCOPE_ORDER: Record<ShortcutScope, number> = {
 	detail: 1,
 	hitl: 2,
 	queue: 2,
+	tierboard: 2,
 	editor: 3,
 	reader: 4,
 };
