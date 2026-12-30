@@ -2,7 +2,6 @@ import { cn } from "cn";
 import {
 	AnimatePresence,
 	type HTMLMotionProps,
-	LayoutGroup,
 	motion,
 	useReducedMotion,
 } from "motion/react";
@@ -80,11 +79,11 @@ export const PageTransition: React.FC<PageTransitionProps> = ({
 	return (
 		<motion.div
 			key={pageKey}
-			initial={{ opacity: 0, y: isSubtle ? 3 : 6 }}
+			initial={{ opacity: isSubtle ? 0.72 : 0.5, y: isSubtle ? 2 : 5 }}
 			animate={{ opacity: 1, y: 0 }}
-			exit={{ opacity: 0, y: isSubtle ? -2 : -4 }}
+			exit={{ opacity: isSubtle ? 0.72 : 0.5, y: isSubtle ? -2 : -3 }}
 			transition={{
-				duration: isSubtle ? 0.15 : MOTION_DURATIONS.normal,
+				duration: isSubtle ? 0.14 : MOTION_DURATIONS.normal,
 				ease: MOTION_EASE,
 			}}
 			className={className}
@@ -102,36 +101,32 @@ interface AnimatedViewSwitcherProps {
 
 /**
  * Smoothly transitions between result layouts (grid / list / card / compact)
- * without duplicating active DOM nodes during exit.
+ * using immediate GPU-composited entrance without stalling on exit.
  */
 export const AnimatedViewSwitcher: React.FC<AnimatedViewSwitcherProps> = ({
 	viewKey,
 	children,
 	className,
 }) => {
-	const prefersReduced = usePrefersReducedMotionSync();
-	if (prefersReduced) {
+	const level = useMotionLevelSync();
+	if (level === "off") {
 		return (
 			<div key={viewKey} className={className}>
 				{children}
 			</div>
 		);
 	}
+	const isSubtle = level === "subtle";
 	return (
-		<LayoutGroup id={`view-switcher-${viewKey}`}>
-			<AnimatePresence mode="wait" initial={false}>
-				<motion.div
-					key={viewKey}
-					initial={{ opacity: 0, y: 8, scale: 0.995 }}
-					animate={{ opacity: 1, y: 0, scale: 1 }}
-					exit={{ opacity: 0, y: -6, scale: 0.995 }}
-					transition={{ duration: 0.16, ease: MOTION_EASE }}
-					className={className}
-				>
-					{children}
-				</motion.div>
-			</AnimatePresence>
-		</LayoutGroup>
+		<motion.div
+			key={viewKey}
+			initial={{ opacity: isSubtle ? 0.72 : 0.45, y: isSubtle ? 2 : 5 }}
+			animate={{ opacity: 1, y: 0 }}
+			transition={{ duration: isSubtle ? 0.13 : 0.18, ease: MOTION_EASE }}
+			className={className}
+		>
+			{children}
+		</motion.div>
 	);
 };
 
@@ -196,8 +191,8 @@ export const AnimatedTabPill: React.FC<AnimatedTabPillProps> = ({
 	layoutId,
 	className,
 }) => {
-	const prefersReduced = usePrefersReducedMotionSync();
-	if (prefersReduced) {
+	const level = useMotionLevelSync();
+	if (level === "off") {
 		return (
 			<span
 				aria-hidden="true"
@@ -208,10 +203,13 @@ export const AnimatedTabPill: React.FC<AnimatedTabPillProps> = ({
 			/>
 		);
 	}
+	const isSubtle = level === "subtle";
 	return (
 		<motion.span
 			layoutId={layoutId}
-			transition={MOTION_PILL_SPRING}
+			transition={
+				isSubtle ? { duration: 0.14, ease: MOTION_EASE } : MOTION_PILL_SPRING
+			}
 			aria-hidden="true"
 			className={cn(
 				"pointer-events-none absolute inset-0 rounded-xl shadow-sm",
@@ -248,9 +246,9 @@ export const AnimatedTabPanel: React.FC<AnimatedTabPanelProps> = ({
 	return (
 		<motion.div
 			key={tabKey}
-			initial={{ opacity: 0, y: isSubtle ? 2 : 5 }}
+			initial={{ opacity: isSubtle ? 0.72 : 0.45, y: isSubtle ? 2 : 4 }}
 			animate={{ opacity: 1, y: 0 }}
-			transition={{ duration: isSubtle ? 0.12 : 0.16, ease: MOTION_EASE }}
+			transition={{ duration: isSubtle ? 0.13 : 0.18, ease: MOTION_EASE }}
 			className={className}
 		>
 			{children}

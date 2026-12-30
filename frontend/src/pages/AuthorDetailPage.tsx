@@ -9,7 +9,7 @@ import {
 	List as ListIcon,
 	Star,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -568,53 +568,55 @@ export const AuthorDetailPage: React.FC = () => {
 			</div>
 
 			{/* Primary View Tabs */}
-			<div className="flex items-center gap-1 p-1 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl shadow-sm">
-				<button
-					type="button"
-					onClick={() => handleTabChange("works")}
-					className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-colors duration-200 cursor-pointer ${
-						activeTab === "works"
-							? "text-white"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
-					}`}
-				>
-					{activeTab === "works" && (
-						<AnimatedTabPill
-							layoutId="author-detail-main-tab"
-							className="bg-[var(--brand-orange)] shadow-md shadow-[var(--brand-orange)]/20"
-						/>
-					)}
-					<BookOpen size={16} className="relative z-10" />
-					<span className="relative z-10">Tác phẩm trong thư viện</span>
-					<span
-						className={`relative z-10 ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+			<LayoutGroup id="author-detail-tabs">
+				<div className="flex items-center gap-1 p-1 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl shadow-sm">
+					<button
+						type="button"
+						onClick={() => handleTabChange("works")}
+						className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-colors duration-200 cursor-pointer ${
 							activeTab === "works"
-								? "bg-white/25 text-white"
-								: "bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300"
+								? "text-white"
+								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
 						}`}
 					>
-						{works.length}
-					</span>
-				</button>
-				<button
-					type="button"
-					onClick={() => handleTabChange("tierlist")}
-					className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-colors duration-200 cursor-pointer ${
-						activeTab === "tierlist"
-							? "text-white"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
-					}`}
-				>
-					{activeTab === "tierlist" && (
-						<AnimatedTabPill
-							layoutId="author-detail-main-tab"
-							className="bg-[var(--brand-orange)] shadow-md shadow-[var(--brand-orange)]/20"
-						/>
-					)}
-					<Layers size={16} className="relative z-10" />
-					<span className="relative z-10">Tierlist Maker</span>
-				</button>
-			</div>
+						{activeTab === "works" && (
+							<AnimatedTabPill
+								layoutId="author-detail-main-tab"
+								className="bg-[var(--brand-orange)] shadow-md shadow-[var(--brand-orange)]/20"
+							/>
+						)}
+						<BookOpen size={16} className="relative z-10" />
+						<span className="relative z-10">Tác phẩm trong thư viện</span>
+						<span
+							className={`relative z-10 ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+								activeTab === "works"
+									? "bg-white/25 text-white"
+									: "bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300"
+							}`}
+						>
+							{works.length}
+						</span>
+					</button>
+					<button
+						type="button"
+						onClick={() => handleTabChange("tierlist")}
+						className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-colors duration-200 cursor-pointer ${
+							activeTab === "tierlist"
+								? "text-white"
+								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
+						}`}
+					>
+						{activeTab === "tierlist" && (
+							<AnimatedTabPill
+								layoutId="author-detail-main-tab"
+								className="bg-[var(--brand-orange)] shadow-md shadow-[var(--brand-orange)]/20"
+							/>
+						)}
+						<Layers size={16} className="relative z-10" />
+						<span className="relative z-10">Tierlist Maker</span>
+					</button>
+				</div>
+			</LayoutGroup>
 
 			{/* Tab Content */}
 			<AnimatedTabPanel tabKey={activeTab}>
@@ -649,72 +651,74 @@ export const AuthorDetailPage: React.FC = () => {
 								</div>
 
 								{/* Layout Toggles */}
-								<div
-									role="group"
-									aria-label="Chế độ hiển thị tác phẩm"
-									className="flex items-center rounded-xl overflow-hidden border border-[var(--border-primary)] p-0.5 bg-[var(--bg-primary)] ml-auto sm:ml-0"
-								>
-									<button
-										type="button"
-										aria-label="Hiển thị dạng danh sách"
-										aria-pressed={viewMode === "list"}
-										onClick={() => handleSaveLayout("list")}
-										className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
-											viewMode === "list"
-												? "text-white"
-												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-										}`}
-										title="List View"
+								<LayoutGroup id="author-works-view-group">
+									<div
+										role="group"
+										aria-label="Chế độ hiển thị tác phẩm"
+										className="flex items-center rounded-xl overflow-hidden border border-[var(--border-primary)] p-0.5 bg-[var(--bg-primary)] ml-auto sm:ml-0"
 									>
-										{viewMode === "list" && (
-											<AnimatedTabPill
-												layoutId="author-works-view-mode"
-												className="rounded-lg bg-[var(--brand-orange)]"
-											/>
-										)}
-										<ListIcon size={16} className="relative z-10" />
-									</button>
-									<button
-										type="button"
-										aria-label="Hiển thị thẻ chi tiết"
-										aria-pressed={viewMode === "card"}
-										onClick={() => handleSaveLayout("card")}
-										className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
-											viewMode === "card"
-												? "text-white"
-												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-										}`}
-										title="Detailed Card View"
-									>
-										{viewMode === "card" && (
-											<AnimatedTabPill
-												layoutId="author-works-view-mode"
-												className="rounded-lg bg-[var(--brand-orange)]"
-											/>
-										)}
-										<LayoutGrid size={16} className="relative z-10" />
-									</button>
-									<button
-										type="button"
-										aria-label="Hiển thị dạng lưới"
-										aria-pressed={viewMode === "grid"}
-										onClick={() => handleSaveLayout("grid")}
-										className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
-											viewMode === "grid"
-												? "text-white"
-												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-										}`}
-										title="Grid View"
-									>
-										{viewMode === "grid" && (
-											<AnimatedTabPill
-												layoutId="author-works-view-mode"
-												className="rounded-lg bg-[var(--brand-orange)]"
-											/>
-										)}
-										<Grid size={16} className="relative z-10" />
-									</button>
-								</div>
+										<button
+											type="button"
+											aria-label="Hiển thị dạng danh sách"
+											aria-pressed={viewMode === "list"}
+											onClick={() => handleSaveLayout("list")}
+											className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
+												viewMode === "list"
+													? "text-white"
+													: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+											}`}
+											title="List View"
+										>
+											{viewMode === "list" && (
+												<AnimatedTabPill
+													layoutId="author-works-view-mode"
+													className="rounded-lg bg-[var(--brand-orange)]"
+												/>
+											)}
+											<ListIcon size={16} className="relative z-10" />
+										</button>
+										<button
+											type="button"
+											aria-label="Hiển thị thẻ chi tiết"
+											aria-pressed={viewMode === "card"}
+											onClick={() => handleSaveLayout("card")}
+											className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
+												viewMode === "card"
+													? "text-white"
+													: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+											}`}
+											title="Detailed Card View"
+										>
+											{viewMode === "card" && (
+												<AnimatedTabPill
+													layoutId="author-works-view-mode"
+													className="rounded-lg bg-[var(--brand-orange)]"
+												/>
+											)}
+											<LayoutGrid size={16} className="relative z-10" />
+										</button>
+										<button
+											type="button"
+											aria-label="Hiển thị dạng lưới"
+											aria-pressed={viewMode === "grid"}
+											onClick={() => handleSaveLayout("grid")}
+											className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
+												viewMode === "grid"
+													? "text-white"
+													: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+											}`}
+											title="Grid View"
+										>
+											{viewMode === "grid" && (
+												<AnimatedTabPill
+													layoutId="author-works-view-mode"
+													className="rounded-lg bg-[var(--brand-orange)]"
+												/>
+											)}
+											<Grid size={16} className="relative z-10" />
+										</button>
+									</div>
+								</LayoutGroup>
 							</div>
 						</div>
 

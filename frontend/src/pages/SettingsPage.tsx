@@ -38,6 +38,7 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
@@ -54,6 +55,7 @@ import {
 import { useMangaBlur } from "@/hooks/useMangaBlur";
 import { useShortcuts } from "@/hooks/useShortcuts";
 import { applyWithReveal, getEventOrigin } from "@/lib/applyWithReveal";
+import { openThemePicker } from "@/lib/themePicker";
 import {
 	getDesktopNotificationPermission,
 	isDesktopNotificationEnabled,
@@ -298,12 +300,27 @@ export const SettingsPage: React.FC = () => {
 
 					<Card>
 						<CardHeader>
-							<CardTitle>Bộ màu</CardTitle>
-							<CardDescription>
-								Tất cả 10 tổ hợp bộ màu (5 bộ × sáng/tối) đều đạt chuẩn tương
-								phản WCAG AA. Có thể bấm <code>Shift+T</code> để xem trước
-								nhanh.
-							</CardDescription>
+							<div className="flex flex-wrap items-start justify-between gap-3">
+								<div className="space-y-1.5">
+									<CardTitle>Bộ màu</CardTitle>
+									<CardDescription>
+										Tất cả 10 tổ hợp bộ màu (5 bộ × sáng/tối) đều đạt chuẩn
+										tương phản WCAG AA. Nhấn chọn trực tiếp bên dưới hoặc mở bộ
+										chọn nhanh.
+									</CardDescription>
+								</div>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={openThemePicker}
+									className="shrink-0 gap-1.5"
+								>
+									<Palette className="size-4" aria-hidden="true" />
+									<span>Bộ chọn nhanh</span>
+									<Kbd>Shift+T</Kbd>
+								</Button>
+							</div>
 						</CardHeader>
 						<CardContent>
 							<RadioGroup

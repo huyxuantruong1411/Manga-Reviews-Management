@@ -1,4 +1,13 @@
-import { ArrowUpRight, Info, Save, Settings } from "lucide-react";
+import {
+	ArrowUpRight,
+	Info,
+	Monitor,
+	Moon,
+	Palette,
+	Save,
+	Settings,
+	Sun,
+} from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
@@ -22,11 +31,20 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useAlert } from "@/hooks/useAlert";
+import {
+	type AppearanceMode,
+	type AppearancePalette,
+	PALETTE_OPTIONS,
+	useAppearance,
+} from "@/hooks/useAppearance";
 import { useMangaBlur } from "@/hooks/useMangaBlur";
+import { applyWithReveal, getEventOrigin } from "@/lib/applyWithReveal";
+import { openThemePicker } from "@/lib/themePicker";
 
 export interface GlobalSettingsDialogProps {
 	open: boolean;
@@ -78,6 +96,8 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 	onSemanticEnabledChange,
 }) => {
 	const { showAlert } = useAlert();
+	const { mode, palette, resolvedMotion, setMode, setPalette } =
+		useAppearance();
 	const {
 		rules: streamRules,
 		loaded: streamLoaded,
@@ -227,6 +247,118 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 					className="flex min-h-0 flex-1 flex-col overflow-hidden"
 				>
 					<div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+						{/* Compact Appearance & Theme Picker */}
+						<div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<div className="flex items-center gap-2">
+									<Palette
+										className="size-4 shrink-0 text-primary"
+										aria-hidden="true"
+									/>
+									<span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+										Giao diện &amp; Bộ màu
+									</span>
+								</div>
+								<Button
+									type="button"
+									variant="outline"
+									size="xs"
+									onClick={() => {
+										onOpenChange(false);
+										openThemePicker();
+									}}
+									className="gap-1.5"
+								>
+									<Palette className="size-3.5" aria-hidden="true" />
+									<span>Mở bộ chọn nhanh</span>
+									<Kbd>Shift+T</Kbd>
+								</Button>
+							</div>
+							<div className="flex flex-wrap items-center gap-3">
+								<div
+									role="group"
+									aria-label="Chế độ sáng tối"
+									className="flex flex-wrap items-center gap-1.5"
+								>
+									{(
+										[
+											{ id: "system", label: "Theo hệ thống", icon: Monitor },
+											{ id: "light", label: "Sáng", icon: Sun },
+											{ id: "dark", label: "Tối", icon: Moon },
+										] as const
+									).map((opt) => {
+										const Icon = opt.icon;
+										const active = mode === opt.id;
+										return (
+											<Button
+												key={opt.id}
+												type="button"
+												size="xs"
+												variant={active ? "default" : "outline"}
+												aria-pressed={active}
+												onClick={(e) => {
+													const { x, y } = getEventOrigin(e);
+													void applyWithReveal(
+														() => setMode(opt.id as AppearanceMode),
+														x,
+														y,
+														resolvedMotion,
+													);
+												}}
+												className="gap-1"
+											>
+												<Icon className="size-3" aria-hidden="true" />
+												<span>{opt.label}</span>
+											</Button>
+										);
+									})}
+								</div>
+								<Separator
+									orientation="vertical"
+									className="hidden h-5 sm:block"
+								/>
+								<div
+									role="group"
+									aria-label="Bộ màu giao diện"
+									className="flex flex-wrap items-center gap-1.5"
+								>
+									{PALETTE_OPTIONS.map((opt) => {
+										const active = palette === opt.id;
+										return (
+											<Button
+												key={opt.id}
+												type="button"
+												size="xs"
+												variant={active ? "secondary" : "outline"}
+												aria-pressed={active}
+												onClick={(e) => {
+													const { x, y } = getEventOrigin(e);
+													void applyWithReveal(
+														() => setPalette(opt.id as AppearancePalette),
+														x,
+														y,
+														resolvedMotion,
+													);
+												}}
+												className={
+													active
+														? "gap-1.5 border-primary ring-1 ring-primary/40"
+														: "gap-1.5"
+												}
+											>
+												<span
+													data-swatch-palette={opt.id}
+													aria-hidden="true"
+													className="swatch-accent inline-block size-2.5 shrink-0 rounded-full border border-border"
+												/>
+												<span>{opt.label}</span>
+											</Button>
+										);
+									})}
+								</div>
+							</div>
+						</div>
+
 						{/* Top System Bento Row */}
 						<div className="grid gap-4 md:grid-cols-2">
 							{/* Default download path */}

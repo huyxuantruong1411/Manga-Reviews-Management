@@ -51,6 +51,7 @@ import {
 	subscribePaletteContextCommands,
 } from "@/lib/contextCommands";
 import { type RecentMangaItem, readRecentManga } from "@/lib/recentManga";
+import { OPEN_THEME_PICKER_EVENT } from "@/lib/themePicker";
 import { matchesNormalizedQuery } from "@/lib/vietnameseText";
 
 interface QuickMangaHit {
@@ -95,7 +96,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 		resolvedMode,
 		resolvedMotion,
 		updateAppearance,
-		previewAppearance,
 		clearPreview,
 		toggleTheme,
 	} = useAppearance();
@@ -194,20 +194,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 		}
 	}, [open, clearPreview]);
 
-	// Live preview appearance when highlighting options in the theme picker page
+	// Listen for UI triggers (ThemeToggle, GlobalSettingsDialog, SettingsPage)
+	useEffect(() => {
+		const handleOpenThemePicker = () => {
+			committedThemeRef.current = false;
+			setQuery("");
+			setPage("theme");
+			onOpenChange(true);
+		};
+		window.addEventListener(OPEN_THEME_PICKER_EVENT, handleOpenThemePicker);
+		return () =>
+			window.removeEventListener(
+				OPEN_THEME_PICKER_EVENT,
+				handleOpenThemePicker,
+			);
+	}, [onOpenChange]);
+
+	// Track highlighted item only — never auto-preview/select on hover or arrow move
 	const handleHighlightedValueChange = (val: string) => {
 		setHighlightedValue(val);
-		if (!open || page !== "theme") return;
-		if (val.startsWith("theme-palette-")) {
-			const nextPalette = val.replace(
-				"theme-palette-",
-				"",
-			) as AppearancePalette;
-			previewAppearance({ palette: nextPalette });
-		} else if (val.startsWith("theme-mode-")) {
-			const nextMode = val.replace("theme-mode-", "") as AppearanceMode;
-			previewAppearance({ mode: nextMode });
-		}
 	};
 
 	const commitThemeSelection = (patch: {
@@ -462,16 +467,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 					onValueChange={setQuery}
 					placeholder={
 						page === "theme"
-							? "Di chuyển mũi tên để xem trước, Enter chốt, Esc hoàn tác..."
+							? "Tìm bộ màu hoặc chế độ sáng/tối — Nhấn chuột hoặc Enter để chọn..."
 							: "Tìm manga, chuyển trang hoặc gõ > để lọc lệnh..."
 					}
 				/>
 				<CommandList className="max-h-96">
 					{page === "theme" ? (
 						<>
-							<CommandGroup heading="Bộ màu (xem trước trực tiếp)">
+							<CommandGroup heading="Bộ màu">
 								<CommandItem
 									value="theme-back"
+									className="cursor-pointer"
 									onSelect={() => {
 										clearPreview();
 										setQuery("");
@@ -485,6 +491,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 									<CommandItem
 										key={opt.id}
 										value={`theme-palette-${opt.id}`}
+										className="cursor-pointer"
 										onSelect={() => commitThemeSelection({ palette: opt.id })}
 									>
 										<span
@@ -516,6 +523,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 												<CommandItem
 													key={opt.id}
 													value={`theme-mode-${opt.id}`}
+													className="cursor-pointer"
 													onSelect={() =>
 														commitThemeSelection({ mode: opt.id })
 													}

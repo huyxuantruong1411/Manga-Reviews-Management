@@ -17,7 +17,7 @@ import {
 	Trash2,
 	Wrench,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -708,44 +708,46 @@ export const ImageToolsPage: React.FC = () => {
 				</div>
 
 				{/* Tab Selection */}
-				<div className="flex bg-[var(--bg-primary)] p-1 rounded-xl border border-[var(--border-primary)] self-start md:self-auto shadow-sm">
-					<button
-						type="button"
-						onClick={() => setActiveTab("duplicates")}
-						className={`relative flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors duration-200 cursor-pointer ${
-							activeTab === "duplicates"
-								? "text-[var(--brand-orange)] font-bold"
-								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-						}`}
-					>
-						{activeTab === "duplicates" && (
-							<AnimatedTabPill
-								layoutId="image-tools-main-tab"
-								className="rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)] shadow-sm"
-							/>
-						)}
-						<Layers size={16} className="relative z-10" />
-						<span className="relative z-10">Duplicate Scanner</span>
-					</button>
-					<button
-						type="button"
-						onClick={() => setActiveTab("converter")}
-						className={`relative flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors duration-200 cursor-pointer ${
-							activeTab === "converter"
-								? "text-[var(--brand-orange)] font-bold"
-								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-						}`}
-					>
-						{activeTab === "converter" && (
-							<AnimatedTabPill
-								layoutId="image-tools-main-tab"
-								className="rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)] shadow-sm"
-							/>
-						)}
-						<ImageIcon size={16} className="relative z-10" />
-						<span className="relative z-10">Format Converter</span>
-					</button>
-				</div>
+				<LayoutGroup id="image-tools-tabs">
+					<div className="flex bg-[var(--bg-primary)] p-1 rounded-xl border border-[var(--border-primary)] self-start md:self-auto shadow-sm">
+						<button
+							type="button"
+							onClick={() => setActiveTab("duplicates")}
+							className={`relative flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors duration-200 cursor-pointer ${
+								activeTab === "duplicates"
+									? "text-[var(--brand-orange)] font-bold"
+									: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+							}`}
+						>
+							{activeTab === "duplicates" && (
+								<AnimatedTabPill
+									layoutId="image-tools-main-tab"
+									className="rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)] shadow-sm"
+								/>
+							)}
+							<Layers size={16} className="relative z-10" />
+							<span className="relative z-10">Duplicate Scanner</span>
+						</button>
+						<button
+							type="button"
+							onClick={() => setActiveTab("converter")}
+							className={`relative flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors duration-200 cursor-pointer ${
+								activeTab === "converter"
+									? "text-[var(--brand-orange)] font-bold"
+									: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+							}`}
+						>
+							{activeTab === "converter" && (
+								<AnimatedTabPill
+									layoutId="image-tools-main-tab"
+									className="rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)] shadow-sm"
+								/>
+							)}
+							<ImageIcon size={16} className="relative z-10" />
+							<span className="relative z-10">Format Converter</span>
+						</button>
+					</div>
+				</LayoutGroup>
 			</div>
 
 			{/* Shared Configuration Panel */}
@@ -931,7 +933,7 @@ export const ImageToolsPage: React.FC = () => {
 					<div className="space-y-6">
 						{/* Scanning Overlay / Loader */}
 						{isScanningDuplicates && (
-							<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl p-12 text-center shadow-sm space-y-6 max-w-xl mx-auto animate-in fade-in duration-200">
+							<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl p-12 text-center shadow-sm space-y-6 max-w-xl mx-auto">
 								<div className="relative w-16 h-16 mx-auto">
 									<div className="absolute inset-0 rounded-full border-4 border-[var(--border-primary)]"></div>
 									<div className="absolute inset-0 rounded-full border-4 border-t-[var(--brand-orange)] animate-spin"></div>

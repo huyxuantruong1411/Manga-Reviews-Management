@@ -6,6 +6,7 @@ import {
 	Info,
 	Sparkles,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { AnimatedTabPill } from "@/components/motion/MotionPrimitives";
 import { Badge } from "@/components/ui/badge";
@@ -84,68 +85,68 @@ export const MangaDetailTabNav: React.FC = () => {
 					Danh mục truyện
 				</div>
 
-				<TabsList
-					aria-label="Danh mục trang chi tiết manga"
-					className="flex h-auto w-full flex-row overflow-x-auto xl:grid xl:grid-cols-1 gap-1.5 bg-transparent p-0"
-				>
-					{visibleTabs.map((tab) => {
-						const Icon = tab.icon;
-						const isActive = activeTab === tab.value;
-						const isAi = tab.accent === "ai";
-						return (
-							<TabsTrigger
-								key={tab.value}
-								value={tab.value}
-								className={
-									isActive
-										? isAi
-											? "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-foreground shadow-none after:hidden data-active:bg-transparent data-active:text-foreground data-active:shadow-none"
-											: "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-foreground shadow-none after:hidden data-active:bg-transparent data-active:text-foreground data-active:shadow-none"
-										: "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-muted-foreground shadow-none after:hidden hover:bg-muted/60 hover:text-foreground"
-								}
-							>
-								{isActive && (
-									<AnimatedTabPill
-										layoutId="manga-detail-nav-pill"
-										className={
-											isAi
-												? "rounded-2xl border border-amber-500/40 bg-amber-500/12 shadow-xs"
-												: "rounded-2xl border border-primary/40 bg-primary/10 shadow-xs"
-										}
-									/>
-								)}
-								<span className="relative z-10 flex min-w-0 items-center gap-2.5 truncate">
-									<Icon
-										size={16}
-										className={
-											isAi
-												? isActive
-													? "shrink-0 text-amber-500"
-													: "shrink-0 text-amber-400"
-												: "shrink-0"
-										}
-									/>
-									<span className="truncate">{tab.label}</span>
-								</span>
-								{isAi ? (
-									<Badge
-										variant="outline"
-										className="relative z-10 border-amber-500/40 bg-amber-500/10 px-1.5 py-0 font-mono text-2xs font-extrabold text-amber-800 dark:text-amber-300"
-									>
-										AI
-									</Badge>
-								) : tab.count && tab.count > 0 ? (
-									<Badge
-										variant="secondary"
-										className="relative z-10 px-2 py-0 font-mono text-xs tabular-nums"
-									>
-										{tab.count}
-									</Badge>
-								) : null}
-							</TabsTrigger>
-						);
-					})}
-				</TabsList>
+				<LayoutGroup id="manga-detail-nav-group">
+					<TabsList
+						aria-label="Danh mục trang chi tiết manga"
+						className="flex h-auto w-full flex-row overflow-x-auto xl:grid xl:grid-cols-1 gap-1.5 bg-transparent p-0"
+					>
+						{visibleTabs.map((tab) => {
+							const Icon = tab.icon;
+							const isActive = activeTab === tab.value;
+							const isAi = tab.accent === "ai";
+							return (
+								<TabsTrigger
+									key={tab.value}
+									value={tab.value}
+									className={
+										isActive
+											? "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-foreground shadow-none after:hidden data-active:bg-transparent data-active:text-foreground data-active:shadow-none dark:data-active:border-transparent dark:data-active:bg-transparent"
+											: "relative w-full justify-between rounded-2xl border-0 bg-transparent p-3 text-xs font-bold text-muted-foreground shadow-none after:hidden hover:bg-muted/60 hover:text-foreground"
+									}
+								>
+									{isActive && (
+										<AnimatedTabPill
+											layoutId="manga-detail-nav-pill"
+											className={
+												isAi
+													? "rounded-2xl border border-amber-500/40 bg-amber-500/12 shadow-xs"
+													: "rounded-2xl border border-primary/40 bg-primary/10 shadow-xs"
+											}
+										/>
+									)}
+									<span className="relative z-10 flex min-w-0 items-center gap-2.5 truncate">
+										<Icon
+											size={16}
+											className={
+												isAi
+													? isActive
+														? "shrink-0 text-amber-500"
+														: "shrink-0 text-amber-400"
+													: "shrink-0"
+											}
+										/>
+										<span className="truncate">{tab.label}</span>
+									</span>
+									{isAi ? (
+										<Badge
+											variant="outline"
+											className="relative z-10 border-amber-500/40 bg-amber-500/10 px-1.5 py-0 font-mono text-2xs font-extrabold text-amber-800 dark:text-amber-300"
+										>
+											AI
+										</Badge>
+									) : tab.count && tab.count > 0 ? (
+										<Badge
+											variant="secondary"
+											className="relative z-10 px-2 py-0 font-mono text-xs tabular-nums"
+										>
+											{tab.count}
+										</Badge>
+									) : null}
+								</TabsTrigger>
+							);
+						})}
+					</TabsList>
+				</LayoutGroup>
 			</div>
 		</aside>
 	);

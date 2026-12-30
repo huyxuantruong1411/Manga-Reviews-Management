@@ -35,6 +35,7 @@ import {
 	X,
 	Zap,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
 	AnimatedTabPill,
@@ -1675,48 +1676,50 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 							</button>
 
 							{/* Grid / List Switcher */}
-							<div
-								role="group"
-								aria-label="Chế độ hiển thị chương"
-								className="flex items-center border border-[var(--border-primary)] rounded-xl overflow-hidden p-0.5 bg-[var(--bg-primary)]"
-							>
-								<button
-									type="button"
-									aria-pressed={viewMode === "grid"}
-									onClick={() => setViewMode("grid")}
-									className={`relative px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-										viewMode === "grid"
-											? "text-white"
-											: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-									}`}
+							<LayoutGroup id="chapter-storage-view-group">
+								<div
+									role="group"
+									aria-label="Chế độ hiển thị chương"
+									className="flex items-center border border-[var(--border-primary)] rounded-xl overflow-hidden p-0.5 bg-[var(--bg-primary)]"
 								>
-									{viewMode === "grid" && (
-										<AnimatedTabPill
-											layoutId="chapter-storage-view-mode"
-											className="rounded-lg bg-[var(--brand-orange)] shadow-sm"
-										/>
-									)}
-									<span className="relative z-10">Grid</span>
-								</button>
-								<button
-									type="button"
-									aria-pressed={viewMode === "list"}
-									onClick={() => setViewMode("list")}
-									className={`relative px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-										viewMode === "list"
-											? "text-white"
-											: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-									}`}
-								>
-									{viewMode === "list" && (
-										<AnimatedTabPill
-											layoutId="chapter-storage-view-mode"
-											className="rounded-lg bg-[var(--brand-orange)] shadow-sm"
-										/>
-									)}
-									<span className="relative z-10">List</span>
-								</button>
-							</div>
+									<button
+										type="button"
+										aria-pressed={viewMode === "grid"}
+										onClick={() => setViewMode("grid")}
+										className={`relative px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+											viewMode === "grid"
+												? "text-white"
+												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+										}`}
+									>
+										{viewMode === "grid" && (
+											<AnimatedTabPill
+												layoutId="chapter-storage-view-mode"
+												className="rounded-lg bg-[var(--brand-orange)] shadow-sm"
+											/>
+										)}
+										<span className="relative z-10">Grid</span>
+									</button>
+									<button
+										type="button"
+										aria-pressed={viewMode === "list"}
+										onClick={() => setViewMode("list")}
+										className={`relative px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+											viewMode === "list"
+												? "text-white"
+												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+										}`}
+									>
+										{viewMode === "list" && (
+											<AnimatedTabPill
+												layoutId="chapter-storage-view-mode"
+												className="rounded-lg bg-[var(--brand-orange)] shadow-sm"
+											/>
+										)}
+										<span className="relative z-10">List</span>
+									</button>
+								</div>
+							</LayoutGroup>
 						</div>
 					</div>
 

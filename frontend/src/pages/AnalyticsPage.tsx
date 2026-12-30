@@ -14,16 +14,9 @@ import {
 	TrendingUp,
 	User,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { LayoutGroup, motion } from "motion/react";
 import type React from "react";
-import {
-	startTransition,
-	useCallback,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import {
 	Area,
@@ -1902,120 +1895,112 @@ export const AnalyticsPage: React.FC = () => {
 			</div>
 
 			{/* Sub-Navigation Tabs */}
-			<div className="flex flex-wrap border-b border-[var(--border-primary)] gap-2 pb-px">
-				<button
-					type="button"
-					onClick={() =>
-						startTransition(() => setSearchParams({ tab: "manga" }))
-					}
-					className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
-						currentTab === "manga"
-							? "text-[var(--brand-orange)]"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-					}`}
-				>
-					<BookOpen size={17} />
-					<span>Thư viện Manga</span>
-					{currentTab === "manga" && (
-						<motion.span
-							layoutId="analytics-tab-underline"
-							transition={MOTION_PILL_SPRING}
-							className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--brand-orange)] rounded-full"
-						/>
-					)}
-				</button>
+			<LayoutGroup id="analytics-main-tabs">
+				<div className="flex flex-wrap border-b border-[var(--border-primary)] gap-2 pb-px">
+					<button
+						type="button"
+						onClick={() => setSearchParams({ tab: "manga" })}
+						className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
+							currentTab === "manga"
+								? "text-[var(--brand-orange)]"
+								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+						}`}
+					>
+						<BookOpen size={17} />
+						<span>Thư viện Manga</span>
+						{currentTab === "manga" && (
+							<motion.span
+								layoutId="analytics-tab-underline"
+								transition={MOTION_PILL_SPRING}
+								className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--brand-orange)] rounded-full"
+							/>
+						)}
+					</button>
 
-				<button
-					type="button"
-					onClick={() =>
-						startTransition(() => setSearchParams({ tab: "reviews" }))
-					}
-					className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
-						currentTab === "reviews"
-							? "text-[var(--brand-orange)]"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-					}`}
-				>
-					<Award size={17} />
-					<span>Đánh giá & Reviews</span>
-					{currentTab === "reviews" && (
-						<motion.span
-							layoutId="analytics-tab-underline"
-							transition={MOTION_PILL_SPRING}
-							className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--brand-orange)] rounded-full"
-						/>
-					)}
-				</button>
+					<button
+						type="button"
+						onClick={() => setSearchParams({ tab: "reviews" })}
+						className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
+							currentTab === "reviews"
+								? "text-[var(--brand-orange)]"
+								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+						}`}
+					>
+						<Award size={17} />
+						<span>Đánh giá & Reviews</span>
+						{currentTab === "reviews" && (
+							<motion.span
+								layoutId="analytics-tab-underline"
+								transition={MOTION_PILL_SPRING}
+								className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--brand-orange)] rounded-full"
+							/>
+						)}
+					</button>
 
-				<button
-					type="button"
-					onClick={() =>
-						startTransition(() => setSearchParams({ tab: "creators" }))
-					}
-					className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
-						currentTab === "creators"
-							? "text-[var(--brand-orange)]"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-					}`}
-				>
-					<User size={17} />
-					<span>Tác giả & Họa sĩ</span>
-					{currentTab === "creators" && (
-						<motion.span
-							layoutId="analytics-tab-underline"
-							transition={MOTION_PILL_SPRING}
-							className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--brand-orange)] rounded-full"
-						/>
-					)}
-				</button>
+					<button
+						type="button"
+						onClick={() => setSearchParams({ tab: "creators" })}
+						className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
+							currentTab === "creators"
+								? "text-[var(--brand-orange)]"
+								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+						}`}
+					>
+						<User size={17} />
+						<span>Tác giả & Họa sĩ</span>
+						{currentTab === "creators" && (
+							<motion.span
+								layoutId="analytics-tab-underline"
+								transition={MOTION_PILL_SPRING}
+								className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--brand-orange)] rounded-full"
+							/>
+						)}
+					</button>
 
-				<button
-					type="button"
-					onClick={() =>
-						startTransition(() => setSearchParams({ tab: "tags" }))
-					}
-					className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
-						currentTab === "tags"
-							? "text-[var(--brand-orange)]"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-					}`}
-				>
-					<TrendingUp size={17} />
-					<span>Thể loại & Tags</span>
-					{currentTab === "tags" && (
-						<motion.span
-							layoutId="analytics-tab-underline"
-							transition={MOTION_PILL_SPRING}
-							className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--brand-orange)] rounded-full"
-						/>
-					)}
-				</button>
+					<button
+						type="button"
+						onClick={() => setSearchParams({ tab: "tags" })}
+						className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
+							currentTab === "tags"
+								? "text-[var(--brand-orange)]"
+								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+						}`}
+					>
+						<TrendingUp size={17} />
+						<span>Thể loại & Tags</span>
+						{currentTab === "tags" && (
+							<motion.span
+								layoutId="analytics-tab-underline"
+								transition={MOTION_PILL_SPRING}
+								className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--brand-orange)] rounded-full"
+							/>
+						)}
+					</button>
 
-				<button
-					type="button"
-					onClick={() =>
-						startTransition(() => setSearchParams({ tab: "ai-export" }))
-					}
-					className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
-						currentTab === "ai-export"
-							? "text-[var(--brand-orange)]"
-							: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-					}`}
-				>
-					<Bot size={17} />
-					<span>Tổng hợp & Xuất Review AI</span>
-					<span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[var(--brand-orange)]/15 text-[var(--brand-orange)]">
-						AI Ready
-					</span>
-					{currentTab === "ai-export" && (
-						<motion.span
-							layoutId="analytics-tab-underline"
-							transition={MOTION_PILL_SPRING}
-							className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--brand-orange)] rounded-full"
-						/>
-					)}
-				</button>
-			</div>
+					<button
+						type="button"
+						onClick={() => setSearchParams({ tab: "ai-export" })}
+						className={`relative pb-3 px-4 font-bold text-sm flex items-center space-x-2 transition-colors cursor-pointer ${
+							currentTab === "ai-export"
+								? "text-[var(--brand-orange)]"
+								: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+						}`}
+					>
+						<Bot size={17} />
+						<span>Tổng hợp & Xuất Review AI</span>
+						<span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[var(--brand-orange)]/15 text-[var(--brand-orange)]">
+							AI Ready
+						</span>
+						{currentTab === "ai-export" && (
+							<motion.span
+								layoutId="analytics-tab-underline"
+								transition={MOTION_PILL_SPRING}
+								className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--brand-orange)] rounded-full"
+							/>
+						)}
+					</button>
+				</div>
+			</LayoutGroup>
 
 			{/* TAB PANELS */}
 			<AnimatedTabPanel tabKey={currentTab}>
@@ -3008,7 +2993,7 @@ export const AnalyticsPage: React.FC = () => {
 
 				{/* TAB 2: ĐÁNH GIÁ & REVIEWS */}
 				{currentTab === "reviews" && (
-					<div className="space-y-8 animate-in fade-in duration-200">
+					<div className="space-y-8">
 						<div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
 							{/* Score Distribution Chart with Multiple Views */}
 							<RatingDistributionCard
@@ -3173,7 +3158,7 @@ export const AnalyticsPage: React.FC = () => {
 
 				{/* TAB 3: TÁC GIẢ & HỌA SĨ */}
 				{currentTab === "creators" && (
-					<div className="space-y-8 animate-in fade-in duration-200">
+					<div className="space-y-8">
 						{renderFiltersPool()}
 						{/* Library Creator Distributions Section */}
 						{topCreators && (
@@ -3890,7 +3875,7 @@ export const AnalyticsPage: React.FC = () => {
 
 				{/* TAB 4: THỂ LOẠI & TAGS */}
 				{currentTab === "tags" && (
-					<div className="space-y-8 animate-in fade-in duration-200">
+					<div className="space-y-8">
 						{renderFiltersPool()}
 						{/* Genres / Tags in Pool Section */}
 						<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl p-6 space-y-6 shadow-sm">

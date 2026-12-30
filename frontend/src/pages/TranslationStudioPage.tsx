@@ -19,6 +19,7 @@ import {
 	Type,
 	Upload,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -1517,44 +1518,46 @@ export const TranslationStudioPage: React.FC = () => {
 			)}
 
 			{/* Studio Tabs Navigation */}
-			<div className="flex flex-wrap items-center gap-1.5 pb-3 border-b border-gray-200 dark:border-zinc-800/80">
-				{[
-					{ id: "overview", label: "Tổng quan", icon: Cpu },
-					{ id: "demo", label: "Demo Workspace", icon: Sparkles },
-					{ id: "profiles", label: "Profiles", icon: Sliders },
-					{ id: "providers", label: "Providers", icon: Languages },
-					{ id: "fonts", label: "Font Packs", icon: Type },
-					{ id: "jobs", label: "Jobs Timeline", icon: Clock },
-					{ id: "storage", label: "Assets & Storage", icon: HardDrive },
-				].map((t) => {
-					const Icon = t.icon;
-					const isActive = activeTab === t.id;
-					return (
-						<button
-							key={t.id}
-							type="button"
-							onClick={(e) => {
-								e.preventDefault();
-								handleTabChange(t.id as StudioTab);
-							}}
-							className={`relative px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center space-x-2 shrink-0 cursor-pointer ${
-								isActive
-									? "text-white"
-									: "text-zinc-600 dark:text-zinc-400 hover:bg-gray-200 dark:hover:bg-zinc-900 hover:text-gray-900 dark:hover:text-white"
-							}`}
-						>
-							{isActive && (
-								<AnimatedTabPill
-									layoutId="translation-studio-main-tab"
-									className="bg-[var(--brand-orange)] shadow-sm"
-								/>
-							)}
-							<Icon size={14} className="relative z-10" />
-							<span className="relative z-10">{t.label}</span>
-						</button>
-					);
-				})}
-			</div>
+			<LayoutGroup id="translation-studio-tabs">
+				<div className="flex flex-wrap items-center gap-1.5 pb-3 border-b border-gray-200 dark:border-zinc-800/80">
+					{[
+						{ id: "overview", label: "Tổng quan", icon: Cpu },
+						{ id: "demo", label: "Demo Workspace", icon: Sparkles },
+						{ id: "profiles", label: "Profiles", icon: Sliders },
+						{ id: "providers", label: "Providers", icon: Languages },
+						{ id: "fonts", label: "Font Packs", icon: Type },
+						{ id: "jobs", label: "Jobs Timeline", icon: Clock },
+						{ id: "storage", label: "Assets & Storage", icon: HardDrive },
+					].map((t) => {
+						const Icon = t.icon;
+						const isActive = activeTab === t.id;
+						return (
+							<button
+								key={t.id}
+								type="button"
+								onClick={(e) => {
+									e.preventDefault();
+									handleTabChange(t.id as StudioTab);
+								}}
+								className={`relative px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center space-x-2 shrink-0 cursor-pointer ${
+									isActive
+										? "text-white"
+										: "text-zinc-600 dark:text-zinc-400 hover:bg-gray-200 dark:hover:bg-zinc-900 hover:text-gray-900 dark:hover:text-white"
+								}`}
+							>
+								{isActive && (
+									<AnimatedTabPill
+										layoutId="translation-studio-main-tab"
+										className="bg-[var(--brand-orange)] shadow-sm"
+									/>
+								)}
+								<Icon size={14} className="relative z-10" />
+								<span className="relative z-10">{t.label}</span>
+							</button>
+						);
+					})}
+				</div>
+			</LayoutGroup>
 
 			{/* Tab Content */}
 			<AnimatedTabPanel tabKey={activeTab} className="pt-2">

@@ -197,7 +197,7 @@ test.describe("Phase 2 appearance, 5 palettes & motion (T2.1-T2.7)", () => {
 		expect(result.iterations).toBe("infinite");
 	});
 
-	test("Shift+T opens live-preview theme picker, Esc reverts, Enter commits", async ({
+	test("Shift+T theme picker only changes palette on click/Enter, never on hover", async ({
 		page,
 	}) => {
 		await setupMocks(page);
@@ -213,17 +213,20 @@ test.describe("Phase 2 appearance, 5 palettes & motion (T2.1-T2.7)", () => {
 		await expect(dialog).toBeVisible();
 		await expect(dialog.getByText("Sakura")).toBeVisible();
 
-		// Select Paper with arrow keys / preview check then Esc reverts
+		// Hovering Sakura or moving with ArrowDown must NOT auto-select or auto-preview
 		const sakuraOption = dialog.getByRole("option", { name: /Sakura/i });
 		await sakuraOption.hover();
 		await page.keyboard.press("ArrowDown");
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.dataset.palette))
+			.toBe("editorial");
 		await page.keyboard.press("Escape");
 		await expect(dialog).toBeHidden();
 		await expect
 			.poll(() => page.evaluate(() => document.documentElement.dataset.palette))
 			.toBe("editorial");
 
-		// Re-open with Shift+T and commit Sakura with Enter
+		// Re-open with Shift+T and commit Sakura with explicit click
 		await page.keyboard.press("Shift+T");
 		await expect(dialog).toBeVisible();
 		await dialog.getByRole("option", { name: /Sakura/i }).click();
@@ -231,6 +234,58 @@ test.describe("Phase 2 appearance, 5 palettes & motion (T2.1-T2.7)", () => {
 		await expect
 			.poll(() => page.evaluate(() => document.documentElement.dataset.palette))
 			.toBe("sakura");
+	});
+
+	test("opens theme picker from ThemeToggle and GlobalSettingsDialog UI controls", async ({
+		page,
+	}) => {
+		await setupMocks(page);
+		await page.goto("/", { waitUntil: "domcontentloaded" });
+		await expect(page.getByText("Vagabond")).toBeVisible();
+
+		// 1. ThemeToggle dropdown has a clickable entry point for the quick theme picker
+		await page.getByRole("button", { name: "Đổi giao diện" }).click();
+		await page
+			.getByRole("menuitem", { name: /Bộ chọn giao diện nhanh/i })
+			.click();
+		const pickerDialog = page.getByRole("dialog", {
+			name: /Tìm kiếm & Lệnh nhanh/i,
+		});
+		await expect(pickerDialog).toBeVisible();
+		// Hovering Paper does not auto-select it
+		const paperOption = pickerDialog.getByRole("option", { name: /Paper/i });
+		await paperOption.hover();
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.dataset.palette))
+			.toBe("editorial");
+		// Clicking Paper commits it
+		await paperOption.click();
+		await expect(pickerDialog).toBeHidden();
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.dataset.palette))
+			.toBe("paper");
+
+		// 2. GlobalSettingsDialog exposes compact click-to-select palette buttons + quick picker button
+		await page.getByRole("button", { name: "Cài đặt nhanh" }).click();
+		const settingsDialog = page.getByRole("dialog", {
+			name: /Cài đặt nhanh hệ thống/i,
+		});
+		await expect(settingsDialog).toBeVisible();
+		await settingsDialog
+			.getByRole("group", { name: "Bộ màu giao diện" })
+			.getByRole("button", { name: "Sakura" })
+			.click();
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.dataset.palette))
+			.toBe("sakura");
+
+		// Quick picker button inside GlobalSettingsDialog opens Theme Picker
+		await settingsDialog
+			.getByRole("button", { name: /Mở bộ chọn nhanh/i })
+			.click();
+		await expect(pickerDialog).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(pickerDialog).toBeHidden();
 	});
 
 	test("passes WCAG AA contrast sweep across all 5 palettes in light and dark modes", async ({

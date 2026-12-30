@@ -191,6 +191,12 @@ async function setupAllPagesMockRoutes(page: Page) {
 			if (path === "/api/manga/m1/chapters") {
 				return reply(route, { chapters: MOCK_CHAPTERS, total: 2 });
 			}
+			if (path === "/api/manga/m1/reviews") {
+				return reply(route, []);
+			}
+			if (path === "/api/manga/m1/reading-progress") {
+				return reply(route, {});
+			}
 			if (path === "/api/manga/m1/history") {
 				return reply(route, [
 					{
@@ -525,5 +531,124 @@ test.describe("Site-Wide 13-Page UX/UI Geometry Audit", () => {
 			return pageHeader.getBoundingClientRect().width / innerW;
 		});
 		expect(fillRatio).toBeGreaterThanOrEqual(0.9);
+	});
+
+	test("uses MongoDB _id (never MangaDex UUID) for covers/recommendations and keeps visited tabs mounted", async ({
+		page,
+	}, testInfo) => {
+		test.skip(
+			testInfo.project.name !== "desktop-chrome",
+			"Desktop MangaDetail API & tab-caching regression check",
+		);
+		const mongoId = "6772a1b2c3d4e5f60718293a";
+		const dexUuid = "7b1f7929-f3fd-4d2b-9b5a-1234567890ab";
+		const requestedPaths: string[] = [];
+		let chaptersRequests = 0;
+
+		await setupAllPagesMockRoutes(page);
+		await page.route(
+			(url) => url.pathname.startsWith("/api/manga/"),
+			async (route) => {
+				const path = new URL(route.request().url()).pathname;
+				requestedPaths.push(path);
+				if (path === `/api/manga/${mongoId}/chapters`) {
+					chaptersRequests += 1;
+					return reply(route, {
+						chapters: MOCK_CHAPTERS.map((c) => ({ ...c, manga_id: mongoId })),
+						total: 2,
+					});
+				}
+				if (path === `/api/manga/${mongoId}/covers`) {
+					return reply(route, []);
+				}
+				if (path === `/api/manga/${mongoId}/recommendations`) {
+					return reply(route, []);
+				}
+				if (
+					path === `/api/manga/${mongoId}/reviews` ||
+					path === `/api/manga/${mongoId}/history`
+				) {
+					return reply(route, []);
+				}
+				if (path === `/api/manga/${mongoId}/reading-progress`) {
+					return reply(route, {});
+				}
+				if (path === `/api/manga/${mongoId}`) {
+					return reply(route, {
+						...MOCK_MANGA,
+						_id: mongoId,
+						id: mongoId,
+						mangadex_id: dexUuid,
+					});
+				}
+				if (path.includes(dexUuid)) {
+					return reply(
+						route,
+						{ detail: `Invalid manga ID format: ${dexUuid}` },
+						400,
+					);
+				}
+				return route.fallback();
+			},
+		);
+
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto(`/manga/${mongoId}`, { waitUntil: "domcontentloaded" });
+		await expect(
+			page.getByRole("heading", { name: MOCK_MANGA.title }),
+		).toBeVisible();
+
+		// Wait for initial covers/recommendations counts calls
+		await expect
+			.poll(
+				() =>
+					requestedPaths.includes(`/api/manga/${mongoId}/covers`) &&
+					requestedPaths.includes(`/api/manga/${mongoId}/recommendations`),
+			)
+			.toBe(true);
+		expect(
+			requestedPaths.filter((p) => p.includes(dexUuid)),
+			`UUID ${dexUuid} must never be passed to /api/manga/* endpoints`,
+		).toEqual([]);
+
+		// Switch tabs: Chapters -> Reviews -> Chapters; /chapters must not be re-fetched by returning
+		const initialChaptersCalls = chaptersRequests;
+		const chaptersTab = page.getByRole("tab", { name: /Chapters & Lưu trữ/i });
+		const reviewsTab = page.getByRole("tab", { name: /Bài đánh giá/i });
+		await chaptersTab.click();
+		await expect
+			.poll(() => chaptersRequests)
+			.toBeGreaterThan(initialChaptersCalls);
+		const afterFirstVisit = chaptersRequests;
+
+		await reviewsTab.click();
+		await expect(
+			page.getByRole("button", { name: /Bài viết Cá nhân/i }),
+		).toBeVisible();
+
+		await chaptersTab.click();
+		await page.waitForTimeout(200);
+		expect(chaptersRequests).toBe(afterFirstVisit);
+
+		// Desktop sidebar remains to the right of active panel with zero horizontal overflow
+		const tabAside = page.locator("main aside", {
+			hasText: /Danh mục truyện/i,
+		});
+		const activePanel = page
+			.locator('main [role="tabpanel"][data-state="active"]')
+			.first();
+		const asideBox = await tabAside.boundingBox();
+		const panelBox = await activePanel.boundingBox();
+		expect(asideBox).not.toBeNull();
+		expect(panelBox).not.toBeNull();
+		if (asideBox && panelBox) {
+			expect(asideBox.x).toBeGreaterThanOrEqual(
+				panelBox.x + panelBox.width - 4,
+			);
+		}
+		const hasOverflow = await page.evaluate(
+			() => document.documentElement.scrollWidth > window.innerWidth + 1,
+		);
+		expect(hasOverflow).toBe(false);
 	});
 });

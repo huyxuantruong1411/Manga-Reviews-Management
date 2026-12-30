@@ -7,6 +7,7 @@ import {
 	Sparkles,
 	TrendingUp,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { memo, startTransition, useMemo, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
@@ -137,89 +138,93 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 					</div>
 
 					{/* Visual Mode Selector Tabs */}
-					<div className="flex items-center p-1 rounded-2xl bg-[var(--bg-primary)] border border-[var(--border-primary)] self-start sm:self-auto shadow-inner text-xs font-medium gap-0.5">
-						<button
-							type="button"
-							onClick={() => startTransition(() => setViewMode("donut"))}
-							className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-								viewMode === "donut"
-									? "text-[var(--brand-orange)] font-bold"
-									: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-							}`}
-							title="Biểu đồ vành khuyên (Donut Chart)"
-						>
-							{viewMode === "donut" && (
-								<AnimatedTabPill
-									layoutId="read-status-view-mode"
-									className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
-								/>
-							)}
-							<PieIcon size={14} className="relative z-10" />
-							<span className="hidden md:inline relative z-10">
-								Vành khuyên
-							</span>
-						</button>
+					<LayoutGroup id="read-status-view-tabs">
+						<div className="flex items-center p-1 rounded-2xl bg-[var(--bg-primary)] border border-[var(--border-primary)] self-start sm:self-auto shadow-inner text-xs font-medium gap-0.5">
+							<button
+								type="button"
+								onClick={() => startTransition(() => setViewMode("donut"))}
+								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+									viewMode === "donut"
+										? "text-[var(--brand-orange)] font-bold"
+										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+								}`}
+								title="Biểu đồ vành khuyên (Donut Chart)"
+							>
+								{viewMode === "donut" && (
+									<AnimatedTabPill
+										layoutId="read-status-view-mode"
+										className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
+									/>
+								)}
+								<PieIcon size={14} className="relative z-10" />
+								<span className="hidden md:inline relative z-10">
+									Vành khuyên
+								</span>
+							</button>
 
-						<button
-							type="button"
-							onClick={() => startTransition(() => setViewMode("bars"))}
-							className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-								viewMode === "bars"
-									? "text-[var(--brand-orange)] font-bold"
-									: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-							}`}
-							title="Biểu đồ cột ngang xếp hạng (Ranked Bars)"
-						>
-							{viewMode === "bars" && (
-								<AnimatedTabPill
-									layoutId="read-status-view-mode"
-									className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
-								/>
-							)}
-							<BarChart3 size={14} className="relative z-10" />
-							<span className="hidden md:inline relative z-10">Xếp hạng</span>
-						</button>
+							<button
+								type="button"
+								onClick={() => startTransition(() => setViewMode("bars"))}
+								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+									viewMode === "bars"
+										? "text-[var(--brand-orange)] font-bold"
+										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+								}`}
+								title="Biểu đồ cột ngang xếp hạng (Ranked Bars)"
+							>
+								{viewMode === "bars" && (
+									<AnimatedTabPill
+										layoutId="read-status-view-mode"
+										className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
+									/>
+								)}
+								<BarChart3 size={14} className="relative z-10" />
+								<span className="hidden md:inline relative z-10">Xếp hạng</span>
+							</button>
 
-						<button
-							type="button"
-							onClick={() => startTransition(() => setViewMode("funnel"))}
-							className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-								viewMode === "funnel"
-									? "text-[var(--brand-orange)] font-bold"
-									: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-							}`}
-							title="Phễu hành trình đọc (Reading Funnel)"
-						>
-							{viewMode === "funnel" && (
-								<AnimatedTabPill
-									layoutId="read-status-view-mode"
-									className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
-								/>
-							)}
-							<TrendingUp size={14} className="relative z-10" />
-							<span className="hidden md:inline relative z-10">Hành trình</span>
-						</button>
+							<button
+								type="button"
+								onClick={() => startTransition(() => setViewMode("funnel"))}
+								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+									viewMode === "funnel"
+										? "text-[var(--brand-orange)] font-bold"
+										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+								}`}
+								title="Phễu hành trình đọc (Reading Funnel)"
+							>
+								{viewMode === "funnel" && (
+									<AnimatedTabPill
+										layoutId="read-status-view-mode"
+										className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
+									/>
+								)}
+								<TrendingUp size={14} className="relative z-10" />
+								<span className="hidden md:inline relative z-10">
+									Hành trình
+								</span>
+							</button>
 
-						<button
-							type="button"
-							onClick={() => startTransition(() => setViewMode("strip"))}
-							className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-								viewMode === "strip"
-									? "text-[var(--brand-orange)] font-bold"
-									: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-							}`}
-							title="Dải tỷ trọng liên tục (Segmented Strip)"
-						>
-							{viewMode === "strip" && (
-								<AnimatedTabPill
-									layoutId="read-status-view-mode"
-									className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
-								/>
-							)}
-							<Layers size={14} className="relative z-10" />
-							<span className="hidden md:inline relative z-10">Tỷ trọng</span>
-						</button>
-					</div>
+							<button
+								type="button"
+								onClick={() => startTransition(() => setViewMode("strip"))}
+								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+									viewMode === "strip"
+										? "text-[var(--brand-orange)] font-bold"
+										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+								}`}
+								title="Dải tỷ trọng liên tục (Segmented Strip)"
+							>
+								{viewMode === "strip" && (
+									<AnimatedTabPill
+										layoutId="read-status-view-mode"
+										className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
+									/>
+								)}
+								<Layers size={14} className="relative z-10" />
+								<span className="hidden md:inline relative z-10">Tỷ trọng</span>
+							</button>
+						</div>
+					</LayoutGroup>
 				</div>
 
 				{/* Main 2-Column Body: Chart (Left ~62%) & Legend/Insights (Right ~38%) */}
@@ -300,7 +305,7 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 
 										{/* Center HUD Info Card inside Donut Hole */}
 										<div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-											<div className="flex flex-col items-center justify-center text-center p-3 rounded-full w-36 h-36 bg-[var(--bg-card)]/80 backdrop-blur-sm border border-[var(--border-primary)] shadow-sm animate-in fade-in zoom-in-95 duration-200">
+											<div className="flex flex-col items-center justify-center text-center p-3 rounded-full w-36 h-36 bg-[var(--bg-card)]/80 backdrop-blur-sm border border-[var(--border-primary)] shadow-sm">
 												{activeItem ? (
 													<>
 														<span

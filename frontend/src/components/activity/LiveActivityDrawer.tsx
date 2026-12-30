@@ -19,9 +19,14 @@ import {
 	X,
 	XCircle,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { semanticApi } from "@/api/semantic";
+import {
+	AnimatedTabPanel,
+	AnimatedTabPill,
+} from "@/components/motion/MotionPrimitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -333,61 +338,75 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 				</div>
 
 				{/* Tab Bar */}
-				<div className="shrink-0 flex flex-wrap items-center gap-1 border-b border-border px-3 py-1.5 bg-background/60">
-					{(
-						[
-							{
-								id: "live",
-								label: `Tiến trình sống (${activePipelines.length + activeCurations.length + activeJobs.length + activeOps.length})`,
-								icon: Activity,
-							},
-							{
-								id: "logs",
-								label: `Luồng Log hợp nhất (${unifiedEvents.length})`,
-								icon: Terminal,
-							},
-							{
-								id: "runtime",
-								label: "Hạ tầng & GPU",
-								icon: Cpu,
-							},
-							{
-								id: "actions",
-								label:
-									errorActionCount > 0
-										? `Nút vừa bấm (${actions.length} · ${errorActionCount} lỗi)`
-										: `Nút vừa bấm (${actions.length})`,
-								icon: MousePointerClick,
-							},
-						] satisfies Array<{
-							id: ActivityDrawerTab;
-							label: string;
-							icon: React.ComponentType<{ className?: string }>;
-						}>
-					).map(({ id, label, icon: Icon }) => {
-						const active = activeTab === id;
-						return (
-							<button
-								key={id}
-								type="button"
-								onClick={() => setActiveTab(id)}
-								aria-pressed={active}
-								className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
-									active
-										? "bg-primary text-primary-foreground"
-										: "text-muted-foreground hover:bg-muted hover:text-foreground"
-								}`}
-							>
-								<Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-								<span>{label}</span>
-							</button>
-						);
-					})}
-				</div>
+				<LayoutGroup id="live-activity-tabs">
+					<div className="shrink-0 flex flex-wrap items-center gap-1 border-b border-border px-3 py-1.5 bg-background/60">
+						{(
+							[
+								{
+									id: "live",
+									label: `Tiến trình sống (${activePipelines.length + activeCurations.length + activeJobs.length + activeOps.length})`,
+									icon: Activity,
+								},
+								{
+									id: "logs",
+									label: `Luồng Log hợp nhất (${unifiedEvents.length})`,
+									icon: Terminal,
+								},
+								{
+									id: "runtime",
+									label: "Hạ tầng & GPU",
+									icon: Cpu,
+								},
+								{
+									id: "actions",
+									label:
+										errorActionCount > 0
+											? `Nút vừa bấm (${actions.length} · ${errorActionCount} lỗi)`
+											: `Nút vừa bấm (${actions.length})`,
+									icon: MousePointerClick,
+								},
+							] satisfies Array<{
+								id: ActivityDrawerTab;
+								label: string;
+								icon: React.ComponentType<{ className?: string }>;
+							}>
+						).map(({ id, label, icon: Icon }) => {
+							const active = activeTab === id;
+							return (
+								<button
+									key={id}
+									type="button"
+									onClick={() => setActiveTab(id)}
+									aria-pressed={active}
+									className={`relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+										active
+											? "text-primary-foreground"
+											: "text-muted-foreground hover:bg-muted hover:text-foreground"
+									}`}
+								>
+									{active && (
+										<AnimatedTabPill
+											layoutId="live-activity-tab-pill"
+											className="rounded-lg bg-primary shadow-xs"
+										/>
+									)}
+									<Icon
+										className="relative z-10 h-3.5 w-3.5 shrink-0"
+										aria-hidden="true"
+									/>
+									<span className="relative z-10">{label}</span>
+								</button>
+							);
+						})}
+					</div>
+				</LayoutGroup>
 
 				{/* Body */}
 				<ScrollArea className="flex-1 min-h-0">
-					<div className="p-3 space-y-3 text-xs">
+					<AnimatedTabPanel
+						tabKey={activeTab}
+						className="p-3 space-y-3 text-xs"
+					>
 						{/* TAB 1: LIVE STEPS */}
 						{activeTab === "live" && (
 							<div className="space-y-3">
@@ -1091,7 +1110,7 @@ export const LiveActivityDrawer: React.FC<LiveActivityDrawerProps> = ({
 								)}
 							</div>
 						)}
-					</div>
+					</AnimatedTabPanel>
 				</ScrollArea>
 			</div>
 		</aside>

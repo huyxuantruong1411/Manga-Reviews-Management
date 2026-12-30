@@ -19,6 +19,7 @@ import {
 	Users,
 	X,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -329,67 +330,69 @@ export const DataLakePoolPage: React.FC = () => {
 						<span>Mẫu Hợp Đồng v2</span>
 					</Button>
 
-					<Button
-						variant="outline"
-						onClick={() => setActiveTab("repository")}
-						className={`relative overflow-hidden transition-colors cursor-pointer ${
-							activeTab === "repository"
-								? "border-transparent text-white hover:text-white hover:bg-transparent"
-								: ""
-						}`}
-					>
-						{activeTab === "repository" && (
-							<AnimatedTabPill
-								layoutId="datalake-pool-main-tab"
-								className="rounded-lg bg-[var(--brand-orange)]"
-							/>
-						)}
-						<Layers size={16} className="mr-2 relative z-10" />
-						<span className="relative z-10">
-							Kho Trong Pool ({repoTotal || (stats?.total_mangas ?? 0)})
-						</span>
-					</Button>
+					<LayoutGroup id="datalake-pool-tabs">
+						<Button
+							variant="outline"
+							onClick={() => setActiveTab("repository")}
+							className={`relative overflow-hidden transition-colors cursor-pointer ${
+								activeTab === "repository"
+									? "border-transparent text-white hover:text-white hover:bg-transparent"
+									: ""
+							}`}
+						>
+							{activeTab === "repository" && (
+								<AnimatedTabPill
+									layoutId="datalake-pool-main-tab"
+									className="rounded-lg bg-[var(--brand-orange)]"
+								/>
+							)}
+							<Layers size={16} className="mr-2 relative z-10" />
+							<span className="relative z-10">
+								Kho Trong Pool ({repoTotal || (stats?.total_mangas ?? 0)})
+							</span>
+						</Button>
 
-					<Button
-						variant="outline"
-						onClick={() => setActiveTab("creators")}
-						className={`relative overflow-hidden transition-colors cursor-pointer ${
-							activeTab === "creators"
-								? "border-transparent text-white hover:text-white hover:bg-transparent"
-								: ""
-						}`}
-					>
-						{activeTab === "creators" && (
-							<AnimatedTabPill
-								layoutId="datalake-pool-main-tab"
-								className="rounded-lg bg-[var(--brand-orange)]"
-							/>
-						)}
-						<Users size={16} className="mr-2 relative z-10" />
-						<span className="relative z-10">
-							Creators Đóng Gói ({creatorsTotal || (stats?.total_creators ?? 0)}
-							)
-						</span>
-					</Button>
+						<Button
+							variant="outline"
+							onClick={() => setActiveTab("creators")}
+							className={`relative overflow-hidden transition-colors cursor-pointer ${
+								activeTab === "creators"
+									? "border-transparent text-white hover:text-white hover:bg-transparent"
+									: ""
+							}`}
+						>
+							{activeTab === "creators" && (
+								<AnimatedTabPill
+									layoutId="datalake-pool-main-tab"
+									className="rounded-lg bg-[var(--brand-orange)]"
+								/>
+							)}
+							<Users size={16} className="mr-2 relative z-10" />
+							<span className="relative z-10">
+								Creators Đóng Gói (
+								{creatorsTotal || (stats?.total_creators ?? 0)})
+							</span>
+						</Button>
 
-					<Button
-						variant="outline"
-						onClick={() => setActiveTab("candidates")}
-						className={`relative overflow-hidden transition-colors cursor-pointer ${
-							activeTab === "candidates"
-								? "border-transparent text-white hover:text-white hover:bg-transparent"
-								: ""
-						}`}
-					>
-						{activeTab === "candidates" && (
-							<AnimatedTabPill
-								layoutId="datalake-pool-main-tab"
-								className="rounded-lg bg-[var(--brand-orange)]"
-							/>
-						)}
-						<Plus size={16} className="mr-2 relative z-10" />
-						<span className="relative z-10">Tuyển Chọn Từ Thư Viện</span>
-					</Button>
+						<Button
+							variant="outline"
+							onClick={() => setActiveTab("candidates")}
+							className={`relative overflow-hidden transition-colors cursor-pointer ${
+								activeTab === "candidates"
+									? "border-transparent text-white hover:text-white hover:bg-transparent"
+									: ""
+							}`}
+						>
+							{activeTab === "candidates" && (
+								<AnimatedTabPill
+									layoutId="datalake-pool-main-tab"
+									className="rounded-lg bg-[var(--brand-orange)]"
+								/>
+							)}
+							<Plus size={16} className="mr-2 relative z-10" />
+							<span className="relative z-10">Tuyển Chọn Từ Thư Viện</span>
+						</Button>
+					</LayoutGroup>
 				</div>
 			</div>
 

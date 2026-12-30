@@ -1,4 +1,5 @@
 import { AreaChart as AreaIcon, BarChart3, Layers, Star } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { memo, startTransition, useMemo, useState } from "react";
 import {
@@ -142,67 +143,73 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 						</div>
 
 						{/* Mode Tabs */}
-						<div className="flex items-center p-1 rounded-2xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs font-semibold self-start sm:self-auto shrink-0 gap-0.5">
-							<button
-								type="button"
-								onClick={() => startTransition(() => setViewMode("histogram"))}
-								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-									viewMode === "histogram"
-										? "text-[var(--brand-orange)] font-bold"
-										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-								}`}
-								title="Biểu đồ cột từng mức điểm"
-							>
-								{viewMode === "histogram" && (
-									<AnimatedTabPill
-										layoutId="rating-dist-view-mode"
-										className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
-									/>
-								)}
-								<BarChart3 size={14} className="relative z-10" />
-								<span className="relative z-10">Cột Phân Bố</span>
-							</button>
+						<LayoutGroup id="rating-dist-view-tabs">
+							<div className="flex items-center p-1 rounded-2xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs font-semibold self-start sm:self-auto shrink-0 gap-0.5">
+								<button
+									type="button"
+									onClick={() =>
+										startTransition(() => setViewMode("histogram"))
+									}
+									className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+										viewMode === "histogram"
+											? "text-[var(--brand-orange)] font-bold"
+											: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+									}`}
+									title="Biểu đồ cột từng mức điểm"
+								>
+									{viewMode === "histogram" && (
+										<AnimatedTabPill
+											layoutId="rating-dist-view-mode"
+											className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
+										/>
+									)}
+									<BarChart3 size={14} className="relative z-10" />
+									<span className="relative z-10">Cột Phân Bố</span>
+								</button>
 
-							<button
-								type="button"
-								onClick={() => startTransition(() => setViewMode("cumulative"))}
-								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-									viewMode === "cumulative"
-										? "text-[var(--brand-orange)] font-bold"
-										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-								}`}
-								title="Đường tích lũy phần trăm"
-							>
-								{viewMode === "cumulative" && (
-									<AnimatedTabPill
-										layoutId="rating-dist-view-mode"
-										className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
-									/>
-								)}
-								<AreaIcon size={14} className="relative z-10" />
-								<span className="relative z-10">Tích Lũy</span>
-							</button>
+								<button
+									type="button"
+									onClick={() =>
+										startTransition(() => setViewMode("cumulative"))
+									}
+									className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+										viewMode === "cumulative"
+											? "text-[var(--brand-orange)] font-bold"
+											: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+									}`}
+									title="Đường tích lũy phần trăm"
+								>
+									{viewMode === "cumulative" && (
+										<AnimatedTabPill
+											layoutId="rating-dist-view-mode"
+											className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
+										/>
+									)}
+									<AreaIcon size={14} className="relative z-10" />
+									<span className="relative z-10">Tích Lũy</span>
+								</button>
 
-							<button
-								type="button"
-								onClick={() => startTransition(() => setViewMode("tiers"))}
-								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-									viewMode === "tiers"
-										? "text-[var(--brand-orange)] font-bold"
-										: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-								}`}
-								title="Phân hạng theo phân khúc chất lượng"
-							>
-								{viewMode === "tiers" && (
-									<AnimatedTabPill
-										layoutId="rating-dist-view-mode"
-										className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
-									/>
-								)}
-								<Layers size={14} className="relative z-10" />
-								<span className="relative z-10">Phân Hạng</span>
-							</button>
-						</div>
+								<button
+									type="button"
+									onClick={() => startTransition(() => setViewMode("tiers"))}
+									className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+										viewMode === "tiers"
+											? "text-[var(--brand-orange)] font-bold"
+											: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+									}`}
+									title="Phân hạng theo phân khúc chất lượng"
+								>
+									{viewMode === "tiers" && (
+										<AnimatedTabPill
+											layoutId="rating-dist-view-mode"
+											className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]"
+										/>
+									)}
+									<Layers size={14} className="relative z-10" />
+									<span className="relative z-10">Phân Hạng</span>
+								</button>
+							</div>
+						</LayoutGroup>
 					</div>
 
 					{/* Main Chart Area */}

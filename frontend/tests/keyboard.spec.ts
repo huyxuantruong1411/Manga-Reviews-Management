@@ -618,8 +618,10 @@ test.describe("Phase 1 keyboard architecture (T1.1-T1.8)", () => {
 		// Go to logs tab where there is a search input; typing "4" must NOT switch tab
 		await page.keyboard.press("7");
 		await expect(page).toHaveURL(/tab=logs/);
-		const logSearch = page.locator("input").first();
+		const logSearch = page.getByLabel("Tìm kiếm lịch sử hoạt động");
+		await expect(logSearch).toBeVisible();
 		await logSearch.focus();
+		await expect(logSearch).toBeFocused();
 		await page.keyboard.type("4");
 		await expect(page).toHaveURL(/tab=logs/);
 	});

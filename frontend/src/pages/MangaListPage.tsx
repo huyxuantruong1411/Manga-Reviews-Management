@@ -20,7 +20,7 @@ import {
 	X,
 	XCircle,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -2242,81 +2242,83 @@ export const MangaListPage: React.FC = () => {
 							<span className="hidden sm:inline">Quét Panels & OCR</span>
 						</button>
 
-						<div
-							role="group"
-							aria-label="Chế độ hiển thị thư viện"
-							className="flex items-center space-x-1 bg-[var(--bg-card)] border border-[var(--border-primary)] p-1 rounded-xl shadow-sm"
-						>
-							<button
-								type="button"
-								aria-label="Hiển thị dạng lưới"
-								aria-pressed={viewMode === "grid"}
-								onClick={() => {
-									setViewMode("grid");
-									localStorage.setItem("library_view_mode", "grid");
-								}}
-								className={`relative p-2 rounded-lg transition-colors duration-200 cursor-pointer ${
-									viewMode === "grid"
-										? "text-primary-foreground"
-										: "text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
-								}`}
-								title="Grid View"
+						<LayoutGroup id="library-view-mode-group">
+							<div
+								role="group"
+								aria-label="Chế độ hiển thị thư viện"
+								className="flex items-center space-x-1 bg-[var(--bg-card)] border border-[var(--border-primary)] p-1 rounded-xl shadow-sm"
 							>
-								{viewMode === "grid" && (
-									<AnimatedTabPill
-										layoutId="library-view-mode-pill"
-										className="rounded-lg bg-[var(--brand-orange)]"
-									/>
-								)}
-								<Grid size={18} className="relative z-10" />
-							</button>
-							<button
-								type="button"
-								aria-label="Hiển thị dạng bảng"
-								aria-pressed={viewMode === "list"}
-								onClick={() => {
-									setViewMode("list");
-									localStorage.setItem("library_view_mode", "list");
-								}}
-								className={`relative p-2 rounded-lg transition-colors duration-200 cursor-pointer ${
-									viewMode === "list"
-										? "text-primary-foreground"
-										: "text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
-								}`}
-								title="List View"
-							>
-								{viewMode === "list" && (
-									<AnimatedTabPill
-										layoutId="library-view-mode-pill"
-										className="rounded-lg bg-[var(--brand-orange)]"
-									/>
-								)}
-								<ListIcon size={18} className="relative z-10" />
-							</button>
-							<button
-								type="button"
-								aria-label="Hiển thị thẻ chi tiết"
-								aria-pressed={viewMode === "card"}
-								onClick={() => {
-									setViewMode("card");
-									localStorage.setItem("library_view_mode", "card");
-								}}
-								className={`relative p-2 rounded-lg transition-colors duration-200 cursor-pointer ${
-									viewMode === "card"
-										? "text-primary-foreground"
-										: "text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
-								}`}
-								title="Detailed Card View"
-							>
-								{viewMode === "card" && (
-									<AnimatedTabPill
-										layoutId="library-view-mode-pill"
-										className="rounded-lg bg-[var(--brand-orange)]"
-									/>
-								)}
-								<LayoutGrid size={18} className="relative z-10" />
-							</button>
-						</div>
+								<button
+									type="button"
+									aria-label="Hiển thị dạng lưới"
+									aria-pressed={viewMode === "grid"}
+									onClick={() => {
+										setViewMode("grid");
+										localStorage.setItem("library_view_mode", "grid");
+									}}
+									className={`relative p-2 rounded-lg transition-colors duration-200 cursor-pointer ${
+										viewMode === "grid"
+											? "text-primary-foreground"
+											: "text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
+									}`}
+									title="Grid View"
+								>
+									{viewMode === "grid" && (
+										<AnimatedTabPill
+											layoutId="library-view-mode-pill"
+											className="rounded-lg bg-[var(--brand-orange)]"
+										/>
+									)}
+									<Grid size={18} className="relative z-10" />
+								</button>
+								<button
+									type="button"
+									aria-label="Hiển thị dạng bảng"
+									aria-pressed={viewMode === "list"}
+									onClick={() => {
+										setViewMode("list");
+										localStorage.setItem("library_view_mode", "list");
+									}}
+									className={`relative p-2 rounded-lg transition-colors duration-200 cursor-pointer ${
+										viewMode === "list"
+											? "text-primary-foreground"
+											: "text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
+									}`}
+									title="List View"
+								>
+									{viewMode === "list" && (
+										<AnimatedTabPill
+											layoutId="library-view-mode-pill"
+											className="rounded-lg bg-[var(--brand-orange)]"
+										/>
+									)}
+									<ListIcon size={18} className="relative z-10" />
+								</button>
+								<button
+									type="button"
+									aria-label="Hiển thị thẻ chi tiết"
+									aria-pressed={viewMode === "card"}
+									onClick={() => {
+										setViewMode("card");
+										localStorage.setItem("library_view_mode", "card");
+									}}
+									className={`relative p-2 rounded-lg transition-colors duration-200 cursor-pointer ${
+										viewMode === "card"
+											? "text-primary-foreground"
+											: "text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
+									}`}
+									title="Detailed Card View"
+								>
+									{viewMode === "card" && (
+										<AnimatedTabPill
+											layoutId="library-view-mode-pill"
+											className="rounded-lg bg-[var(--brand-orange)]"
+										/>
+									)}
+									<LayoutGrid size={18} className="relative z-10" />
+								</button>
+							</div>
+						</LayoutGroup>
 					</div>
 				</div>
 			)}
