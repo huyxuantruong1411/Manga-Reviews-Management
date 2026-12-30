@@ -65,7 +65,7 @@ export const getReadStatusInfo = (status: string) => {
 
 export const getFlagInfo = (
 	langCode: string,
-): { flagUrl: string; label: string; isRomanized: boolean } => {
+): { countryCode: string; label: string; isRomanized: boolean } => {
 	const code = langCode ? langCode.toLowerCase() : "";
 	let countryCode = "us";
 	const label = langCode ? langCode.toUpperCase() : "EN";
@@ -110,8 +110,8 @@ export const getFlagInfo = (
 	}
 
 	return {
-		flagUrl: `https://flagcdn.com/w20/${countryCode}.png`,
-		label: label,
+		countryCode,
+		label,
 		isRomanized,
 	};
 };

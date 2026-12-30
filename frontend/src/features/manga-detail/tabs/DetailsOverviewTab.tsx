@@ -9,6 +9,7 @@ import {
 	X,
 } from "lucide-react";
 import type React from "react";
+import { CountryFlag } from "@/components/ui/CountryFlag";
 import {
 	ALT_TITLE_LANGUAGES,
 	getFlagInfo,
@@ -137,14 +138,10 @@ export const DetailsOverviewTab: React.FC = () => {
 													>
 														<td className="py-2.5 pr-3 text-xs font-semibold text-[var(--text-secondary)] whitespace-nowrap w-[75px] align-middle">
 															<div className="flex items-center space-x-1.5">
-																<img
-																	src={flag.flagUrl}
-																	alt={flag.label}
-																	className="w-5 h-3.5 object-cover rounded shadow-sm shrink-0"
-																	onError={(e) => {
-																		(e.target as HTMLImageElement).src =
-																			"https://flagcdn.com/w20/us.png";
-																	}}
+																<CountryFlag
+																	code={flag.countryCode}
+																	title={flag.label}
+																	className="shadow-sm"
 																/>
 																<span className="min-w-[20px]">
 																	{flag.label}
@@ -192,14 +189,10 @@ export const DetailsOverviewTab: React.FC = () => {
 														>
 															<td className="py-2.5 pr-3 text-xs font-semibold text-[var(--text-secondary)] whitespace-nowrap w-[75px] align-middle">
 																<div className="flex items-center space-x-1.5">
-																	<img
-																		src={flag.flagUrl}
-																		alt={flag.label}
-																		className="w-5 h-3.5 object-cover rounded shadow-sm shrink-0"
-																		onError={(e) => {
-																			(e.target as HTMLImageElement).src =
-																				"https://flagcdn.com/w20/us.png";
-																		}}
+																	<CountryFlag
+																		code={flag.countryCode}
+																		title={flag.label}
+																		className="shadow-sm"
 																	/>
 																	<span className="min-w-[20px]">
 																		{flag.label}

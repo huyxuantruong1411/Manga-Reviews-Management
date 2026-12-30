@@ -1,5 +1,6 @@
 import { AlertTriangle, X } from "lucide-react";
 import type React from "react";
+import { CountryFlag } from "@/components/ui/CountryFlag";
 import { SourceDownloadDialog } from "../../../components/manga/download/SourceDownloadDialog";
 import { MetadataComparisonDrawer } from "../../../components/manga/MetadataComparisonDrawer";
 import { getFlagInfo } from "../detailHelpers";
@@ -144,14 +145,10 @@ export const DetailAuxModals: React.FC = () => {
 									>
 										{/* Flag and language indicator */}
 										<div className="flex flex-col items-center gap-1 shrink-0 mt-0.5">
-											<img
-												src={flag.flagUrl}
-												alt={flag.label}
-												className="w-6 h-4 object-cover rounded shadow-sm border border-zinc-200/20"
-												onError={(e) => {
-													(e.target as HTMLImageElement).src =
-														"https://flagcdn.com/w20/us.png";
-												}}
+											<CountryFlag
+												code={flag.countryCode}
+												title={flag.label}
+												className="h-4 w-6 shadow-sm"
 											/>
 											<span className="text-[9px] font-extrabold text-zinc-400 group-hover:text-[var(--brand-orange)] transition uppercase">
 												{flag.label}
