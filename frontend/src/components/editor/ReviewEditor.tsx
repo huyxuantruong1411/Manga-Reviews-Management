@@ -39,7 +39,16 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { useBlocker } from "react-router-dom";
 import { ShimmerStatusText } from "@/components/motion/ShimmerStatusText";
+import {
+	AlertDialog,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -1496,8 +1505,10 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 	}, [editor, notifyContentChange]);
 
 	const isSavingRef = useRef(false);
-	const handleSave = useCallback(async () => {
-		if (!editor || isSavingRef.current || isSaving || uploadingMedia) return;
+	const handleSave = useCallback(async (): Promise<boolean> => {
+		if (!editor || isSavingRef.current || isSaving || uploadingMedia) {
+			return false;
+		}
 		isSavingRef.current = true;
 		setIsSaving(true);
 		try {
@@ -1505,7 +1516,9 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 			const ok = await onSaveRef.current(snapshot);
 			if (ok !== false) {
 				markSaved(reviewTitle, snapshot);
+				return true;
 			}
+			return false;
 		} finally {
 			isSavingRef.current = false;
 			setIsSaving(false);
@@ -1538,6 +1551,8 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 	}, [restoreDraft, onTitleChange, editor, showToast]);
 
 	const shortcutCtx = useOptionalShortcuts();
+	const blocker = useBlocker(isDirty);
+	const stayButtonRef = useRef<HTMLButtonElement>(null);
 	const [linkDialogOpen, setLinkDialogOpen] = useState(false);
 	const [linkDialogUrl, setLinkDialogUrl] = useState("");
 	const openLinkDialog = useCallback(() => {
@@ -2956,6 +2971,58 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
+
+			<AlertDialog
+				open={blocker.state === "blocked"}
+				onOpenChange={(open) => {
+					if (!open && blocker.state === "blocked") {
+						blocker.reset();
+					}
+				}}
+			>
+				<AlertDialogContent
+					className="sm:max-w-md"
+					onOpenAutoFocus={(e) => {
+						e.preventDefault();
+						stayButtonRef.current?.focus();
+					}}
+				>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Chưa lưu thay đổi</AlertDialogTitle>
+						<AlertDialogDescription>
+							Bài review đang có thay đổi chưa lưu lên máy chủ. Bản nháp cục bộ
+							sẽ được giữ để bạn khôi phục nếu rời đi.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter className="flex-wrap gap-2">
+						<Button
+							ref={stayButtonRef}
+							type="button"
+							variant="outline"
+							onClick={() => blocker.reset?.()}
+						>
+							Ở lại
+						</Button>
+						<Button
+							type="button"
+							variant="secondary"
+							onClick={() => blocker.proceed?.()}
+						>
+							Rời đi
+						</Button>
+						<Button
+							type="button"
+							onClick={async () => {
+								const ok = await handleSave();
+								if (ok) blocker.proceed?.();
+								else blocker.reset?.();
+							}}
+						>
+							Lưu &amp; Rời đi
+						</Button>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</div>
 	);
 };

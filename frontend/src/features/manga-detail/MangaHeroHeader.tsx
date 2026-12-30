@@ -74,6 +74,13 @@ export const MangaHeroHeader: React.FC = () => {
 				);
 				return (
 					<div
+						ref={(el) => {
+							if (!el) return;
+							el.style.setProperty(
+								"view-transition-name",
+								`manga-cover-${manga._id}`,
+							);
+						}}
 						onClick={() => {
 							if (zoomUrl) setZoomedCoverUrl(zoomUrl);
 						}}

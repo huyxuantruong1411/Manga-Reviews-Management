@@ -134,6 +134,16 @@ export const MangaListPage: React.FC = () => {
 		} catch {
 			// ignore storage errors
 		}
+		// Assign unique view-transition-name right before transition starts
+		const cardCover = gridContainerRef.current?.querySelector<HTMLElement>(
+			`[data-manga-cover-id="${mangaId}"]`,
+		);
+		if (cardCover && document.documentElement.dataset.motion === "full") {
+			cardCover.style.setProperty(
+				"view-transition-name",
+				`manga-cover-${mangaId}`,
+			);
+		}
 		navigate(`/manga/${mangaId}`, {
 			viewTransition: document.documentElement.dataset.motion === "full",
 		});
@@ -2392,6 +2402,7 @@ export const MangaListPage: React.FC = () => {
 									>
 										{/* Cover Frame */}
 										<div
+											data-manga-cover-id={manga._id}
 											className={`aspect-[3/4] relative overflow-hidden bg-zinc-200 dark:bg-zinc-800 ${getZoomableCoverUrl(manga.cover_url, manga.content_rating, Boolean(manga.cover_censored) || shouldBlur(manga), rules.enabled) ? "cursor-zoom-in" : "cursor-default"}`}
 											onClick={(e) => {
 												const zoomUrl = getZoomableCoverUrl(

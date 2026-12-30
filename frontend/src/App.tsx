@@ -2,10 +2,10 @@ import { MotionConfig } from "motion/react";
 import type React from "react";
 import { lazy, Suspense } from "react";
 import {
-	BrowserRouter,
+	createBrowserRouter,
 	Navigate,
-	Route,
-	Routes,
+	Outlet,
+	RouterProvider,
 	useLocation,
 	useParams,
 } from "react-router-dom";
@@ -80,132 +80,110 @@ const MangaTabRedirect: React.FC = () => {
 	);
 };
 
+/**
+ * Root route layout inside Data Router so ActivityProvider (`useLocation`)
+ * and ShortcutProvider have full router context (T3.6).
+ */
+const RootProvidersLayout: React.FC = () => {
+	const { singleKeyShortcuts, setSingleKeyShortcuts } = useAppearance();
+	return (
+		<AlertProvider>
+			<ConfirmProvider>
+				<DownloadProvider>
+					<TooltipProvider>
+						<ShortcutProvider
+							singleKeyShortcutsOverride={singleKeyShortcuts}
+							onSingleKeyShortcutsChange={setSingleKeyShortcuts}
+						>
+							<ActivityProvider>
+								<ErrorBoundary>
+									<Suspense fallback={<DefaultPageSkeleton />}>
+										<Outlet />
+									</Suspense>
+									<Toaster position="bottom-right" richColors closeButton />
+									<ShortcutHelp />
+								</ErrorBoundary>
+							</ActivityProvider>
+						</ShortcutProvider>
+					</TooltipProvider>
+				</DownloadProvider>
+			</ConfirmProvider>
+		</AlertProvider>
+	);
+};
+
+const router = createBrowserRouter([
+	{
+		path: "/",
+		element: <RootProvidersLayout />,
+		children: [
+			{
+				path: "manga/:id/read/:chapterId",
+				element: (
+					<Suspense fallback={<ReaderPageSkeleton />}>
+						<MangaReaderPage />
+					</Suspense>
+				),
+			},
+			{
+				element: <Layout />,
+				children: [
+					{ index: true, element: <MangaListPage /> },
+					{ path: "manga/:id", element: <MangaDetailPage /> },
+					{ path: "manga/:id/:tab", element: <MangaTabRedirect /> },
+					{
+						path: "panel-words-detector",
+						element: <PanelWordsDetectorPage />,
+					},
+					{
+						path: "panels",
+						element: <Navigate to="/panel-words-detector" replace />,
+					},
+					{ path: "analytics", element: <AnalyticsPage /> },
+					{ path: "insights", element: <InsightsPage /> },
+					{
+						path: "analytics-lab",
+						element: <Navigate to="/insights?view=explorer" replace />,
+					},
+					{ path: "tags", element: <TagsPage /> },
+					{ path: "author/:id/:slug", element: <AuthorDetailPage /> },
+					{ path: "author/:name", element: <AuthorDetailPage /> },
+					{ path: "tools", element: <ImageToolsPage /> },
+					{ path: "downloads", element: <DownloadsPage /> },
+					{ path: "sync", element: <SyncManagerPage /> },
+					{ path: "audit-logs", element: <AuditLogsPage /> },
+					{
+						path: "audit",
+						element: <Navigate to="/audit-logs" replace />,
+					},
+					{ path: "translation", element: <TranslationStudioPage /> },
+					{
+						path: "studio",
+						element: <Navigate to="/translation" replace />,
+					},
+					{ path: "datalake-pool", element: <DataLakePoolPage /> },
+					{
+						path: "reader-pool",
+						element: <Navigate to="/datalake-pool" replace />,
+					},
+					{ path: "semantic-lab", element: <SemanticLabPage /> },
+					{ path: "settings", element: <SettingsPage /> },
+					{ path: "design-system", element: <DesignSystemPage /> },
+					{ path: "*", element: <NotFoundPage /> },
+				],
+			},
+		],
+	},
+]);
+
 const AppShell: React.FC = () => {
-	const { motion, singleKeyShortcuts, setSingleKeyShortcuts } = useAppearance();
+	const { motion } = useAppearance();
 	const motionPref =
 		motion === "full" ? "never" : motion === "off" ? "always" : "user";
 
 	return (
 		<MotionConfig reducedMotion={motionPref}>
-			<BrowserRouter>
-				<AlertProvider>
-					<ConfirmProvider>
-						<DownloadProvider>
-							<TooltipProvider>
-								<ShortcutProvider
-									singleKeyShortcutsOverride={singleKeyShortcuts}
-									onSingleKeyShortcutsChange={setSingleKeyShortcuts}
-								>
-									<ActivityProvider>
-										<ErrorBoundary>
-											<Suspense fallback={<DefaultPageSkeleton />}>
-												<Routes>
-													{/* Dedicated full-screen MangaDex-style reader route */}
-													<Route
-														path="manga/:id/read/:chapterId"
-														element={
-															<Suspense fallback={<ReaderPageSkeleton />}>
-																<MangaReaderPage />
-															</Suspense>
-														}
-													/>
-
-													<Route path="/" element={<Layout />}>
-														<Route index element={<MangaListPage />} />
-														<Route
-															path="manga/:id"
-															element={<MangaDetailPage />}
-														/>
-														<Route
-															path="manga/:id/:tab"
-															element={<MangaTabRedirect />}
-														/>
-														<Route
-															path="panel-words-detector"
-															element={<PanelWordsDetectorPage />}
-														/>
-														<Route
-															path="panels"
-															element={
-																<Navigate to="/panel-words-detector" replace />
-															}
-														/>
-														<Route
-															path="analytics"
-															element={<AnalyticsPage />}
-														/>
-														<Route path="insights" element={<InsightsPage />} />
-														<Route
-															path="analytics-lab"
-															element={
-																<Navigate
-																	to="/insights?view=explorer"
-																	replace
-																/>
-															}
-														/>
-														<Route path="tags" element={<TagsPage />} />
-														<Route
-															path="author/:id/:slug"
-															element={<AuthorDetailPage />}
-														/>
-														<Route
-															path="author/:name"
-															element={<AuthorDetailPage />}
-														/>
-														<Route path="tools" element={<ImageToolsPage />} />
-														<Route
-															path="downloads"
-															element={<DownloadsPage />}
-														/>
-														<Route path="sync" element={<SyncManagerPage />} />
-														<Route
-															path="audit-logs"
-															element={<AuditLogsPage />}
-														/>
-														<Route
-															path="audit"
-															element={<Navigate to="/audit-logs" replace />}
-														/>
-														<Route
-															path="translation"
-															element={<TranslationStudioPage />}
-														/>
-														<Route
-															path="studio"
-															element={<Navigate to="/translation" replace />}
-														/>
-														<Route
-															path="datalake-pool"
-															element={<DataLakePoolPage />}
-														/>
-														<Route
-															path="reader-pool"
-															element={<Navigate to="/datalake-pool" replace />}
-														/>
-														<Route
-															path="semantic-lab"
-															element={<SemanticLabPage />}
-														/>
-														<Route path="settings" element={<SettingsPage />} />
-														<Route
-															path="design-system"
-															element={<DesignSystemPage />}
-														/>
-														<Route path="*" element={<NotFoundPage />} />
-													</Route>
-												</Routes>
-											</Suspense>
-											<Toaster position="bottom-right" richColors closeButton />
-											<ShortcutHelp />
-										</ErrorBoundary>
-									</ActivityProvider>
-								</ShortcutProvider>
-							</TooltipProvider>
-						</DownloadProvider>
-					</ConfirmProvider>
-				</AlertProvider>
-			</BrowserRouter>
+			<RouterProvider router={router} />
 		</MotionConfig>
 	);
 };

@@ -134,10 +134,21 @@ test.describe("T0.2 Review draft autosave, recovery, and exit guards", () => {
 		// Verify unsaved indicator appears
 		await expect(page.getByText("Chưa lưu")).toBeVisible();
 
-		// Navigate away via sidebar link before 1s debounce expires (flush on unmount)
+		// Navigate away via sidebar link before 1s debounce expires -> useBlocker 3-choice guard
 		await page
 			.locator("nav[aria-label='Điều hướng chính']")
 			.getByRole("link", { name: "Quản lý Thẻ" })
+			.click();
+		const leaveDialog = page.getByRole("alertdialog");
+		await expect(leaveDialog).toBeVisible();
+		await expect(
+			leaveDialog.getByRole("button", { name: "Ở lại" }),
+		).toBeFocused();
+		await expect(
+			leaveDialog.getByRole("button", { name: "Lưu & Rời đi" }),
+		).toBeVisible();
+		await leaveDialog
+			.getByRole("button", { name: "Rời đi", exact: true })
 			.click();
 		await expect(page).toHaveURL(/\/tags$/);
 
