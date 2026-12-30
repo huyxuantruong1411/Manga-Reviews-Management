@@ -297,6 +297,17 @@ export function resolveRouteMeta(pathname: string, search = ""): RouteMeta {
 		};
 	}
 
+	if (clean === "/tierboard-prototype") {
+		return {
+			title: "Prototype Tierboard (WP0)",
+			group: "Thư viện",
+			breadcrumbs: [
+				{ label: "Thư viện", to: "/" },
+				{ label: "Prototype Tierboard" },
+			],
+		};
+	}
+
 	const aliasMap: Record<string, string> = {
 		"/panels": "/panel-words-detector",
 		"/studio": "/translation",
