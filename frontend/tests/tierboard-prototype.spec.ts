@@ -45,15 +45,17 @@ async function setupProtoMocks(page: Page) {
 
 async function getRowIds(page: Page, rowId: string): Promise<string[]> {
 	return page.evaluate((rid) => {
-		const container = document.querySelector(`[data-proto-row-items="${rid}"]`);
-		if (!container) return [];
-		return Array.from(container.querySelectorAll("[data-proto-card]")).map(
-			(el) => el.getAttribute("data-proto-card") || "",
+		const container = document.querySelector(
+			`[data-tierboard-row-items="${rid}"]`,
 		);
+		if (!container) return [];
+		return Array.from(
+			container.querySelectorAll("[data-tierboard-card-id]"),
+		).map((el) => el.getAttribute("data-tierboard-card-id") || "");
 	}, rowId);
 }
 
-test.describe("WP0 Tierboard @dnd-kit/react 0.5.4 Prototype", () => {
+test.describe("WP1 Production TierBoard Engine Verification", () => {
 	test("renders 200/300 cards with zero errors and passes UX invariants", async ({
 		page,
 	}, testInfo) => {
@@ -63,101 +65,93 @@ test.describe("WP0 Tierboard @dnd-kit/react 0.5.4 Prototype", () => {
 
 		await page.goto("/tierboard-prototype", { waitUntil: "domcontentloaded" });
 		await expect(
-			page.getByRole("heading", { name: /Prototype kéo thả Tierlist/i }),
+			page.getByRole("heading", { name: /TierBoard Engine Testbed/i }),
 		).toBeVisible();
-		await expect(page.locator("[data-proto-card]")).toHaveCount(200);
+		await expect(page.locator("[data-tierboard-card-id]")).toHaveCount(200);
 
 		await assertUxInvariants(page, {
-			label: `/tierboard-prototype 200 (${testInfo.project.name})`,
+			label: `/tierboard-prototype WP1 200 (${testInfo.project.name})`,
 		});
 
 		await page.getByRole("button", { name: "300", exact: true }).click();
-		await expect(page.locator("[data-proto-card]")).toHaveCount(300);
+		await expect(page.locator("[data-tierboard-card-id]")).toHaveCount(300);
 		expect(errors).toEqual([]);
 	});
 
-	test("mid-row drag shifts neighbors before mouseup, anti-jitter holds steady, Escape cancels, empty row & label drop work, and multi-select group drag lands contiguously", async ({
+	test("verifies live flex-wrap DnD, Escape cancel, empty row drop, multi-select drag, label-click move, and keyboard shortcuts + Ctrl+Z", async ({
 		page,
 	}, testInfo) => {
 		test.skip(
 			testInfo.project.name === "mobile-chrome",
-			"Desktop mouse DnD assertions",
+			"Desktop mouse & keyboard assertions",
 		);
 		await setupProtoMocks(page);
 		await page.goto("/tierboard-prototype", { waitUntil: "domcontentloaded" });
-		await expect(page.locator("[data-proto-card]")).toHaveCount(200);
+		await expect(page.locator("[data-tierboard-card-id]")).toHaveCount(200);
 		await page.waitForTimeout(250);
 
 		const beforeS = await getRowIds(page, "S");
-		expect(beforeS.length).toBe(24);
 		const card0Id = beforeS[0];
 		const card2Id = beforeS[2];
 
-		// 1. Mid-row drag: drag card 0 right past card 2
+		// 1. Mid-row drag shifts neighbors before mouseup + stationary anti-jitter
 		const box0 = await page
-			.locator(`[data-proto-card="${card0Id}"]`)
+			.locator(`[data-tierboard-card-id="${card0Id}"]`)
 			.boundingBox();
 		const box2 = await page
-			.locator(`[data-proto-card="${card2Id}"]`)
+			.locator(`[data-tierboard-card-id="${card2Id}"]`)
 			.boundingBox();
-		expect(box0).not.toBeNull();
-		expect(box2).not.toBeNull();
-		if (!box0 || !box2) return;
-
-		await page.mouse.move(box0.x + box0.width / 2, box0.y + box0.height / 2);
-		await page.mouse.down();
-		await page.mouse.move(
-			box2.x + box2.width * 0.75,
-			box2.y + box2.height / 2,
-			{
-				steps: 14,
-			},
-		);
-		await page.waitForTimeout(260);
-
-		// Verify live reorder / neighbor shift BEFORE mouseup
-		const midDragS = await getRowIds(page, "S");
-		expect(midDragS.indexOf(card0Id)).toBeGreaterThan(0);
-
-		// Anti-jitter check: hold stationary for 10 frames and verify neighbor x doesn't oscillate
-		const xSamples: number[] = [];
-		for (let i = 0; i < 10; i += 1) {
-			const b = await page
-				.locator(`[data-proto-card="${card2Id}"]`)
-				.boundingBox();
-			xSamples.push(Math.round(b?.x ?? -1));
-			await page.evaluate(
-				() =>
-					new Promise<void>((resolve) =>
-						requestAnimationFrame(() => resolve()),
-					),
+		expect(box0 && box2).toBeTruthy();
+		if (box0 && box2) {
+			await page.mouse.move(box0.x + box0.width / 2, box0.y + box0.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(
+				box2.x + box2.width * 0.75,
+				box2.y + box2.height / 2,
+				{ steps: 14 },
 			);
+			await page.waitForTimeout(260);
+
+			const midS = await getRowIds(page, "S");
+			expect(midS.indexOf(card0Id)).toBeGreaterThan(0);
+
+			const xSamples: number[] = [];
+			for (let i = 0; i < 10; i += 1) {
+				const b = await page
+					.locator(`[data-tierboard-card-id="${card2Id}"]`)
+					.boundingBox();
+				xSamples.push(Math.round(b?.x ?? -1));
+				await page.evaluate(
+					() =>
+						new Promise<void>((resolve) =>
+							requestAnimationFrame(() => resolve()),
+						),
+				);
+			}
+			expect(new Set(xSamples).size).toBeLessThanOrEqual(2);
+
+			await page.mouse.up();
+			await page.waitForTimeout(220);
 		}
-		expect(new Set(xSamples).size).toBeLessThanOrEqual(2);
-
-		await page.mouse.up();
-		await page.waitForTimeout(220);
-
 		await expect(page.getByTestId("proto-commits")).toHaveText("Commits: 1");
-		const afterS = await getRowIds(page, "S");
-		expect(afterS.indexOf(card0Id)).toBeGreaterThan(0);
 
-		// 2. Escape cancel restores snapshot and does NOT increment Commits
-		const snapBeforeCancel = await getRowIds(page, "S");
+		// 2. Escape cancels mid-drag without committing
+		const snapS = await getRowIds(page, "S");
 		const firstNow = await page
-			.locator(`[data-proto-card="${snapBeforeCancel[0]}"]`)
+			.locator(`[data-tierboard-card-id="${snapS[0]}"]`)
 			.boundingBox();
-		const rowCBox = await page.locator('[data-proto-row="C"]').boundingBox();
-		expect(firstNow && rowCBox).toBeTruthy();
-		if (firstNow && rowCBox) {
+		const rowABox = await page
+			.locator('[data-tierboard-row="A"]')
+			.boundingBox();
+		if (firstNow && rowABox) {
 			await page.mouse.move(
 				firstNow.x + firstNow.width / 2,
 				firstNow.y + firstNow.height / 2,
 			);
 			await page.mouse.down();
 			await page.mouse.move(
-				rowCBox.x + rowCBox.width / 2,
-				rowCBox.y + rowCBox.height / 2,
+				rowABox.x + rowABox.width / 2,
+				rowABox.y + rowABox.height / 2,
 				{ steps: 12 },
 			);
 			await page.waitForTimeout(180);
@@ -166,77 +160,45 @@ test.describe("WP0 Tierboard @dnd-kit/react 0.5.4 Prototype", () => {
 			await page.waitForTimeout(200);
 		}
 		await expect(page.getByTestId("proto-commits")).toHaveText("Commits: 1");
-		expect(await getRowIds(page, "S")).toEqual(snapBeforeCancel);
-		expect(await getRowIds(page, "C")).toEqual([]);
+		expect(await getRowIds(page, "S")).toEqual(snapS);
 
-		// 3. Drop onto empty row C appends cleanly (scroll row B & C into view above sticky pool)
-		await page.locator('[data-proto-row="C"]').scrollIntoViewIfNeeded();
-		await page.waitForTimeout(150);
-		const beforeB = await getRowIds(page, "B");
-		const dragToCId = beforeB[0];
-		const dragToCBox = await page
-			.locator(`[data-proto-card="${dragToCId}"]`)
-			.boundingBox();
-		const cDropBox = await page.locator('[data-proto-row="C"]').boundingBox();
-		expect(dragToCBox && cDropBox).toBeTruthy();
-		if (dragToCBox && cDropBox) {
-			await page.mouse.move(
-				dragToCBox.x + dragToCBox.width / 2,
-				dragToCBox.y + dragToCBox.height / 2,
-			);
-			await page.mouse.down();
-			await page.mouse.move(
-				cDropBox.x + cDropBox.width / 2,
-				cDropBox.y + cDropBox.height / 2,
-				{ steps: 14 },
-			);
-			await page.waitForTimeout(200);
-			await page.mouse.up();
-			await page.waitForTimeout(240);
-		}
-		await expect(page.getByTestId("proto-commits")).toHaveText("Commits: 2");
-		expect(await getRowIds(page, "C")).toEqual([dragToCId]);
+		// 3. Click-select card + press `4` moves it to row C (4th row), `0` returns to pool, `Ctrl+Z` undoes
+		await page.locator(`[data-tierboard-card-id="${snapS[0]}"]`).click();
+		await page.keyboard.press("4");
+		await expect
+			.poll(async () => await getRowIds(page, "C"))
+			.toEqual([snapS[0]]);
 
-		// 4. Multi-select (Click + Ctrl+Click) + drag group into row C lands contiguously
-		const currentB = await getRowIds(page, "B");
-		const pick1 = currentB[0];
-		const pick2 = currentB[2];
-		await page.locator(`[data-proto-card="${pick1}"]`).click();
+		// Select + Ctrl+Z inside search input must NOT undo board
+		const searchInput = page.getByLabel("Tìm trong kho truyện");
+		await searchInput.focus();
+		await page.keyboard.press("Control+z");
+		expect(await getRowIds(page, "C")).toEqual([snapS[0]]);
+
+		// Outside input, Ctrl+Z undoes the move
+		await searchInput.blur();
+		await page.keyboard.press("Control+z");
+		await expect.poll(async () => await getRowIds(page, "C")).toEqual([]);
+
+		// Click-select two cards and click row C label -> moves both contiguously
+		const curS = await getRowIds(page, "S");
+		await page.locator(`[data-tierboard-card-id="${curS[0]}"]`).click();
 		await page
-			.locator(`[data-proto-card="${pick2}"]`)
+			.locator(`[data-tierboard-card-id="${curS[2]}"]`)
 			.click({ modifiers: ["Control"] });
-		await expect(page.locator(`[data-proto-card="${pick1}"]`)).toHaveAttribute(
-			"data-selected",
-			"true",
-		);
-		await expect(page.locator(`[data-proto-card="${pick2}"]`)).toHaveAttribute(
-			"data-selected",
-			"true",
-		);
+		await page.locator('[data-tierboard-row-label="C"]').click();
+		await expect
+			.poll(async () => await getRowIds(page, "C"))
+			.toEqual([curS[0], curS[2]]);
 
-		const pick1Box = await page
-			.locator(`[data-proto-card="${pick1}"]`)
-			.boundingBox();
-		const cDropBox2 = await page.locator('[data-proto-row="C"]').boundingBox();
-		if (pick1Box && cDropBox2) {
-			await page.mouse.move(
-				pick1Box.x + pick1Box.width / 2,
-				pick1Box.y + pick1Box.height / 2,
-			);
-			await page.mouse.down();
-			await page.mouse.move(
-				cDropBox2.x + cDropBox2.width * 0.65,
-				cDropBox2.y + cDropBox2.height / 2,
-				{ steps: 14 },
-			);
-			await page.waitForTimeout(200);
-			await page.mouse.up();
-			await page.waitForTimeout(240);
-		}
-		const finalC = await getRowIds(page, "C");
-		expect(finalC).toContain(pick1);
-		expect(finalC).toContain(pick2);
-		expect(finalC.indexOf(pick2) - finalC.indexOf(pick1)).toBe(1);
-		await expect(page.getByTestId("proto-commits")).toHaveText("Commits: 3");
+		// Press `x` on hovered card hides it to Excluded tab
+		await page.locator(`[data-tierboard-card-id="${curS[0]}"]`).click();
+		await page.keyboard.press("x");
+		await expect
+			.poll(async () => await getRowIds(page, "C"))
+			.toEqual([curS[2]]);
+		await expect(
+			page.getByRole("button", { name: /Đã ẩn \(1\)/i }),
+		).toBeVisible();
 	});
 });

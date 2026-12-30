@@ -5,6 +5,7 @@ export type ShortcutScope =
 	| "reader"
 	| "hitl"
 	| "queue"
+	| "tierboard"
 	| "editor";
 
 export type ShortcutGroup =
