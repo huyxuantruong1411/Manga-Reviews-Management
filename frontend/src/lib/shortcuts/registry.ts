@@ -125,10 +125,34 @@ export function isMacPlatform(): boolean {
 	);
 }
 
+export function isModifierShortcut(keys: string): boolean {
+	const firstStep = parseKeySequence(keys)[0];
+	return Boolean(
+		firstStep && (firstStep.mod || firstStep.ctrl || firstStep.meta),
+	);
+}
+
 export function isEditableTarget(target: EventTarget | null): boolean {
-	if (!(target instanceof HTMLElement)) return false;
-	if (target.isContentEditable) return true;
-	return Boolean(target.closest(EDITABLE_SELECTOR));
+	const resolveElement = (node: EventTarget | null): Element | null => {
+		if (!node) return null;
+		if (node instanceof Element) return node;
+		if (node instanceof Node) return node.parentElement;
+		return null;
+	};
+
+	const rawEl = resolveElement(target);
+	const el =
+		!rawEl || rawEl === document.body || rawEl === document.documentElement
+			? typeof document !== "undefined"
+				? document.activeElement
+				: rawEl
+			: rawEl;
+
+	if (!el) return false;
+	if (el instanceof HTMLElement && el.isContentEditable) return true;
+	if (el.closest(EDITABLE_SELECTOR)) return true;
+	if (el.closest(".ProseMirror, .review-editor-container")) return true;
+	return false;
 }
 
 export function hasOpenModalOrMenu(): boolean {

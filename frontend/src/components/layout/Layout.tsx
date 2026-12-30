@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import {
 	BookOpen,
+	Keyboard,
 	Menu,
 	PanelLeftClose,
 	PanelLeftOpen,
@@ -76,7 +77,7 @@ export const Layout: React.FC = () => {
 	const navigate = useNavigate();
 	const { activeTasksCount } = useDownload();
 	const { rules: streamRules, toggleStreamMode } = useMangaBlur();
-	const { setHelpOpen, pendingChord } = useShortcuts();
+	const { setHelpOpen, pendingChord, singleKeyShortcuts } = useShortcuts();
 	const { palette, effects, resolvedMotion } = useAppearance();
 	const [isEditorActive, setIsEditorActive] = useState(false);
 
@@ -469,8 +470,15 @@ export const Layout: React.FC = () => {
 						onClick={() => setHelpOpen(true)}
 						className="h-8 w-full justify-between px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
 					>
-						<span className="truncate">Nhấn ? để xem phím tắt</span>
-						<Kbd>?</Kbd>
+						<span className="flex items-center gap-1.5 truncate">
+							<Keyboard className="size-3.5 shrink-0" aria-hidden="true" />
+							<span>Phím tắt</span>
+						</span>
+						{singleKeyShortcuts ? (
+							<Kbd>?</Kbd>
+						) : (
+							<span className="text-xs text-muted-foreground">Tùy chỉnh</span>
+						)}
 					</Button>
 				</div>
 			</aside>
@@ -529,7 +537,7 @@ export const Layout: React.FC = () => {
 										? "Mở rộng thanh điều hướng"
 										: "Thu gọn thanh điều hướng"}
 								</span>
-								<Kbd>\</Kbd>
+								{singleKeyShortcuts && <Kbd>\</Kbd>}
 							</TooltipContent>
 						</Tooltip>
 
@@ -704,7 +712,7 @@ export const Layout: React.FC = () => {
 				<div
 					role="status"
 					aria-live="polite"
-					className="fixed right-4 bottom-20 z-overlay max-w-xs rounded-2xl border border-border bg-popover/95 p-3 text-popover-foreground shadow-xl backdrop-blur-md"
+					className="fixed bottom-4 left-1/2 z-overlay w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-2xl border border-border bg-popover/95 p-3 text-popover-foreground shadow-xl backdrop-blur-md"
 				>
 					<div className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted-foreground">
 						<span>Đi tới sau phím</span>

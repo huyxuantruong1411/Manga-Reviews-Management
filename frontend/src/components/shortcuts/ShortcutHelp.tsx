@@ -1,19 +1,22 @@
 import { Keyboard, Search } from "lucide-react";
 import type React from "react";
 import { useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
-	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { useRegisterShortcuts, useShortcuts } from "@/hooks/useShortcuts";
 import {
 	formatShortcutKeys,
+	isModifierShortcut,
 	parseKeySequence,
 	type Shortcut,
 	type ShortcutGroup,
@@ -28,6 +31,18 @@ const GROUP_ORDER: ShortcutGroup[] = [
 	"Giao diện",
 ];
 
+const ALWAYS_ON_SINGLE_KEYS = new Set([
+	"arrowup",
+	"arrowdown",
+	"arrowleft",
+	"arrowright",
+	"escape",
+	"home",
+	"end",
+	"pageup",
+	"pagedown",
+]);
+
 function dedupeShortcuts(items: Shortcut[]): Shortcut[] {
 	// Keep highest-scope definition per id
 	const seen = new Map<string, Shortcut>();
@@ -38,8 +53,14 @@ function dedupeShortcuts(items: Shortcut[]): Shortcut[] {
 }
 
 export const ShortcutHelp: React.FC = () => {
-	const { activeScopes, shortcuts, helpOpen, setHelpOpen, singleKeyShortcuts } =
-		useShortcuts();
+	const {
+		activeScopes,
+		shortcuts,
+		helpOpen,
+		setHelpOpen,
+		singleKeyShortcuts,
+		setSingleKeyShortcuts,
+	} = useShortcuts();
 	const [query, setQuery] = useState("");
 
 	useRegisterShortcuts([
@@ -74,9 +95,7 @@ export const ShortcutHelp: React.FC = () => {
 			shortcuts.filter((item) => {
 				if (!activeScopes.includes(item.scope)) return false;
 				if (isReaderActive && item.scope === "global") {
-					const first = parseKeySequence(item.keys)[0];
-					const isMod = first && (first.mod || first.ctrl || first.meta);
-					if (!isMod) return false;
+					if (!isModifierShortcut(item.keys)) return false;
 				}
 				return true;
 			}),
@@ -102,20 +121,18 @@ export const ShortcutHelp: React.FC = () => {
 				if (!next) setQuery("");
 			}}
 		>
-			<DialogContent className="max-h-[85vh] max-w-2xl overflow-hidden p-0">
-				<DialogHeader className="border-b border-border px-6 pt-5 pb-4">
+			<DialogContent className="flex max-h-[85dvh] w-[calc(100%-2rem)] sm:max-w-xl flex-col gap-0 overflow-hidden p-0">
+				<DialogHeader className="shrink-0 border-b border-border px-5 pt-5 pb-4 pr-12">
 					<DialogTitle className="flex items-center gap-2 text-lg">
 						<Keyboard className="size-5 text-primary" aria-hidden="true" />
 						Phím tắt bàn phím
 					</DialogTitle>
 					<DialogDescription>
 						Hiển thị các phím đang hoạt động ở trang hiện tại.
-						{!singleKeyShortcuts &&
-							" Phím tắt một ký tự đang tắt trong Cài đặt."}
 					</DialogDescription>
-					<div className="relative pt-2">
+					<div className="relative mt-2">
 						<Search
-							className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 pt-1 text-muted-foreground"
+							className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
 							aria-hidden="true"
 						/>
 						<Input
@@ -128,7 +145,29 @@ export const ShortcutHelp: React.FC = () => {
 					</div>
 				</DialogHeader>
 
-				<div className="max-h-[55vh] space-y-5 overflow-y-auto px-6 py-4">
+				{/* Inline Safe Toggle */}
+				<div className="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-muted/30 px-5 py-3">
+					<div className="min-w-0 space-y-0.5">
+						<Label
+							htmlFor="shortcut-help-single-key"
+							className="text-sm font-semibold text-foreground"
+						>
+							Phím tắt một ký tự
+						</Label>
+						<p className="text-xs text-muted-foreground">
+							Tắt mặc định để không xung đột khi viết review. Các tổ hợp{" "}
+							<Kbd>Ctrl</Kbd>+<Kbd>K</Kbd>, <Kbd>Ctrl</Kbd>+<Kbd>S</Kbd>,{" "}
+							<Kbd>Ctrl</Kbd>+<Kbd>`</Kbd> luôn hoạt động.
+						</p>
+					</div>
+					<Switch
+						id="shortcut-help-single-key"
+						checked={singleKeyShortcuts}
+						onCheckedChange={setSingleKeyShortcuts}
+					/>
+				</div>
+
+				<div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
 					{grouped.length === 0 ? (
 						<p className="py-8 text-center text-sm text-muted-foreground">
 							Không tìm thấy phím tắt phù hợp.
@@ -142,24 +181,38 @@ export const ShortcutHelp: React.FC = () => {
 								<div className="divide-y divide-border/60 rounded-xl border border-border bg-card">
 									{items.map((item) => {
 										const chords = formatShortcutKeys(item.keys);
-										const disabled = item.enabled === false;
+										const firstStep = parseKeySequence(item.keys)[0];
+										const isAlwaysOn =
+											isModifierShortcut(item.keys) ||
+											Boolean(
+												firstStep && ALWAYS_ON_SINGLE_KEYS.has(firstStep.key),
+											);
+										const isBlockedByPref = !singleKeyShortcuts && !isAlwaysOn;
+										const disabled = item.enabled === false || isBlockedByPref;
 										return (
 											<div
 												key={item.id}
 												className={
 													disabled
-														? "flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm opacity-50"
-														: "flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
+														? "flex items-center justify-between gap-4 px-3.5 py-2.5 text-sm opacity-60"
+														: "flex items-center justify-between gap-4 px-3.5 py-2.5 text-sm"
 												}
 											>
-												<div className="min-w-0">
+												<div className="flex min-w-0 flex-wrap items-center gap-2">
 													<span className="font-medium text-foreground">
 														{item.label}
 													</span>
-													{disabled && item.disabledReason && (
-														<span className="ml-2 text-xs text-muted-foreground">
-															({item.disabledReason})
-														</span>
+													{isBlockedByPref ? (
+														<Badge variant="outline" className="text-xs">
+															Đang tắt
+														</Badge>
+													) : (
+														item.enabled === false &&
+														item.disabledReason && (
+															<span className="text-xs text-muted-foreground">
+																({item.disabledReason})
+															</span>
+														)
 													)}
 												</div>
 												<div className="flex shrink-0 items-center gap-1.5">
@@ -190,15 +243,15 @@ export const ShortcutHelp: React.FC = () => {
 					)}
 				</div>
 
-				<DialogFooter className="border-t border-border bg-muted/40 px-6 py-3 sm:justify-between">
+				<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-5 py-3">
 					<p className="text-xs text-muted-foreground">
-						Phím không ăn? Chuyển Unikey sang E (tiếng Anh).
+						Khi mở trình soạn thảo Review, phím tắt ký tự đơn luôn tự khóa.
 					</p>
 					<div className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:inline-flex">
 						<span>Đóng bằng</span>
 						<Kbd>Esc</Kbd>
 					</div>
-				</DialogFooter>
+				</div>
 			</DialogContent>
 		</Dialog>
 	);

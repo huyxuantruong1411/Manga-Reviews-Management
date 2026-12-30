@@ -200,6 +200,12 @@ test.describe("Phase 2 appearance, 5 palettes & motion (T2.1-T2.7)", () => {
 	test("Shift+T theme picker only changes palette on click/Enter, never on hover", async ({
 		page,
 	}) => {
+		await page.addInitScript(() => {
+			localStorage.setItem(
+				"appearance.v1",
+				JSON.stringify({ singleKeyShortcuts: true }),
+			);
+		});
 		await setupMocks(page);
 		await page.goto("/", { waitUntil: "domcontentloaded" });
 		await expect(page.getByText("Vagabond")).toBeVisible();

@@ -3,6 +3,7 @@ import {
 	BookOpen,
 	Clock,
 	Compass,
+	Keyboard,
 	Monitor,
 	Moon,
 	Palette,
@@ -22,6 +23,7 @@ import {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import client from "@/api/client";
+import { Button } from "@/components/ui/button";
 import {
 	Command,
 	CommandDialog,
@@ -31,6 +33,7 @@ import {
 	CommandItem,
 	CommandList,
 	CommandSeparator,
+	CommandShortcut,
 } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
 import { DEV_NAV_ITEM, getVisibleNavGroups } from "@/config/navigation";
@@ -101,6 +104,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 	} = useAppearance();
 	const { setDrawerOpen } = useActivityTracker();
 	const shortcutCtx = useOptionalShortcuts();
+	const singleKeyShortcuts = shortcutCtx?.singleKeyShortcuts ?? false;
 	const [page, setPage] = useState<PalettePage>("root");
 	const [query, setQuery] = useState("");
 	const [highlightedValue, setHighlightedValue] = useState("");
@@ -583,23 +587,33 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
 							{filteredContextCommands.length > 0 && (
 								<CommandGroup heading="Trang hiện tại">
-									{filteredContextCommands.map((cmd) => (
-										<CommandItem
-											key={cmd.id}
-											value={`ctx-${cmd.id}`}
-											onSelect={() => runAndClose(cmd.onSelect, cmd.url)}
-										>
-											<Compass className="size-4 text-primary" />
-											<span>{cmd.label}</span>
-											{cmd.shortcut && (
-												<span className="ml-auto flex items-center gap-1">
-													{cmd.shortcut.map((k) => (
-														<Kbd key={k}>{k}</Kbd>
-													))}
+									{filteredContextCommands.map((cmd) => {
+										const showCmdShortcut =
+											cmd.shortcut &&
+											cmd.shortcut.length > 0 &&
+											(singleKeyShortcuts ||
+												cmd.shortcut[0] === "Ctrl" ||
+												cmd.shortcut[0] === "⌘");
+										return (
+											<CommandItem
+												key={cmd.id}
+												value={`ctx-${cmd.id}`}
+												onSelect={() => runAndClose(cmd.onSelect, cmd.url)}
+											>
+												<Compass className="size-4 text-primary" />
+												<span className="min-w-0 flex-1 truncate">
+													{cmd.label}
 												</span>
-											)}
-										</CommandItem>
-									))}
+												{showCmdShortcut && cmd.shortcut && (
+													<CommandShortcut>
+														{cmd.shortcut.map((k) => (
+															<Kbd key={k}>{k}</Kbd>
+														))}
+													</CommandShortcut>
+												)}
+											</CommandItem>
+										);
+									})}
 								</CommandGroup>
 							)}
 
@@ -648,12 +662,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 												}
 											>
 												<Icon className="size-4 text-muted-foreground" />
-												<span>{item.label}</span>
-												{item.goKey && (
-													<span className="ml-auto flex items-center gap-1">
+												<span className="min-w-0 flex-1 truncate">
+													{item.label}
+												</span>
+												{singleKeyShortcuts && item.goKey && (
+													<CommandShortcut>
 														<Kbd>G</Kbd>
 														<Kbd>{item.goKey.toUpperCase()}</Kbd>
-													</span>
+													</CommandShortcut>
 												)}
 											</CommandItem>
 										);
@@ -671,6 +687,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 								<CommandGroup heading="Thao tác nhanh">
 									{quickActions.map((action) => {
 										const Icon = action.icon;
+										const showActionShortcut =
+											action.shortcut &&
+											action.shortcut.length > 0 &&
+											(singleKeyShortcuts ||
+												action.shortcut[0] === "Ctrl" ||
+												action.shortcut[0] === "⌘");
 										return (
 											<CommandItem
 												key={action.id}
@@ -681,13 +703,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 												}}
 											>
 												<Icon className="size-4 text-muted-foreground" />
-												<span>{action.label}</span>
-												{action.shortcut && (
-													<span className="ml-auto flex items-center gap-1">
+												<span className="min-w-0 flex-1 truncate">
+													{action.label}
+												</span>
+												{showActionShortcut && action.shortcut && (
+													<CommandShortcut>
 														{action.shortcut.map((k) => (
 															<Kbd key={k}>{k}</Kbd>
 														))}
-													</span>
+													</CommandShortcut>
 												)}
 											</CommandItem>
 										);
@@ -697,6 +721,32 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 						</>
 					)}
 				</CommandList>
+				<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-3.5 py-2 text-xs text-muted-foreground">
+					<div className="hidden items-center gap-1.5 sm:flex">
+						<Kbd>↑</Kbd>
+						<Kbd>↓</Kbd>
+						<span>chọn</span>
+						<span aria-hidden="true">·</span>
+						<Kbd>Enter</Kbd>
+						<span>mở</span>
+						<span aria-hidden="true">·</span>
+						<Kbd>Esc</Kbd>
+						<span>đóng</span>
+					</div>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						className="ml-auto h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+						onClick={() => {
+							onOpenChange(false);
+							shortcutCtx?.setHelpOpen(true);
+						}}
+					>
+						<Keyboard className="size-3.5" aria-hidden="true" />
+						<span>Phím tắt</span>
+					</Button>
+				</div>
 			</Command>
 		</CommandDialog>
 	);

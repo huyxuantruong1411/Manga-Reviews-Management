@@ -197,6 +197,15 @@ async function setupReaderMocks(page: Page) {
 	);
 }
 
+async function enableSingleKeyShortcuts(page: Page) {
+	await page.addInitScript(() => {
+		localStorage.setItem(
+			"appearance.v1",
+			JSON.stringify({ singleKeyShortcuts: true }),
+		);
+	});
+}
+
 test.describe("T0.1 Keyboard shortcut safety guards", () => {
 	test("HITL ignores Ctrl+R, Ctrl+A, Ctrl+E, Ctrl+U modifier combos", async ({
 		page,
@@ -229,6 +238,7 @@ test.describe("T0.1 Keyboard shortcut safety guards", () => {
 		page,
 	}) => {
 		const calls: HitlCall[] = [];
+		await enableSingleKeyShortcuts(page);
 		await setupHitlMocks(page, calls);
 		await page.goto("/semantic-lab?tab=review&sub=hitl", {
 			waitUntil: "domcontentloaded",
@@ -320,6 +330,7 @@ test.describe("T0.1 Keyboard shortcut safety guards", () => {
 	test("HITL still resolves on single plain a / e / r presses", async ({
 		page,
 	}) => {
+		await enableSingleKeyShortcuts(page);
 		for (const [key, expected] of [
 			["a", "accept"],
 			["e", "edit"],
@@ -348,6 +359,7 @@ test.describe("T0.1 Keyboard shortcut safety guards", () => {
 	test("Reader ignores Ctrl+= zoom shortcut but honors plain '='", async ({
 		page,
 	}) => {
+		await enableSingleKeyShortcuts(page);
 		await setupReaderMocks(page);
 		await page.addInitScript(() => {
 			localStorage.setItem("manga_zoom_level", "100");
@@ -589,6 +601,7 @@ test.describe("Phase 1 keyboard architecture (T1.1-T1.8)", () => {
 	test("switches MangaDetail ARIA tabs with keys 1-7 and ignores digits in search inputs", async ({
 		page,
 	}) => {
+		await enableSingleKeyShortcuts(page);
 		await setupDetailAndLibraryMocks(page);
 		await page.goto("/manga/m-kb", { waitUntil: "domcontentloaded" });
 
@@ -626,44 +639,161 @@ test.describe("Phase 1 keyboard architecture (T1.1-T1.8)", () => {
 		await expect(page).toHaveURL(/tab=logs/);
 	});
 
-	test("navigates with g t chord, opens ShortcutHelp with ?, and respects single-key toggle", async ({
+	test("keeps single-key shortcuts off by default, toggles safely in Settings, and locks inside ReviewEditor", async ({
 		page,
 	}) => {
 		await setupDetailAndLibraryMocks(page);
 		await page.goto("/", { waitUntil: "domcontentloaded" });
 		await expect(page.getByText("Vagabond")).toBeVisible();
 
-		// `?` opens ShortcutHelp and `Esc` closes it
+		// 1. Fresh default session: single-key/chord shortcuts must be OFF
+		await page.keyboard.press("?");
+		await expect(
+			page.getByRole("dialog", { name: /Phím tắt bàn phím/i }),
+		).toBeHidden();
+		await page.keyboard.press("g");
+		await page.keyboard.press("t");
+		await expect(page).toHaveURL(/\/$/);
+
+		// Ctrl+K still works and hides G+L / G+T chord badges when single-key is OFF
+		await page.keyboard.press("Control+k");
+		const palette = page.getByRole("dialog", {
+			name: /Tìm kiếm & Lệnh nhanh/i,
+		});
+		await expect(palette).toBeVisible();
+		await expect(palette.locator('[data-slot="command-shortcut"]')).toHaveCount(
+			1,
+		); // Only Ctrl+`
+		await page.keyboard.press("Escape");
+		await expect(palette).toBeHidden();
+
+		// 2. Settings switch defaults unchecked; opt in to enable ? and g t
+		await page.goto("/settings", { waitUntil: "domcontentloaded" });
+		const singleKeySwitch = page.getByRole("switch", {
+			name: /Phím tắt một ký tự/i,
+		});
+		await expect(singleKeySwitch).not.toBeChecked();
+		await singleKeySwitch.click();
+		await expect(singleKeySwitch).toBeChecked();
+
 		await page.keyboard.press("?");
 		const helpDialog = page.getByRole("dialog", { name: /Phím tắt bàn phím/i });
 		await expect(helpDialog).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(helpDialog).toBeHidden();
 
-		// `g t` navigates to /tags
 		await page.keyboard.press("g");
 		await page.keyboard.press("t");
 		await expect(page).toHaveURL(/\/tags$/);
 
-		// Disable single-key shortcuts in Settings
+		// Disable again from Settings -> g t stops working while Ctrl+K still opens
 		await page.goto("/settings", { waitUntil: "domcontentloaded" });
-		const singleKeySwitch = page.getByRole("switch", {
-			name: /Phím tắt một ký tự/i,
-		});
 		await expect(singleKeySwitch).toBeChecked();
 		await singleKeySwitch.click();
 		await expect(singleKeySwitch).not.toBeChecked();
-
-		// Now `g t` must do nothing
 		await page.keyboard.press("g");
 		await page.keyboard.press("t");
 		await expect(page).toHaveURL(/\/settings$/);
 
-		// Ctrl+K must still open CommandPalette
 		await page.keyboard.press("Control+k");
 		await expect(
 			page.getByRole("dialog", { name: /Tìm kiếm & Lệnh nhanh/i }),
 		).toBeVisible();
+	});
+
+	test("hard-locks non-modifier shortcuts while ReviewEditor is open (even with single-key enabled)", async ({
+		page,
+	}) => {
+		await enableSingleKeyShortcuts(page);
+		await setupDetailAndLibraryMocks(page);
+		await page.goto("/manga/m-kb?tab=reviews", {
+			waitUntil: "domcontentloaded",
+		});
+		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
+		await expect(page.locator(".review-editor-container")).toBeVisible();
+
+		// Both inside ProseMirror and outside it (e.g. clicking editor container margin)
+		const targets = [
+			page.locator(".ProseMirror"),
+			page.locator(".review-editor-container"),
+		];
+		for (const target of targets) {
+			await target.click({ position: { x: 12, y: 12 } });
+			await page.keyboard.press("g");
+			await page.keyboard.press("t");
+			await page.keyboard.press("Shift+T");
+			await page.keyboard.press("?");
+			await page.keyboard.press("/");
+			await page.keyboard.press("\\");
+			await expect(page).toHaveURL(/\/manga\/m-kb\?tab=reviews/);
+			await expect(page.getByRole("dialog")).toHaveCount(0);
+		}
+	});
+
+	test("keeps CommandPalette compact with flush-right shortcuts and clean ShortcutHelp footer", async ({
+		page,
+	}) => {
+		await enableSingleKeyShortcuts(page);
+		await setupDetailAndLibraryMocks(page);
+		await page.goto("/", { waitUntil: "domcontentloaded" });
+		await expect(page.getByText("Vagabond")).toBeVisible();
+
+		await page.keyboard.press("Control+k");
+		const palette = page.getByRole("dialog", {
+			name: /Tìm kiếm & Lệnh nhanh/i,
+		});
+		await expect(palette).toBeVisible();
+
+		const layoutMetrics = await page.evaluate(() => {
+			const dialog = document.querySelector(
+				'[data-slot="command-dialog-content"]',
+			);
+			const inputWrap = document.querySelector(
+				'[data-slot="command-input-wrapper"]',
+			);
+			const list = document.querySelector('[data-slot="command-list"]');
+			const shortcuts = Array.from(
+				document.querySelectorAll('[data-slot="command-shortcut"]'),
+			).map((el) => el.getBoundingClientRect().right);
+
+			const dRect = dialog?.getBoundingClientRect();
+			const iRect = inputWrap?.getBoundingClientRect();
+			const lRect = list?.getBoundingClientRect();
+			const minRight = shortcuts.length ? Math.min(...shortcuts) : 0;
+			const maxRight = shortcuts.length ? Math.max(...shortcuts) : 0;
+
+			return {
+				dialogWidth: dRect?.width ?? 0,
+				inputBottom: iRect?.bottom ?? 0,
+				listTop: lRect?.top ?? 0,
+				shortcutCount: shortcuts.length,
+				shortcutRightSpread: maxRight - minRight,
+				noOverflow:
+					document.documentElement.scrollWidth <= window.innerWidth + 1,
+			};
+		});
+
+		expect(layoutMetrics.noOverflow).toBe(true);
+		expect(layoutMetrics.dialogWidth).toBeLessThanOrEqual(620);
+		expect(layoutMetrics.listTop).toBeGreaterThanOrEqual(
+			layoutMetrics.inputBottom - 1,
+		);
+		expect(layoutMetrics.shortcutCount).toBeGreaterThanOrEqual(3);
+		expect(layoutMetrics.shortcutRightSpread).toBeLessThanOrEqual(3);
+
+		// Open ShortcutHelp via palette footer button and verify toggle works
+		await palette.getByRole("button", { name: "Phím tắt" }).click();
+		const helpDialog = page.getByRole("dialog", { name: /Phím tắt bàn phím/i });
+		await expect(helpDialog).toBeVisible();
+		const helpToggle = helpDialog.getByRole("switch", {
+			name: /Phím tắt một ký tự/i,
+		});
+		await expect(helpToggle).toBeChecked();
+		await helpToggle.click();
+		await expect(helpToggle).not.toBeChecked();
+		await expect(helpDialog.getByText("Đang tắt").first()).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(helpDialog).toBeHidden();
 	});
 
 	test("uses roving tabindex as a single Tab stop in the library grid", async ({

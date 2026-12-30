@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
 	hasOpenModalOrMenu,
+	isModifierShortcut,
 	matchesKeyStep,
 	parseKeySequence,
 	type Shortcut,
@@ -63,7 +64,7 @@ function readInitialSingleKeyPref(): boolean {
 	} catch {
 		// ignore storage errors
 	}
-	return true;
+	return false;
 }
 
 const SCOPE_ORDER: Record<ShortcutScope, number> = {
@@ -188,26 +189,43 @@ export const ShortcutProvider: React.FC<ShortcutProviderProps> = ({
 		return all;
 	}, [shortcutVersion]);
 
+	// Clear any pending chord when entering editor or disabling single-key shortcuts
+	useEffect(() => {
+		if (activeScopes.includes("editor") || !singleKeyShortcuts) {
+			clearPendingChord();
+		}
+	}, [activeScopes, singleKeyShortcuts, clearPendingChord]);
+
 	// Single global window keydown listener for the entire application
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
 			const scopes = activeScopesRef.current;
 			const isReaderActive = scopes.includes("reader");
+			const isEditorActive =
+				scopes.includes("editor") ||
+				(typeof document !== "undefined" &&
+					Boolean(document.querySelector(".review-editor-container")));
 			const modalOpen = hasOpenModalOrMenu();
-			const allowSingleKey = singleKeyRef.current;
+			const allowSingleKey = singleKeyRef.current && !isEditorActive;
+
+			if (isEditorActive && pendingPrefixRef.current) {
+				clearPendingChord();
+			}
 
 			// Collect eligible shortcuts respecting scope suppression:
-			// When reader is active, suppress global single-key/chord shortcuts
-			// (keep mod+* and reader-scoped shortcuts including `?`).
+			// - When editor is active, suppress ALL non-modifier shortcuts (except Escape).
+			// - When reader is active, suppress global single-key/chord shortcuts
+			//   (keep mod+* and reader-scoped shortcuts including `?`).
 			const eligible: Shortcut[] = [];
 			for (const items of shortcutMapRef.current.values()) {
 				for (const item of items) {
 					if (!scopes.includes(item.scope)) continue;
-					if (isReaderActive && item.scope === "global") {
+					if (isEditorActive) {
 						const firstStep = parseKeySequence(item.keys)[0];
-						const isMod =
-							firstStep && (firstStep.mod || firstStep.ctrl || firstStep.meta);
-						if (!isMod) continue;
+						const isEsc = firstStep?.key === "escape";
+						if (!isModifierShortcut(item.keys) && !isEsc) continue;
+					} else if (isReaderActive && item.scope === "global") {
+						if (!isModifierShortcut(item.keys)) continue;
 					}
 					eligible.push(item);
 				}

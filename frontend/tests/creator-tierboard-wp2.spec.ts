@@ -275,6 +275,12 @@ test.describe("WP2 CreatorTierlistWorkspace with TierBoard Engine & Autosave", (
 			"Desktop mouse drag & reload verification",
 		);
 		const srv = createServerState();
+		await page.addInitScript(() => {
+			localStorage.setItem(
+				"appearance.v1",
+				JSON.stringify({ singleKeyShortcuts: true }),
+			);
+		});
 		await srv.mount(page);
 
 		await page.goto("/author/Demo%20Author?tab=tierlist", {
@@ -345,6 +351,12 @@ test.describe("WP2 CreatorTierlistWorkspace with TierBoard Engine & Autosave", (
 		page,
 	}, testInfo) => {
 		const srv = createServerState();
+		await page.addInitScript(() => {
+			localStorage.setItem(
+				"appearance.v1",
+				JSON.stringify({ singleKeyShortcuts: true }),
+			);
+		});
 		await srv.mount(page);
 
 		await page.goto("/author/Demo%20Author?tab=tierlist", {

@@ -35,7 +35,7 @@ export const DEFAULT_APPEARANCE: AppearanceState = {
 	mode: "system",
 	palette: "editorial",
 	motion: "system",
-	singleKeyShortcuts: true,
+	singleKeyShortcuts: false,
 	readerTransition: "slide",
 	effects: false,
 };

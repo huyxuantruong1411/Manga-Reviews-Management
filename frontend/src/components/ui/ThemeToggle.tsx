@@ -22,8 +22,15 @@ import { openThemePicker } from "@/lib/themePicker";
 import { Button } from "./button";
 
 export const ThemeToggle: React.FC = () => {
-	const { mode, palette, resolvedMode, resolvedMotion, setMode, setPalette } =
-		useAppearance();
+	const {
+		mode,
+		palette,
+		resolvedMode,
+		resolvedMotion,
+		singleKeyShortcuts,
+		setMode,
+		setPalette,
+	} = useAppearance();
 
 	const handleModeChange = (next: string, event?: Event) => {
 		const { x, y } = getEventOrigin(event as MouseEvent | undefined);
@@ -53,7 +60,11 @@ export const ThemeToggle: React.FC = () => {
 					variant="ghost"
 					size="icon"
 					aria-label="Đổi giao diện"
-					title="Đổi giao diện & bộ màu (Shift+T)"
+					title={
+						singleKeyShortcuts
+							? "Đổi giao diện & bộ màu (Shift+T)"
+							: "Đổi giao diện & bộ màu"
+					}
 					className="size-9 rounded-xl text-muted-foreground hover:text-foreground"
 				>
 					{resolvedMode === "dark" ? (
@@ -113,7 +124,7 @@ export const ThemeToggle: React.FC = () => {
 				>
 					<Palette className="size-4" aria-hidden="true" />
 					<span>Bộ chọn giao diện nhanh</span>
-					<Kbd className="ml-auto">Shift+T</Kbd>
+					{singleKeyShortcuts && <Kbd className="ml-auto">Shift+T</Kbd>}
 				</DropdownMenuItem>
 			</DropdownMenuContent>
 		</DropdownMenu>

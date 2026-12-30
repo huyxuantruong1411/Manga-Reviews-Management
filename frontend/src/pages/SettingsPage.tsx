@@ -318,7 +318,7 @@ export const SettingsPage: React.FC = () => {
 								>
 									<Palette className="size-4" aria-hidden="true" />
 									<span>Bộ chọn nhanh</span>
-									<Kbd>Shift+T</Kbd>
+									{singleKeyShortcuts && <Kbd>Shift+T</Kbd>}
 								</Button>
 							</div>
 						</CardHeader>
@@ -554,8 +554,8 @@ export const SettingsPage: React.FC = () => {
 								<span>Bàn phím &amp; Phím tắt</span>
 							</CardTitle>
 							<CardDescription>
-								Tắt phím tắt một ký tự nếu bạn thường xuyên gõ nhanh hoặc dùng
-								công nghệ hỗ trợ (WCAG 2.1.4).
+								Phím tắt một ký tự/chuỗi được tắt mặc định để không xung đột khi
+								viết review hoặc gõ tiếng Việt (WCAG 2.1.4).
 							</CardDescription>
 						</CardHeader>
 						<CardContent>
@@ -568,11 +568,14 @@ export const SettingsPage: React.FC = () => {
 										Phím tắt một ký tự
 									</Label>
 									<p className="text-xs text-muted-foreground">
-										Khi tắt, các phím đơn (<code>1</code>–<code>7</code>,{" "}
-										<code>g t</code>, <code>?</code>, <code>/</code>) sẽ ngừng
-										hoạt động. Các tổ hợp <code>Ctrl+K</code>,{" "}
-										<code>Ctrl+S</code>, mũi tên và <code>Esc</code> vẫn dùng
-										bình thường.
+										Mặc định tắt các phím đơn/chuỗi (<code>1</code>–
+										<code>7</code>, <code>g l</code>, <code>g t</code>,{" "}
+										<code>Shift+T</code>, <code>?</code>, <code>/</code>,{" "}
+										<code>\</code>). Các tổ hợp an toàn <code>Ctrl+K</code>,{" "}
+										<code>Ctrl+S</code>, <code>Ctrl+`</code>, <code>Esc</code>{" "}
+										và phím mũi tên đọc truyện luôn hoạt động bình thường. Khi
+										mở trình soạn thảo Review, mọi phím tắt không có{" "}
+										<code>Ctrl</code> đều bị khóa tự động.
 									</p>
 								</div>
 								<Switch
