@@ -1,5 +1,4 @@
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
 import type React from "react";
 import type { ReactNode } from "react";
 import {
@@ -9,7 +8,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { MOTION_SPRING } from "@/components/motion/MotionPrimitives";
+import { toast } from "sonner";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -29,12 +28,6 @@ interface AlertOptions {
 	type?: AlertType;
 }
 
-interface ToastItem {
-	id: string;
-	message: string;
-	type: AlertType;
-}
-
 interface AlertContextType {
 	showAlert: (options: AlertOptions) => void;
 	hideAlert: () => void;
@@ -50,7 +43,6 @@ export const AlertProvider: React.FC<{ children: ReactNode }> = ({
 	const [title, setTitle] = useState("");
 	const [message, setMessage] = useState("");
 	const [type, setType] = useState<AlertType>("info");
-	const [toasts, setToasts] = useState<ToastItem[]>([]);
 	const previousFocusRef = useRef<HTMLElement | null>(null);
 	const okBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -78,16 +70,23 @@ export const AlertProvider: React.FC<{ children: ReactNode }> = ({
 		setIsOpen(false);
 	}, []);
 
+	// Unified toast system routed directly through Sonner (03-ui-ux.md F-12 / F-19)
 	const showToast = useCallback(
 		(nextMessage: string, nextType: AlertType = "info") => {
-			const id = Math.random().toString(36).substring(2, 9);
-			setToasts((prev) => [
-				...prev,
-				{ id, message: nextMessage, type: nextType },
-			]);
-			setTimeout(() => {
-				setToasts((prev) => prev.filter((t) => t.id !== id));
-			}, 4000);
+			switch (nextType) {
+				case "success":
+					toast.success(nextMessage, { duration: 3000 });
+					break;
+				case "error":
+					toast.error(nextMessage, { duration: Number.POSITIVE_INFINITY });
+					break;
+				case "warning":
+					toast.warning(nextMessage, { duration: 5000 });
+					break;
+				default:
+					toast.info(nextMessage, { duration: 3500 });
+					break;
+			}
 		},
 		[],
 	);
@@ -106,7 +105,6 @@ export const AlertProvider: React.FC<{ children: ReactNode }> = ({
 				return (
 					<AlertTriangle className="size-10 text-warning" aria-hidden="true" />
 				);
-			case "info":
 			default:
 				return <Info className="size-10 text-info" aria-hidden="true" />;
 		}
@@ -161,67 +159,11 @@ export const AlertProvider: React.FC<{ children: ReactNode }> = ({
 
 					<AlertDialogFooter className="sm:justify-center">
 						<AlertDialogAction ref={okBtnRef} onClick={hideAlert}>
-							Okay
+							Đóng
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
-
-			{/* Floating Toast Notification Container */}
-			<div
-				aria-live="polite"
-				className="fixed top-6 right-6 z-toast flex flex-col gap-2 pointer-events-none"
-			>
-				<AnimatePresence initial={false}>
-					{toasts.map((toast) => (
-						<motion.div
-							layout
-							key={toast.id}
-							initial={{ opacity: 0, x: 28, scale: 0.96 }}
-							animate={{ opacity: 1, x: 0, scale: 1 }}
-							exit={{ opacity: 0, x: 24, scale: 0.95 }}
-							transition={MOTION_SPRING}
-							className={`pointer-events-auto flex items-center space-x-2.5 px-4 py-3 rounded-2xl shadow-xl border text-xs font-bold max-w-md ${
-								toast.type === "success"
-									? "bg-success-subtle text-success-foreground border-success-border"
-									: toast.type === "error"
-										? "bg-destructive-subtle text-destructive-foreground border-destructive-border"
-										: toast.type === "warning"
-											? "bg-warning-subtle text-warning-foreground border-warning-border"
-											: "bg-card text-foreground border-border"
-							}`}
-						>
-							{toast.type === "success" && (
-								<CheckCircle2 className="size-4 text-success shrink-0" />
-							)}
-							{toast.type === "error" && (
-								<XCircle className="size-4 text-destructive shrink-0" />
-							)}
-							{toast.type === "warning" && (
-								<AlertTriangle className="size-4 text-warning shrink-0" />
-							)}
-							{toast.type === "info" && (
-								<Info className="size-4 text-info shrink-0" />
-							)}
-							<span className="flex-1 leading-normal pr-1 break-words select-text">
-								{toast.message}
-							</span>
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-xs"
-								aria-label="Đóng thông báo nhanh"
-								onClick={() =>
-									setToasts((prev) => prev.filter((t) => t.id !== toast.id))
-								}
-								className="text-muted-foreground hover:text-foreground shrink-0"
-							>
-								<X className="size-3.5" />
-							</Button>
-						</motion.div>
-					))}
-				</AnimatePresence>
-			</div>
 		</AlertContext.Provider>
 	);
 };

@@ -4,7 +4,9 @@ import {
 	Database,
 	Download,
 	Edit2,
+	FilePlus2,
 	Microscope,
+	MoreHorizontal,
 	RefreshCw,
 	Sparkles,
 	Star,
@@ -12,6 +14,16 @@ import {
 	User,
 } from "lucide-react";
 import type React from "react";
+import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuGroup,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { BlurredCover } from "../../components/ui/BlurredCover";
 import { getZoomableCoverUrl } from "../../lib/coverSafety";
 import {
@@ -43,6 +55,7 @@ export const MangaHeroHeader: React.FC = () => {
 		handleEnrichTrackers,
 		enrichingTrackers,
 		handleDeleteManga,
+		handleStartCreateReview,
 	} = useMangaDetailContext();
 	return (
 		<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 md:p-8 flex flex-col md:flex-row gap-8 relative overflow-hidden">
@@ -250,147 +263,154 @@ export const MangaHeroHeader: React.FC = () => {
 					</div>
 				</div>
 
-				{/* Action Buttons Bar */}
-				<div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-4 border-t border-[var(--border-primary)]/60">
-					{/* Primary & Reading Actions */}
-					<div className="flex flex-wrap items-center gap-2.5">
-						{lastReadProgress?.last_read_chapter_id ? (
-							<button
-								type="button"
-								onClick={() => {
-									navigate(
-										`/manga/${manga._id}/read/${lastReadProgress.last_read_chapter_id}?page=${lastReadProgress.last_read_page || 1}`,
-									);
-								}}
-								className="flex items-center space-x-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs transition shadow-sm whitespace-nowrap cursor-pointer"
-								title="Tiếp tục đọc chapter gần nhất"
-							>
-								<BookOpen size={14} className="shrink-0" />
-								<span>
-									Đọc tiếp Ch. {lastReadProgress.last_read_chapter_number || ""}{" "}
-									(Trang {lastReadProgress.last_read_page || 1})
-								</span>
-							</button>
-						) : (
-							<button
-								type="button"
-								onClick={() => setActiveTab("chapters")}
-								className="flex items-center space-x-2 px-4 py-2 bg-[var(--brand-orange)] text-primary-foreground hover:bg-[var(--brand-coral)] rounded-xl font-bold text-xs transition shadow-sm whitespace-nowrap cursor-pointer"
-								title="Mở tab quản lý chương & đọc truyện"
-							>
-								<BookOpen size={14} className="shrink-0" />
-								<span>
-									Đọc truyện & Chapters{" "}
-									{storageChaptersCount > 0 ? `(${storageChaptersCount})` : ""}
-								</span>
-							</button>
-						)}
-
-						<button
-							type="button"
-							onClick={openDownloadModal}
-							className="flex items-center space-x-2 px-4 py-2 border border-[var(--brand-orange)]/40 text-[var(--brand-orange)] bg-[var(--brand-orange)]/5 hover:bg-[var(--brand-orange)]/15 rounded-xl font-bold text-xs transition shadow-sm whitespace-nowrap cursor-pointer"
-							title="Tải chương từ MangaDex, MangaFire hoặc Comix"
-						>
-							<Download size={14} className="shrink-0" />
-							<span>Download Chapters</span>
-						</button>
-
-						<button
-							type="button"
-							onClick={handleOpenEdit}
-							className="flex items-center space-x-2 px-3.5 py-2 border border-[var(--border-primary)] rounded-xl hover:bg-gray-100 dark:hover:bg-zinc-800 text-[var(--text-primary)] font-bold text-xs transition shadow-sm whitespace-nowrap cursor-pointer"
-							title="Chỉnh sửa thông tin manga và metadata"
-						>
-							<Edit2 size={13} className="shrink-0 text-zinc-400" />
-							<span>Edit Review Metadata</span>
-						</button>
-					</div>
-
-					{/* Utility & Secondary Actions */}
-					<div className="flex flex-wrap items-center gap-2">
-						{manga.mangadex_id && (
-							<button
-								type="button"
-								onClick={handleSyncMetadata}
-								className="flex items-center space-x-1.5 px-3 py-2 border border-blue-500/30 text-blue-600 dark:text-blue-400 bg-blue-500/5 hover:bg-blue-500/15 rounded-xl font-bold text-xs transition whitespace-nowrap shadow-sm cursor-pointer"
-								title="Đồng bộ metadata và cover art từ MangaDex"
-							>
-								<RefreshCw size={13} className="shrink-0" />
-								<span>Sync MangaDex</span>
-							</button>
-						)}
-
-						<button
-							type="button"
-							onClick={() => setIsMetadataComparisonOpen(true)}
-							className="flex items-center space-x-1.5 px-3 py-2 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 bg-emerald-500/5 hover:bg-emerald-500/15 rounded-xl font-bold text-xs transition whitespace-nowrap shadow-sm cursor-pointer"
-							title="So sánh và làm giàu metadata từ nguồn dữ liệu (MangaDex, MangaFire hoặc Comix)"
-						>
-							<Sparkles size={13} className="shrink-0" />
-							<span>So sánh Metadata</span>
-						</button>
-
-						<button
+				{/* Action Buttons Bar: 1 Primary + 2 Secondary + Overflow "Thêm" Menu */}
+				<div className="flex flex-wrap items-center gap-2.5 pt-4 border-t border-border/60">
+					{lastReadProgress?.last_read_chapter_id ? (
+						<Button
 							type="button"
 							onClick={() => {
-								const params = new URLSearchParams({
-									tab: "curation",
-									manga_id: manga._id,
-								});
-								if (manga.title) {
-									params.set("manga_title", manga.title);
-								}
-								navigate(`/semantic-lab?${params.toString()}`);
+								navigate(
+									`/manga/${manga._id}/read/${lastReadProgress.last_read_chapter_id}?page=${lastReadProgress.last_read_page || 1}`,
+								);
 							}}
-							className="flex items-center space-x-1.5 px-3 py-2 border border-indigo-500/30 text-indigo-700 dark:text-indigo-300 bg-indigo-500/5 hover:bg-indigo-500/15 rounded-xl font-bold text-xs transition whitespace-nowrap shadow-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)]"
-							title="Mở bộ truyện này trong Phòng đặc trưng ngữ nghĩa (tinh tuyển & trích xuất)"
+							className="gap-2 rounded-xl font-bold"
+							title="Tiếp tục đọc chapter gần nhất (R)"
 						>
-							<Microscope size={13} className="shrink-0" aria-hidden="true" />
-							<span>Phòng đặc trưng</span>
-						</button>
-
-						<button
-							type="button"
-							onClick={handlePushToPool}
-							disabled={pushingToPool}
-							className="flex items-center space-x-1.5 px-3 py-2 border border-orange-500/30 text-orange-800 dark:text-orange-300 bg-orange-500/5 hover:bg-orange-500/15 rounded-xl font-bold text-xs transition disabled:opacity-50 whitespace-nowrap shadow-sm cursor-pointer"
-							title="Đóng gói và đẩy bộ truyện này vào Storage Pool (Data Lake)"
-						>
-							<Database size={13} className="shrink-0" />
+							<BookOpen className="size-4" aria-hidden="true" />
 							<span>
-								{pushingToPool
-									? "Đang đẩy vào Pool..."
-									: "Đẩy vào Storage Pool"}
+								Đọc tiếp Ch. {lastReadProgress.last_read_chapter_number || ""}
 							</span>
-						</button>
-
-						<button
+						</Button>
+					) : (
+						<Button
 							type="button"
-							onClick={handleEnrichTrackers}
-							disabled={enrichingTrackers}
-							className="flex items-center space-x-1.5 px-3 py-2 border border-purple-500/30 text-purple-800 dark:text-purple-300 bg-purple-500/5 hover:bg-purple-500/15 rounded-xl font-bold text-xs transition disabled:opacity-50 whitespace-nowrap shadow-sm cursor-pointer"
-							title="Enrich metadata (dates, scores, status) from AniList & MyAnimeList"
+							onClick={() => setActiveTab("chapters")}
+							className="gap-2 rounded-xl font-bold"
+							title="Mở tab quản lý chương & đọc truyện (R)"
 						>
-							<Sparkles
-								size={13}
-								className={`shrink-0 ${enrichingTrackers ? "animate-spin" : ""}`}
-							/>
+							<BookOpen className="size-4" aria-hidden="true" />
 							<span>
-								{enrichingTrackers ? "Fetching..." : "Enrich Trackers"}
+								Đọc truyện &amp; Chapters{" "}
+								{storageChaptersCount > 0 ? `(${storageChaptersCount})` : ""}
 							</span>
-						</button>
+						</Button>
+					)}
 
-						<button
-							type="button"
-							onClick={handleDeleteManga}
-							className="flex items-center space-x-1.5 px-3 py-2 border border-red-500/30 text-red-700 dark:text-red-300 bg-red-500/5 hover:bg-red-500/15 rounded-xl font-bold text-xs transition whitespace-nowrap shadow-sm cursor-pointer"
-							title="Xóa manga khỏi thư viện"
-						>
-							<Trash2 size={13} className="shrink-0" />
-							<span>Delete</span>
-						</button>
-					</div>
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => {
+							setActiveTab("reviews");
+							handleStartCreateReview();
+						}}
+						className="gap-2 rounded-xl font-semibold"
+						title="Viết bài đánh giá mới (N)"
+					>
+						<FilePlus2 className="size-4" aria-hidden="true" />
+						<span>Viết review</span>
+					</Button>
+
+					<Button
+						type="button"
+						variant="outline"
+						onClick={openDownloadModal}
+						className="gap-2 rounded-xl font-semibold"
+						title="Tải chương từ MangaDex, MangaFire hoặc Comix"
+					>
+						<Download className="size-4" aria-hidden="true" />
+						<span>Tải chapter</span>
+					</Button>
+
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<Button
+								type="button"
+								variant="outline"
+								className="gap-1.5 rounded-xl font-semibold"
+							>
+								<MoreHorizontal className="size-4" aria-hidden="true" />
+								<span>Thêm</span>
+							</Button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="start" className="w-60">
+							<DropdownMenuLabel className="text-xs text-muted-foreground">
+								Đồng bộ
+							</DropdownMenuLabel>
+							<DropdownMenuGroup>
+								{manga.mangadex_id && (
+									<DropdownMenuItem onSelect={handleSyncMetadata}>
+										<RefreshCw className="size-4" aria-hidden="true" />
+										<span>Sync MangaDex</span>
+									</DropdownMenuItem>
+								)}
+								<DropdownMenuItem
+									onSelect={() => setIsMetadataComparisonOpen(true)}
+								>
+									<Sparkles className="size-4" aria-hidden="true" />
+									<span>So sánh metadata</span>
+								</DropdownMenuItem>
+								<DropdownMenuItem
+									disabled={enrichingTrackers}
+									onSelect={handleEnrichTrackers}
+								>
+									<Sparkles className="size-4" aria-hidden="true" />
+									<span>
+										{enrichingTrackers
+											? "Đang lấy dữ liệu trackers…"
+											: "Enrich trackers"}
+									</span>
+								</DropdownMenuItem>
+							</DropdownMenuGroup>
+
+							<DropdownMenuSeparator />
+
+							<DropdownMenuLabel className="text-xs text-muted-foreground">
+								Công cụ
+							</DropdownMenuLabel>
+							<DropdownMenuGroup>
+								<DropdownMenuItem onSelect={handleOpenEdit}>
+									<Edit2 className="size-4" aria-hidden="true" />
+									<span>Sửa metadata</span>
+								</DropdownMenuItem>
+								<DropdownMenuItem
+									onSelect={() => {
+										const params = new URLSearchParams({
+											tab: "curation",
+											manga_id: manga._id,
+										});
+										if (manga.title) {
+											params.set("manga_title", manga.title);
+										}
+										navigate(`/semantic-lab?${params.toString()}`);
+									}}
+								>
+									<Microscope className="size-4" aria-hidden="true" />
+									<span>Phòng đặc trưng</span>
+								</DropdownMenuItem>
+								<DropdownMenuItem
+									disabled={pushingToPool}
+									onSelect={handlePushToPool}
+								>
+									<Database className="size-4" aria-hidden="true" />
+									<span>
+										{pushingToPool
+											? "Đang đẩy vào Pool…"
+											: "Đẩy vào Storage Pool"}
+									</span>
+								</DropdownMenuItem>
+							</DropdownMenuGroup>
+
+							<DropdownMenuSeparator />
+
+							<DropdownMenuItem
+								variant="destructive"
+								onSelect={handleDeleteManga}
+							>
+								<Trash2 className="size-4" aria-hidden="true" />
+								<span>Xoá manga</span>
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 				</div>
 			</div>
 		</div>

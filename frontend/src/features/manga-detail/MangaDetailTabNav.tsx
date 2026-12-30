@@ -78,15 +78,15 @@ export const MangaDetailTabNav: React.FC = () => {
 	const visibleTabs = tabs.filter((t) => !t.requiresDex || manga.mangadex_id);
 
 	return (
-		<aside className="w-full xl:w-72 shrink-0 xl:sticky xl:top-24 space-y-4">
-			<div className="bg-card border border-border rounded-3xl p-4 shadow-sm space-y-2">
-				<div className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+		<aside className="order-first w-full shrink-0 sticky top-16 z-sticky xl:order-last xl:top-24 xl:w-72 space-y-4">
+			<div className="bg-card/95 backdrop-blur-md border border-border rounded-2xl xl:rounded-3xl p-2 xl:p-4 shadow-sm xl:space-y-2">
+				<div className="hidden xl:block px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
 					Danh mục truyện
 				</div>
 
 				<TabsList
 					aria-label="Danh mục trang chi tiết manga"
-					className="grid h-auto w-full grid-cols-2 sm:grid-cols-3 xl:grid-cols-1 gap-1.5 bg-transparent p-0"
+					className="flex h-auto w-full flex-row overflow-x-auto xl:grid xl:grid-cols-1 gap-1.5 bg-transparent p-0"
 				>
 					{visibleTabs.map((tab) => {
 						const Icon = tab.icon;

@@ -2888,9 +2888,12 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		);
 
 		await page.goto(`/manga/${targetId}`);
-		const shortcutBtn = page.getByRole("button", { name: "Phòng đặc trưng" });
-		await expect(shortcutBtn).toBeVisible({ timeout: 10000 });
-		await shortcutBtn.click();
+		await page.getByRole("button", { name: "Thêm" }).click();
+		const shortcutItem = page.getByRole("menuitem", {
+			name: "Phòng đặc trưng",
+		});
+		await expect(shortcutItem).toBeVisible({ timeout: 10000 });
+		await shortcutItem.click();
 
 		await expect(page).toHaveURL(
 			new RegExp(`/semantic-lab\\?tab=curation&manga_id=${targetId}`),
