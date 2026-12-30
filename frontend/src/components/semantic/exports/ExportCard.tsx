@@ -1,5 +1,6 @@
 import {
 	AlertTriangle,
+	Archive,
 	BookOpen,
 	CalendarClock,
 	Check,
@@ -8,6 +9,7 @@ import {
 	Clock,
 	Copy,
 	Download,
+	FileText,
 	FolderKanban,
 	Loader2,
 	Pencil,
@@ -41,15 +43,18 @@ interface ExportCardProps {
 	isCopied: boolean;
 	isSavingNote: boolean;
 	isRunningDq: boolean;
+	isGeneratingPdf: boolean;
 	onCopyManifest: (exportId: string, manifest: Record<string, unknown>) => void;
 	onSaveNote: (exportId: string, note: string | null) => Promise<void>;
 	onRunDqReport: (exportId: string) => Promise<void>;
+	onGenerateAuditPdf: (exportId: string, force: boolean) => Promise<void>;
 }
 
 const FORMAT_LABELS: Record<string, string> = {
 	jsonl: "JSONL",
 	"jsonl+npy": "JSONL + NPY",
 	parquet: "PARQUET",
+	audit_pdf: "PDF KIỂM ĐỊNH AI",
 };
 
 function getEffectiveState(exp: SemanticExportItem): SemanticExportState {
@@ -135,9 +140,11 @@ export const ExportCard: React.FC<ExportCardProps> = memo(
 		isCopied,
 		isSavingNote,
 		isRunningDq,
+		isGeneratingPdf,
 		onCopyManifest,
 		onSaveNote,
 		onRunDqReport,
+		onGenerateAuditPdf,
 	}) => {
 		const [editingNote, setEditingNote] = useState(false);
 		const [noteDraft, setNoteDraft] = useState(exp.note ?? "");
@@ -166,6 +173,13 @@ export const ExportCard: React.FC<ExportCardProps> = memo(
 			: `${formatViNumber(exp.record_count)} bản ghi`;
 		const canHighlightPrimary =
 			isLatest && effectiveState !== "expired" && effectiveState !== "failed";
+		const hasAuditPdf = exp.files.some((f) => f.name === "audit_report.pdf");
+		const canGenerateAuditPdf =
+			effectiveState !== "expired" &&
+			effectiveState !== "failed" &&
+			exp.files.some(
+				(f) => f.name === "records.jsonl" || f.name === "records.parquet",
+			);
 
 		const handleConfirmSave = async () => {
 			const normalized = noteDraft.trim() || null;
@@ -270,6 +284,25 @@ export const ExportCard: React.FC<ExportCardProps> = memo(
 									onClick={() => void onRunDqReport(exp.export_id)}
 								>
 									Chạy lại DQ
+								</Button>
+							) : null}
+							{canGenerateAuditPdf ? (
+								<Button
+									type="button"
+									size="sm"
+									variant={hasAuditPdf ? "ghost" : "outline"}
+									disabled={isGeneratingPdf}
+									className="cursor-pointer disabled:cursor-not-allowed shrink-0"
+									onClick={() =>
+										void onGenerateAuditPdf(exp.export_id, hasAuditPdf)
+									}
+								>
+									<FileText className="mr-1.5 h-3.5 w-3.5" aria-hidden={true} />
+									{isGeneratingPdf
+										? "Đang tạo PDF..."
+										: hasAuditPdf
+											? "Tạo lại PDF"
+											: "Tạo PDF kiểm định"}
 								</Button>
 							) : null}
 							<Button
@@ -482,7 +515,14 @@ export const ExportCard: React.FC<ExportCardProps> = memo(
 						{exp.files.map((file) => {
 							const isPrimaryDataFile =
 								file.name === "records.jsonl" ||
-								file.name === "records.parquet";
+								file.name === "records.parquet" ||
+								file.name === "audit_report.pdf" ||
+								file.name === "audit_bundle.zip";
+							const FileIcon = file.name.endsWith(".pdf")
+								? FileText
+								: file.name.endsWith(".zip")
+									? Archive
+									: Download;
 							const buttonClass =
 								canHighlightPrimary && isPrimaryDataFile
 									? "bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer"
@@ -508,7 +548,7 @@ export const ExportCard: React.FC<ExportCardProps> = memo(
 										download={file.name}
 										className="cursor-pointer"
 									>
-										<Download
+										<FileIcon
 											className="mr-1.5 h-3.5 w-3.5 shrink-0"
 											aria-hidden={true}
 										/>

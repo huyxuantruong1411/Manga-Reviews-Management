@@ -74,10 +74,13 @@ export const ExportsTab: React.FC = () => {
 	const [format, setFormat] = useState<ExportFormat>("jsonl");
 	const [coords, setCoords] = useState<CoordMode>("normalized");
 	const [compact, setCompact] = useState(true);
+	const [includeLayers, setIncludeLayers] = useState(true);
+	const [includeOriginal, setIncludeOriginal] = useState(true);
 	const [createNote, setCreateNote] = useState("");
 	const [copiedExportId, setCopiedExportId] = useState<string | null>(null);
 	const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
 	const [runningDqId, setRunningDqId] = useState<string | null>(null);
+	const [generatingPdfId, setGeneratingPdfId] = useState<string | null>(null);
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<ExportStatusFilter>("all");
@@ -115,6 +118,8 @@ export const ExportsTab: React.FC = () => {
 				coords,
 				compact,
 				note: trimmedNote || undefined,
+				include_layers: format === "audit_pdf" ? includeLayers : undefined,
+				include_original: format === "audit_pdf" ? includeOriginal : undefined,
 			});
 		},
 		onSuccess: (created) => {
@@ -197,6 +202,38 @@ export const ExportsTab: React.FC = () => {
 			await runDqMutation.mutateAsync(exportId);
 		},
 		[runDqMutation],
+	);
+
+	const generatePdfMutation = useMutation({
+		mutationFn: async (vars: { exportId: string; force: boolean }) => {
+			setGeneratingPdfId(vars.exportId);
+			return semanticApi.generateExportAuditPdf(vars.exportId, {
+				force: vars.force,
+			});
+		},
+		onSuccess: (updated) => {
+			void queryClient.invalidateQueries({ queryKey: ["semantic", "exports"] });
+			feedback.notifySuccess(
+				`Đã tạo gói kiểm định AI (PDF + ZIP) cho ${updated.export_id}.`,
+			);
+		},
+		onError: (err, vars) => {
+			feedback.notifyError(
+				err,
+				`Không thể tạo PDF kiểm định cho gói ${vars.exportId}.`,
+				() => generatePdfMutation.mutateAsync(vars),
+			);
+		},
+		onSettled: () => {
+			setGeneratingPdfId(null);
+		},
+	});
+
+	const handleGenerateAuditPdf = useCallback(
+		async (exportId: string, force: boolean) => {
+			await generatePdfMutation.mutateAsync({ exportId, force });
+		},
+		[generatePdfMutation],
 	);
 
 	const handleSaveNote = useCallback(
@@ -325,7 +362,7 @@ export const ExportsTab: React.FC = () => {
 							className="h-4 w-4 text-brand-orange"
 							aria-hidden="true"
 						/>
-						<span>Đóng gói xuất bản dữ liệu (JSONL + Manifest)</span>
+						<span>Đóng gói xuất bản dữ liệu &amp; Báo cáo kiểm định AI</span>
 					</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-4">
@@ -412,6 +449,9 @@ export const ExportsTab: React.FC = () => {
 									<SelectItem value="parquet">
 										Parquet (Snappy) + manifest.json
 									</SelectItem>
+									<SelectItem value="audit_pdf">
+										Gói kiểm định AI (PDF + JSONL + DQ + ZIP)
+									</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>
@@ -470,21 +510,54 @@ export const ExportsTab: React.FC = () => {
 						</Button>
 					</div>
 
-					<label
-						htmlFor="export-compact-checkbox"
-						className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none"
-					>
-						<Checkbox
-							id="export-compact-checkbox"
-							checked={compact}
-							onCheckedChange={(v) => setCompact(Boolean(v))}
-							className="cursor-pointer"
-						/>
-						<span>
-							Xuất gọn (mặc định: bỏ bun.* trùng lặp, keypoints thô và đồ thị
-							toàn chương; bỏ chọn để xuất đầy đủ)
-						</span>
-					</label>
+					<div className="flex flex-wrap gap-x-6 gap-y-2">
+						<label
+							htmlFor="export-compact-checkbox"
+							className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none"
+						>
+							<Checkbox
+								id="export-compact-checkbox"
+								checked={compact}
+								onCheckedChange={(v) => setCompact(Boolean(v))}
+								className="cursor-pointer"
+							/>
+							<span>
+								Xuất gọn (mặc định: bỏ bun.* trùng lặp, keypoints thô và đồ thị
+								toàn chương; bỏ chọn để xuất đầy đủ)
+							</span>
+						</label>
+						{format === "audit_pdf" ? (
+							<>
+								<label
+									htmlFor="export-include-layers-checkbox"
+									className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none"
+								>
+									<Checkbox
+										id="export-include-layers-checkbox"
+										checked={includeLayers}
+										onCheckedChange={(v) => setIncludeLayers(Boolean(v))}
+										className="cursor-pointer"
+									/>
+									<span>
+										Kèm 4 lớp ảnh phụ (Lineart, Screentone, Text Mask, Clean
+										Art)
+									</span>
+								</label>
+								<label
+									htmlFor="export-include-original-checkbox"
+									className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none"
+								>
+									<Checkbox
+										id="export-include-original-checkbox"
+										checked={includeOriginal}
+										onCheckedChange={(v) => setIncludeOriginal(Boolean(v))}
+										className="cursor-pointer"
+									/>
+									<span>Hiển thị song song Ảnh gốc + Lớp phủ SVG</span>
+								</label>
+							</>
+						) : null}
+					</div>
 				</CardContent>
 			</Card>
 
@@ -589,9 +662,11 @@ export const ExportsTab: React.FC = () => {
 									isCopied={copiedExportId === exp.export_id}
 									isSavingNote={savingNoteId === exp.export_id}
 									isRunningDq={runningDqId === exp.export_id}
+									isGeneratingPdf={generatingPdfId === exp.export_id}
 									onCopyManifest={handleCopyManifest}
 									onSaveNote={handleSaveNote}
 									onRunDqReport={handleRunDqReport}
+									onGenerateAuditPdf={handleGenerateAuditPdf}
 								/>
 							))}
 						</div>

@@ -2,6 +2,7 @@ import {
 	AlertTriangle,
 	BookOpen,
 	Download,
+	FileText,
 	Filter,
 	FolderHeart,
 	Layers,
@@ -37,6 +38,9 @@ interface PipelinePhaseInspectorProps {
 	onOpenDrawerLogs?: () => void;
 	onInspectJob: (jobId: string) => void;
 	onNavigateTab: (tab: string, extra?: Record<string, string | null>) => void;
+	onExportAuditPdf?: () => void;
+	exportAuditPending?: boolean;
+	auditExportResult?: { export_id: string; files: string[] } | null;
 	renderPipelineStateBadge: (state: PipelineState | string) => React.ReactNode;
 	formatDuration: (ms: number | null | undefined) => string;
 }
@@ -55,6 +59,9 @@ export const PipelinePhaseInspector: React.FC<PipelinePhaseInspectorProps> = ({
 	onOpenDrawerLogs,
 	onInspectJob,
 	onNavigateTab,
+	onExportAuditPdf,
+	exportAuditPending = false,
+	auditExportResult = null,
 	renderPipelineStateBadge,
 	formatDuration,
 }) => {
@@ -368,53 +375,109 @@ export const PipelinePhaseInspector: React.FC<PipelinePhaseInspectorProps> = ({
 						</div>
 					)}
 
-					{selectedPhase === "export" && (
-						<div className="space-y-2.5">
-							{activeRun.refs.export_id ? (
-								<>
-									<div className="flex flex-wrap items-center justify-between gap-2">
-										<span className="font-mono text-xs">
-											export_id: {activeRun.refs.export_id}
-										</span>
-										<Button
-											type="button"
-											size="sm"
-											variant="outline"
-											onClick={() => onNavigateTab("exports")}
-										>
-											<Layers
-												className="mr-1.5 h-3.5 w-3.5"
-												aria-hidden="true"
-											/>
-											Mở Tab 7
-										</Button>
-									</div>
-									<div className="flex flex-wrap gap-2">
-										{(activeRun.refs.export_files ?? []).map((fn) => (
-											<a
-												key={fn}
-												href={semanticApi.getExportDownloadUrl(
-													activeRun.refs.export_id ?? "",
-													fn,
-												)}
-												download={fn}
-												className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 font-mono text-xs font-medium hover:bg-muted"
-											>
-												<Download className="h-3.5 w-3.5" aria-hidden="true" />
-												{fn}
-											</a>
-										))}
-									</div>
-								</>
-							) : (
-								<p className="text-foreground/80">
-									{curPhaseData.state === "skipped"
-										? "Pha xuất tự động đang tắt."
-										: "Chưa có gói export nào được tạo."}
-								</p>
-							)}
-						</div>
-					)}
+					{selectedPhase === "export" &&
+						(() => {
+							const effExportId =
+								auditExportResult?.export_id ??
+								activeRun.refs.export_id ??
+								null;
+							const effFiles =
+								auditExportResult?.files ?? activeRun.refs.export_files ?? [];
+							const hasAuditPdfFile = effFiles.includes("audit_report.pdf");
+							const canExportAudit =
+								Boolean(onExportAuditPdf) &&
+								(activeRun.state === "completed" ||
+									activeRun.state === "partial") &&
+								(Boolean(activeRun.refs.export_id) ||
+									Boolean(activeRun.refs.page_set_id) ||
+									(activeRun.refs.job_ids ?? []).length > 0);
+							return (
+								<div className="space-y-2.5">
+									{effExportId ? (
+										<>
+											<div className="flex flex-wrap items-center justify-between gap-2">
+												<span className="font-mono text-xs">
+													export_id: {effExportId}
+												</span>
+												<div className="flex flex-wrap gap-1.5">
+													{canExportAudit && !hasAuditPdfFile ? (
+														<Button
+															type="button"
+															size="sm"
+															disabled={exportAuditPending}
+															onClick={onExportAuditPdf}
+														>
+															<FileText
+																className="mr-1.5 h-3.5 w-3.5"
+																aria-hidden="true"
+															/>
+															{exportAuditPending
+																? "Đang tạo PDF..."
+																: "Xuất gói kiểm định AI (PDF + Đặc trưng)"}
+														</Button>
+													) : null}
+													<Button
+														type="button"
+														size="sm"
+														variant="outline"
+														onClick={() => onNavigateTab("exports")}
+													>
+														<Layers
+															className="mr-1.5 h-3.5 w-3.5"
+															aria-hidden="true"
+														/>
+														Mở Tab 7
+													</Button>
+												</div>
+											</div>
+											<div className="flex flex-wrap gap-2">
+												{effFiles.map((fn) => (
+													<a
+														key={fn}
+														href={semanticApi.getExportDownloadUrl(
+															effExportId,
+															fn,
+														)}
+														download={fn}
+														className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 font-mono text-xs font-medium hover:bg-muted"
+													>
+														<Download
+															className="h-3.5 w-3.5"
+															aria-hidden="true"
+														/>
+														{fn}
+													</a>
+												))}
+											</div>
+										</>
+									) : (
+										<div className="flex flex-wrap items-center justify-between gap-2">
+											<p className="text-foreground/80">
+												{curPhaseData.state === "skipped"
+													? "Pha xuất tự động đang tắt."
+													: "Chưa có gói export nào được tạo."}
+											</p>
+											{canExportAudit ? (
+												<Button
+													type="button"
+													size="sm"
+													disabled={exportAuditPending}
+													onClick={onExportAuditPdf}
+												>
+													<FileText
+														className="mr-1.5 h-3.5 w-3.5"
+														aria-hidden="true"
+													/>
+													{exportAuditPending
+														? "Đang tạo PDF..."
+														: "Xuất gói kiểm định AI (PDF + Đặc trưng)"}
+												</Button>
+											) : null}
+										</div>
+									)}
+								</div>
+							);
+						})()}
 				</div>
 			)}
 		</>

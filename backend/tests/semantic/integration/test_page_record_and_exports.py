@@ -679,3 +679,122 @@ class PageRecordAndExportsTests(unittest.IsolatedAsyncioTestCase):
                 # Unknown page returns clean 404
                 r_missing = await client.get("/api/semantic/pages/nonexistent-uid/image")
                 self.assertEqual(r_missing.status_code, 404)
+
+    async def test_audit_pdf_export_attach_and_single_page_endpoints(self) -> None:
+        import zipfile
+
+        with (
+            patch("backend.routers.semantic.get_db_safe", return_value=self.db),
+            patch("backend.routers.semantic.minio_service", self.minio),
+            patch(
+                "backend.services.semantic.export.audit_pdf._render_playwright_pdf_sync",
+                side_effect=RuntimeError("Force pillow fallback in CI integration test"),
+            ),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8000") as client:
+                # 1. Create audit_pdf export directly
+                r_create = await client.post(
+                    "/api/semantic/exports",
+                    json={
+                        "set_id": self.set_id,
+                        "format": "audit_pdf",
+                        "coords": "lmm_1000",
+                        "include_layers": True,
+                        "include_original": True,
+                        "pdf_max_pages": 20,
+                    },
+                )
+                self.assertEqual(r_create.status_code, 202)
+                exp = r_create.json()
+                export_id = exp["export_id"]
+                self.assertEqual(exp["format"], "audit_pdf")
+                self.assertEqual(exp["state"], "completed")
+                self.assertIsNotNone(exp.get("dq_report"))
+                file_names = {f["name"] for f in exp["files"]}
+                self.assertEqual(
+                    file_names,
+                    {
+                        "audit_report.pdf",
+                        "audit_bundle.zip",
+                        "records.jsonl",
+                        "dq_report.json",
+                        "ai_audit_prompt.md",
+                        "manifest.json",
+                    },
+                )
+
+                r_pdf = await client.get(f"/api/semantic/exports/{export_id}/download/audit_report.pdf")
+                self.assertEqual(r_pdf.status_code, 200)
+                self.assertTrue(r_pdf.headers["content-type"].startswith("application/pdf"))
+                self.assertTrue(r_pdf.content.startswith(b"%PDF-"))
+
+                r_zip = await client.get(f"/api/semantic/exports/{export_id}/download/audit_bundle.zip")
+                self.assertEqual(r_zip.status_code, 200)
+                self.assertTrue(r_zip.headers["content-type"].startswith("application/zip"))
+                with zipfile.ZipFile(io.BytesIO(r_zip.content), "r") as zf:
+                    self.assertEqual(
+                        set(zf.namelist()),
+                        {
+                            "audit_report.pdf",
+                            "records.jsonl",
+                            "dq_report.json",
+                            "ai_audit_prompt.md",
+                            "manifest.json",
+                        },
+                    )
+
+                # Verify SHA-256 of audit_report.pdf matches manifest/files metadata
+                expected_pdf_sha = next(f["sha256"] for f in exp["files"] if f["name"] == "audit_report.pdf")
+                self.assertEqual(hashlib.sha256(r_pdf.content).hexdigest(), expected_pdf_sha)
+
+                # 2. Attach audit PDF onto an existing JSONL export
+                r_jsonl = await client.post(
+                    "/api/semantic/exports",
+                    json={"set_id": self.set_id, "format": "jsonl", "coords": "normalized"},
+                )
+                self.assertEqual(r_jsonl.status_code, 202)
+                jsonl_exp_id = r_jsonl.json()["export_id"]
+                r_attach = await client.post(
+                    f"/api/semantic/exports/{jsonl_exp_id}/audit-pdf",
+                    json={"include_layers": True, "include_original": True, "force": False},
+                )
+                self.assertEqual(r_attach.status_code, 200)
+                attached_names = {f["name"] for f in r_attach.json()["files"]}
+                self.assertIn("audit_report.pdf", attached_names)
+                self.assertIn("audit_bundle.zip", attached_names)
+                self.assertIn("records.jsonl", attached_names)
+                self.assertIn("ai_audit_prompt.md", attached_names)
+                self.assertIn("dq_report.json", attached_names)
+
+                # Idempotent call with force=False returns cleanly
+                r_attach_again = await client.post(
+                    f"/api/semantic/exports/{jsonl_exp_id}/audit-pdf",
+                    json={"force": False},
+                )
+                self.assertEqual(r_attach_again.status_code, 200)
+
+                # 3. Single-page audit PDF & ZIP endpoints
+                r_page_pdf = await client.get(
+                    f"/api/semantic/pages/{self.page_uid}/audit.pdf?coords=pixel&layers=panels,text&include_layers=true"
+                )
+                self.assertEqual(r_page_pdf.status_code, 200)
+                self.assertTrue(r_page_pdf.headers["content-type"].startswith("application/pdf"))
+                self.assertTrue(r_page_pdf.content.startswith(b"%PDF-"))
+
+                r_page_zip = await client.get(
+                    f"/api/semantic/pages/{self.page_uid}/audit-bundle.zip?coords=normalized&layers=panels,balloons,text,entities"
+                )
+                self.assertEqual(r_page_zip.status_code, 200)
+                self.assertTrue(r_page_zip.headers["content-type"].startswith("application/zip"))
+                with zipfile.ZipFile(io.BytesIO(r_page_zip.content), "r") as zf:
+                    self.assertEqual(
+                        set(zf.namelist()),
+                        {"audit_report.pdf", "page_record.json", "ai_audit_prompt.md"},
+                    )
+
+                r_missing_pdf = await client.get("/api/semantic/pages/nonexistent-uid/audit.pdf")
+                self.assertEqual(r_missing_pdf.status_code, 404)
+                r_missing_zip = await client.get("/api/semantic/pages/nonexistent-uid/audit-bundle.zip")
+                self.assertEqual(r_missing_zip.status_code, 404)
+                r_missing_exp = await client.post("/api/semantic/exports/exp-missing/audit-pdf", json={})
+                self.assertEqual(r_missing_exp.status_code, 404)

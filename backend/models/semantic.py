@@ -307,7 +307,7 @@ class JobCreateRequest(StrictRequestModel):
 
 
 CoordMode = Literal["normalized", "pixel", "lmm_1000"]
-ExportFormat = Literal["jsonl", "jsonl+npy", "parquet"]
+ExportFormat = Literal["jsonl", "jsonl+npy", "parquet", "audit_pdf"]
 
 
 class FeatureInvalidateRequest(StrictRequestModel):
@@ -326,6 +326,16 @@ class ExportCreateRequest(StrictRequestModel):
     include_vectors: bool = False
     compact: bool = True
     note: str | None = Field(default=None, max_length=500)
+    include_layers: bool = True
+    include_original: bool = True
+    pdf_max_pages: int = Field(default=80, ge=1, le=200)
+
+
+class ExportAuditPdfRequest(StrictRequestModel):
+    include_layers: bool = True
+    include_original: bool = True
+    pdf_max_pages: int = Field(default=80, ge=1, le=200)
+    force: bool = False
 
 
 class ExportUpdateRequest(StrictRequestModel):
@@ -546,7 +556,7 @@ class PipelineCreateRequest(StrictRequestModel):
     external_upload_confirmed: bool = False
     auto_batch_vlm: bool = True
     auto_export: bool = False
-    export_format: Literal["jsonl", "jsonl+npy", "parquet"] = "jsonl"
+    export_format: ExportFormat = "jsonl"
     export_coords: CoordMode = "normalized"
     include_vectors: bool = False
     auto_start_worker: bool = True

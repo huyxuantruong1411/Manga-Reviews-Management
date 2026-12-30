@@ -549,12 +549,89 @@ export const semanticApi = {
 		include_vectors?: boolean;
 		compact?: boolean;
 		note?: string;
+		include_layers?: boolean;
+		include_original?: boolean;
+		pdf_max_pages?: number;
 	}): Promise<SemanticExportItem> => {
 		const res = await client.post<SemanticExportItem>(
 			"/api/semantic/exports",
 			body,
+			body.format === "audit_pdf" ? { timeout: 180_000 } : undefined,
 		);
 		return res.data;
+	},
+
+	generateExportAuditPdf: async (
+		exportId: string,
+		body?: {
+			include_layers?: boolean;
+			include_original?: boolean;
+			pdf_max_pages?: number;
+			force?: boolean;
+		},
+	): Promise<SemanticExportItem> => {
+		const res = await client.post<SemanticExportItem>(
+			`/api/semantic/exports/${encodeURIComponent(exportId)}/audit-pdf`,
+			body ?? {},
+			{ timeout: 180_000 },
+		);
+		return res.data;
+	},
+
+	getPageAuditPdfUrl: (
+		pageUid: string,
+		params?: {
+			coords?: CoordMode;
+			layers?: string[];
+			include_layers?: boolean;
+			include_original?: boolean;
+			compact?: boolean;
+		},
+	): string => {
+		const qs = new URLSearchParams();
+		if (params?.coords) qs.set("coords", params.coords);
+		if (params?.layers && params.layers.length > 0) {
+			qs.set("layers", params.layers.join(","));
+		}
+		if (params?.include_layers !== undefined) {
+			qs.set("include_layers", String(params.include_layers));
+		}
+		if (params?.include_original !== undefined) {
+			qs.set("include_original", String(params.include_original));
+		}
+		if (params?.compact !== undefined) {
+			qs.set("compact", String(params.compact));
+		}
+		const query = qs.toString();
+		return `/api/semantic/pages/${encodeURIComponent(pageUid)}/audit.pdf${query ? `?${query}` : ""}`;
+	},
+
+	getPageAuditBundleUrl: (
+		pageUid: string,
+		params?: {
+			coords?: CoordMode;
+			layers?: string[];
+			include_layers?: boolean;
+			include_original?: boolean;
+			compact?: boolean;
+		},
+	): string => {
+		const qs = new URLSearchParams();
+		if (params?.coords) qs.set("coords", params.coords);
+		if (params?.layers && params.layers.length > 0) {
+			qs.set("layers", params.layers.join(","));
+		}
+		if (params?.include_layers !== undefined) {
+			qs.set("include_layers", String(params.include_layers));
+		}
+		if (params?.include_original !== undefined) {
+			qs.set("include_original", String(params.include_original));
+		}
+		if (params?.compact !== undefined) {
+			qs.set("compact", String(params.compact));
+		}
+		const query = qs.toString();
+		return `/api/semantic/pages/${encodeURIComponent(pageUid)}/audit-bundle.zip${query ? `?${query}` : ""}`;
 	},
 
 	updateExportNote: async (

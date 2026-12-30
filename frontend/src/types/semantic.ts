@@ -467,7 +467,7 @@ export interface ChapterListItem {
 }
 
 export type CoordMode = "normalized" | "pixel" | "lmm_1000";
-export type ExportFormat = "jsonl" | "jsonl+npy" | "parquet";
+export type ExportFormat = "jsonl" | "jsonl+npy" | "parquet" | "audit_pdf";
 
 export interface StagePlanItem {
 	key: string;

@@ -183,6 +183,7 @@ export const ExportToolbar: React.FC<ExportToolbarProps> = ({
 							<SelectItem value="jsonl">JSONL</SelectItem>
 							<SelectItem value="jsonl+npy">JSONL + NPY</SelectItem>
 							<SelectItem value="parquet">Parquet</SelectItem>
+							<SelectItem value="audit_pdf">PDF Kiểm định AI</SelectItem>
 						</SelectContent>
 					</Select>
 

@@ -177,6 +177,15 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 		},
 	});
 
+	const activeOverlayLayers = useMemo(() => {
+		const out: string[] = [];
+		if (showPanels) out.push("panels");
+		if (showBalloons) out.push("balloons");
+		if (showTexts) out.push("text");
+		if (showEntities) out.push("entities");
+		return out;
+	}, [showPanels, showBalloons, showTexts, showEntities]);
+
 	if (pagesQuery.isLoading) {
 		return (
 			<div
@@ -262,6 +271,23 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 	const extractedStageKeys = Object.keys(rec?.features ?? {}).filter((k) =>
 		Boolean(rec?.features[k]?.feature_id),
 	);
+
+	const pageAuditPdfUrl = effectiveUid
+		? semanticApi.getPageAuditPdfUrl(effectiveUid, {
+				coords: coordsMode,
+				layers: activeOverlayLayers,
+				include_layers: true,
+				include_original: true,
+			})
+		: null;
+	const pageAuditBundleUrl = effectiveUid
+		? semanticApi.getPageAuditBundleUrl(effectiveUid, {
+				coords: coordsMode,
+				layers: activeOverlayLayers,
+				include_layers: true,
+				include_original: true,
+			})
+		: null;
 
 	const handleDownloadRecordJson = () => {
 		if (!displayRec) return;
@@ -481,6 +507,8 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
 					invalidatePending={invalidateMutation.isPending}
 					onInvalidate={(stageKeys) => invalidateMutation.mutate(stageKeys)}
 					onDownloadJson={handleDownloadRecordJson}
+					pageAuditPdfUrl={pageAuditPdfUrl}
+					pageAuditBundleUrl={pageAuditBundleUrl}
 				/>
 			</div>
 

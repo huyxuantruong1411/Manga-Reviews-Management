@@ -187,6 +187,9 @@ export const PipelineRunsPanel: React.FC<PipelineRunsPanelProps> = ({
 	});
 
 	const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+	const [auditResultsByPipeline, setAuditResultsByPipeline] = useState<
+		Record<string, { export_id: string; files: string[] }>
+	>({});
 	const feedback = useActionFeedback();
 
 	const controlMutation = useMutation({
@@ -243,6 +246,55 @@ export const PipelineRunsPanel: React.FC<PipelineRunsPanelProps> = ({
 		detailQuery.data ??
 		pipelines.find((p) => p.pipeline_id === effectiveId) ??
 		pipelines[0];
+
+	const auditExportMutation = useMutation({
+		mutationFn: async (run: PipelineRunDTO) => {
+			const existingExpId = run.refs.export_id;
+			const hasPdf = (run.refs.export_files ?? []).includes("audit_report.pdf");
+			if (existingExpId && !hasPdf) {
+				return semanticApi.generateExportAuditPdf(existingExpId, {
+					include_layers: true,
+					include_original: true,
+					force: false,
+				});
+			}
+			const setId = run.refs.page_set_id ?? undefined;
+			const jobId = setId ? undefined : (run.refs.job_ids?.[0] ?? undefined);
+			if (!setId && !jobId) {
+				throw new Error("Pipeline này không có PageSet hoặc Job để xuất.");
+			}
+			return semanticApi.createExport({
+				set_id: setId,
+				job_id: jobId,
+				format: "audit_pdf",
+				coords: "normalized",
+				compact: true,
+				include_layers: true,
+				include_original: true,
+				note: `Gói kiểm định AI từ Auto-Pipeline ${run.pipeline_id} (${run.name})`,
+			});
+		},
+		onSuccess: (exp, run) => {
+			setAuditResultsByPipeline((prev) => ({
+				...prev,
+				[run.pipeline_id]: {
+					export_id: exp.export_id,
+					files: exp.files.map((f) => f.name),
+				},
+			}));
+			void queryClient.invalidateQueries({ queryKey: ["semantic", "exports"] });
+			feedback.notifySuccess(
+				`Đã tạo gói kiểm định AI ${exp.export_id} (PDF + JSONL + DQ + ZIP).`,
+			);
+		},
+		onError: (err, run) => {
+			feedback.notifyError(
+				err,
+				"Không thể tạo gói kiểm định AI từ lượt chạy pipeline.",
+				() => auditExportMutation.mutateAsync(run),
+			);
+		},
+	});
 
 	const filteredLogs = useMemo(() => {
 		const logs = activeRun?.logs ?? [];
@@ -559,6 +611,15 @@ export const PipelineRunsPanel: React.FC<PipelineRunsPanelProps> = ({
 								}
 								onInspectJob={onInspectJob}
 								onNavigateTab={onNavigateTab}
+								onExportAuditPdf={() => auditExportMutation.mutate(activeRun)}
+								exportAuditPending={
+									auditExportMutation.isPending &&
+									auditExportMutation.variables?.pipeline_id ===
+										activeRun.pipeline_id
+								}
+								auditExportResult={
+									auditResultsByPipeline[activeRun.pipeline_id] ?? null
+								}
 								renderPipelineStateBadge={renderPipelineStateBadge}
 								formatDuration={formatDuration}
 							/>

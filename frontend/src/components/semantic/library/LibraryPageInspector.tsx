@@ -1,4 +1,4 @@
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileText, Package, RotateCcw } from "lucide-react";
 import type React from "react";
 import { ModeBadge } from "@/components/semantic/ModeBadge";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,8 @@ interface LibraryPageInspectorProps {
 	invalidatePending: boolean;
 	onInvalidate: (stageKeys: string[]) => void;
 	onDownloadJson: () => void;
+	pageAuditPdfUrl?: string | null;
+	pageAuditBundleUrl?: string | null;
 }
 
 export const LibraryPageInspector: React.FC<LibraryPageInspectorProps> = ({
@@ -25,6 +27,8 @@ export const LibraryPageInspector: React.FC<LibraryPageInspectorProps> = ({
 	invalidatePending,
 	onInvalidate,
 	onDownloadJson,
+	pageAuditPdfUrl,
+	pageAuditBundleUrl,
 }) => {
 	return (
 		<Card className="lg:col-span-4">
@@ -52,6 +56,32 @@ export const LibraryPageInspector: React.FC<LibraryPageInspectorProps> = ({
 							<Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
 							JSON
 						</Button>
+						{displayRec && pageAuditPdfUrl ? (
+							<Button type="button" size="sm" variant="outline" asChild>
+								<a href={pageAuditPdfUrl} download>
+									<FileText className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+									PDF kiểm định
+								</a>
+							</Button>
+						) : (
+							<Button type="button" size="sm" variant="outline" disabled>
+								<FileText className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+								PDF kiểm định
+							</Button>
+						)}
+						{displayRec && pageAuditBundleUrl ? (
+							<Button type="button" size="sm" variant="secondary" asChild>
+								<a href={pageAuditBundleUrl} download>
+									<Package className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+									Gói AI (.zip)
+								</a>
+							</Button>
+						) : (
+							<Button type="button" size="sm" variant="secondary" disabled>
+								<Package className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+								Gói AI (.zip)
+							</Button>
+						)}
 					</div>
 				</div>
 			</CardHeader>

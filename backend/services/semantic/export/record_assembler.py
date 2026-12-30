@@ -9,7 +9,7 @@ import json
 import subprocess
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 from bson import ObjectId
@@ -1153,6 +1153,63 @@ class PageRecordAndExportService:
 
         return enriched
 
+    async def _find_baseline_dq_report(
+        self,
+        export_id: str,
+        source: dict[str, Any] | None,
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        exports_col = get_collection(self.db, "sf_exports")
+        if exports_col is None:
+            return None, None
+        src = source if isinstance(source, dict) else {}
+        base_query: dict[str, Any] = {
+            "export_id": {"$ne": export_id},
+            "dq_report.results": {"$exists": True, "$ne": []},
+        }
+        if src.get("set_id"):
+            base_query["source.set_id"] = src["set_id"]
+        elif src.get("job_id"):
+            base_query["source.job_id"] = src["job_id"]
+        else:
+            return None, None
+        prev_docs = await exports_col.find(base_query).sort("created_at", -1).limit(1).to_list(length=1)
+        prev_doc = prev_docs[0] if prev_docs else None
+        if isinstance(prev_doc, dict) and isinstance(prev_doc.get("dq_report"), dict):
+            return prev_doc["dq_report"], (str(prev_doc.get("export_id") or "") or None)
+        return None, None
+
+    async def _read_export_records(self, export_id: str, doc: dict[str, Any]) -> list[dict[str, Any]]:
+        from backend.services.semantic.export.dq_report import parse_jsonl_records
+
+        files = [f for f in (doc.get("files") or []) if isinstance(f, dict) and f.get("name")]
+        file_names = {str(f["name"]) for f in files}
+        if "records.jsonl" in file_names:
+            raw_bytes, _, _ = await self.download_export_file(export_id, "records.jsonl")
+            return parse_jsonl_records(raw_bytes)
+        if "records.parquet" in file_names:
+            raw_bytes, _, _ = await self.download_export_file(export_id, "records.parquet")
+            try:
+                import pyarrow.parquet as pq  # type: ignore[import-not-found]
+
+                table = pq.read_table(io.BytesIO(raw_bytes))
+                records: list[dict[str, Any]] = []
+                for row in table.to_pylist():
+                    raw_rec = row.get("record_json") if isinstance(row, dict) else None
+                    if isinstance(raw_rec, str) and raw_rec.strip():
+                        records.append(json.loads(raw_rec))
+                return records
+            except Exception as exc:
+                raise ExportValidationError(
+                    "DQ_PARQUET_UNSUPPORTED",
+                    f"Không thể đọc bản ghi từ records.parquet: {exc}",
+                    status_code=422,
+                ) from exc
+        raise ExportValidationError(
+            "DQ_MISSING_RECORDS_FILE",
+            "Gói xuất bản không có tệp records.jsonl để kiểm định chất lượng dữ liệu.",
+            status_code=422,
+        )
+
     async def create_export(
         self,
         *,
@@ -1164,15 +1221,19 @@ class PageRecordAndExportService:
         include_vectors: bool = False,
         compact: bool = True,
         note: str | None = None,
+        include_layers: bool = True,
+        include_original: bool = True,
+        pdf_max_pages: int = 80,
+        pdf_render_engine: Literal["auto", "playwright", "pillow"] = "auto",
     ) -> dict[str, Any]:
-        """Build JSONL (+ optional NPY) package & `manifest.json` in MinIO `semantic/exports/{id}/` (`09 §7`)."""
+        """Build JSONL (+ optional NPY/Parquet/Audit PDF ZIP) package & `manifest.json` in MinIO (`09 §7`)."""
         if not set_id and not job_id:
             raise ExportValidationError(
                 "MISSING_EXPORT_SOURCE",
                 "Cần chọn `set_id` hoặc `job_id` để xuất dữ liệu.",
                 status_code=400,
             )
-        if export_format not in {"jsonl", "jsonl+npy", "parquet"}:
+        if export_format not in {"jsonl", "jsonl+npy", "parquet", "audit_pdf"}:
             raise ExportValidationError(
                 "UNSUPPORTED_EXPORT_FORMAT",
                 f"Định dạng xuất không hỗ trợ: '{export_format}'.",
@@ -1264,9 +1325,12 @@ class PageRecordAndExportService:
         source_label = self._derive_source_label(source_meta)
 
         files_meta: list[dict[str, Any]] = []
-        if export_format == "parquet":
-            import io
+        dq_report: dict[str, Any] | None = None
+        audit_pdf_meta: dict[str, Any] | None = None
+        pending_audit_files: dict[str, tuple[bytes, str]] = {}
+        records_bytes_for_zip: bytes | None = None
 
+        if export_format == "parquet":
             import pyarrow as pa
             import pyarrow.parquet as pq
 
@@ -1300,6 +1364,7 @@ class PageRecordAndExportService:
             )
         else:
             records_bytes = ("\n".join(jsonl_lines) + ("\n" if jsonl_lines else "")).encode("utf-8")
+            records_bytes_for_zip = records_bytes
             records_sha = compute_sha256_bytes(records_bytes)
             files_meta.append(
                 {
@@ -1316,6 +1381,61 @@ class PageRecordAndExportService:
                 "application/x-ndjson",
             )
 
+        if export_format == "audit_pdf" and records:
+            from backend.services.semantic.export.audit_pdf import (
+                AuditPdfOptions,
+                SemanticAuditPdfService,
+            )
+            from backend.services.semantic.export.dq_report import evaluate_export_dq
+
+            baseline_report, baseline_export_id = await self._find_baseline_dq_report(export_id, source_meta)
+            dq_report = evaluate_export_dq(
+                records,
+                manifest={"record_count": len(records)},
+                baseline_report=baseline_report,
+                baseline_export_id=baseline_export_id,
+            )
+            dq_report["export_id"] = export_id
+
+            audit_svc = SemanticAuditPdfService(self.db, self)
+            bundle_res = await audit_svc.build_dataset_audit_artifacts(
+                records,
+                export_id=export_id,
+                source_label=source_label,
+                manga_titles=manga_titles,
+                coords=coords,
+                compact=compact,
+                dq_report=dq_report,
+                options=AuditPdfOptions(
+                    include_layer_strips=include_layers,
+                    include_original=include_original,
+                    max_pages=pdf_max_pages,
+                    render_engine=pdf_render_engine,
+                ),
+            )
+            audit_pdf_meta = {
+                "engine": bundle_res.engine_used,
+                "rendered_pages": bundle_res.rendered_pages,
+                "total_pages": bundle_res.total_pages,
+                "include_layers": include_layers,
+                "include_original": include_original,
+            }
+            pending_audit_files = {
+                "audit_report.pdf": (bundle_res.pdf_bytes, "application/pdf"),
+                "dq_report.json": (bundle_res.dq_json_bytes, "application/json"),
+                "ai_audit_prompt.md": (bundle_res.prompt_md_bytes, "text/markdown; charset=utf-8"),
+            }
+            for fname, (fbytes, ctype) in pending_audit_files.items():
+                await asyncio.to_thread(self.minio.put_object_bytes, f"{prefix}/{fname}", fbytes, ctype)
+                files_meta.append(
+                    {
+                        "name": fname,
+                        "sha256": compute_sha256_bytes(fbytes),
+                        "bytes": len(fbytes),
+                        "content_type": ctype,
+                    }
+                )
+
         model_records = await load_model_records(self.db)
         manifest = {
             "schema": "sf-export-manifest/1",
@@ -1330,12 +1450,14 @@ class PageRecordAndExportService:
             "note": clean_note,
             "manga_titles": manga_titles,
             "source": source_meta,
-            "files": files_meta,
+            "files": list(files_meta),
             "model_registry_snapshot": _clean_bson(model_records),
             "git_commit": _resolve_git_commit(),
             "created_at": now.isoformat().replace("+00:00", "Z"),
             "expires_at": expires_at.isoformat().replace("+00:00", "Z"),
         }
+        if audit_pdf_meta is not None:
+            manifest["audit_pdf_meta"] = audit_pdf_meta
         manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
         manifest_sha = compute_sha256_bytes(manifest_bytes)
         await asyncio.to_thread(
@@ -1354,6 +1476,33 @@ class PageRecordAndExportService:
                 "content_type": "application/json",
             },
         ]
+
+        if pending_audit_files and records_bytes_for_zip is not None:
+            from backend.services.semantic.export.audit_pdf import build_audit_zip_bytes
+
+            zip_payload = {
+                "audit_report.pdf": pending_audit_files["audit_report.pdf"][0],
+                "records.jsonl": records_bytes_for_zip,
+                "dq_report.json": pending_audit_files["dq_report.json"][0],
+                "ai_audit_prompt.md": pending_audit_files["ai_audit_prompt.md"][0],
+                "manifest.json": manifest_bytes,
+            }
+            zip_bytes = build_audit_zip_bytes(zip_payload)
+            await asyncio.to_thread(
+                self.minio.put_object_bytes,
+                f"{prefix}/audit_bundle.zip",
+                zip_bytes,
+                "application/zip",
+            )
+            stored_files.append(
+                {
+                    "name": "audit_bundle.zip",
+                    "sha256": compute_sha256_bytes(zip_bytes),
+                    "bytes": len(zip_bytes),
+                    "content_type": "application/zip",
+                }
+            )
+
         total_bytes = sum(int(f.get("bytes") or 0) for f in stored_files)
 
         export_doc = {
@@ -1370,6 +1519,7 @@ class PageRecordAndExportService:
             "files": stored_files,
             "total_bytes": total_bytes,
             "manifest": manifest,
+            "dq_report": dq_report,
             "note": clean_note,
             "error": export_error,
             "state": export_state,
@@ -1421,7 +1571,7 @@ class PageRecordAndExportService:
         force: bool = True,
     ) -> dict[str, Any]:
         """Compute and persist real-data DQ gate report (`sf_exports.dq_report`, `RD-11`)."""
-        from backend.services.semantic.export.dq_report import evaluate_export_dq, parse_jsonl_records
+        from backend.services.semantic.export.dq_report import evaluate_export_dq
 
         exports_col = get_collection(self.db, "sf_exports")
         doc = await exports_col.find_one({"export_id": export_id}) if exports_col is not None else None
@@ -1432,36 +1582,7 @@ class PageRecordAndExportService:
         if not force and isinstance(existing, dict) and existing.get("results"):
             return _clean_bson(existing)
 
-        files = [f for f in (doc.get("files") or []) if isinstance(f, dict) and f.get("name")]
-        file_names = {str(f["name"]) for f in files}
-        records: list[dict[str, Any]] = []
-        if "records.jsonl" in file_names:
-            raw_bytes, _, _ = await self.download_export_file(export_id, "records.jsonl")
-            records = parse_jsonl_records(raw_bytes)
-        elif "records.parquet" in file_names:
-            raw_bytes, _, _ = await self.download_export_file(export_id, "records.parquet")
-            try:
-                import pyarrow.parquet as pq  # type: ignore[import-not-found]
-
-                table = pq.read_table(io.BytesIO(raw_bytes))
-                rows = table.to_pylist()
-                for row in rows:
-                    raw_rec = row.get("record_json") if isinstance(row, dict) else None
-                    if isinstance(raw_rec, str) and raw_rec.strip():
-                        records.append(json.loads(raw_rec))
-            except Exception as exc:
-                raise ExportValidationError(
-                    "DQ_PARQUET_UNSUPPORTED",
-                    f"Không thể đọc bản ghi từ records.parquet: {exc}",
-                    status_code=422,
-                ) from exc
-        else:
-            raise ExportValidationError(
-                "DQ_MISSING_RECORDS_FILE",
-                "Gói xuất bản không có tệp records.jsonl để kiểm định chất lượng dữ liệu.",
-                status_code=422,
-            )
-
+        records = await self._read_export_records(export_id, doc)
         if not records:
             raise ExportValidationError(
                 "DQ_EMPTY_EXPORT",
@@ -1469,28 +1590,7 @@ class PageRecordAndExportService:
                 status_code=422,
             )
 
-        # Look up the most recent earlier export for the same source with a persisted DQ report (`NX-05`).
-        baseline_report: dict[str, Any] | None = None
-        baseline_export_id: str | None = None
-        if exports_col is not None:
-            src = doc.get("source") if isinstance(doc.get("source"), dict) else {}
-            base_query: dict[str, Any] = {
-                "export_id": {"$ne": export_id},
-                "dq_report.results": {"$exists": True, "$ne": []},
-            }
-            if src.get("set_id"):
-                base_query["source.set_id"] = src["set_id"]
-            elif src.get("job_id"):
-                base_query["source.job_id"] = src["job_id"]
-            else:
-                base_query = {}
-            if base_query:
-                prev_docs = await exports_col.find(base_query).sort("created_at", -1).limit(1).to_list(length=1)
-                prev_doc = prev_docs[0] if prev_docs else None
-                if isinstance(prev_doc, dict) and isinstance(prev_doc.get("dq_report"), dict):
-                    baseline_report = prev_doc["dq_report"]
-                    baseline_export_id = str(prev_doc.get("export_id") or "") or None
-
+        baseline_report, baseline_export_id = await self._find_baseline_dq_report(export_id, doc.get("source"))
         manifest = doc.get("manifest") if isinstance(doc.get("manifest"), dict) else None
         report = evaluate_export_dq(
             records,
@@ -1506,6 +1606,225 @@ class PageRecordAndExportService:
                 {"$set": {"dq_report": report, "updated_at": now}},
             )
         return report
+
+    async def generate_audit_pdf_for_export(
+        self,
+        export_id: str,
+        *,
+        include_layers: bool = True,
+        include_original: bool = True,
+        pdf_max_pages: int = 80,
+        force: bool = False,
+        pdf_render_engine: Literal["auto", "playwright", "pillow"] = "auto",
+    ) -> dict[str, Any]:
+        """Generate or refresh `audit_report.pdf` + `audit_bundle.zip` attached to an existing export."""
+        from backend.services.semantic.export.audit_pdf import (
+            AuditPdfOptions,
+            SemanticAuditPdfService,
+            build_audit_zip_bytes,
+        )
+
+        exports_col = get_collection(self.db, "sf_exports")
+        doc = await exports_col.find_one({"export_id": export_id}) if exports_col is not None else None
+        if doc is None or exports_col is None:
+            raise SemanticRecordNotFoundError(f"Export '{export_id}' not found")
+
+        existing_files = [f for f in (doc.get("files") or []) if isinstance(f, dict) and f.get("name")]
+        existing_names = {str(f["name"]) for f in existing_files}
+        if not force and "audit_report.pdf" in existing_names and "audit_bundle.zip" in existing_names:
+            return (await self._enrich_export_docs([doc]))[0]
+
+        records = await self._read_export_records(export_id, doc)
+        if not records:
+            raise ExportValidationError(
+                "AUDIT_PDF_EMPTY_EXPORT",
+                "Gói xuất bản không chứa bản ghi nào để tạo báo cáo PDF kiểm định.",
+                status_code=422,
+            )
+
+        dq_report = doc.get("dq_report")
+        if not isinstance(dq_report, dict) or not dq_report.get("results"):
+            dq_report = await self.compute_export_dq_report(export_id, force=True)
+
+        coords_raw = str(doc.get("coords") or "normalized")
+        coords: CoordMode = (
+            coords_raw  # type: ignore[assignment]
+            if coords_raw in {"normalized", "pixel", "lmm_1000"}
+            else "normalized"
+        )
+        compact = bool(doc.get("compact", False))
+        source_label = doc.get("source_label") or self._derive_source_label(doc.get("source"))
+        manga_titles = list(doc.get("manga_titles") or [])
+
+        audit_svc = SemanticAuditPdfService(self.db, self)
+        bundle_res = await audit_svc.build_dataset_audit_artifacts(
+            records,
+            export_id=export_id,
+            source_label=source_label,
+            manga_titles=manga_titles,
+            coords=coords,
+            compact=compact,
+            dq_report=dq_report,
+            options=AuditPdfOptions(
+                include_layer_strips=include_layers,
+                include_original=include_original,
+                max_pages=pdf_max_pages,
+                render_engine=pdf_render_engine,
+            ),
+        )
+
+        prefix = f"{self.sem.artifact_prefix.rstrip('/')}/exports/{export_id}"
+        new_files_map: dict[str, dict[str, Any]] = {}
+        uploads: list[tuple[str, bytes, str]] = [
+            ("audit_report.pdf", bundle_res.pdf_bytes, "application/pdf"),
+            ("dq_report.json", bundle_res.dq_json_bytes, "application/json"),
+            ("ai_audit_prompt.md", bundle_res.prompt_md_bytes, "text/markdown; charset=utf-8"),
+        ]
+        for fname, fbytes, ctype in uploads:
+            await asyncio.to_thread(self.minio.put_object_bytes, f"{prefix}/{fname}", fbytes, ctype)
+            new_files_map[fname] = {
+                "name": fname,
+                "sha256": compute_sha256_bytes(fbytes),
+                "bytes": len(fbytes),
+                "content_type": ctype,
+            }
+
+        manifest = dict(doc.get("manifest") or {}) if isinstance(doc.get("manifest"), dict) else {}
+        manifest["audit_pdf_meta"] = {
+            "engine": bundle_res.engine_used,
+            "rendered_pages": bundle_res.rendered_pages,
+            "total_pages": bundle_res.total_pages,
+            "include_layers": include_layers,
+            "include_original": include_original,
+        }
+        manifest_bytes = json.dumps(_clean_bson(manifest), ensure_ascii=False, indent=2).encode("utf-8")
+        await asyncio.to_thread(
+            self.minio.put_object_bytes,
+            f"{prefix}/manifest.json",
+            manifest_bytes,
+            "application/json",
+        )
+        new_files_map["manifest.json"] = {
+            "name": "manifest.json",
+            "sha256": compute_sha256_bytes(manifest_bytes),
+            "bytes": len(manifest_bytes),
+            "content_type": "application/json",
+        }
+
+        zip_entries: dict[str, bytes] = {
+            "audit_report.pdf": bundle_res.pdf_bytes,
+            "dq_report.json": bundle_res.dq_json_bytes,
+            "ai_audit_prompt.md": bundle_res.prompt_md_bytes,
+            "manifest.json": manifest_bytes,
+        }
+        if "records.jsonl" in existing_names:
+            rec_bytes, _, _ = await self.download_export_file(export_id, "records.jsonl")
+            zip_entries["records.jsonl"] = rec_bytes
+        elif "records.parquet" in existing_names:
+            rec_bytes, _, _ = await self.download_export_file(export_id, "records.parquet")
+            zip_entries["records.parquet"] = rec_bytes
+
+        zip_bytes = build_audit_zip_bytes(zip_entries)
+        await asyncio.to_thread(
+            self.minio.put_object_bytes,
+            f"{prefix}/audit_bundle.zip",
+            zip_bytes,
+            "application/zip",
+        )
+        new_files_map["audit_bundle.zip"] = {
+            "name": "audit_bundle.zip",
+            "sha256": compute_sha256_bytes(zip_bytes),
+            "bytes": len(zip_bytes),
+            "content_type": "application/zip",
+        }
+
+        merged_files = [f for f in existing_files if str(f["name"]) not in new_files_map]
+        merged_files.extend(new_files_map.values())
+        total_bytes = sum(int(f.get("bytes") or 0) for f in merged_files)
+        now = datetime.now(timezone.utc)
+        await exports_col.update_one(
+            {"export_id": export_id},
+            {
+                "$set": {
+                    "files": merged_files,
+                    "total_bytes": total_bytes,
+                    "manifest": manifest,
+                    "dq_report": dq_report,
+                    "updated_at": now,
+                }
+            },
+        )
+        updated_doc = dict(doc)
+        updated_doc["files"] = merged_files
+        updated_doc["total_bytes"] = total_bytes
+        updated_doc["manifest"] = manifest
+        updated_doc["dq_report"] = dq_report
+        updated_doc["updated_at"] = now
+        return (await self._enrich_export_docs([updated_doc]))[0]
+
+    async def generate_single_page_audit_pdf(
+        self,
+        page_uid: str,
+        *,
+        coords: CoordMode = "normalized",
+        layers: set[str] | None = None,
+        include_layers: bool = True,
+        include_original: bool = True,
+        compact: bool = False,
+        pdf_render_engine: Literal["auto", "playwright", "pillow"] = "auto",
+    ) -> bytes:
+        from backend.services.semantic.export.audit_pdf import (
+            DEFAULT_OVERLAY_LAYERS,
+            AuditPdfOptions,
+            SemanticAuditPdfService,
+        )
+
+        allowed = frozenset(layers & DEFAULT_OVERLAY_LAYERS) if layers is not None else DEFAULT_OVERLAY_LAYERS
+        audit_svc = SemanticAuditPdfService(self.db, self)
+        pdf_bytes, _engine, _rec = await audit_svc.build_single_page_audit_pdf(
+            page_uid,
+            coords=coords,
+            compact=compact,
+            options=AuditPdfOptions(
+                layers=allowed,
+                include_layer_strips=include_layers,
+                include_original=include_original,
+                render_engine=pdf_render_engine,
+            ),
+        )
+        return pdf_bytes
+
+    async def generate_single_page_audit_bundle_zip(
+        self,
+        page_uid: str,
+        *,
+        coords: CoordMode = "normalized",
+        layers: set[str] | None = None,
+        include_layers: bool = True,
+        include_original: bool = True,
+        compact: bool = False,
+        pdf_render_engine: Literal["auto", "playwright", "pillow"] = "auto",
+    ) -> bytes:
+        from backend.services.semantic.export.audit_pdf import (
+            DEFAULT_OVERLAY_LAYERS,
+            AuditPdfOptions,
+            SemanticAuditPdfService,
+        )
+
+        allowed = frozenset(layers & DEFAULT_OVERLAY_LAYERS) if layers is not None else DEFAULT_OVERLAY_LAYERS
+        audit_svc = SemanticAuditPdfService(self.db, self)
+        zip_bytes, _engine = await audit_svc.build_single_page_audit_zip(
+            page_uid,
+            coords=coords,
+            compact=compact,
+            options=AuditPdfOptions(
+                layers=allowed,
+                include_layer_strips=include_layers,
+                include_original=include_original,
+                render_engine=pdf_render_engine,
+            ),
+        )
+        return zip_bytes
 
     async def download_export_file(self, export_id: str, file_name: str) -> tuple[bytes, str, str]:
         safe_name = _validate_safe_export_filename(file_name)

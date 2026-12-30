@@ -31,6 +31,7 @@ from backend.models.semantic import (
     CurationThresholdsResponseDTO,
     CurationThresholdsUpdateRequest,
     DriftCheckRequest,
+    ExportAuditPdfRequest,
     ExportCreateRequest,
     ExportUpdateRequest,
     FeatureHeadDTO,
@@ -1038,6 +1039,66 @@ async def get_semantic_page_overlay_png(
     return Response(content=png_bytes, media_type="image/png")
 
 
+@router.get("/pages/{page_uid}/audit.pdf")
+async def get_semantic_page_audit_pdf(
+    page_uid: str,
+    coords: CoordMode = Query(default="normalized"),
+    layers: str = Query(default="panels,balloons,text,entities"),
+    include_layers: bool = Query(default=True),
+    include_original: bool = Query(default=True),
+    compact: bool = Query(default=False),
+) -> Response:
+    """Generate and download a single-page AI audit PDF with original image + SVG overlay + stage tables."""
+    layer_set = {s.strip() for s in layers.split(",") if s.strip()}
+    try:
+        pdf_bytes = await _record_export_svc().generate_single_page_audit_pdf(
+            page_uid,
+            coords=coords,
+            layers=layer_set,
+            include_layers=include_layers,
+            include_original=include_original,
+            compact=compact,
+        )
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "PAGE_NOT_FOUND", str(exc)) from exc
+    safe_name = f"audit-page-{page_uid[:12]}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@router.get("/pages/{page_uid}/audit-bundle.zip")
+async def get_semantic_page_audit_bundle_zip(
+    page_uid: str,
+    coords: CoordMode = Query(default="normalized"),
+    layers: str = Query(default="panels,balloons,text,entities"),
+    include_layers: bool = Query(default=True),
+    include_original: bool = Query(default=True),
+    compact: bool = Query(default=False),
+) -> Response:
+    """Download a ZIP bundle containing single-page `audit_report.pdf`, `page_record.json`, and `ai_audit_prompt.md`."""
+    layer_set = {s.strip() for s in layers.split(",") if s.strip()}
+    try:
+        zip_bytes = await _record_export_svc().generate_single_page_audit_bundle_zip(
+            page_uid,
+            coords=coords,
+            layers=layer_set,
+            include_layers=include_layers,
+            include_original=include_original,
+            compact=compact,
+        )
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "PAGE_NOT_FOUND", str(exc)) from exc
+    safe_name = f"audit-page-{page_uid[:12]}.zip"
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
 @router.post("/features/invalidate")
 @router.post("/invalidate")
 async def invalidate_semantic_features(body: FeatureInvalidateRequest) -> dict[str, Any]:
@@ -1055,7 +1116,7 @@ async def invalidate_semantic_features(body: FeatureInvalidateRequest) -> dict[s
 
 @router.post("/exports", status_code=202)
 async def create_semantic_export(body: ExportCreateRequest) -> dict[str, Any]:
-    """Create a JSONL (+ manifest.json) semantic dataset export (`09 §7`)."""
+    """Create a JSONL / Parquet / Audit PDF+ZIP semantic dataset export (`09 §7`)."""
     try:
         return await _record_export_svc().create_export(
             set_id=body.set_id,
@@ -1066,11 +1127,34 @@ async def create_semantic_export(body: ExportCreateRequest) -> dict[str, Any]:
             include_vectors=body.include_vectors,
             compact=body.compact,
             note=body.note,
+            include_layers=body.include_layers,
+            include_original=body.include_original,
+            pdf_max_pages=body.pdf_max_pages,
         )
     except ExportValidationError as exc:
         raise semantic_error(exc.status_code, exc.code, exc.message) from exc
     except SemanticRecordNotFoundError as exc:
         raise semantic_error(404, "EXPORT_SOURCE_NOT_FOUND", str(exc)) from exc
+
+
+@router.post("/exports/{export_id}/audit-pdf")
+async def generate_semantic_export_audit_pdf(
+    export_id: str,
+    body: ExportAuditPdfRequest = Body(default_factory=ExportAuditPdfRequest),
+) -> dict[str, Any]:
+    """Generate or refresh `audit_report.pdf` and `audit_bundle.zip` attached to an existing export."""
+    try:
+        return await _record_export_svc().generate_audit_pdf_for_export(
+            export_id,
+            include_layers=body.include_layers,
+            include_original=body.include_original,
+            pdf_max_pages=body.pdf_max_pages,
+            force=body.force,
+        )
+    except ExportValidationError as exc:
+        raise semantic_error(exc.status_code, exc.code, exc.message) from exc
+    except SemanticRecordNotFoundError as exc:
+        raise semantic_error(404, "EXPORT_NOT_FOUND", str(exc)) from exc
 
 
 @router.get("/exports")

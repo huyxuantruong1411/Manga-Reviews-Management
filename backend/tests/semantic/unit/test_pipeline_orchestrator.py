@@ -736,3 +736,16 @@ async def test_full_local_gpu_excludes_vlm_dependent_qa_stages_and_retry_prunes_
     assert "qa.vlm_consistency" not in retried["resolved_stages"]
     assert "qa.grounding" not in retried["resolved_stages"]
     assert "bun.assemble" in retried["resolved_stages"]
+
+
+def test_pipeline_create_request_accepts_audit_pdf_format() -> None:
+    from backend.models.semantic import PipelineCreateRequest
+
+    req = PipelineCreateRequest(
+        manga_id="m-psyren",
+        auto_export=True,
+        export_format="audit_pdf",
+        export_coords="lmm_1000",
+    )
+    assert req.export_format == "audit_pdf"
+    assert req.export_coords == "lmm_1000"

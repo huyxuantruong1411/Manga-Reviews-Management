@@ -394,6 +394,9 @@ export const AutoPipelineExtractionSection: React.FC<
 										JSONL + NPY (kèm tensor)
 									</SelectItem>
 									<SelectItem value="parquet">Parquet (Snappy)</SelectItem>
+									<SelectItem value="audit_pdf">
+										Gói kiểm định AI (PDF + JSONL + DQ + ZIP)
+									</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>
@@ -412,6 +415,7 @@ export const AutoPipelineExtractionSection: React.FC<
 										Chuẩn hóa [0..1] (normalized)
 									</SelectItem>
 									<SelectItem value="pixel">Pixel gốc</SelectItem>
+									<SelectItem value="lmm_1000">LMM [0..1000]</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>
