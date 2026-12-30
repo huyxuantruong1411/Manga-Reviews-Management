@@ -1137,7 +1137,7 @@ export const AuthorDetailPage: React.FC = () => {
 					setPendingTab(null);
 				}}
 				title="Rời khỏi Bảng xếp hạng?"
-				description="Bạn đang có những thay đổi chưa lưu trên Bảng xếp hạng. Nếu chuyển tab bây giờ, tất cả các thay đổi chưa lưu sẽ bị mất."
+				description="Bảng xếp hạng vẫn đang lưu hoặc có thay đổi chưa đồng bộ lên máy chủ. Nếu chuyển tab bây giờ, các thay đổi chưa lưu có thể bị mất."
 				confirmText="Rời đi không lưu"
 				cancelText="Ở lại chỉnh sửa"
 				variant="warning"

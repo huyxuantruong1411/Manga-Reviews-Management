@@ -265,6 +265,19 @@ export const TierBoard: React.FC<TierBoardProps> = ({
 					}
 				},
 			},
+			{
+				id: "tierboard-clear-selection",
+				scope: "tierboard",
+				keys: "escape",
+				label: "Bỏ chọn các thẻ đang chọn",
+				group: "Trang này",
+				enabled: selection.selectedIds.size > 0 && !activeId,
+				handler: (e) => {
+					if (selection.selectedIds.size === 0 || activeId) return;
+					e.preventDefault();
+					selection.clearSelection();
+				},
+			},
 		);
 		if (onUndo) {
 			list.push({
@@ -298,6 +311,7 @@ export const TierBoard: React.FC<TierBoardProps> = ({
 		}
 		return list;
 	}, [
+		activeId,
 		board,
 		canRedo,
 		canUndo,

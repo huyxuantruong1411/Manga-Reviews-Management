@@ -186,7 +186,7 @@ export const TierRow: React.FC<TierRowProps> = ({
 					</Button>
 				)}
 
-				<div className="flex items-center gap-1.5 text-xs font-medium opacity-90 sm:flex-col sm:gap-0.5">
+				<div className="flex items-center gap-1.5 text-xs font-semibold sm:flex-col sm:gap-0.5">
 					<span>{row.itemIds.length} bộ</span>
 					{avgRating !== null && (
 						<span className="inline-flex items-center gap-0.5 font-bold">
@@ -195,7 +195,7 @@ export const TierRow: React.FC<TierRowProps> = ({
 						</span>
 					)}
 					{selectedCount > 0 && (
-						<span className="rounded bg-black/25 px-1.5 py-0.5 text-xs font-semibold">
+						<span className="rounded bg-black/25 px-1.5 py-0.5 text-xs font-semibold text-white">
 							Nhấn để chuyển
 						</span>
 					)}

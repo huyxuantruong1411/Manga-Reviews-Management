@@ -152,7 +152,7 @@ export interface TierColorThemeDef {
 export const TIER_COLOR_THEMES: Record<TierColorKey, TierColorThemeDef> = {
 	crimson: {
 		label: "Đỏ (S)",
-		headerBg: "bg-rose-500/90 text-white dark:bg-rose-600/90",
+		headerBg: "bg-rose-700 text-white dark:bg-rose-700",
 		borderAccent: "border-rose-500/40",
 		badgeCls:
 			"bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30",
@@ -161,7 +161,7 @@ export const TIER_COLOR_THEMES: Record<TierColorKey, TierColorThemeDef> = {
 	},
 	amber: {
 		label: "Cam (A)",
-		headerBg: "bg-orange-500/90 text-white dark:bg-orange-600/90",
+		headerBg: "bg-orange-700 text-white dark:bg-orange-700",
 		borderAccent: "border-orange-500/40",
 		badgeCls:
 			"bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30",
@@ -190,7 +190,7 @@ export const TIER_COLOR_THEMES: Record<TierColorKey, TierColorThemeDef> = {
 	},
 	emerald: {
 		label: "Xanh lá (D)",
-		headerBg: "bg-emerald-500/90 text-white dark:bg-emerald-600/90",
+		headerBg: "bg-emerald-700 text-white dark:bg-emerald-700",
 		borderAccent: "border-emerald-500/40",
 		badgeCls:
 			"bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
@@ -199,7 +199,7 @@ export const TIER_COLOR_THEMES: Record<TierColorKey, TierColorThemeDef> = {
 	},
 	cyan: {
 		label: "Xanh ngọc",
-		headerBg: "bg-cyan-500/90 text-white dark:bg-cyan-600/90",
+		headerBg: "bg-cyan-700 text-white dark:bg-cyan-700",
 		borderAccent: "border-cyan-500/40",
 		badgeCls:
 			"bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/30",
@@ -208,7 +208,7 @@ export const TIER_COLOR_THEMES: Record<TierColorKey, TierColorThemeDef> = {
 	},
 	sky: {
 		label: "Xanh dương",
-		headerBg: "bg-sky-500/90 text-white dark:bg-sky-600/90",
+		headerBg: "bg-sky-700 text-white dark:bg-sky-700",
 		borderAccent: "border-sky-500/40",
 		badgeCls: "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30",
 		canvasBg: "#0ea5e9",
@@ -225,7 +225,7 @@ export const TIER_COLOR_THEMES: Record<TierColorKey, TierColorThemeDef> = {
 	},
 	rose: {
 		label: "Hồng",
-		headerBg: "bg-pink-500/90 text-white dark:bg-pink-600/90",
+		headerBg: "bg-pink-700 text-white dark:bg-pink-700",
 		borderAccent: "border-pink-500/40",
 		badgeCls:
 			"bg-pink-500/15 text-pink-600 dark:text-pink-400 border-pink-500/30",
