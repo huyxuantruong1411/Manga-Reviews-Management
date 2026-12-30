@@ -311,7 +311,7 @@ class MangaService:
             minio_service.upload_cover(minio_cover_key, cover_bytes)
             await self._get_mangas_collection().update_one(
                 {"_id": ObjectId(manga_id)},
-                {"$set": {"minio_cover_key": minio_cover_key, "updated_at": datetime.utcnow()}},
+                {"$set": {"minio_cover_key": minio_cover_key, "updated_at": datetime.now(timezone.utc)}},
             )
             await delete_cache(f"manga:detail:{manga_id}")
             logger.info(f"Auto-recovered missing cover for manga {manga_id} ({mangadex_id})")
@@ -412,7 +412,7 @@ class MangaService:
                     "group": t["group"],
                     "description": t["description"],
                     "color": get_tag_default_color(t["name"].get("en", "")),
-                    "created_at": datetime.utcnow(),
+                    "created_at": datetime.now(timezone.utc),
                 }
                 res = await tags_coll.insert_one(new_tag)
                 local_tag_ids.append(str(res.inserted_id))
@@ -481,15 +481,15 @@ class MangaService:
             "published_end_date": None,
             "volumes": safe_int(details.get("last_volume")),
             "chapters": safe_int(details.get("last_chapter")),
-            "added_at": datetime.utcnow(),
-            "updated_at": datetime.utcnow(),
-            "unread_at": datetime.utcnow() if init_status == "unread" else None,
-            "reading_at": datetime.utcnow() if init_status == "reading" else None,
-            "completed_at": datetime.utcnow() if init_status == "completed" else None,
-            "dropped_at": datetime.utcnow() if init_status == "dropped" else None,
-            "on_hold_at": datetime.utcnow() if init_status == "on_hold" else None,
-            "plan_to_read_at": datetime.utcnow() if init_status == "plan_to_read" else None,
-            "re_reading_at": datetime.utcnow() if init_status == "re_reading" else None,
+            "added_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc),
+            "unread_at": datetime.now(timezone.utc) if init_status == "unread" else None,
+            "reading_at": datetime.now(timezone.utc) if init_status == "reading" else None,
+            "completed_at": datetime.now(timezone.utc) if init_status == "completed" else None,
+            "dropped_at": datetime.now(timezone.utc) if init_status == "dropped" else None,
+            "on_hold_at": datetime.now(timezone.utc) if init_status == "on_hold" else None,
+            "plan_to_read_at": datetime.now(timezone.utc) if init_status == "plan_to_read" else None,
+            "re_reading_at": datetime.now(timezone.utc) if init_status == "re_reading" else None,
         }
 
         await self._get_mangas_collection().insert_one(manga_doc)
@@ -618,7 +618,7 @@ class MangaService:
                     "group": t["group"],
                     "description": t["description"],
                     "color": get_tag_default_color(t["name"].get("en", "")),
-                    "created_at": datetime.utcnow(),
+                    "created_at": datetime.now(timezone.utc),
                 }
                 res = await tags_coll.insert_one(new_tag)
                 local_tag_ids.append(str(res.inserted_id))
@@ -688,15 +688,15 @@ class MangaService:
             "published_end_date": None,
             "volumes": safe_int(details.get("last_volume")),
             "chapters": safe_int(details.get("last_chapter")),
-            "added_at": datetime.utcnow(),
-            "updated_at": datetime.utcnow(),
-            "unread_at": datetime.utcnow() if init_status == "unread" else None,
-            "reading_at": datetime.utcnow() if init_status == "reading" else None,
-            "completed_at": datetime.utcnow() if init_status == "completed" else None,
-            "dropped_at": datetime.utcnow() if init_status == "dropped" else None,
-            "on_hold_at": datetime.utcnow() if init_status == "on_hold" else None,
-            "plan_to_read_at": datetime.utcnow() if init_status == "plan_to_read" else None,
-            "re_reading_at": datetime.utcnow() if init_status == "re_reading" else None,
+            "added_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc),
+            "unread_at": datetime.now(timezone.utc) if init_status == "unread" else None,
+            "reading_at": datetime.now(timezone.utc) if init_status == "reading" else None,
+            "completed_at": datetime.now(timezone.utc) if init_status == "completed" else None,
+            "dropped_at": datetime.now(timezone.utc) if init_status == "dropped" else None,
+            "on_hold_at": datetime.now(timezone.utc) if init_status == "on_hold" else None,
+            "plan_to_read_at": datetime.now(timezone.utc) if init_status == "plan_to_read" else None,
+            "re_reading_at": datetime.now(timezone.utc) if init_status == "re_reading" else None,
         }
 
         await self._get_mangas_collection().insert_one(manga_doc)
@@ -812,7 +812,7 @@ class MangaService:
             "read_status": manual_data.read_status,
             "personal_rating": manual_data.personal_rating,
             "tag_ids": manual_data.tag_ids,
-            "links": [link.dict() for link in manual_data.links],
+            "links": [link.model_dump() for link in manual_data.links],
             "content_rating": manual_data.content_rating,
             "publication_demographic": manual_data.publication_demographic,
             "original_language": manual_data.original_language,
@@ -820,15 +820,15 @@ class MangaService:
             "published_end_date": manual_data.published_end_date,
             "volumes": manual_data.volumes,
             "chapters": manual_data.chapters,
-            "added_at": datetime.utcnow(),
-            "updated_at": datetime.utcnow(),
-            "unread_at": datetime.utcnow() if init_status == "unread" else None,
-            "reading_at": datetime.utcnow() if init_status == "reading" else None,
-            "completed_at": datetime.utcnow() if init_status == "completed" else None,
-            "dropped_at": datetime.utcnow() if init_status == "dropped" else None,
-            "on_hold_at": datetime.utcnow() if init_status == "on_hold" else None,
-            "plan_to_read_at": datetime.utcnow() if init_status == "plan_to_read" else None,
-            "re_reading_at": datetime.utcnow() if init_status == "re_reading" else None,
+            "added_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc),
+            "unread_at": datetime.now(timezone.utc) if init_status == "unread" else None,
+            "reading_at": datetime.now(timezone.utc) if init_status == "reading" else None,
+            "completed_at": datetime.now(timezone.utc) if init_status == "completed" else None,
+            "dropped_at": datetime.now(timezone.utc) if init_status == "dropped" else None,
+            "on_hold_at": datetime.now(timezone.utc) if init_status == "on_hold" else None,
+            "plan_to_read_at": datetime.now(timezone.utc) if init_status == "plan_to_read" else None,
+            "re_reading_at": datetime.now(timezone.utc) if init_status == "re_reading" else None,
         }
 
         await self._get_mangas_collection().insert_one(manga_doc)
@@ -872,7 +872,7 @@ class MangaService:
 
         manga_title = existing.get("title")
         update_dict = {}
-        data = update_data.dict(exclude_unset=True)
+        data = update_data.model_dump(exclude_unset=True)
 
         # Log fields that are changing
         for field, new_val in data.items():
@@ -895,7 +895,7 @@ class MangaService:
                     if new_status_str.startswith("readstatus."):
                         new_status_str = new_status_str.split(".", 1)[1]
                     status_field = f"{new_status_str}_at"
-                    update_dict[status_field] = datetime.utcnow()
+                    update_dict[status_field] = datetime.now(timezone.utc)
                 elif field == "personal_rating":
                     old_rating_str = str(old_val) if old_val is not None else "Not rated"
                     await self.log_action(
@@ -950,7 +950,7 @@ class MangaService:
                     existing_creators=existing.get("creators") or [],
                 )
 
-        update_dict["updated_at"] = datetime.utcnow()
+        update_dict["updated_at"] = datetime.now(timezone.utc)
         await coll.update_one({"_id": ObjectId(manga_id)}, {"$set": update_dict})
         await delete_cache(f"manga:detail:{manga_id}")
         await delete_cache_pattern("analytics:*")
@@ -1022,7 +1022,7 @@ class MangaService:
 
         # Delete reviews (or soft delete)
         await get_db().reviews.update_many(
-            {"manga_id": manga_id}, {"$set": {"is_deleted": True, "updated_at": datetime.utcnow()}}
+            {"manga_id": manga_id}, {"$set": {"is_deleted": True, "updated_at": datetime.now(timezone.utc)}}
         )
 
         # Record deletion in audit log before removing
@@ -1095,7 +1095,7 @@ class MangaService:
                     "group": t["group"],
                     "description": t["description"],
                     "color": get_tag_default_color(t["name"].get("en", "")),
-                    "created_at": datetime.utcnow(),
+                    "created_at": datetime.now(timezone.utc),
                 }
                 res = await tags_coll.insert_one(new_tag)
                 local_tag_ids.append(str(res.inserted_id))
@@ -1175,7 +1175,7 @@ class MangaService:
         }
 
         update_fields: Dict[str, Any] = {
-            "updated_at": datetime.utcnow(),
+            "updated_at": datetime.now(timezone.utc),
             "metadata_revision": manga.get("metadata_revision", 1) + 1,
         }
 
