@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import client from "../../api/client";
 import { useAlert } from "../../hooks/useAlert";
 import { useMangaBlur } from "../../hooks/useMangaBlur";
@@ -590,106 +591,110 @@ export const CoverArtGallery: React.FC<CoverArtGalleryProps> = ({
 			)}
 
 			{/* Lightbox Modal (MangaDex-style: large cover display, click backdrop or press Esc to close) */}
-			{selectedCover && selectedZoomUrl && (
-				<div
-					role="dialog"
-					aria-modal="true"
-					aria-label={
-						selectedCover.volume
-							? `Volume ${selectedCover.volume} cover art`
-							: "Cover art preview"
-					}
-					data-testid="cover-art-lightbox"
-					onClick={() => setSelectedCover(null)}
-					className="fixed inset-0 z-50 flex flex-col items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm cursor-zoom-out animate-fade-in"
-				>
-					{/* Subtle Close Button */}
-					<button
-						type="button"
-						aria-label="Close cover preview"
-						onClick={(e) => {
-							e.stopPropagation();
-							setSelectedCover(null);
-						}}
-						className="absolute top-3 right-3 sm:top-5 sm:right-5 p-2.5 text-white/70 hover:text-white bg-black/40 hover:bg-white/15 rounded-full transition-all cursor-pointer z-20"
-					>
-						<X size={22} />
-					</button>
-
-					{/* Previous Cover Button */}
-					{zoomableCovers.length > 1 && (
-						<button
-							type="button"
-							aria-label="Previous cover art"
-							onClick={(e) => {
-								e.stopPropagation();
-								handleStepCover(-1);
-							}}
-							className="hidden sm:flex items-center justify-center absolute left-4 lg:left-8 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/50 hover:bg-black/80 text-white/80 hover:text-white border border-white/10 transition-all cursor-pointer z-20"
-						>
-							<ChevronLeft size={24} />
-						</button>
-					)}
-
-					{/* Next Cover Button */}
-					{zoomableCovers.length > 1 && (
-						<button
-							type="button"
-							aria-label="Next cover art"
-							onClick={(e) => {
-								e.stopPropagation();
-								handleStepCover(1);
-							}}
-							className="hidden sm:flex items-center justify-center absolute right-4 lg:right-8 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/50 hover:bg-black/80 text-white/80 hover:text-white border border-white/10 transition-all cursor-pointer z-20"
-						>
-							<ChevronRight size={24} />
-						</button>
-					)}
-
-					{/* Image (shrink-wrapped so empty space around it stays clickable to close) */}
-					<img
-						src={selectedZoomUrl}
-						alt={
-							selectedCover.volume
-								? `Volume ${selectedCover.volume}`
-								: "Cover Art Detail"
-						}
-						onClick={(e) => e.stopPropagation()}
-						className="max-h-[85vh] sm:max-h-[90vh] max-w-[94vw] w-auto h-auto object-contain rounded-lg shadow-2xl select-none cursor-default"
-					/>
-
-					{/* Compact Metadata Pill */}
+			{selectedCover &&
+				selectedZoomUrl &&
+				typeof document !== "undefined" &&
+				createPortal(
 					<div
-						onClick={(e) => e.stopPropagation()}
-						className="mt-2.5 px-4 py-1.5 rounded-full bg-zinc-900/85 border border-white/10 backdrop-blur-md text-xs text-zinc-300 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 max-w-[92vw] cursor-default shadow-lg"
+						role="dialog"
+						aria-modal="true"
+						aria-label={
+							selectedCover.volume
+								? `Volume ${selectedCover.volume} cover art`
+								: "Cover art preview"
+						}
+						data-testid="cover-art-lightbox"
+						onClick={() => setSelectedCover(null)}
+						className="fixed inset-0 z-50 flex flex-col items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm cursor-zoom-out animate-fade-in"
 					>
-						<span className="font-bold text-white">
-							{selectedCover.volume
-								? `Volume ${selectedCover.volume}`
-								: "Oneshot / Special Cover"}
-						</span>
-						<span className="text-zinc-500">•</span>
-						<span className="flex items-center gap-1">
-							<Globe size={12} />
-							<strong className="uppercase text-zinc-100">
-								{selectedCover.locale || "N/A"}
-							</strong>
-						</span>
-						<span className="hidden sm:inline text-zinc-500">•</span>
-						<span className="hidden sm:inline font-mono text-[11px] text-zinc-400 truncate max-w-[240px]">
-							{selectedCover.file_name}
-						</span>
-						{selectedCover.description && (
-							<>
-								<span className="text-zinc-500">•</span>
-								<span className="italic text-zinc-200 truncate max-w-[260px]">
-									"{selectedCover.description}"
-								</span>
-							</>
+						{/* Subtle Close Button */}
+						<button
+							type="button"
+							aria-label="Close cover preview"
+							onClick={(e) => {
+								e.stopPropagation();
+								setSelectedCover(null);
+							}}
+							className="absolute top-3 right-3 sm:top-5 sm:right-5 p-2.5 text-white/70 hover:text-white bg-black/40 hover:bg-white/15 rounded-full transition-all cursor-pointer z-20"
+						>
+							<X size={22} />
+						</button>
+
+						{/* Previous Cover Button */}
+						{zoomableCovers.length > 1 && (
+							<button
+								type="button"
+								aria-label="Previous cover art"
+								onClick={(e) => {
+									e.stopPropagation();
+									handleStepCover(-1);
+								}}
+								className="hidden sm:flex items-center justify-center absolute left-4 lg:left-8 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/50 hover:bg-black/80 text-white/80 hover:text-white border border-white/10 transition-all cursor-pointer z-20"
+							>
+								<ChevronLeft size={24} />
+							</button>
 						)}
-					</div>
-				</div>
-			)}
+
+						{/* Next Cover Button */}
+						{zoomableCovers.length > 1 && (
+							<button
+								type="button"
+								aria-label="Next cover art"
+								onClick={(e) => {
+									e.stopPropagation();
+									handleStepCover(1);
+								}}
+								className="hidden sm:flex items-center justify-center absolute right-4 lg:right-8 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/50 hover:bg-black/80 text-white/80 hover:text-white border border-white/10 transition-all cursor-pointer z-20"
+							>
+								<ChevronRight size={24} />
+							</button>
+						)}
+
+						{/* Image (shrink-wrapped so empty space around it stays clickable to close) */}
+						<img
+							src={selectedZoomUrl}
+							alt={
+								selectedCover.volume
+									? `Volume ${selectedCover.volume}`
+									: "Cover Art Detail"
+							}
+							onClick={(e) => e.stopPropagation()}
+							className="max-h-[85vh] sm:max-h-[90vh] max-w-[94vw] w-auto h-auto object-contain rounded-lg shadow-2xl select-none cursor-default"
+						/>
+
+						{/* Compact Metadata Pill */}
+						<div
+							onClick={(e) => e.stopPropagation()}
+							className="mt-2.5 px-4 py-1.5 rounded-full bg-zinc-900/85 border border-white/10 backdrop-blur-md text-xs text-zinc-300 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 max-w-[92vw] cursor-default shadow-lg"
+						>
+							<span className="font-bold text-white">
+								{selectedCover.volume
+									? `Volume ${selectedCover.volume}`
+									: "Oneshot / Special Cover"}
+							</span>
+							<span className="text-zinc-500">•</span>
+							<span className="flex items-center gap-1">
+								<Globe size={12} />
+								<strong className="uppercase text-zinc-100">
+									{selectedCover.locale || "N/A"}
+								</strong>
+							</span>
+							<span className="hidden sm:inline text-zinc-500">•</span>
+							<span className="hidden sm:inline font-mono text-[11px] text-zinc-400 truncate max-w-[240px]">
+								{selectedCover.file_name}
+							</span>
+							{selectedCover.description && (
+								<>
+									<span className="text-zinc-500">•</span>
+									<span className="italic text-zinc-200 truncate max-w-[260px]">
+										"{selectedCover.description}"
+									</span>
+								</>
+							)}
+						</div>
+					</div>,
+					document.body,
+				)}
 		</div>
 	);
 };
