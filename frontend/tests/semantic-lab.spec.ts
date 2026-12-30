@@ -2290,8 +2290,8 @@ test.describe("Semantic Lab Phase 2 (Extract, Runs SSE+Polling, Library SVG Over
 		// 1. Global Settings quick toggle in Layout modal
 		await openSemanticLab(page, "/semantic-lab?tab=curation");
 		await page
-			.getByRole("button", { name: "Global Settings" })
-			.or(page.locator('button[title="Global Settings"]'))
+			.getByRole("button", { name: "Cài đặt nhanh" })
+			.or(page.locator('button[title="Cài đặt nhanh"]'))
 			.first()
 			.click();
 		await expect(page.locator("#global-semantic-toggle")).toBeChecked();

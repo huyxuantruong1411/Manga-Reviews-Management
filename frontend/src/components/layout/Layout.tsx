@@ -619,8 +619,8 @@ export const Layout: React.FC = () => {
 							variant="ghost"
 							size="icon"
 							onClick={() => setIsSettingsOpen(true)}
-							aria-label="Global Settings"
-							title="Global Settings"
+							aria-label="Cài đặt nhanh"
+							title="Cài đặt nhanh"
 							className="size-9 rounded-xl text-muted-foreground hover:text-foreground"
 						>
 							<Settings className="size-5" />

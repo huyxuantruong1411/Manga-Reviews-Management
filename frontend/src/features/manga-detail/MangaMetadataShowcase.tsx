@@ -109,8 +109,8 @@ export const MangaMetadataShowcase: React.FC = () => {
 				<div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
 					{(
 						[
-							["Genres", genres],
-							["Themes", themes],
+							["Thể loại", genres],
+							["Chủ đề", themes],
 						] as const
 					).map(([label, list]) => (
 						<div key={label} className="space-y-2">
@@ -132,7 +132,9 @@ export const MangaMetadataShowcase: React.FC = () => {
 										);
 									})
 								) : (
-									<span className="text-xs text-muted-foreground italic">None</span>
+									<span className="text-xs text-muted-foreground italic">
+										None
+									</span>
 								)}
 							</div>
 						</div>
@@ -166,7 +168,9 @@ export const MangaMetadataShowcase: React.FC = () => {
 									);
 								})
 							) : (
-								<span className="text-xs text-muted-foreground italic">None</span>
+								<span className="text-xs text-muted-foreground italic">
+									None
+								</span>
 							)}
 						</div>
 					</div>
@@ -191,7 +195,9 @@ export const MangaMetadataShowcase: React.FC = () => {
 									</a>
 								))
 							) : (
-								<span className="text-xs text-muted-foreground italic">None</span>
+								<span className="text-xs text-muted-foreground italic">
+									None
+								</span>
 							)}
 						</div>
 					</div>

@@ -420,7 +420,7 @@ export const MangaDetailPage: React.FC = () => {
 					className="flex items-center space-x-2 text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
 				>
 					<ArrowLeft size={16} />
-					<span>Back to Library</span>
+					<span>Về thư viện</span>
 				</button>
 
 				<MangaHeroHeader />

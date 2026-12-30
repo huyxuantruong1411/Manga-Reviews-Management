@@ -1217,23 +1217,18 @@ export const MangaListPage: React.FC = () => {
 	return (
 		<div className="space-y-6">
 			{/* Title Header */}
-			<div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-				<div>
-					<h1 className="text-3xl font-spartan font-extrabold tracking-tight">
-						Manga Library
-					</h1>
-					<p className="text-sm text-[var(--text-secondary)]">
-						Track reviews, read status, and manage physical & digital
-						collections.
-					</p>
-				</div>
+			<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+				<p className="text-sm text-muted-foreground">
+					Theo dõi bài review, tiến độ đọc và bộ sưu tập manga.
+				</p>
 
 				<button
+					type="button"
 					onClick={() => setIsAddModalOpen(true)}
-					className="flex items-center justify-center space-x-2 px-5 py-3 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground font-bold rounded-xl shadow-lg transition duration-200"
+					className="flex items-center justify-center space-x-2 px-5 py-2.5 bg-primary hover:opacity-90 text-primary-foreground font-bold rounded-xl shadow-sm transition duration-200"
 				>
 					<Plus size={18} />
-					<span>Add Manga</span>
+					<span>Thêm manga</span>
 				</button>
 			</div>
 
@@ -1253,7 +1248,7 @@ export const MangaListPage: React.FC = () => {
 							value={search}
 							onChange={(e) => setSearch(e.target.value)}
 							onKeyDown={handleSearchKeyPress}
-							placeholder="Search by title, author, artist, alt titles..."
+							placeholder="Tìm theo tên, tác giả…"
 							className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-orange)] transition"
 						/>
 						{search && (
@@ -1345,7 +1340,7 @@ export const MangaListPage: React.FC = () => {
 							}`}
 						>
 							<SlidersHorizontal size={16} />
-							<span>Advanced Search</span>
+							<span>Tìm nâng cao</span>
 							{isAdvancedSearchOpen ? (
 								<ChevronUp size={16} />
 							) : (
@@ -1954,7 +1949,7 @@ export const MangaListPage: React.FC = () => {
 						className="text-xs font-bold text-[var(--brand-orange)] hover:underline flex items-center space-x-1"
 					>
 						<RefreshCw size={12} />
-						<span>Reset All Filters</span>
+						<span>Xoá bộ lọc</span>
 					</button>
 				</div>
 			</div>

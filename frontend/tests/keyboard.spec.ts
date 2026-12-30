@@ -444,9 +444,9 @@ test.describe("T0.4 Confirm dialog focus trap and restoration", () => {
 			waitUntil: "domcontentloaded",
 		});
 		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
-		await page.getByPlaceholder("Untitled Review").fill("Focus test");
+		await page.getByPlaceholder("Review chưa đặt tên").fill("Focus test");
 
-		const backBtn = page.getByRole("button", { name: "Back to Manga Info" });
+		const backBtn = page.getByRole("button", { name: "Quay lại" });
 		await backBtn.click();
 
 		const dialog = page.getByRole("alertdialog");

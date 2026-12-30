@@ -956,7 +956,7 @@ test.describe("Stream-Safe Covers (I6 & I7)", () => {
 		const firstCover = page.locator('img[src*="/api/covers/safe"]').first();
 		await expect(firstCover).toHaveAttribute("src", /strength=20/);
 
-		await page.getByRole("button", { name: "Global Settings" }).click();
+		await page.getByRole("button", { name: "Cài đặt nhanh" }).click();
 		const dialog = page.getByRole("dialog");
 		await expect(dialog).toBeVisible();
 		const masterSlider = page.getByTestId("global-master-strength");

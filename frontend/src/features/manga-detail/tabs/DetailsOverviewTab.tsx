@@ -44,7 +44,7 @@ export const DetailsOverviewTab: React.FC = () => {
 					<div className="lg:col-span-2 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 space-y-4 shadow-sm">
 						<h3 className="text-lg font-bold flex items-center space-x-2 text-[var(--text-primary)]">
 							<FileText size={18} className="text-[var(--brand-orange)]" />
-							<span>Synopsis</span>
+							<span>Tóm tắt</span>
 						</h3>
 						<div className="text-sm leading-relaxed text-[var(--text-secondary)]">
 							{renderMarkdown(manga.description)}
@@ -77,7 +77,7 @@ export const DetailsOverviewTab: React.FC = () => {
 						<div className="flex justify-between items-center">
 							<h3 className="text-base font-bold flex items-center space-x-2 text-[var(--text-primary)]">
 								<Globe size={18} className="text-blue-500" />
-								<span>Alternative Titles</span>
+								<span>Tên khác</span>
 							</h3>
 							{!isEditingAltTitles ? (
 								<button

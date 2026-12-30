@@ -157,9 +157,7 @@ test("slow old search cannot overwrite the new query", async ({ page }) => {
 	);
 	await page.goto("/");
 	await expect(page.getByText("AUDIT initial", { exact: true })).toBeVisible();
-	const search = page.getByPlaceholder(
-		"Search by title, author, artist, alt titles...",
-	);
+	const search = page.getByPlaceholder("Tìm theo tên, tác giả…");
 	await search.fill("older");
 	await expect.poll(() => oldStarted).toBe(true);
 	await search.fill("newer");
@@ -334,9 +332,7 @@ test("browser history restores library query and results", async ({ page }) => {
 		history.pushState(null, "", "/?search=second");
 		window.dispatchEvent(new PopStateEvent("popstate"));
 	});
-	const search = page.getByPlaceholder(
-		"Search by title, author, artist, alt titles...",
-	);
+	const search = page.getByPlaceholder("Tìm theo tên, tác giả…");
 	await expect(search).toHaveValue("second");
 	await expect(page.getByText("Query second", { exact: true })).toBeVisible();
 	await page.goBack();

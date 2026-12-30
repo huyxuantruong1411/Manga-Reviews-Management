@@ -198,14 +198,14 @@ export const MangaHeroHeader: React.FC = () => {
 						<div className="flex items-center space-x-2">
 							<User size={16} className="text-[var(--brand-orange)]" />
 							<span>
-								<strong>Author:</strong>{" "}
+								<strong>Tác giả:</strong>{" "}
 								{renderCreatorLinks(navigate, manga, manga.author, "author")}
 							</span>
 						</div>
 						<div className="flex items-center space-x-2">
 							<User size={16} className="text-[var(--brand-coral)]" />
 							<span>
-								<strong>Artist:</strong>{" "}
+								<strong>Hoạ sĩ:</strong>{" "}
 								{renderCreatorLinks(navigate, manga, manga.artist, "artist")}
 							</span>
 						</div>
@@ -218,7 +218,7 @@ export const MangaHeroHeader: React.FC = () => {
 						<div className="flex items-center space-x-2">
 							<BookOpen size={16} className="text-zinc-400" />
 							<span className="inline-flex items-center gap-1.5">
-								<strong>Publish Status:</strong>{" "}
+								<strong>Tình trạng:</strong>{" "}
 								{renderPublicationStatusBadge(manga.status)}
 							</span>
 						</div>

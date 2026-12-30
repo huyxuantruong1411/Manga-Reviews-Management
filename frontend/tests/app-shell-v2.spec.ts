@@ -166,7 +166,7 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 		await page.keyboard.press("Escape");
 
 		// Open Quick Global Settings dialog & verify Semantic toggle + link
-		await page.getByRole("button", { name: "Global Settings" }).click();
+		await page.getByRole("button", { name: "Cài đặt nhanh" }).click();
 		await expect(page.locator("#global-semantic-toggle")).toBeChecked();
 		await expect(
 			page.getByRole("link", { name: /Mở Cài đặt chi tiết Phòng đặc trưng/ }),
@@ -201,7 +201,7 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 			);
 
 			// Toggle to dark mode via menu & re-audit
-			await page.getByRole("button", { name: "Toggle Theme" }).click();
+			await page.getByRole("button", { name: "Đổi giao diện" }).click();
 			await page.getByRole("menuitemradio", { name: "Tối" }).click();
 			await page.waitForTimeout(150);
 			await assertUxInvariants(page, {
@@ -214,7 +214,7 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 			);
 
 			// Toggle back to light for next route
-			await page.getByRole("button", { name: "Toggle Theme" }).click();
+			await page.getByRole("button", { name: "Đổi giao diện" }).click();
 			await page.getByRole("menuitemradio", { name: "Sáng" }).click();
 		}
 	});

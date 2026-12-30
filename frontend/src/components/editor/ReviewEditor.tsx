@@ -1661,7 +1661,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 						>
 							<polyline points="15 18 9 12 15 6" />
 						</svg>
-						<span>Back to Manga Info</span>
+						<span>Quay lại</span>
 					</button>
 
 					<div className="hidden sm:flex items-center shrink-0">
@@ -1764,7 +1764,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 								? "Saving..."
 								: uploadingMedia
 									? "Uploading..."
-									: "Save Review"}
+									: "Lưu review"}
 						</span>
 					</button>
 				</div>
@@ -1932,7 +1932,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 					type="text"
 					value={reviewTitle}
 					onChange={(e) => onTitleChange(e.target.value)}
-					placeholder="Untitled Review"
+					placeholder="Review chưa đặt tên"
 					spellCheck="false"
 					autoCorrect="off"
 					autoCapitalize="off"

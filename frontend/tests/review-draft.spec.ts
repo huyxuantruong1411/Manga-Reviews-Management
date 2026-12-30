@@ -124,7 +124,7 @@ test.describe("T0.2 Review draft autosave, recovery, and exit guards", () => {
 		});
 
 		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
-		const titleInput = page.getByPlaceholder("Untitled Review");
+		const titleInput = page.getByPlaceholder("Review chưa đặt tên");
 		await expect(titleInput).toBeVisible();
 		await titleInput.fill("Cảm nhận tuyệt vời");
 		const prose = page.locator(".ProseMirror");
@@ -158,7 +158,7 @@ test.describe("T0.2 Review draft autosave, recovery, and exit guards", () => {
 		).toBeVisible();
 
 		await page.getByRole("button", { name: "Khôi phục" }).click();
-		await expect(page.getByPlaceholder("Untitled Review")).toHaveValue(
+		await expect(page.getByPlaceholder("Review chưa đặt tên")).toHaveValue(
 			"Cảm nhận tuyệt vời",
 		);
 		await expect(page.locator(".ProseMirror")).toContainText(
@@ -175,7 +175,7 @@ test.describe("T0.2 Review draft autosave, recovery, and exit guards", () => {
 		});
 
 		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
-		await page.getByPlaceholder("Untitled Review").fill("Review đang dở");
+		await page.getByPlaceholder("Review chưa đặt tên").fill("Review đang dở");
 
 		const prevented = await page.evaluate(() => {
 			const evt = new Event("beforeunload", { cancelable: true });
@@ -185,13 +185,13 @@ test.describe("T0.2 Review draft autosave, recovery, and exit guards", () => {
 		expect(prevented).toBe(true);
 
 		// Clicking Back button shows confirm dialog
-		await page.getByRole("button", { name: "Back to Manga Info" }).click();
+		await page.getByRole("button", { name: "Quay lại" }).click();
 		const dialog = page.getByRole("alertdialog");
 		await expect(dialog).toBeVisible();
 		await expect(dialog).toContainText("Chưa lưu thay đổi");
 		await dialog.getByRole("button", { name: "Ở lại" }).click();
 		await expect(dialog).toBeHidden();
-		await expect(page.getByPlaceholder("Untitled Review")).toBeVisible();
+		await expect(page.getByPlaceholder("Review chưa đặt tên")).toBeVisible();
 	});
 
 	test("clears draft on save success and keeps draft on save failure", async ({
@@ -203,7 +203,7 @@ test.describe("T0.2 Review draft autosave, recovery, and exit guards", () => {
 		});
 
 		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
-		await page.getByPlaceholder("Untitled Review").fill("Bài thất bại");
+		await page.getByPlaceholder("Review chưa đặt tên").fill("Bài thất bại");
 		await page.waitForTimeout(1150);
 		expect(
 			await page.evaluate(() =>
@@ -211,7 +211,7 @@ test.describe("T0.2 Review draft autosave, recovery, and exit guards", () => {
 			),
 		).toBeTruthy();
 
-		await page.getByRole("button", { name: "Save Review" }).click();
+		await page.getByRole("button", { name: "Lưu review" }).click();
 		await page.waitForTimeout(300);
 		// Failed save must preserve draft
 		expect(
@@ -223,7 +223,7 @@ test.describe("T0.2 Review draft autosave, recovery, and exit guards", () => {
 		// Now allow save to succeed
 		await page.unrouteAll({ behavior: "ignoreErrors" });
 		await setupReviewMocks(page, { failSave: false });
-		await page.getByRole("button", { name: "Save Review" }).click();
+		await page.getByRole("button", { name: "Lưu review" }).click();
 		await expect(page.getByText(/Đã lưu \d{2}:\d{2}/)).toBeVisible();
 		expect(
 			await page.evaluate(() =>
@@ -250,11 +250,13 @@ test.describe("T0.2 Review draft autosave, recovery, and exit guards", () => {
 		});
 
 		await page.getByRole("button", { name: "Viết bài Review mới" }).click();
-		await page.getByPlaceholder("Untitled Review").fill("Không lỗi storage");
+		await page
+			.getByPlaceholder("Review chưa đặt tên")
+			.fill("Không lỗi storage");
 		await page.locator(".ProseMirror").click();
 		await page.keyboard.type("Vẫn soạn và lưu bình thường.");
 		await page.waitForTimeout(1100);
-		await page.getByRole("button", { name: "Save Review" }).click();
+		await page.getByRole("button", { name: "Lưu review" }).click();
 		await expect(page.getByText(/Đã lưu \d{2}:\d{2}/)).toBeVisible();
 	});
 });

@@ -87,9 +87,12 @@ export function useMangaDetailActions({
 			setManga(res.data);
 			const historyRes = await client.get(`/api/manga/${id}/history`);
 			setHistory(historyRes.data);
-			showToast("Tracker metadata enriched successfully!", "success");
+			showToast("Đã làm giàu metadata từ trackers.", "success");
 		} catch {
-			showToast("Failed to enrich tracker metadata.", "error");
+			showToast(
+				"Không làm giàu được metadata. Kiểm tra kết nối rồi thử lại.",
+				"error",
+			);
 		} finally {
 			setEnrichingTrackers(false);
 		}
@@ -127,9 +130,9 @@ export function useMangaDetailActions({
 			setManga(res.data);
 			const historyRes = await client.get(`/api/manga/${id}/history`);
 			setHistory(historyRes.data);
-			showToast("Read status updated!", "success");
+			showToast("Đã cập nhật trạng thái đọc.", "success");
 		} catch {
-			showToast("Failed to update read status.", "error");
+			showToast("Không cập nhật được trạng thái đọc. Thử lại.", "error");
 		}
 	};
 
@@ -145,9 +148,9 @@ export function useMangaDetailActions({
 			setManga(res.data);
 			const historyRes = await client.get(`/api/manga/${id}/history`);
 			setHistory(historyRes.data);
-			showToast("Personal rating updated!", "success");
+			showToast("Đã cập nhật điểm đánh giá.", "success");
 		} catch {
-			showToast("Failed to update rating.", "error");
+			showToast("Không cập nhật được điểm đánh giá. Thử lại.", "error");
 		}
 	};
 
@@ -171,7 +174,7 @@ export function useMangaDetailActions({
 
 	const handleStartCreateReview = () => {
 		setSelectedReview(null);
-		setReviewTitle("New Review");
+		setReviewTitle("Review mới");
 		setIsCreatingReview(true);
 	};
 
@@ -236,7 +239,7 @@ export function useMangaDetailActions({
 					prev.map((r) => (r._id === selectedReview._id ? res.data : r)),
 				);
 				setSelectedReview(res.data);
-				showToast("Review updated successfully!", "success");
+				showToast("Đã cập nhật review.", "success");
 				return true;
 			}
 			const res = await client.post(`/api/manga/${manga._id}/reviews`, {
@@ -249,10 +252,13 @@ export function useMangaDetailActions({
 			]);
 			setSelectedReview(res.data);
 			setIsCreatingReview(false);
-			showToast("Review saved successfully!", "success");
+			showToast("Đã lưu review.", "success");
 			return true;
 		} catch {
-			showToast("Failed to save review.", "error");
+			showToast(
+				"Không lưu được review. Bản nháp vẫn được giữ cục bộ.",
+				"error",
+			);
 			return false;
 		} finally {
 			isSavingReviewRef.current = false;

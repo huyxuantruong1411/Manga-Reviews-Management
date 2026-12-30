@@ -49,7 +49,7 @@ export const ThemeToggle: React.FC = () => {
 					type="button"
 					variant="ghost"
 					size="icon"
-					aria-label="Toggle Theme"
+					aria-label="Đổi giao diện"
 					title="Đổi giao diện & bộ màu (Shift+T)"
 					className="size-9 rounded-xl text-muted-foreground hover:text-foreground"
 				>
