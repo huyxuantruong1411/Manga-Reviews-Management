@@ -4,6 +4,7 @@ import {
 	EyeOff,
 	FolderDown,
 	Info,
+	Keyboard,
 	Microscope,
 	Moon,
 	Palette,
@@ -39,6 +40,7 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMangaBlur } from "@/hooks/useMangaBlur";
+import { useShortcuts } from "@/hooks/useShortcuts";
 import { useTheme } from "@/hooks/useTheme";
 import {
 	getDesktopNotificationPermission,
@@ -48,6 +50,7 @@ import {
 
 export const SettingsPage: React.FC = () => {
 	const { theme, setTheme } = useTheme();
+	const { singleKeyShortcuts, setSingleKeyShortcuts } = useShortcuts();
 	const {
 		rules: streamRules,
 		hideRating,
@@ -332,6 +335,50 @@ export const SettingsPage: React.FC = () => {
 									sau đó tải lại trang.
 								</div>
 							)}
+						</CardContent>
+					</Card>
+
+					<Card>
+						<CardHeader>
+							<CardTitle className="flex items-center gap-2">
+								<Keyboard className="size-5 text-primary" aria-hidden="true" />
+								<span>Bàn phím &amp; Phím tắt</span>
+							</CardTitle>
+							<CardDescription>
+								Tắt phím tắt một ký tự nếu bạn thường xuyên gõ nhanh hoặc dùng
+								công nghệ hỗ trợ (WCAG 2.1.4).
+							</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<div className="flex items-center justify-between gap-4">
+								<div className="space-y-0.5">
+									<Label
+										htmlFor="settings-single-key-shortcuts"
+										className="font-semibold"
+									>
+										Phím tắt một ký tự
+									</Label>
+									<p className="text-xs text-muted-foreground">
+										Khi tắt, các phím đơn (<code>1</code>–<code>7</code>,{" "}
+										<code>g t</code>, <code>?</code>, <code>/</code>) sẽ ngừng
+										hoạt động. Các tổ hợp <code>Ctrl+K</code>,{" "}
+										<code>Ctrl+S</code>, mũi tên và <code>Esc</code> vẫn dùng
+										bình thường.
+									</p>
+								</div>
+								<Switch
+									id="settings-single-key-shortcuts"
+									checked={singleKeyShortcuts}
+									onCheckedChange={(checked) => {
+										setSingleKeyShortcuts(checked);
+										toast.success(
+											checked
+												? "Đã bật phím tắt một ký tự."
+												: "Đã tắt phím tắt một ký tự.",
+										);
+									}}
+								/>
+							</div>
 						</CardContent>
 					</Card>
 				</TabsContent>

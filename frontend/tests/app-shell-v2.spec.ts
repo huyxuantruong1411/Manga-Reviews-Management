@@ -158,7 +158,7 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 			.getByRole("button", { name: "Tìm kiếm và lệnh nhanh (Ctrl+K)" })
 			.click();
 		const cmdInput = page.getByPlaceholder(
-			"Tìm manga, chuyển trang hoặc chạy lệnh...",
+			/Tìm manga, chuyển trang/i,
 		);
 		await expect(cmdInput).toBeVisible();
 		await cmdInput.fill("Berserk");
@@ -271,7 +271,7 @@ test.describe("App Shell v2, Command Palette, Settings & Design System", () => {
 			.getByRole("button", { name: "Tìm kiếm và lệnh nhanh (Ctrl+K)" })
 			.click();
 		const cmdInput = page.getByPlaceholder(
-			"Tìm manga, chuyển trang hoặc chạy lệnh...",
+			/Tìm manga, chuyển trang/i,
 		);
 		await expect(cmdInput).toBeVisible();
 
