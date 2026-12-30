@@ -831,6 +831,45 @@ html.theme-switching * {
 	animation: ux-card-enter var(--motion-base) var(--ease-out) both;
 	animation-delay: calc(var(--stagger-index, 0) * 30ms);
 }
+.library-stagger-card:nth-child(1) {
+	--stagger-index: 0;
+}
+.library-stagger-card:nth-child(2) {
+	--stagger-index: 1;
+}
+.library-stagger-card:nth-child(3) {
+	--stagger-index: 2;
+}
+.library-stagger-card:nth-child(4) {
+	--stagger-index: 3;
+}
+.library-stagger-card:nth-child(5) {
+	--stagger-index: 4;
+}
+.library-stagger-card:nth-child(6) {
+	--stagger-index: 5;
+}
+.library-stagger-card:nth-child(7) {
+	--stagger-index: 6;
+}
+.library-stagger-card:nth-child(8) {
+	--stagger-index: 7;
+}
+.library-stagger-card:nth-child(9) {
+	--stagger-index: 8;
+}
+.library-stagger-card:nth-child(10) {
+	--stagger-index: 9;
+}
+.library-stagger-card:nth-child(11) {
+	--stagger-index: 10;
+}
+.library-stagger-card:nth-child(12) {
+	--stagger-index: 11;
+}
+.library-stagger-card:nth-child(n + 13) {
+	--stagger-index: 12;
+}
 
 /* Micro-interaction #5: Pointer-fine hover cover scale */
 @media (hover: hover) and (pointer: fine) {

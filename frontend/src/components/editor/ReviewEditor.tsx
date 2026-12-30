@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { ShimmerStatusText } from "@/components/motion/ShimmerStatusText";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -1796,22 +1797,9 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 
 			{/* AI Loading indicator */}
 			{aiLoading && (
-				<div className="flex items-center space-x-2 text-sm text-[var(--brand-orange)] animate-pulse font-semibold">
-					<svg
-						width="16"
-						height="16"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="2"
-						strokeLinecap="round"
-						strokeLinejoin="round"
-						className="animate-spin"
-					>
-						<path d="M12 2a10 10 0 1 0 10 10" />
-					</svg>
-					<span>Đang kết nối với AI...</span>
-				</div>
+				<ShimmerStatusText className="text-primary">
+					Đang phân tích với AI…
+				</ShimmerStatusText>
 			)}
 
 			{/* AI Confirm Modal */}

@@ -111,6 +111,17 @@ export const MangaListPage: React.FC = () => {
 	const [zoomedCoverUrl, setZoomedCoverUrl] = useState<string | null>(null);
 	const [focusedCardIndex, setFocusedCardIndex] = useState(0);
 	const gridContainerRef = useRef<HTMLDivElement>(null);
+	const initialStaggerDoneRef = useRef(false);
+	useEffect(() => {
+		if (!loading && mangas.length > 0 && !initialStaggerDoneRef.current) {
+			const timer = window.setTimeout(() => {
+				initialStaggerDoneRef.current = true;
+			}, 700);
+			return () => window.clearTimeout(timer);
+		}
+	}, [loading, mangas.length]);
+	const shouldStaggerGrid =
+		!initialStaggerDoneRef.current && mangas.length > 0 && mangas.length <= 50;
 
 	useEffect(() => {
 		setFocusedCardIndex((prev) =>
@@ -2213,7 +2224,7 @@ export const MangaListPage: React.FC = () => {
 											e.preventDefault();
 											navigate(`/manga/${manga._id}`);
 										}}
-										className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition cursor-pointer flex flex-col group"
+										className={`manga-card-hover bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition cursor-pointer flex flex-col group ${shouldStaggerGrid && idx < 12 ? "library-stagger-card" : ""}`}
 									>
 										{/* Cover Frame */}
 										<div
@@ -2235,7 +2246,7 @@ export const MangaListPage: React.FC = () => {
 												<BlurredCover
 													src={manga.cover_url}
 													alt={manga.title}
-													className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+													className="manga-card-cover w-full h-full object-cover transition duration-300"
 													censored={manga.cover_censored}
 													contentRating={manga.content_rating}
 													shouldBlur={
@@ -2754,7 +2765,7 @@ export const MangaListPage: React.FC = () => {
 												<BlurredCover
 													src={manga.cover_url}
 													alt={manga.title}
-													className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+													className="manga-card-cover w-full h-full object-cover transition duration-300"
 													censored={manga.cover_censored}
 													contentRating={manga.content_rating}
 													shouldBlur={
