@@ -24,7 +24,9 @@ import { saveReadingProgress } from "../api/readingProgress";
 import { ReaderTranslationPanel } from "../components/manga/ReaderTranslationPanel";
 import { TranslatedPageImage } from "../components/manga/TranslatedPageImage";
 import { ReaderSemanticOverlay } from "../components/semantic/reader/ReaderSemanticOverlay";
+import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
+import { useAppearance } from "../hooks/useAppearance";
 import { useMangaPreloadQueue } from "../hooks/useMangaPreloadQueue";
 import { useRegisterShortcuts, useShortcutScope } from "../hooks/useShortcuts";
 import { useTranslation } from "../hooks/useTranslation";
@@ -66,17 +68,82 @@ export const MangaReaderPage: React.FC = () => {
 		initialLanguage: "vi",
 	});
 
-	// Reader Settings
+	const { readerTransition, resolvedMotion } = useAppearance();
+	const effectiveTransition =
+		resolvedMotion === "off" ? "none" : readerTransition;
+	const pageTransitionClass =
+		effectiveTransition === "slide"
+			? "reader-transition-slide"
+			: effectiveTransition === "fade"
+				? "reader-transition-fade"
+				: "";
+
+	// Reader Settings (per-manga preference overrides global default)
+	const prefsKey = mangaId ? `manga_reader_prefs:${mangaId}` : null;
 	const [readingMode, setReadingMode] = useState<
 		"long_strip" | "single" | "double_rtl" | "double_ltr"
-	>(() => (localStorage.getItem("manga_reading_mode") as any) || "long_strip");
+	>(() => {
+		try {
+			if (mangaId) {
+				const raw = localStorage.getItem(`manga_reader_prefs:${mangaId}`);
+				if (raw) {
+					const parsed = JSON.parse(raw) as { readingMode?: string };
+					if (
+						parsed.readingMode === "long_strip" ||
+						parsed.readingMode === "single" ||
+						parsed.readingMode === "double_rtl" ||
+						parsed.readingMode === "double_ltr"
+					) {
+						return parsed.readingMode;
+					}
+				}
+			}
+			return (
+				(localStorage.getItem("manga_reading_mode") as
+					| "long_strip"
+					| "single"
+					| "double_rtl"
+					| "double_ltr") || "long_strip"
+			);
+		} catch {
+			return "long_strip";
+		}
+	});
 	const [fitMode, setFitMode] = useState<"width" | "height" | "original">(
-		() => (localStorage.getItem("manga_fit_mode") as any) || "width",
+		() => {
+			try {
+				if (mangaId) {
+					const raw = localStorage.getItem(`manga_reader_prefs:${mangaId}`);
+					if (raw) {
+						const parsed = JSON.parse(raw) as { fitMode?: string };
+						if (
+							parsed.fitMode === "width" ||
+							parsed.fitMode === "height" ||
+							parsed.fitMode === "original"
+						) {
+							return parsed.fitMode;
+						}
+					}
+				}
+				return (
+					(localStorage.getItem("manga_fit_mode") as
+						| "width"
+						| "height"
+						| "original") || "width"
+				);
+			} catch {
+				return "width";
+			}
+		},
 	);
 	// Zoom level percentage (30% to 300%, default 100%)
 	const [zoomLevel, setZoomLevel] = useState<number>(() => {
-		const saved = localStorage.getItem("manga_zoom_level");
-		return saved ? Math.min(300, Math.max(30, Number(saved))) : 100;
+		try {
+			const saved = localStorage.getItem("manga_zoom_level");
+			return saved ? Math.min(300, Math.max(30, Number(saved))) : 100;
+		} catch {
+			return 100;
+		}
 	});
 	const [isFullscreen, setIsFullscreen] = useState(false);
 	const [showControls, setShowControls] = useState(true);
@@ -84,19 +151,82 @@ export const MangaReaderPage: React.FC = () => {
 
 	const containerRef = useRef<HTMLDivElement | null>(null);
 	const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
+	const hideControlsTimerRef = useRef<number | null>(null);
+	const progressFillRef = useRef<HTMLDivElement | null>(null);
+	const languageSwitchOpenRef = useRef(false);
 
-	// Persist settings
+	// Persist per-manga and global reading preferences
 	useEffect(() => {
-		localStorage.setItem("manga_reading_mode", readingMode);
-	}, [readingMode]);
+		try {
+			localStorage.setItem("manga_reading_mode", readingMode);
+			localStorage.setItem("manga_fit_mode", fitMode);
+			if (prefsKey) {
+				localStorage.setItem(
+					prefsKey,
+					JSON.stringify({ readingMode, fitMode }),
+				);
+			}
+		} catch {
+			// ignore storage errors
+		}
+	}, [prefsKey, readingMode, fitMode]);
 
 	useEffect(() => {
-		localStorage.setItem("manga_fit_mode", fitMode);
-	}, [fitMode]);
-
-	useEffect(() => {
-		localStorage.setItem("manga_zoom_level", String(zoomLevel));
+		try {
+			localStorage.setItem("manga_zoom_level", String(zoomLevel));
+		} catch {
+			// ignore storage errors
+		}
 	}, [zoomLevel]);
+
+	// Preload next 2 pages ahead for instant turns
+	useEffect(() => {
+		if (pages.length === 0) return;
+		for (const offset of [1, 2]) {
+			const nextUrl = pages[currentPage - 1 + offset]?.url;
+			if (nextUrl) {
+				const img = new Image();
+				img.src = nextUrl;
+			}
+		}
+	}, [currentPage, pages]);
+
+	// Sync bottom progress bar fill width via ref (avoids inline style={{}})
+	useEffect(() => {
+		const el = progressFillRef.current;
+		if (!el) return;
+		const pct =
+			pages.length > 0 ? Math.min(100, (currentPage / pages.length) * 100) : 0;
+		el.style.width = `${pct}%`;
+	}, [currentPage, pages.length]);
+
+	// Auto-hide reader controls after 2.5s of inactivity
+	const revealControls = useCallback(() => {
+		setShowControls(true);
+		if (hideControlsTimerRef.current !== null) {
+			window.clearTimeout(hideControlsTimerRef.current);
+		}
+		if (showSidebar || languageSwitchOpenRef.current) return;
+		hideControlsTimerRef.current = window.setTimeout(() => {
+			const active = document.activeElement;
+			const header = document.querySelector("header");
+			if (header && active && header.contains(active)) return;
+			setShowControls(false);
+		}, 2500);
+	}, [showSidebar]);
+
+	useEffect(() => {
+		const onActivity = () => revealControls();
+		window.addEventListener("mousemove", onActivity, { passive: true });
+		window.addEventListener("touchstart", onActivity, { passive: true });
+		return () => {
+			window.removeEventListener("mousemove", onActivity);
+			window.removeEventListener("touchstart", onActivity);
+			if (hideControlsTimerRef.current !== null) {
+				window.clearTimeout(hideControlsTimerRef.current);
+			}
+		};
+	}, [revealControls]);
 
 	// Load Manga Info
 	useEffect(() => {
@@ -448,6 +578,7 @@ export const MangaReaderPage: React.FC = () => {
 	const [languageSwitchModal, setLanguageSwitchModal] = useState<{
 		targetChapter: Chapter;
 	} | null>(null);
+	languageSwitchOpenRef.current = Boolean(languageSwitchModal);
 
 	const goToChapter = (targetChapId: string, pageNum: number | "last" = 1) => {
 		navigate(`/manga/${mangaId}/read/${targetChapId}?page=${pageNum}`);
@@ -807,6 +938,81 @@ export const MangaReaderPage: React.FC = () => {
 			handler: (e) => {
 				e.preventDefault();
 				setZoomLevel(100);
+			},
+		},
+		{
+			id: "reader.space-next",
+			scope: "reader",
+			keys: "space",
+			label: "Trang sau (ở chế độ lật trang)",
+			group: "Đọc",
+			allowRepeat: true,
+			enabled: readingMode !== "long_strip",
+			disabledReason: "Cuộn dọc dùng cuộn mặc định",
+			handler: (e) => {
+				e.preventDefault();
+				handleTurnNext();
+			},
+		},
+		{
+			id: "reader.space-prev",
+			scope: "reader",
+			keys: "shift+space",
+			label: "Trang trước (ở chế độ lật trang)",
+			group: "Đọc",
+			allowRepeat: true,
+			enabled: readingMode !== "long_strip",
+			disabledReason: "Cuộn dọc dùng cuộn mặc định",
+			handler: (e) => {
+				e.preventDefault();
+				handleTurnPrev();
+			},
+		},
+		{
+			id: "reader.first-page",
+			scope: "reader",
+			keys: "home",
+			label: "Trang đầu chapter",
+			group: "Đọc",
+			handler: (e) => {
+				e.preventDefault();
+				jumpToPage(1);
+			},
+		},
+		{
+			id: "reader.last-page",
+			scope: "reader",
+			keys: "end",
+			label: "Trang cuối chapter",
+			group: "Đọc",
+			handler: (e) => {
+				if (pages.length === 0) return;
+				e.preventDefault();
+				jumpToPage(pages.length);
+			},
+		},
+		{
+			id: "reader.prev-chapter",
+			scope: "reader",
+			keys: ",",
+			label: "Chapter trước",
+			group: "Đọc",
+			enabled: Boolean(prevChapter),
+			handler: (e) => {
+				e.preventDefault();
+				handleRequestPrevChapter();
+			},
+		},
+		{
+			id: "reader.next-chapter",
+			scope: "reader",
+			keys: ".",
+			label: "Chapter sau",
+			group: "Đọc",
+			enabled: Boolean(nextChapter || nextAltLanguageChapter),
+			handler: (e) => {
+				e.preventDefault();
+				handleRequestNextChapter();
 			},
 		},
 	]);
@@ -1413,7 +1619,10 @@ export const MangaReaderPage: React.FC = () => {
 
 								{/* Page View */}
 								{pages[currentPage - 1] && (
-									<div className="relative flex flex-col items-center w-full min-w-0">
+									<div
+										key={`single-page-${currentPage}`}
+										className={`relative flex flex-col items-center w-full min-w-0 ${pageTransitionClass}`}
+									>
 										<TranslatedPageImage
 											page={pages[currentPage - 1]}
 											binding={
@@ -2049,6 +2258,64 @@ export const MangaReaderPage: React.FC = () => {
 							</button>
 						</div>
 					</div>
+				</div>
+			)}
+
+			{/* Screen reader live announcement for current page */}
+			<div aria-live="polite" aria-atomic="true" className="sr-only">
+				{pages.length > 0 ? `Trang ${currentPage} trên ${pages.length}` : ""}
+			</div>
+
+			{/* End-of-chapter "Chapter tiếp theo" card */}
+			{!loadingChapter &&
+				pages.length > 0 &&
+				currentPage === pages.length &&
+				nextChapter &&
+				!showSidebar && (
+					<div className="fixed right-4 bottom-6 z-sticky flex items-center gap-3 rounded-2xl border border-zinc-700 bg-zinc-900/95 px-4 py-3 text-white shadow-2xl backdrop-blur-md">
+						<div className="min-w-0">
+							<p className="text-xs font-medium text-zinc-400">
+								Đã đọc hết chapter
+							</p>
+							<p className="truncate text-sm font-bold">
+								Ch. {nextChapter.chapter_number}
+								{nextChapter.title ? ` — ${nextChapter.title}` : ""}
+							</p>
+						</div>
+						<Button type="button" size="sm" onClick={handleRequestNextChapter}>
+							Chapter tiếp theo
+						</Button>
+					</div>
+				)}
+
+			{/* Interactive bottom progress bar (safe-area aware) */}
+			{pages.length > 0 && (
+				<div
+					role="progressbar"
+					aria-label="Tiến độ đọc chapter"
+					aria-valuemin={1}
+					aria-valuemax={pages.length}
+					aria-valuenow={currentPage}
+					onClick={(e) => {
+						const rect = e.currentTarget.getBoundingClientRect();
+						if (rect.width <= 0) return;
+						const ratio = Math.max(
+							0,
+							Math.min(1, (e.clientX - rect.left) / rect.width),
+						);
+						const targetPage = Math.max(
+							1,
+							Math.min(pages.length, Math.ceil(ratio * pages.length)),
+						);
+						jumpToPage(targetPage);
+					}}
+					className="fixed inset-x-0 bottom-0 z-sticky h-2 cursor-pointer bg-zinc-900/80 pb-[env(safe-area-inset-bottom)] hover:h-3 transition-all"
+					title={`Trang ${currentPage} / ${pages.length} — Bấm để nhảy trang`}
+				>
+					<div
+						ref={progressFillRef}
+						className="h-full bg-primary transition-[width] duration-150"
+					/>
 				</div>
 			)}
 
