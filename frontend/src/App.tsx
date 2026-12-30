@@ -20,6 +20,7 @@ import {
 import { ShortcutHelp } from "./components/shortcuts/ShortcutHelp";
 import { ActivityProvider } from "./hooks/useActivityTracker";
 import { AlertProvider } from "./hooks/useAlert";
+import { AppearanceProvider, useAppearance } from "./hooks/useAppearance";
 import { ConfirmProvider } from "./hooks/useConfirm";
 import { DownloadProvider } from "./hooks/useDownload";
 import { ShortcutProvider } from "./hooks/useShortcuts";
@@ -79,15 +80,22 @@ const MangaTabRedirect: React.FC = () => {
 	);
 };
 
-export const App: React.FC = () => {
+const AppShell: React.FC = () => {
+	const { motion, singleKeyShortcuts, setSingleKeyShortcuts } = useAppearance();
+	const motionPref =
+		motion === "full" ? "never" : motion === "off" ? "always" : "user";
+
 	return (
-		<MotionConfig reducedMotion="user">
+		<MotionConfig reducedMotion={motionPref}>
 			<BrowserRouter>
 				<AlertProvider>
 					<ConfirmProvider>
 						<DownloadProvider>
 							<TooltipProvider>
-								<ShortcutProvider>
+								<ShortcutProvider
+									singleKeyShortcutsOverride={singleKeyShortcuts}
+									onSingleKeyShortcutsChange={setSingleKeyShortcuts}
+								>
 									<ActivityProvider>
 										<ErrorBoundary>
 											<Suspense fallback={<DefaultPageSkeleton />}>
@@ -199,6 +207,14 @@ export const App: React.FC = () => {
 				</AlertProvider>
 			</BrowserRouter>
 		</MotionConfig>
+	);
+};
+
+export const App: React.FC = () => {
+	return (
+		<AppearanceProvider>
+			<AppShell />
+		</AppearanceProvider>
 	);
 };
 

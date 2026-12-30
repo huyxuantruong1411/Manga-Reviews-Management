@@ -3,17 +3,48 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#f5f8fc" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Manga Reviews Manager</title>
     <script>
       (() => {
         try {
-          const saved = localStorage.getItem("theme");
-          const preferDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-          if (saved === "dark" || (!saved && preferDark)) {
-            document.documentElement.classList.add("dark");
+          const osDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          const osReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          const raw = localStorage.getItem("appearance.v1");
+          let mode = "system";
+          let palette = "editorial";
+          let motion = "system";
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object") {
+              if (parsed.mode === "light" || parsed.mode === "dark" || parsed.mode === "system") mode = parsed.mode;
+              if (["editorial", "paper", "sakura", "screentone", "contrast"].includes(parsed.palette)) palette = parsed.palette;
+              if (["system", "full", "subtle", "off"].includes(parsed.motion)) motion = parsed.motion;
+            }
+          } else {
+            const legacy = localStorage.getItem("theme");
+            if (legacy === "dark" || legacy === "light") {
+              mode = legacy === (osDark ? "dark" : "light") ? "system" : legacy;
+            }
           }
+          const resolvedMode = mode === "system" ? (osDark ? "dark" : "light") : mode;
+          const resolvedMotion = motion === "system" ? (osReduced ? "off" : "full") : motion;
+          const root = document.documentElement;
+          root.classList.toggle("dark", resolvedMode === "dark");
+          root.dataset.palette = palette;
+          root.dataset.motion = resolvedMotion;
+          root.style.colorScheme = resolvedMode;
+          const colors = {
+            editorial: { light: "#f5f8fc", dark: "#090b10" },
+            paper: { light: "#faf9f5", dark: "#262624" },
+            sakura: { light: "#fff7f9", dark: "#18111a" },
+            screentone: { light: "#f6f6f3", dark: "#101010" },
+            contrast: { light: "#ffffff", dark: "#000000" },
+          };
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta && colors[palette]) meta.setAttribute("content", colors[palette][resolvedMode]);
         } catch {}
       })();
     </script>
