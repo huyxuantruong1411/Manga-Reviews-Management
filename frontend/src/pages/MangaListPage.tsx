@@ -211,8 +211,15 @@ export const MangaListPage: React.FC = () => {
 		if (!zoomedCoverUrl) return;
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (e.key !== "Escape" || e.defaultPrevented) return;
-			if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
-				return;
+			const openDialogs = document.querySelectorAll(
+				'[role="dialog"], [role="alertdialog"]',
+			);
+			for (const dialog of openDialogs) {
+				if (
+					dialog.getAttribute("data-testid") !== "manga-list-cover-lightbox"
+				) {
+					return;
+				}
 			}
 			e.preventDefault();
 			e.stopPropagation();

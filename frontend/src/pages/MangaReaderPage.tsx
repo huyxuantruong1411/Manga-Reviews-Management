@@ -1395,7 +1395,7 @@ export const MangaReaderPage: React.FC = () => {
 			</header>
 
 			{/* Main Canvas Area */}
-			<main className="flex-1 flex flex-col justify-center items-center pt-14 pb-12 w-full">
+			<main className="flex-1 flex flex-col justify-center items-center pt-14 pb-12 w-full overflow-x-hidden">
 				{(readerError || progressError) && (
 					<div role="alert" className="p-4 text-red-300 bg-red-950/60">
 						{readerError || progressError}

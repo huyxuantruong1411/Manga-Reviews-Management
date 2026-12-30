@@ -258,14 +258,18 @@ test.describe("Phase 2 appearance, 5 palettes & motion (T2.1-T2.7)", () => {
 				await page.evaluate(
 					({ p, m }) => {
 						const root = document.documentElement;
+						root.classList.add("theme-switching");
 						root.dataset.palette = p;
 						root.classList.toggle("dark", m === "dark");
 						root.style.colorScheme = m;
 					},
 					{ p: palette, m: mode },
 				);
-				await page.waitForTimeout(60);
+				await page.waitForTimeout(100);
 				await runAxeWcagCheck(page, `${palette}-${mode}`, [["main"]]);
+				await page.evaluate(() => {
+					document.documentElement.classList.remove("theme-switching");
+				});
 			}
 		}
 	});
