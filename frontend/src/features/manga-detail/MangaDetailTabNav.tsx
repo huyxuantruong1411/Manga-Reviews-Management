@@ -78,7 +78,7 @@ export const MangaDetailTabNav: React.FC = () => {
 	const visibleTabs = tabs.filter((t) => !t.requiresDex || manga.mangadex_id);
 
 	return (
-		<aside className="order-first w-full shrink-0 sticky top-16 z-sticky xl:order-last xl:top-24 xl:w-72 space-y-4">
+		<aside className="order-first w-full shrink-0 sticky top-16 z-sticky xl:order-last xl:top-20 xl:w-72 space-y-4">
 			<div className="bg-card/95 backdrop-blur-md border border-border rounded-2xl xl:rounded-3xl p-2 xl:p-4 shadow-sm xl:space-y-2">
 				<div className="hidden xl:block px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
 					Danh mục truyện

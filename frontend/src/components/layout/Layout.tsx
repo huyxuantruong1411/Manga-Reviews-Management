@@ -663,7 +663,7 @@ export const Layout: React.FC = () => {
 					ref={mainContentRef}
 					id="main-content"
 					tabIndex={-1}
-					className="min-w-0 flex-1 p-3 outline-none sm:p-5 lg:p-6"
+					className="min-w-0 flex-1 p-2.5 outline-none sm:p-4 lg:p-5"
 				>
 					<Suspense fallback={<DefaultPageSkeleton />}>
 						<PageTransition pageKey={location.pathname}>

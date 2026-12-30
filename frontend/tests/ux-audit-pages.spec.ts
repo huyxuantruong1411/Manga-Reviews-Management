@@ -394,6 +394,19 @@ async function setupAllPagesMockRoutes(page: Page) {
 			if (path.startsWith("/api/translation/")) {
 				return reply(route, { items: [], total: 0 });
 			}
+			if (path === "/api/manga-lists") {
+				return reply(route, []);
+			}
+			if (path === "/api/tierboards") {
+				return reply(route, []);
+			}
+			if (path === "/api/tierboards/pool-preview") {
+				return reply(route, {
+					total: 0,
+					items: [],
+					undated_completed_count: 0,
+				});
+			}
 			return reply(route, {});
 		},
 	);
@@ -408,6 +421,9 @@ const ROUTES_TO_AUDIT = [
 	"/analytics",
 	"/insights",
 	"/tags",
+	"/lists",
+	"/tierlists",
+	"/tierlists/new",
 	"/author/Author%20A",
 	"/tools",
 	"/downloads",
@@ -460,5 +476,54 @@ test.describe("Site-Wide 13-Page UX/UI Geometry Audit", () => {
 			allViolations,
 			`Site-wide UX/UI violations found:\n${JSON.stringify(allViolations, null, 2)}`,
 		).toEqual([]);
+	});
+
+	test("keeps MangaDetail tab sidebar on the right and fills viewport width on /lists", async ({
+		page,
+	}, testInfo) => {
+		test.skip(
+			testInfo.project.name !== "desktop-chrome",
+			"Desktop wide-viewport layout regression check",
+		);
+		await setupAllPagesMockRoutes(page);
+		await page.setViewportSize({ width: 1440, height: 900 });
+
+		// 1. MangaDetailPage: "Danh mục truyện" sidebar must sit to the RIGHT of active tab panel, aligned at top
+		await page.goto("/manga/m1", { waitUntil: "domcontentloaded" });
+		const tabAside = page.locator("main aside", {
+			hasText: /Danh mục truyện/i,
+		});
+		const tabPanel = page.locator('main [role="tabpanel"]').first();
+		await expect(tabAside).toBeVisible();
+		await expect(tabPanel).toBeVisible();
+		const asideBox = await tabAside.boundingBox();
+		const panelBox = await tabPanel.boundingBox();
+		expect(asideBox).not.toBeNull();
+		expect(panelBox).not.toBeNull();
+		if (asideBox && panelBox) {
+			expect(asideBox.x).toBeGreaterThanOrEqual(
+				panelBox.x + panelBox.width - 4,
+			);
+			expect(Math.abs(asideBox.y - panelBox.y)).toBeLessThan(40);
+		}
+
+		// 2. /lists: main content container must fill >= 90% of <main> inner width (no wasted side gutters)
+		await page.goto("/lists", { waitUntil: "domcontentloaded" });
+		await expect(
+			page.getByRole("heading", { name: "Danh sách Manga" }),
+		).toBeVisible();
+		const fillRatio = await page.evaluate(() => {
+			const main = document.querySelector("main");
+			if (!main) return 0;
+			const style = getComputedStyle(main);
+			const innerW =
+				main.clientWidth -
+				Number.parseFloat(style.paddingLeft) -
+				Number.parseFloat(style.paddingRight);
+			const pageHeader = main.querySelector('[data-slot="page-header"]');
+			if (!pageHeader || innerW <= 0) return 0;
+			return pageHeader.getBoundingClientRect().width / innerW;
+		});
+		expect(fillRatio).toBeGreaterThanOrEqual(0.9);
 	});
 });

@@ -166,9 +166,9 @@ export const ListDetailPage: React.FC = () => {
 
 	if (loading) {
 		return (
-			<div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
+			<div className="w-full space-y-5">
 				<Skeleton className="h-10 w-64" />
-				<div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
+				<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8">
 					{Array.from({ length: 10 }).map((_, idx) => (
 						<Skeleton key={idx} className="aspect-[2/3] w-full rounded-xl" />
 					))}
@@ -179,7 +179,7 @@ export const ListDetailPage: React.FC = () => {
 
 	if (error || !detail) {
 		return (
-			<div className="mx-auto w-full max-w-3xl p-6">
+			<div className="w-full">
 				<Card className="space-y-4 p-8 text-center">
 					<p className="text-sm text-destructive">
 						{error || "Không tìm thấy danh sách."}
@@ -198,7 +198,7 @@ export const ListDetailPage: React.FC = () => {
 	}
 
 	return (
-		<div className="mx-auto w-full max-w-6xl space-y-5 p-4 md:p-6">
+		<div className="w-full space-y-5">
 			<div className="flex items-center gap-2">
 				<Button asChild variant="ghost" size="sm">
 					<Link to="/lists">
@@ -347,7 +347,7 @@ export const ListDetailPage: React.FC = () => {
 					)}
 				</Card>
 			) : (
-				<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+				<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8">
 					{filteredItems.map((item) => {
 						const checked = selectedIds.has(item.manga_id);
 						return (
