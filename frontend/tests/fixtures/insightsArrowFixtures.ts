@@ -9,7 +9,9 @@ function toArrowBytes(data: Record<string, readonly unknown[]>): Uint8Array {
 	return tableToIPC(table, "stream");
 }
 
-const SNAP_DATE = "2026-12-20";
+const SNAP_DATE = new Date(Date.now() - 24 * 60 * 60 * 1000)
+	.toISOString()
+	.slice(0, 10);
 const RELEASE_V11 = "rel-20261220-v11";
 const RELEASE_V10 = "rel-20261128-v10";
 
@@ -762,7 +764,7 @@ export function buildReleasesListFixture(): ReleaseSummaryItem[] {
 	return [
 		{
 			release_id: RELEASE_V11,
-			created_at: "2026-12-20T10:00:00Z",
+			created_at: `${SNAP_DATE}T10:00:00Z`,
 			snapshot_date: SNAP_DATE,
 			pipeline_version: "2.0.0",
 			metric_definition_version: "2.0.0",
