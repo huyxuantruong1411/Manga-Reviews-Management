@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./themes.css";
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant data-open (&:where([data-open], [data-state="open"]));
@@ -756,19 +757,253 @@ svg.recharts-surface:focus {
 	display: block;
 }
 
+/* Motion design tokens (02-theme-motion.md) */
+:root {
+	--motion-fast: 120ms;
+	--motion-base: 200ms;
+	--motion-slow: 320ms;
+	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Data-motion-aware reduced motion (preserving spinners at every level) */
 @media (prefers-reduced-motion: reduce) {
-	*,
-	*::before,
-	*::after {
+	:root:not([data-motion="full"]) *,
+	:root:not([data-motion="full"]) *::before,
+	:root:not([data-motion="full"]) *::after {
 		animation-duration: 0.001ms !important;
 		animation-iteration-count: 1 !important;
 		transition-duration: 0.001ms !important;
 		scroll-behavior: auto !important;
 	}
-	.animate-spin {
+	:root:not([data-motion="full"]) .animate-spin,
+	:root:not([data-motion="full"]) .spinner-icon {
 		animation-duration: 1.5s !important;
 		animation-iteration-count: infinite !important;
 	}
+}
+
+:root[data-motion="off"] *,
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after {
+	animation-duration: 0.001ms !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 0.001ms !important;
+	scroll-behavior: auto !important;
+}
+:root[data-motion="off"] .animate-spin,
+:root[data-motion="off"] .spinner-icon {
+	animation-duration: 1.5s !important;
+	animation-iteration-count: infinite !important;
+}
+
+.spinner-icon {
+	animation: spin 1s linear infinite;
+}
+
+/* Circular reveal View Transition scoped to .theme-switching */
+html.theme-switching::view-transition-old(root),
+html.theme-switching::view-transition-new(root) {
+	animation: none;
+	mix-blend-mode: normal;
+}
+html.theme-switching * {
+	transition: none !important;
+}
+
+/* Shared cover element View Transition duration (T3.6 #13) */
+::view-transition-group(*) {
+	animation-duration: var(--motion-slow);
+	animation-timing-function: var(--ease-out);
+}
+
+/* Micro-interaction #4: Library initial cover stagger (max 12 cards, <= 50 items, full only) */
+@keyframes ux-card-enter {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+:root[data-motion="full"] .library-stagger-card {
+	animation: ux-card-enter var(--motion-base) var(--ease-out) both;
+	animation-delay: calc(var(--stagger-index, 0) * 30ms);
+}
+
+/* Micro-interaction #5: Pointer-fine hover cover scale */
+@media (hover: hover) and (pointer: fine) {
+	:root[data-motion="full"] .manga-card-hover:hover .manga-card-cover {
+		transform: scale(1.03);
+	}
+	:root[data-motion="full"] .manga-card-hover .manga-card-cover {
+		transition: transform 180ms var(--ease-out);
+	}
+}
+
+/* Micro-interaction #6: Button press sink */
+:root:not([data-motion="off"]) [data-slot="button"]:not(:disabled):active {
+	transform: scale(0.98);
+	transition: transform 80ms var(--ease-out);
+}
+
+/* Micro-interaction #7: CommandPalette pop-in */
+@keyframes ux-palette-pop {
+	from {
+		opacity: 0;
+		transform: scale(0.98);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+:root[data-motion="full"] [data-slot="command-dialog-content"] {
+	animation: ux-palette-pop 140ms var(--ease-out) both;
+}
+
+/* Micro-interaction #8: Claude-style shimmer status text */
+@keyframes ux-shimmer-text {
+	0% {
+		background-position: 100% 50%;
+	}
+	100% {
+		background-position: -100% 50%;
+	}
+}
+.shimmer-status-text {
+	background-image: linear-gradient(
+		90deg,
+		var(--muted-foreground) 0%,
+		var(--muted-foreground) 35%,
+		var(--foreground) 50%,
+		var(--muted-foreground) 65%,
+		var(--muted-foreground) 100%
+	);
+	background-size: 220% 100%;
+	background-clip: text;
+	-webkit-background-clip: text;
+	color: transparent;
+	animation: ux-shimmer-text 1.6s linear infinite;
+}
+:root[data-motion="off"] .shimmer-status-text {
+	background-image: none;
+	color: var(--foreground);
+	animation: none;
+}
+
+/* Effect #9: AI paragraph reveal */
+@keyframes ux-ai-paragraph {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+:root[data-motion="full"] .ai-paragraph-reveal {
+	animation: ux-ai-paragraph 160ms var(--ease-out) both;
+}
+
+/* Effect #14: Optional 3D cover tilt & glare (driven via ref CSS custom properties) */
+.hero-cover-tilt {
+	transform: perspective(900px) rotateX(var(--tilt-y, 0deg))
+		rotateY(var(--tilt-x, 0deg));
+	transition: transform 180ms var(--ease-out);
+	position: relative;
+}
+.hero-cover-tilt::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	border-radius: inherit;
+	opacity: var(--glare-opacity, 0);
+	background: radial-gradient(
+		circle at var(--glare-x, 50%) var(--glare-y, 50%),
+		rgba(255, 255, 255, 0.24),
+		transparent 58%
+	);
+	transition: opacity 180ms var(--ease-out);
+}
+
+/* Effect #15: Sakura falling petals (GPU-only, pauses when tab hidden) */
+@keyframes ux-sakura-fall {
+	0% {
+		transform: translate3d(0, -10vh, 0) rotate(0deg);
+		opacity: 0;
+	}
+	12% {
+		opacity: 0.72;
+	}
+	88% {
+		opacity: 0.5;
+	}
+	100% {
+		transform: translate3d(var(--petal-drift, 40px), 110vh, 0)
+			rotate(var(--petal-rotate, 260deg));
+		opacity: 0;
+	}
+}
+.sakura-petal {
+	position: fixed;
+	top: -24px;
+	width: var(--petal-size, 10px);
+	height: calc(var(--petal-size, 10px) * 0.75);
+	left: var(--petal-left, 50%);
+	border-radius: 60% 40% 70% 30% / 50% 60% 40% 50%;
+	background: linear-gradient(135deg, #ffd1e3 0%, #f48fb1 100%);
+	animation: ux-sakura-fall var(--petal-duration, 12s) linear
+		var(--petal-delay, 0s) infinite;
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+.sakura-petals-paused .sakura-petal {
+	animation-play-state: paused;
+}
+
+/* Reader page transitions (#12) */
+@keyframes ux-reader-slide-next {
+	from {
+		opacity: 0.25;
+		transform: translateX(18px);
+	}
+	to {
+		opacity: 1;
+		transform: translateX(0);
+	}
+}
+@keyframes ux-reader-fade {
+	from {
+		opacity: 0.2;
+	}
+	to {
+		opacity: 1;
+	}
+}
+:root:not([data-motion="off"]) .reader-transition-slide {
+	animation: ux-reader-slide-next 220ms var(--ease-out) both;
+}
+:root:not([data-motion="off"]) .reader-transition-fade {
+	animation: ux-reader-fade 180ms var(--ease-out) both;
+}
+
+/* Swatch mini-preview utility classes */
+.swatch-card-preview {
+	background-color: var(--sw-bg);
+	color: var(--sw-fg);
+}
+.swatch-surface {
+	background-color: var(--sw-card);
+}
+.swatch-accent {
+	background-color: var(--sw-primary);
+}
+.swatch-muted {
+	background-color: var(--sw-muted);
 }
 
 /* Insight Studio heatmap hatched pattern for low-support / immature cells (avoids inline styles) */

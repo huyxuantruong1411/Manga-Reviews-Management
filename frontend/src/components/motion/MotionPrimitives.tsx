@@ -31,16 +31,27 @@ export const MOTION_DURATIONS = {
 	slow: 0.28,
 } as const;
 
-function usePrefersReducedMotionSync(): boolean {
+function useMotionLevelSync(): "full" | "subtle" | "off" {
 	const hookVal = useReducedMotion();
-	if (hookVal !== null) return hookVal;
+	if (typeof document !== "undefined") {
+		const attr = document.documentElement.dataset.motion;
+		if (attr === "full" || attr === "subtle" || attr === "off") return attr;
+	}
+	if (hookVal === true) return "off";
+	if (hookVal === false) return "full";
 	if (
 		typeof window !== "undefined" &&
 		typeof window.matchMedia === "function"
 	) {
-		return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		return window.matchMedia("(prefers-reduced-motion: reduce)").matches
+			? "off"
+			: "full";
 	}
-	return false;
+	return "full";
+}
+
+function usePrefersReducedMotionSync(): boolean {
+	return useMotionLevelSync() === "off";
 }
 
 interface PageTransitionProps {
@@ -57,21 +68,25 @@ export const PageTransition: React.FC<PageTransitionProps> = ({
 	pageKey,
 	className,
 }) => {
-	const prefersReduced = usePrefersReducedMotionSync();
-	if (prefersReduced) {
+	const level = useMotionLevelSync();
+	if (level === "off") {
 		return (
 			<div key={pageKey} className={className}>
 				{children}
 			</div>
 		);
 	}
+	const isSubtle = level === "subtle";
 	return (
 		<motion.div
 			key={pageKey}
-			initial={{ opacity: 0, y: 6 }}
+			initial={{ opacity: 0, y: isSubtle ? 3 : 6 }}
 			animate={{ opacity: 1, y: 0 }}
-			exit={{ opacity: 0, y: -4 }}
-			transition={{ duration: MOTION_DURATIONS.normal, ease: MOTION_EASE }}
+			exit={{ opacity: 0, y: isSubtle ? -2 : -4 }}
+			transition={{
+				duration: isSubtle ? 0.15 : MOTION_DURATIONS.normal,
+				ease: MOTION_EASE,
+			}}
 			className={className}
 		>
 			{children}
@@ -221,20 +236,21 @@ export const AnimatedTabPanel: React.FC<AnimatedTabPanelProps> = ({
 	children,
 	className,
 }) => {
-	const prefersReduced = usePrefersReducedMotionSync();
-	if (prefersReduced) {
+	const level = useMotionLevelSync();
+	if (level === "off") {
 		return (
 			<div key={tabKey} className={className}>
 				{children}
 			</div>
 		);
 	}
+	const isSubtle = level === "subtle";
 	return (
 		<motion.div
 			key={tabKey}
-			initial={{ opacity: 0, y: 5 }}
+			initial={{ opacity: 0, y: isSubtle ? 2 : 5 }}
 			animate={{ opacity: 1, y: 0 }}
-			transition={{ duration: 0.16, ease: MOTION_EASE }}
+			transition={{ duration: isSubtle ? 0.12 : 0.16, ease: MOTION_EASE }}
 			className={className}
 		>
 			{children}
