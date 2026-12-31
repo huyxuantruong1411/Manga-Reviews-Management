@@ -1,6 +1,10 @@
 import { cn } from "cn";
+import { AnimatePresence, motion } from "motion/react";
 import type React from "react";
 import { useMemo } from "react";
+import { MOTION_EASE } from "@/components/motion/MotionPrimitives";
+import { useAppearance } from "@/hooks/useAppearance";
+import { useDelayedHover } from "@/hooks/useDelayedHover";
 import type { BacklogVelocityRow } from "@/types/insights";
 
 export interface CohortHeatmapProps {
@@ -12,13 +16,25 @@ function rateColorClass(rate: number | null | undefined): string {
 		return "insight-pattern-hatched text-muted-foreground";
 	}
 	if (rate >= 0.4) return "bg-success text-primary-foreground";
-	if (rate >= 0.25) return "bg-success/65 text-foreground";
-	if (rate >= 0.1) return "bg-success-subtle text-success-foreground";
+	if (rate >= 0.25)
+		return "bg-success-subtle text-success-foreground border border-success-border";
+	if (rate >= 0.1) return "bg-success-subtle/60 text-success-foreground";
 	if (rate > 0) return "bg-info-subtle text-info-foreground";
 	return "bg-muted/60 text-muted-foreground";
 }
 
 export const CohortHeatmap: React.FC<CohortHeatmapProps> = ({ rows }) => {
+	const { resolvedMotion } = useAppearance();
+	const {
+		hovered: activeCell,
+		onEnter: handleCellEnter,
+		onLeave: handleCellLeave,
+	} = useDelayedHover<{
+		month: string;
+		window: number;
+		cell?: BacklogVelocityRow;
+	}>();
+
 	const { months, windows, cellMap, covMap } = useMemo(() => {
 		const monthSet = new Set<string>();
 		const winSet = new Set<number>();
@@ -50,6 +66,17 @@ export const CohortHeatmap: React.FC<CohortHeatmapProps> = ({ rows }) => {
 		);
 	}
 
+	const activeReadout = activeCell
+		? (() => {
+				const matured = Boolean(activeCell.cell?.is_cohort_matured);
+				const rate = matured ? activeCell.cell?.cohort_completion_rate : null;
+				if (matured && rate !== null && rate !== undefined) {
+					return `Cohort ${activeCell.month} · ${activeCell.window} ngày: Hoàn thành ${(rate * 100).toFixed(1)}% (n=${activeCell.cell?.mature_eligible_count ?? 0})`;
+				}
+				return `Cohort ${activeCell.month} · ${activeCell.window} ngày: Chưa đủ thời gian theo dõi hoặc mẫu < 10.`;
+			})()
+		: "Di chuột qua từng ô để xem tỉ lệ hoàn thành chi tiết của cohort.";
+
 	return (
 		<section
 			className="space-y-2 overflow-x-auto pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -73,12 +100,67 @@ export const CohortHeatmap: React.FC<CohortHeatmapProps> = ({ rows }) => {
 				</span>
 			</div>
 
+			<div
+				aria-live="polite"
+				className="flex min-h-8 items-center rounded-lg border border-border/60 bg-muted/35 px-3 py-1.5 text-xs"
+			>
+				{resolvedMotion === "off" ? (
+					<span
+						className={
+							activeCell
+								? "font-medium text-foreground tabular-nums"
+								: "text-muted-foreground"
+						}
+					>
+						{activeReadout}
+					</span>
+				) : (
+					<AnimatePresence mode="wait" initial={false}>
+						<motion.span
+							key={
+								activeCell ? `${activeCell.month}|${activeCell.window}` : "idle"
+							}
+							initial={
+								resolvedMotion === "subtle"
+									? { opacity: 0.5 }
+									: { opacity: 0, y: 2 }
+							}
+							animate={{ opacity: 1, y: 0 }}
+							exit={
+								resolvedMotion === "subtle"
+									? { opacity: 0.5 }
+									: { opacity: 0, y: -2 }
+							}
+							transition={{
+								duration: resolvedMotion === "subtle" ? 0.1 : 0.14,
+								ease: MOTION_EASE,
+							}}
+							className={
+								activeCell
+									? "font-medium text-foreground tabular-nums"
+									: "text-muted-foreground"
+							}
+						>
+							{activeReadout}
+						</motion.span>
+					</AnimatePresence>
+				)}
+			</div>
+
 			<table className="w-full min-w-[420px] border-separate border-spacing-1.5 text-xs">
 				<thead>
 					<tr>
 						<th className="px-2 text-left text-muted-foreground">Tháng thêm</th>
 						{windows.map((w) => (
-							<th key={w} className="px-2 text-center text-muted-foreground">
+							<th
+								key={w}
+								className={cn(
+									"rounded-md px-2 py-0.5 text-center transition-colors duration-200 ease-out",
+									activeCell?.window === w
+										? "bg-accent/60 font-semibold text-primary"
+										: "text-muted-foreground",
+								)}
+							>
 								{w} ngày
 							</th>
 						))}
@@ -92,24 +174,39 @@ export const CohortHeatmap: React.FC<CohortHeatmapProps> = ({ rows }) => {
 						const cov = covMap.get(m);
 						return (
 							<tr key={m}>
-								<th className="px-2 text-left font-medium text-foreground tabular-nums">
+								<th
+									className={cn(
+										"rounded-md px-2 py-0.5 text-left font-medium tabular-nums transition-colors duration-200 ease-out",
+										activeCell?.month === m
+											? "bg-accent/60 font-semibold text-primary"
+											: "text-foreground",
+									)}
+								>
 									{m}
 								</th>
 								{windows.map((w) => {
 									const cell = cellMap.get(`${m}|${w}`);
 									const matured = Boolean(cell?.is_cohort_matured);
 									const rate = matured ? cell?.cohort_completion_rate : null;
+									const isActive =
+										activeCell?.month === m && activeCell?.window === w;
 									return (
 										<td
 											key={w}
+											onMouseEnter={() =>
+												handleCellEnter({ month: m, window: w, cell })
+											}
+											onMouseLeave={handleCellLeave}
 											title={
 												matured && rate !== null && rate !== undefined
 													? `Hoàn thành ${(rate * 100).toFixed(1)}% (n=${cell?.mature_eligible_count ?? 0})`
 													: "Chưa đủ thời gian theo dõi hoặc mẫu < 10"
 											}
 											className={cn(
-												"rounded-md px-3 py-2 text-center font-semibold tabular-nums",
+												"rounded-md px-3 py-2 text-center font-semibold tabular-nums transition-[transform,opacity,box-shadow] duration-200 ease-out",
 												rateColorClass(rate),
+												isActive && "scale-[1.02] ring-2 ring-primary/65",
+												activeCell !== null && !isActive && "opacity-75",
 											)}
 										>
 											{matured && rate !== null && rate !== undefined

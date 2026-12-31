@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
+import { CollapsiblePanel } from "@/components/motion/MotionPrimitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -512,7 +513,11 @@ export const GlobalInsightFilters: React.FC<GlobalInsightFiltersProps> = ({
 				</div>
 			</div>
 
-			{cohortOpen && <div className="hidden md:block">{cohortControls}</div>}
+			<div className="hidden md:block">
+				<CollapsiblePanel isOpen={cohortOpen}>
+					{cohortControls}
+				</CollapsiblePanel>
+			</div>
 		</div>
 	);
 };

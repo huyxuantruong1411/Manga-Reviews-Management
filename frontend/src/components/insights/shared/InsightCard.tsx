@@ -98,8 +98,8 @@ export const InsightCard: React.FC<InsightCardProps> = memo(
 			<Card
 				className={
 					featured
-						? "flex h-full flex-col border-primary/35 bg-card"
-						: "flex h-full flex-col bg-card"
+						? "flex h-full flex-col border-primary/35 bg-card transition-[border-color,background-color,box-shadow] duration-200 ease-out hover:border-primary/55 hover:shadow-sm"
+						: "flex h-full flex-col bg-card transition-[border-color,background-color,box-shadow] duration-200 ease-out hover:border-primary/30 hover:shadow-sm"
 				}
 			>
 				<CardHeader className="space-y-2 pb-2">

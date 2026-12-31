@@ -1,6 +1,7 @@
 import { BarChart3, Download, Maximize2, Search, Table2 } from "lucide-react";
 import type React from "react";
 import { useCallback, useMemo, useState } from "react";
+import { AnimatedViewSwitcher } from "@/components/motion/MotionPrimitives";
 import {
 	ChartCard,
 	type ChartCardProps,
@@ -246,7 +247,9 @@ export function ChartTableToggle<T>({
 						{toolbarExtra}
 					</div>
 				)}
-				{mode === "chart" ? chart : renderTable()}
+				<AnimatedViewSwitcher viewKey={mode}>
+					{mode === "chart" ? chart : renderTable()}
+				</AnimatedViewSwitcher>
 			</ChartCard>
 
 			{allowFullscreen && (
@@ -295,7 +298,9 @@ export function ChartTableToggle<T>({
 							</Button>
 						</div>
 						<div className="min-h-[460px] pt-2">
-							{mode === "chart" ? chart : renderTable("max-h-[65dvh]")}
+							<AnimatedViewSwitcher viewKey={mode}>
+								{mode === "chart" ? chart : renderTable("max-h-[65dvh]")}
+							</AnimatedViewSwitcher>
 						</div>
 					</DialogContent>
 				</Dialog>

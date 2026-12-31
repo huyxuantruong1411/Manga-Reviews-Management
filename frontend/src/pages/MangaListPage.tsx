@@ -20,7 +20,7 @@ import {
 	XCircle,
 } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -31,7 +31,12 @@ import {
 	MOTION_SPRING,
 	ModalMotion,
 } from "@/components/motion/MotionPrimitives";
-import { getTagBadgePresentation } from "@/lib/tagContrast";
+import { MangaDetailedCardView } from "@/features/manga-library/MangaDetailedCardView";
+import { MangaGridView } from "@/features/manga-library/MangaGridView";
+import { MangaListTableView } from "@/features/manga-library/MangaListTableView";
+import type { LibraryManga, LibraryTag } from "@/features/manga-library/types";
+import { useAppearance } from "@/hooks/useAppearance";
+import { useDeferredSwitch } from "@/hooks/useDeferredSwitch";
 import client, { apiErrorMessage, apiUrl } from "../api/client";
 import {
 	MangaDetailedCardsSkeleton,
@@ -44,44 +49,18 @@ import { Button } from "../components/ui/button";
 import { CreatorLiveSearchInput } from "../components/ui/CreatorLiveSearchInput";
 import { CreatorMultiSelect } from "../components/ui/CreatorMultiSelect";
 import { GroupedTagSelector } from "../components/ui/GroupedTagSelector";
-import { RatingPicker } from "../components/ui/RatingPicker";
 import { SaveFilterToListDialog } from "../features/manga-lists/SaveFilterToListDialog";
 import { useAlert } from "../hooks/useAlert";
 import { useConfirm } from "../hooks/useConfirm";
 import { useMangaBlur } from "../hooks/useMangaBlur";
 import { useRegisterShortcuts, useShortcutScope } from "../hooks/useShortcuts";
-import { getZoomableCoverUrl } from "../lib/coverSafety";
 import {
 	fetchMangadexDetailsForImportClientSide,
 	searchMangadexClientSide,
 } from "../services/mangadexClientFallback";
 
-interface Tag {
-	_id: string;
-	name: { en: string; vi?: string | null };
-	color?: string;
-	source: string;
-	group?: string;
-}
-
-interface Manga {
-	_id: string;
-	mangadex_id: string | null;
-	title: string;
-	author: string;
-	artist: string;
-	cover_url: string | null;
-	cover_censored?: boolean;
-	read_status: string;
-	personal_rating: number | null;
-	tag_ids: string[];
-	year: string;
-	content_rating?: string;
-	publication_demographic?: string;
-	status?: string;
-	original_language?: string;
-	description?: string;
-}
+type Tag = LibraryTag;
+type Manga = LibraryManga;
 
 export const MangaListPage: React.FC = () => {
 	const navigate = useNavigate();
@@ -90,6 +69,7 @@ export const MangaListPage: React.FC = () => {
 	const { confirm } = useConfirm();
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	const { rules, settings, shouldBlur } = useMangaBlur();
+	const { layout: displayLayout } = useAppearance();
 	const isRatingHidden = settings.enabled && settings.hideRating;
 
 	const getArrayParam = (key: string): string[] => {
@@ -116,45 +96,74 @@ export const MangaListPage: React.FC = () => {
 	const [saveToListOpen, setSaveToListOpen] = useState(false);
 	const [focusedCardIndex, setFocusedCardIndex] = useState(0);
 	const gridContainerRef = useRef<HTMLDivElement>(null);
-	const initialStaggerDoneRef = useRef(false);
+	const [staggerActive, setStaggerActive] = useState(true);
+	const { renderedKey: renderedViewMode, isSwitching: isViewSwitching } =
+		useDeferredSwitch(viewMode, {
+			enabled: !loading && mangas.length > 0,
+			minSkeletonMs: 90,
+		});
 	useEffect(() => {
-		if (!loading && mangas.length > 0 && !initialStaggerDoneRef.current) {
+		if (!loading && !isViewSwitching && mangas.length > 0 && staggerActive) {
 			const timer = window.setTimeout(() => {
-				initialStaggerDoneRef.current = true;
-			}, 700);
+				setStaggerActive(false);
+			}, 760);
 			return () => window.clearTimeout(timer);
 		}
-	}, [loading, mangas.length]);
-	const shouldStaggerGrid =
-		!initialStaggerDoneRef.current && mangas.length > 0 && mangas.length <= 50;
-
-	// Save scroll & focused manga card before navigating to detail view
-	const openMangaDetail = (mangaId: string) => {
+	}, [
+		loading,
+		isViewSwitching,
+		renderedViewMode,
+		mangas.length,
+		staggerActive,
+	]);
+	const handleChangeViewMode = useCallback((next: "grid" | "list" | "card") => {
 		try {
-			sessionStorage.setItem(
-				"library_view_state_v1",
-				JSON.stringify({ scrollY: window.scrollY, focusedMangaId: mangaId }),
-			);
+			localStorage.setItem("library_view_mode", next);
 		} catch {
 			// ignore storage errors
 		}
-		// Assign unique view-transition-name right before transition starts
-		const cardCover = gridContainerRef.current?.querySelector<HTMLElement>(
-			`[data-manga-cover-id="${mangaId}"]`,
-		);
-		if (cardCover && document.documentElement.dataset.motion === "full") {
-			cardCover.style.setProperty(
-				"view-transition-name",
-				`manga-cover-${mangaId}`,
+		setStaggerActive(true);
+		setViewMode(next);
+	}, []);
+	const shouldStaggerGrid =
+		!isViewSwitching &&
+		staggerActive &&
+		mangas.length > 0 &&
+		mangas.length <= 60;
+
+	// Save scroll & focused manga card before navigating to detail view
+	const openMangaDetail = useCallback(
+		(mangaId: string, tab?: string) => {
+			try {
+				sessionStorage.setItem(
+					"library_view_state_v1",
+					JSON.stringify({ scrollY: window.scrollY, focusedMangaId: mangaId }),
+				);
+			} catch {
+				// ignore storage errors
+			}
+			// Assign unique view-transition-name right before transition starts
+			const cardCover = gridContainerRef.current?.querySelector<HTMLElement>(
+				`[data-manga-cover-id="${mangaId}"]`,
 			);
-			window.setTimeout(() => {
-				cardCover.style.removeProperty("view-transition-name");
-			}, 600);
-		}
-		navigate(`/manga/${mangaId}`, {
-			viewTransition: document.documentElement.dataset.motion === "full",
-		});
-	};
+			if (cardCover && document.documentElement.dataset.motion === "full") {
+				cardCover.style.setProperty(
+					"view-transition-name",
+					`manga-cover-${mangaId}`,
+				);
+				window.setTimeout(() => {
+					cardCover.style.removeProperty("view-transition-name");
+				}, 600);
+			}
+			const targetUrl = tab
+				? `/manga/${mangaId}?tab=${tab}`
+				: `/manga/${mangaId}`;
+			navigate(targetUrl, {
+				viewTransition: document.documentElement.dataset.motion === "full",
+			});
+		},
+		[navigate],
+	);
 
 	// Restore scroll & roving focus once library finishes loading
 	const didRestoreViewRef = useRef(false);
@@ -513,79 +522,56 @@ export const MangaListPage: React.FC = () => {
 	]);
 
 	// Creator links helper
-	const renderCreatorLinks = (creatorString: string) => {
-		if (
-			!creatorString ||
-			creatorString === "Unknown" ||
-			creatorString === "N/A"
-		) {
-			return <span>{creatorString || "Unknown"}</span>;
-		}
-		const creators = creatorString
-			.split(/[,;]/)
-			.map((c) => c.trim())
-			.filter(Boolean);
-		return (
-			<>
-				{creators.map((name, index) => (
-					<React.Fragment key={name}>
-						{index > 0 && (
-							<span className="text-[var(--text-secondary)]">, </span>
-						)}
-						<a
-							href={`/author/${encodeURIComponent(name)}`}
-							onClick={(e) => {
-								if (e.button === 1 || e.ctrlKey || e.metaKey || e.shiftKey) {
-									return;
-								}
-								e.stopPropagation();
-								e.preventDefault();
-								navigate(`/author/${encodeURIComponent(name)}`);
-							}}
-							onMouseDown={(e) => {
-								if (e.button === 1) e.preventDefault();
-							}}
-							onAuxClick={(e) => {
-								if (e.button === 1) {
-									window.open(`/author/${encodeURIComponent(name)}`, "_blank");
-								}
-							}}
-							className="hover:text-[var(--brand-orange)] hover:underline cursor-pointer transition duration-150"
-						>
-							{name}
-						</a>
-					</React.Fragment>
-				))}
-			</>
-		);
-	};
-
-	const renderPublicationStatusBadge = (status?: string | null) => {
-		if (!status) return null;
-		const s = status.toLowerCase();
-		let colorClass =
-			"bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700";
-		if (s === "completed") {
-			colorClass =
-				"bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30";
-		} else if (s === "ongoing") {
-			colorClass =
-				"bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30";
-		} else if (s === "hiatus") {
-			colorClass =
-				"bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30";
-		} else if (s === "cancelled") {
-			colorClass =
-				"bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30";
-		}
-		return (
-			<span
-				className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-xs w-fit ${colorClass}`}
-			>
-				{status}
-			</span>
-		);
-	};
+	const renderCreatorLinks = useCallback(
+		(creatorString: string) => {
+			if (
+				!creatorString ||
+				creatorString === "Unknown" ||
+				creatorString === "N/A"
+			) {
+				return <span>{creatorString || "Unknown"}</span>;
+			}
+			const creators = creatorString
+				.split(/[,;]/)
+				.map((c) => c.trim())
+				.filter(Boolean);
+			return (
+				<>
+					{creators.map((name, index) => (
+						<React.Fragment key={name}>
+							{index > 0 && <span className="text-muted-foreground">, </span>}
+							<a
+								href={`/author/${encodeURIComponent(name)}`}
+								onClick={(e) => {
+									if (e.button === 1 || e.ctrlKey || e.metaKey || e.shiftKey) {
+										return;
+									}
+									e.stopPropagation();
+									e.preventDefault();
+									navigate(`/author/${encodeURIComponent(name)}`);
+								}}
+								onMouseDown={(e) => {
+									if (e.button === 1) e.preventDefault();
+								}}
+								onAuxClick={(e) => {
+									if (e.button === 1) {
+										window.open(
+											`/author/${encodeURIComponent(name)}`,
+											"_blank",
+										);
+									}
+								}}
+								className="cursor-pointer transition duration-150 hover:text-primary hover:underline"
+							>
+								{name}
+							</a>
+						</React.Fragment>
+					))}
+				</>
+			);
+		},
+		[navigate],
+	);
 
 	// Load Library & Tags
 	const fetchLibrary = async () => {
@@ -716,15 +702,9 @@ export const MangaListPage: React.FC = () => {
 
 	const totalPages = Math.max(1, Math.ceil(total / limit));
 	const cycleViewMode = () => {
-		setViewMode((prev) => {
-			const next = prev === "grid" ? "list" : prev === "list" ? "card" : "grid";
-			try {
-				localStorage.setItem("library_view_mode", next);
-			} catch {
-				// ignore storage errors
-			}
-			return next;
-		});
+		const next =
+			viewMode === "grid" ? "list" : viewMode === "list" ? "card" : "grid";
+		handleChangeViewMode(next);
 	};
 
 	const libraryShortcutsActive = !isAddModalOpen && !zoomedCoverUrl;
@@ -1213,73 +1193,57 @@ export const MangaListPage: React.FC = () => {
 		setPage(1);
 	};
 
-	const handleQuickUpdateStatus = async (mangaId: string, status: string) => {
-		try {
-			const payload = { read_status: status };
-			const formData = new FormData();
-			formData.append("metadata", JSON.stringify(payload));
+	const handleQuickUpdateStatus = useCallback(
+		async (mangaId: string, status: string) => {
+			try {
+				const payload = { read_status: status };
+				const formData = new FormData();
+				formData.append("metadata", JSON.stringify(payload));
 
-			const res = await client.put(`/api/manga/${mangaId}`, formData, {
-				headers: { "Content-Type": "multipart/form-data" },
-			});
+				const res = await client.put(`/api/manga/${mangaId}`, formData, {
+					headers: { "Content-Type": "multipart/form-data" },
+				});
 
-			setMangas((prev) =>
-				prev.map((m) =>
-					m._id === mangaId ? { ...m, read_status: res.data.read_status } : m,
-				),
-			);
-			showToast("Updated read status successfully!", "success");
-		} catch (err) {
-			console.error("Failed to quick-update status:", err);
-			showToast("Failed to update read status.", "error");
-		}
-	};
+				setMangas((prev) =>
+					prev.map((m) =>
+						m._id === mangaId ? { ...m, read_status: res.data.read_status } : m,
+					),
+				);
+				showToast("Updated read status successfully!", "success");
+			} catch (err) {
+				console.error("Failed to quick-update status:", err);
+				showToast("Failed to update read status.", "error");
+			}
+		},
+		[showToast],
+	);
 
-	const handleQuickUpdateRating = async (
-		mangaId: string,
-		rating: number | null,
-	) => {
-		try {
-			const payload = { personal_rating: rating };
-			const formData = new FormData();
-			formData.append("metadata", JSON.stringify(payload));
+	const handleQuickUpdateRating = useCallback(
+		async (mangaId: string, rating: number | null) => {
+			try {
+				const payload = { personal_rating: rating };
+				const formData = new FormData();
+				formData.append("metadata", JSON.stringify(payload));
 
-			const res = await client.put(`/api/manga/${mangaId}`, formData, {
-				headers: { "Content-Type": "multipart/form-data" },
-			});
+				const res = await client.put(`/api/manga/${mangaId}`, formData, {
+					headers: { "Content-Type": "multipart/form-data" },
+				});
 
-			setMangas((prev) =>
-				prev.map((m) =>
-					m._id === mangaId
-						? { ...m, personal_rating: res.data.personal_rating }
-						: m,
-				),
-			);
-			showToast("Updated rating successfully!", "success");
-		} catch (err) {
-			console.error("Failed to quick-update rating:", err);
-			showToast("Failed to update rating.", "error");
-		}
-	};
-
-	const getStatusColorClass = (status: string) => {
-		switch (status) {
-			case "completed":
-				return "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300";
-			case "reading":
-				return "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300";
-			case "dropped":
-				return "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300";
-			case "on_hold":
-				return "bg-yellow-100 text-yellow-800 dark:bg-yellow-950 dark:text-yellow-300";
-			case "plan_to_read":
-				return "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300";
-			case "re_reading":
-				return "bg-pink-100 text-pink-800 dark:bg-pink-950 dark:text-pink-300";
-			default:
-				return "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300";
-		}
-	};
+				setMangas((prev) =>
+					prev.map((m) =>
+						m._id === mangaId
+							? { ...m, personal_rating: res.data.personal_rating }
+							: m,
+					),
+				);
+				showToast("Updated rating successfully!", "success");
+			} catch (err) {
+				console.error("Failed to quick-update rating:", err);
+				showToast("Failed to update rating.", "error");
+			}
+		},
+		[showToast],
+	);
 
 	const activeFilterChips: Array<{
 		id: string;
@@ -2108,7 +2072,7 @@ export const MangaListPage: React.FC = () => {
 							originalLanguages.length === 0 &&
 							!ratingMin &&
 							!ratingMax && (
-								<span className="text-zinc-400 font-medium">None</span>
+								<span className="font-medium text-muted-foreground">None</span>
 							)}
 					</div>
 
@@ -2239,7 +2203,7 @@ export const MangaListPage: React.FC = () => {
 						<button
 							type="button"
 							onClick={() => navigate("/detector")}
-							className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 border border-amber-500/30 text-xs font-bold transition shadow-xs cursor-pointer"
+							className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-warning-border/60 bg-warning-subtle px-3 py-1.5 text-xs font-bold text-warning-foreground shadow-xs transition hover:brightness-95"
 							title="Quét toàn bộ thư viện & tra cứu khung tranh AI"
 						>
 							<Sparkles size={14} />
@@ -2250,76 +2214,84 @@ export const MangaListPage: React.FC = () => {
 							<div
 								role="group"
 								aria-label="Chế độ hiển thị thư viện"
-								className="flex items-center space-x-1 bg-[var(--bg-card)] border border-[var(--border-primary)] p-1 rounded-xl shadow-sm"
+								className="inline-flex items-center gap-0.5 rounded-xl border border-border bg-card p-1 shadow-xs"
 							>
 								<button
 									type="button"
 									aria-label="Hiển thị dạng lưới"
 									aria-pressed={viewMode === "grid"}
-									onClick={() => {
-										setViewMode("grid");
-										localStorage.setItem("library_view_mode", "grid");
-									}}
-									className={`relative p-2 rounded-lg transition-colors duration-200 cursor-pointer ${
+									onClick={() => handleChangeViewMode("grid")}
+									className={`relative inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-none ${
 										viewMode === "grid"
-											? "text-primary-foreground"
-											: "text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
+											? "text-foreground"
+											: "text-muted-foreground hover:text-foreground"
 									}`}
-									title="Grid View"
+									title="Grid View — Kệ bìa"
 								>
 									{viewMode === "grid" && (
 										<AnimatedTabPill
 											layoutId="library-view-mode-pill"
-											className="rounded-lg bg-[var(--brand-orange)]"
+											className="rounded-lg border border-primary/40 bg-primary/14 shadow-xs"
 										/>
 									)}
-									<Grid size={18} className="relative z-10" />
+									<Grid
+										size={15}
+										className="relative z-10"
+										aria-hidden="true"
+									/>
+									<span className="relative z-10 hidden sm:inline">Lưới</span>
 								</button>
 								<button
 									type="button"
 									aria-label="Hiển thị dạng bảng"
 									aria-pressed={viewMode === "list"}
-									onClick={() => {
-										setViewMode("list");
-										localStorage.setItem("library_view_mode", "list");
-									}}
-									className={`relative p-2 rounded-lg transition-colors duration-200 cursor-pointer ${
+									onClick={() => handleChangeViewMode("list")}
+									className={`relative inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-none ${
 										viewMode === "list"
-											? "text-primary-foreground"
-											: "text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
+											? "text-foreground"
+											: "text-muted-foreground hover:text-foreground"
 									}`}
-									title="List View"
+									title="List View — Bảng tra cứu gọn"
 								>
 									{viewMode === "list" && (
 										<AnimatedTabPill
 											layoutId="library-view-mode-pill"
-											className="rounded-lg bg-[var(--brand-orange)]"
+											className="rounded-lg border border-primary/40 bg-primary/14 shadow-xs"
 										/>
 									)}
-									<ListIcon size={18} className="relative z-10" />
+									<ListIcon
+										size={15}
+										className="relative z-10"
+										aria-hidden="true"
+									/>
+									<span className="relative z-10 hidden sm:inline">Bảng</span>
 								</button>
 								<button
 									type="button"
 									aria-label="Hiển thị thẻ chi tiết"
 									aria-pressed={viewMode === "card"}
-									onClick={() => {
-										setViewMode("card");
-										localStorage.setItem("library_view_mode", "card");
-									}}
-									className={`relative p-2 rounded-lg transition-colors duration-200 cursor-pointer ${
+									onClick={() => handleChangeViewMode("card")}
+									className={`relative inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-none ${
 										viewMode === "card"
-											? "text-primary-foreground"
-											: "text-[var(--text-secondary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
+											? "text-foreground"
+											: "text-muted-foreground hover:text-foreground"
 									}`}
-									title="Detailed Card View"
+									title="Detailed Card View — Thẻ biên tập 2 cột"
 								>
 									{viewMode === "card" && (
 										<AnimatedTabPill
 											layoutId="library-view-mode-pill"
-											className="rounded-lg bg-[var(--brand-orange)]"
+											className="rounded-lg border border-primary/40 bg-primary/14 shadow-xs"
 										/>
 									)}
-									<LayoutGrid size={18} className="relative z-10" />
+									<LayoutGrid
+										size={15}
+										className="relative z-10"
+										aria-hidden="true"
+									/>
+									<span className="relative z-10 hidden sm:inline">
+										Chi tiết
+									</span>
 								</button>
 							</div>
 						</LayoutGroup>
@@ -2348,733 +2320,87 @@ export const MangaListPage: React.FC = () => {
 				</div>
 			) : mangas.length > 0 ? (
 				<div className="space-y-8">
-					<AnimatedViewSwitcher viewKey={viewMode}>
-						{viewMode === "grid" && (
-							<div
-								ref={gridContainerRef}
-								className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"
-							>
-								{mangas.map((manga, idx) => (
-									<article
-										key={manga._id}
-										role="link"
-										tabIndex={idx === focusedCardIndex ? 0 : -1}
-										data-manga-card-index={idx}
-										onFocus={() => setFocusedCardIndex(idx)}
-										onKeyDown={(event) => {
-											if (event.target !== event.currentTarget) return;
-											if (event.key === "Enter") {
-												event.preventDefault();
-												if (event.ctrlKey || event.metaKey) {
-													window.open(
-														`/manga/${manga._id}`,
-														"_blank",
-														"noopener",
-													);
-												} else {
-													openMangaDetail(manga._id);
-												}
-											} else if (event.key === "ArrowRight") {
-												event.preventDefault();
-												focusCardAt(idx + 1);
-											} else if (event.key === "ArrowLeft") {
-												event.preventDefault();
-												focusCardAt(idx - 1);
-											} else if (event.key === "ArrowDown") {
-												event.preventDefault();
-												focusCardAt(idx + computeGridColumns());
-											} else if (event.key === "ArrowUp") {
-												event.preventDefault();
-												focusCardAt(idx - computeGridColumns());
-											} else if (event.key === "Home") {
-												event.preventDefault();
-												focusCardAt(0);
-											} else if (event.key === "End") {
-												event.preventDefault();
-												focusCardAt(mangas.length - 1);
-											}
-										}}
-										onMouseDown={(e) => {
-											if (e.button === 1) e.preventDefault();
-										}}
-										onAuxClick={(e) => {
-											if (e.button === 1) {
-												const target = e.target as HTMLElement;
-												if (
-													!target.closest("select, button, a, .prevent-nav")
-												) {
-													window.open(`/manga/${manga._id}`, "_blank");
-												}
-											}
-										}}
-										onClick={(e) => {
-											if (e.button === 1) return;
-											if (e.ctrlKey || e.metaKey) {
-												window.open(`/manga/${manga._id}`, "_blank");
-												return;
-											}
-											const target = e.target as HTMLElement;
-											const closestAnchor = target.closest("a");
-											if (
-												target.closest("select") ||
-												target.closest("button") ||
-												target.closest(".prevent-nav") ||
-												closestAnchor
-											)
-												return;
-											e.preventDefault();
-											openMangaDetail(manga._id);
-										}}
-										className={`manga-card-hover bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition cursor-pointer flex flex-col group ${shouldStaggerGrid && idx < 12 ? "library-stagger-card" : ""}`}
-									>
-										{/* Cover Frame */}
-										<div
-											data-manga-cover-id={manga._id}
-											className={`aspect-[3/4] relative overflow-hidden bg-zinc-200 dark:bg-zinc-800 ${getZoomableCoverUrl(manga.cover_url, manga.content_rating, Boolean(manga.cover_censored) || shouldBlur(manga), rules.enabled) ? "cursor-zoom-in" : "cursor-default"}`}
-											onClick={(e) => {
-												const zoomUrl = getZoomableCoverUrl(
-													manga.cover_url,
-													manga.content_rating,
-													Boolean(manga.cover_censored) || shouldBlur(manga),
-													rules.enabled,
-												);
-												if (!zoomUrl) return;
-												e.stopPropagation();
-												e.preventDefault();
-												setZoomedCoverUrl(zoomUrl);
-											}}
-										>
-											{manga.cover_url ? (
-												<BlurredCover
-													src={manga.cover_url}
-													alt={manga.title}
-													className="manga-card-cover w-full h-full object-cover transition duration-300"
-													censored={manga.cover_censored}
-													contentRating={manga.content_rating}
-													shouldBlur={
-														Boolean(manga.cover_censored) || shouldBlur(manga)
-													}
-												/>
-											) : (
-												<div className="w-full h-full flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-600 text-xs">
-													<span>No Cover Image</span>
-												</div>
-											)}
-
-											{/* Status Badge (Select) */}
-											<select
-												value={manga.read_status}
-												onClick={(e) => e.stopPropagation()}
-												onMouseDown={(e) => e.stopPropagation()}
-												onMouseUp={(e) => e.stopPropagation()}
-												onChange={(e) =>
-													handleQuickUpdateStatus(manga._id, e.target.value)
-												}
-												className={`absolute top-3 left-3 px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wider border-none outline-none cursor-pointer shadow-sm transition hover:brightness-95 appearance-none ${getStatusColorClass(manga.read_status)}`}
-											>
-												<option
-													value="unread"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													Unread
-												</option>
-												<option
-													value="reading"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													Reading
-												</option>
-												<option
-													value="completed"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													Completed
-												</option>
-												<option
-													value="dropped"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													Dropped
-												</option>
-												<option
-													value="on_hold"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													On Hold
-												</option>
-												<option
-													value="plan_to_read"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													Plan to Read
-												</option>
-												<option
-													value="re_reading"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													Re-Reading
-												</option>
-											</select>
-
-											{/* Rating Badge (Select) */}
-											<div
-												className="absolute right-3 bottom-3"
-												onClick={(e) => e.stopPropagation()}
-												onMouseDown={(e) => e.stopPropagation()}
-												onMouseUp={(e) => e.stopPropagation()}
-											>
-												<RatingPicker
-													value={manga.personal_rating ?? null}
-													onChange={(val) =>
-														handleQuickUpdateRating(manga._id, val)
-													}
-													variant="cover-overlay"
-													hidden={isRatingHidden}
-													align="end"
-													testId={`library-rating-${manga._id}`}
-												/>
-											</div>
-										</div>
-
-										{/* Details */}
-										<div className="p-4 flex-1 flex flex-col justify-between space-y-2">
-											<div className="space-y-1">
-												<div className="flex items-start justify-between gap-1.5">
-													<h3
-														className="font-spartan font-bold text-sm leading-tight text-[var(--text-primary)] line-clamp-2 flex-1"
-														title={manga.title}
-													>
-														{manga.title}
-													</h3>
-													{!manga.mangadex_id && (
-														<span className="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-															Manual
-														</span>
-													)}
-												</div>
-												<div className="flex items-center gap-1.5 flex-wrap justify-between">
-													<p className="text-[11px] text-[var(--text-secondary)] line-clamp-1">
-														By {renderCreatorLinks(manga.author)}
-													</p>
-													{manga.status &&
-														renderPublicationStatusBadge(manga.status)}
-												</div>
-											</div>
-
-											{/* Render 2 tags maximum */}
-											<div className="flex flex-wrap gap-1">
-												{manga.tag_ids.slice(0, 2).map((tid) => {
-													const tag = allTags.find((t) => t._id === tid);
-													if (!tag) return null;
-													const badge = getTagBadgePresentation(tag.color);
-													return (
-														<span
-															key={tid}
-															onClick={(e) => e.stopPropagation()}
-															className={`px-1.5 py-0.5 rounded text-[9px] font-semibold truncate max-w-[80px] ${badge.className}`}
-															style={badge.style}
-														>
-															{tag.name.en}
-														</span>
-													);
-												})}
-												{manga.tag_ids.length > 2 && (
-													<span className="text-[9px] text-[var(--text-secondary)] font-bold">
-														+{manga.tag_ids.length - 2}
-													</span>
-												)}
-											</div>
-										</div>
-									</article>
-								))}
+					{isViewSwitching ? (
+						<AnimatedViewSwitcher viewKey={`skeleton-${viewMode}`}>
+							<div data-testid="view-switch-skeleton">
+								{viewMode === "list" ? (
+									<MangaListRowsSkeleton count={Math.min(mangas.length, 8)} />
+								) : viewMode === "card" ? (
+									<MangaDetailedCardsSkeleton
+										count={Math.min(mangas.length, 6)}
+									/>
+								) : (
+									<MangaGridSkeleton count={Math.min(mangas.length, 10)} />
+								)}
 							</div>
-						)}
-
-						{viewMode === "list" && (
-							<div className="overflow-x-auto bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl shadow-sm">
-								<table className="w-full text-left border-collapse">
-									<thead>
-										<tr className="border-b border-[var(--border-primary)] bg-[var(--bg-primary)] text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-											<th className="py-4 px-6 text-center w-20">Cover</th>
-											<th className="py-4 px-4 text-left">Title</th>
-											<th className="py-4 px-4 text-left">Author / Artist</th>
-											<th className="py-4 px-4 text-left">Year / Status</th>
-											<th className="py-4 px-4 text-left">Demographic</th>
-											<th className="py-4 px-4 text-left">Rating</th>
-											<th className="py-4 px-4 text-left">Read Status</th>
-											<th className="py-4 px-6 text-right">Actions</th>
-										</tr>
-									</thead>
-									<tbody className="divide-y divide-[var(--border-primary)] text-sm">
-										{mangas.map((manga) => (
-											<tr
-												key={manga._id}
-												onClick={(e) => {
-													const target = e.target as HTMLElement;
-													if (
-														target.closest("select") ||
-														target.closest("button") ||
-														target.closest("a") ||
-														target.closest(".prevent-nav")
-													) {
-														return;
-													}
-													navigate(`/manga/${manga._id}`);
-												}}
-												onAuxClick={(e) => {
-													if (e.button === 1) {
-														const target = e.target as HTMLElement;
-														if (
-															target.closest("select") ||
-															target.closest("button") ||
-															target.closest("a") ||
-															target.closest(".prevent-nav")
-														) {
-															return;
-														}
-														window.open(`/manga/${manga._id}`, "_blank");
-													}
-												}}
-												className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/20 cursor-pointer transition duration-150"
-											>
-												<td className="py-3 px-6 text-center">
-													<div
-														className={`w-12 h-16 rounded overflow-hidden bg-zinc-200 dark:bg-zinc-800 mx-auto flex-shrink-0 border border-[var(--border-primary)] shadow-sm ${getZoomableCoverUrl(manga.cover_url, manga.content_rating, Boolean(manga.cover_censored) || shouldBlur(manga), rules.enabled) ? "cursor-zoom-in" : "cursor-default"}`}
-														onClick={(e) => {
-															const zoomUrl = getZoomableCoverUrl(
-																manga.cover_url,
-																manga.content_rating,
-																Boolean(manga.cover_censored) ||
-																	shouldBlur(manga),
-																rules.enabled,
-															);
-															if (!zoomUrl) return;
-															e.stopPropagation();
-															e.preventDefault();
-															setZoomedCoverUrl(zoomUrl);
-														}}
-													>
-														{manga.cover_url ? (
-															<BlurredCover
-																src={manga.cover_url}
-																alt={manga.title}
-																className="w-full h-full object-cover"
-																censored={manga.cover_censored}
-																contentRating={manga.content_rating}
-																showCensoredTitle={false}
-																shouldBlur={
-																	Boolean(manga.cover_censored) ||
-																	shouldBlur(manga)
-																}
-															/>
-														) : (
-															<span className="text-[9px] text-zinc-400 flex items-center justify-center h-full">
-																No Cover
-															</span>
-														)}
-													</div>
-												</td>
-												<td className="py-3 px-4 font-bold text-[var(--text-primary)]">
-													<div
-														className="line-clamp-2 max-w-xs md:max-w-sm"
-														title={manga.title}
-													>
-														<a
-															href={`/manga/${manga._id}`}
-															onClick={(e) => {
-																if (
-																	e.button === 1 ||
-																	e.ctrlKey ||
-																	e.metaKey ||
-																	e.shiftKey
-																) {
-																	return;
-																}
-																e.preventDefault();
-																navigate(`/manga/${manga._id}`);
-															}}
-															className="hover:text-[var(--brand-orange)] hover:underline transition duration-150"
-														>
-															{manga.title}
-														</a>
-														{!manga.mangadex_id && (
-															<span className="inline-flex items-center ml-2.5 shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 align-middle">
-																Manual
-															</span>
-														)}
-													</div>
-												</td>
-												<td className="py-3 px-4 text-[var(--text-secondary)] font-medium">
-													<div className="space-y-0.5">
-														<div className="line-clamp-1">
-															<span className="text-[10px] font-bold uppercase tracking-wider text-zinc-450 mr-1">
-																Auth:
-															</span>
-															{renderCreatorLinks(manga.author)}
-														</div>
-														<div className="line-clamp-1">
-															<span className="text-[10px] font-bold uppercase tracking-wider text-zinc-450 mr-1">
-																Art:
-															</span>
-															{renderCreatorLinks(manga.artist)}
-														</div>
-													</div>
-												</td>
-												<td className="py-3 px-4 text-[var(--text-secondary)] font-semibold">
-													<div className="flex flex-col items-start gap-1">
-														<span className="text-xs font-semibold text-[var(--text-primary)]">
-															{manga.year || "N/A"}
-														</span>
-														{manga.status &&
-															renderPublicationStatusBadge(manga.status)}
-													</div>
-												</td>
-												<td className="py-3 px-4">
-													{manga.publication_demographic ? (
-														<span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-orange-100/60 text-orange-700 dark:bg-orange-950/40 dark:text-orange-400 border border-orange-200/50 dark:border-orange-900/30">
-															{manga.publication_demographic}
-														</span>
-													) : (
-														<span className="text-zinc-400 text-xs">-</span>
-													)}
-												</td>
-												<td className="py-3 px-4">
-													<RatingPicker
-														value={manga.personal_rating ?? null}
-														onChange={(val) =>
-															handleQuickUpdateRating(manga._id, val)
-														}
-														variant="table-cell"
-														hidden={isRatingHidden}
-														align="end"
-														testId={`library-rating-${manga._id}`}
-													/>
-												</td>
-												<td className="py-3 px-4">
-													<select
-														value={manga.read_status}
-														onClick={(e) => e.stopPropagation()}
-														onMouseDown={(e) => e.stopPropagation()}
-														onMouseUp={(e) => e.stopPropagation()}
-														onChange={(e) =>
-															handleQuickUpdateStatus(manga._id, e.target.value)
-														}
-														className={`px-2 py-1 rounded-xl text-xs font-bold border border-transparent cursor-pointer transition focus:outline-none focus:ring-1 focus:ring-[var(--brand-orange)] ${getStatusColorClass(manga.read_status)}`}
-													>
-														<option
-															value="unread"
-															className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-														>
-															Unread
-														</option>
-														<option
-															value="reading"
-															className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-														>
-															Reading
-														</option>
-														<option
-															value="completed"
-															className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-														>
-															Completed
-														</option>
-														<option
-															value="dropped"
-															className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-														>
-															Dropped
-														</option>
-														<option
-															value="on_hold"
-															className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-														>
-															On Hold
-														</option>
-														<option
-															value="plan_to_read"
-															className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-														>
-															Plan to Read
-														</option>
-														<option
-															value="re_reading"
-															className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-														>
-															Re-Reading
-														</option>
-													</select>
-												</td>
-												<td className="py-3 px-6 text-right">
-													<a
-														href={`/manga/${manga._id}`}
-														onClick={(e) => {
-															if (
-																e.button === 1 ||
-																e.ctrlKey ||
-																e.metaKey ||
-																e.shiftKey
-															) {
-																return;
-															}
-															e.stopPropagation();
-															e.preventDefault();
-															navigate(`/manga/${manga._id}`);
-														}}
-														className="inline-block px-3 py-1.5 bg-[var(--bg-primary)] hover:bg-[var(--border-primary)] border border-[var(--border-primary)] text-[var(--text-primary)] font-bold text-xs rounded-lg transition"
-													>
-														View Details
-													</a>
-												</td>
-											</tr>
-										))}
-									</tbody>
-								</table>
-							</div>
-						)}
-
-						{viewMode === "card" && (
-							<div className="space-y-4">
-								{mangas.map((manga) => (
-									<article
-										key={manga._id}
-										role="link"
-										tabIndex={0}
-										onKeyDown={(event) => {
-											if (
-												event.key === "Enter" &&
-												event.target === event.currentTarget
-											)
-												navigate(`/manga/${manga._id}`);
-										}}
-										onMouseDown={(e) => {
-											if (e.button === 1) e.preventDefault();
-										}}
-										onAuxClick={(e) => {
-											if (e.button === 1) {
-												const target = e.target as HTMLElement;
-												if (
-													!target.closest("select, button, a, .prevent-nav")
-												) {
-													window.open(`/manga/${manga._id}`, "_blank");
-												}
-											}
-										}}
-										onClick={(e) => {
-											if (e.button === 1) return;
-											if (e.ctrlKey || e.metaKey) {
-												window.open(`/manga/${manga._id}`, "_blank");
-												return;
-											}
-											const target = e.target as HTMLElement;
-											const closestAnchor = target.closest("a");
-											if (
-												target.closest("select") ||
-												target.closest("button") ||
-												target.closest(".prevent-nav") ||
-												closestAnchor
-											)
-												return;
-											e.preventDefault();
-											openMangaDetail(manga._id);
-										}}
-										className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition cursor-pointer flex flex-col md:flex-row group"
-									>
-										{/* Cover Frame (larger) */}
-										<div
-											className={`w-full md:w-48 aspect-[3/4] md:aspect-auto md:h-64 relative overflow-hidden bg-zinc-200 dark:bg-zinc-800 flex-shrink-0 ${getZoomableCoverUrl(manga.cover_url, manga.content_rating, Boolean(manga.cover_censored) || shouldBlur(manga), rules.enabled) ? "cursor-zoom-in" : "cursor-default"}`}
-											onClick={(e) => {
-												const zoomUrl = getZoomableCoverUrl(
-													manga.cover_url,
-													manga.content_rating,
-													Boolean(manga.cover_censored) || shouldBlur(manga),
-													rules.enabled,
-												);
-												if (!zoomUrl) return;
-												e.stopPropagation();
-												e.preventDefault();
-												setZoomedCoverUrl(zoomUrl);
-											}}
-										>
-											{manga.cover_url ? (
-												<BlurredCover
-													src={manga.cover_url}
-													alt={manga.title}
-													className="manga-card-cover w-full h-full object-cover transition duration-300"
-													censored={manga.cover_censored}
-													contentRating={manga.content_rating}
-													shouldBlur={
-														Boolean(manga.cover_censored) || shouldBlur(manga)
-													}
-												/>
-											) : (
-												<div className="w-full h-full flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-600 text-xs">
-													<span>No Cover Image</span>
-												</div>
-											)}
-											{/* Status Badge (Select) */}
-											<select
-												value={manga.read_status}
-												onClick={(e) => e.stopPropagation()}
-												onMouseDown={(e) => e.stopPropagation()}
-												onMouseUp={(e) => e.stopPropagation()}
-												onChange={(e) =>
-													handleQuickUpdateStatus(manga._id, e.target.value)
-												}
-												className={`absolute top-3 left-3 px-2.5 py-1 rounded text-[10px] uppercase font-bold tracking-wider border-none outline-none cursor-pointer shadow-sm transition hover:brightness-95 appearance-none ${getStatusColorClass(manga.read_status)}`}
-											>
-												<option
-													value="unread"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													Unread
-												</option>
-												<option
-													value="reading"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													Reading
-												</option>
-												<option
-													value="completed"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													Completed
-												</option>
-												<option
-													value="dropped"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													Dropped
-												</option>
-												<option
-													value="on_hold"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													On Hold
-												</option>
-												<option
-													value="plan_to_read"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													Plan to Read
-												</option>
-												<option
-													value="re_reading"
-													className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-												>
-													Re-Reading
-												</option>
-											</select>
-										</div>
-
-										{/* Details Section */}
-										<div className="p-6 flex-1 flex flex-col justify-between space-y-4">
-											<div className="space-y-2">
-												<div className="flex flex-wrap items-center gap-2">
-													{manga.publication_demographic && (
-														<span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-orange-100 text-orange-850 dark:bg-orange-950 dark:text-orange-300">
-															{manga.publication_demographic}
-														</span>
-													)}
-													{manga.status &&
-														renderPublicationStatusBadge(manga.status)}
-													<RatingPicker
-														value={manga.personal_rating ?? null}
-														onChange={(val) =>
-															handleQuickUpdateRating(manga._id, val)
-														}
-														variant="inline-badge"
-														hidden={isRatingHidden}
-														align="start"
-														testId={`library-rating-${manga._id}`}
-													/>
-													{manga.year && (
-														<span className="text-xs text-[var(--text-secondary)] font-semibold">
-															Released: {manga.year}
-														</span>
-													)}
-												</div>
-
-												<div className="flex items-center gap-2.5">
-													<h3 className="font-spartan font-extrabold text-xl leading-tight text-[var(--text-primary)]">
-														{manga.title}
-													</h3>
-													{!manga.mangadex_id && (
-														<span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-															Manual
-														</span>
-													)}
-												</div>
-
-												<div className="text-xs text-[var(--text-secondary)] font-medium flex flex-wrap gap-x-4 gap-y-1">
-													<span>
-														<span className="font-bold text-[var(--text-primary)]">
-															Author:
-														</span>{" "}
-														{renderCreatorLinks(manga.author)}
-													</span>
-													<span>
-														<span className="font-bold text-[var(--text-primary)]">
-															Artist:
-														</span>{" "}
-														{renderCreatorLinks(manga.artist)}
-													</span>
-												</div>
-
-												{manga.description && (
-													<p className="text-sm text-[var(--text-secondary)] line-clamp-3 leading-relaxed pt-1">
-														{manga.description}
-													</p>
-												)}
-											</div>
-
-											{/* Tags & Action Row */}
-											<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-[var(--border-primary)]">
-												<div className="flex flex-wrap gap-1.5">
-													{manga.tag_ids.map((tid) => {
-														const tag = allTags.find((t) => t._id === tid);
-														if (!tag) return null;
-														const badge = getTagBadgePresentation(tag.color);
-														return (
-															<span
-																key={tid}
-																onClick={(e) => e.stopPropagation()}
-																className={`px-2 py-0.5 rounded text-[10px] font-bold transition hover:brightness-95 ${badge.className}`}
-																style={badge.style}
-															>
-																{tag.name.en}
-															</span>
-														);
-													})}
-												</div>
-
-												<a
-													href={`/manga/${manga._id}`}
-													onClick={(e) => {
-														if (
-															e.button === 1 ||
-															e.ctrlKey ||
-															e.metaKey ||
-															e.shiftKey
-														) {
-															return;
-														}
-														e.stopPropagation();
-														e.preventDefault();
-														navigate(`/manga/${manga._id}`);
-													}}
-													className="flex-shrink-0 px-4 py-2 bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground font-bold text-xs rounded-xl shadow transition duration-200"
-												>
-													View Details
-												</a>
-											</div>
-										</div>
-									</article>
-								))}
-							</div>
-						)}
-					</AnimatedViewSwitcher>
+						</AnimatedViewSwitcher>
+					) : (
+						<AnimatedViewSwitcher viewKey={`content-${renderedViewMode}`}>
+							{renderedViewMode === "grid" && (
+								<MangaGridView
+									mangas={mangas}
+									allTags={allTags}
+									displayLayout={displayLayout}
+									focusedCardIndex={focusedCardIndex}
+									setFocusedCardIndex={setFocusedCardIndex}
+									focusCardAt={focusCardAt}
+									computeGridColumns={computeGridColumns}
+									gridContainerRef={gridContainerRef}
+									shouldStaggerGrid={shouldStaggerGrid}
+									isRatingHidden={isRatingHidden}
+									blurEnabled={rules.enabled}
+									shouldBlur={shouldBlur}
+									onOpenDetail={openMangaDetail}
+									onZoomCover={setZoomedCoverUrl}
+									onQuickUpdateStatus={handleQuickUpdateStatus}
+									onQuickUpdateRating={handleQuickUpdateRating}
+									renderCreatorLinks={renderCreatorLinks}
+								/>
+							)}
+							{renderedViewMode === "list" && (
+								<MangaListTableView
+									mangas={mangas}
+									allTags={allTags}
+									displayLayout={displayLayout}
+									focusedCardIndex={focusedCardIndex}
+									setFocusedCardIndex={setFocusedCardIndex}
+									focusCardAt={focusCardAt}
+									computeGridColumns={computeGridColumns}
+									gridContainerRef={gridContainerRef}
+									shouldStaggerGrid={shouldStaggerGrid}
+									isRatingHidden={isRatingHidden}
+									blurEnabled={rules.enabled}
+									shouldBlur={shouldBlur}
+									onOpenDetail={openMangaDetail}
+									onZoomCover={setZoomedCoverUrl}
+									onQuickUpdateStatus={handleQuickUpdateStatus}
+									onQuickUpdateRating={handleQuickUpdateRating}
+									renderCreatorLinks={renderCreatorLinks}
+								/>
+							)}
+							{renderedViewMode === "card" && (
+								<MangaDetailedCardView
+									mangas={mangas}
+									allTags={allTags}
+									displayLayout={displayLayout}
+									focusedCardIndex={focusedCardIndex}
+									setFocusedCardIndex={setFocusedCardIndex}
+									focusCardAt={focusCardAt}
+									computeGridColumns={computeGridColumns}
+									gridContainerRef={gridContainerRef}
+									shouldStaggerGrid={shouldStaggerGrid}
+									isRatingHidden={isRatingHidden}
+									blurEnabled={rules.enabled}
+									shouldBlur={shouldBlur}
+									onOpenDetail={openMangaDetail}
+									onZoomCover={setZoomedCoverUrl}
+									onQuickUpdateStatus={handleQuickUpdateStatus}
+									onQuickUpdateRating={handleQuickUpdateRating}
+									renderCreatorLinks={renderCreatorLinks}
+								/>
+							)}
+						</AnimatedViewSwitcher>
+					)}
 
 					{/* Pagination */}
 					{total > limit && (

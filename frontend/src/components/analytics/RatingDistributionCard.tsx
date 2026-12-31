@@ -18,7 +18,12 @@ import {
 	AnimatedTabPanel,
 	AnimatedTabPill,
 } from "@/components/motion/MotionPrimitives";
-import { CHART_BAR_CURSOR, CHART_TOOLTIP_PROPS } from "./chartTheme";
+import { useDelayedHover } from "@/hooks/useDelayedHover";
+import {
+	CHART_BAR_CURSOR,
+	CHART_LINE_CURSOR,
+	CHART_TOOLTIP_PROPS,
+} from "./chartTheme";
 
 export interface ScoreDistItem {
 	score: number;
@@ -45,7 +50,17 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 			onSelectScore,
 		}) => {
 			const [viewMode, setViewMode] = useState<RatingViewMode>("histogram");
-			const [hoveredScore, setHoveredScore] = useState<number | null>(null);
+			const {
+				hovered: hoveredScore,
+				onEnter: handleHoverScore,
+				onLeave: handleLeaveScore,
+				clearImmediate: clearHoverScore,
+			} = useDelayedHover<number>();
+
+			const switchViewMode = (mode: RatingViewMode) => {
+				clearHoverScore();
+				startTransition(() => setViewMode(mode));
+			};
 
 			const ratedCount = useMemo(
 				() => data.reduce((sum, item) => sum + item.count, 0),
@@ -147,9 +162,7 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 							<div className="flex items-center p-1 rounded-2xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs font-semibold self-start sm:self-auto shrink-0 gap-0.5">
 								<button
 									type="button"
-									onClick={() =>
-										startTransition(() => setViewMode("histogram"))
-									}
+									onClick={() => switchViewMode("histogram")}
 									className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
 										viewMode === "histogram"
 											? "text-[var(--brand-orange)] font-bold"
@@ -169,9 +182,7 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 
 								<button
 									type="button"
-									onClick={() =>
-										startTransition(() => setViewMode("cumulative"))
-									}
+									onClick={() => switchViewMode("cumulative")}
 									className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
 										viewMode === "cumulative"
 											? "text-[var(--brand-orange)] font-bold"
@@ -191,7 +202,7 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 
 								<button
 									type="button"
-									onClick={() => startTransition(() => setViewMode("tiers"))}
+									onClick={() => switchViewMode("tiers")}
 									className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
 										viewMode === "tiers"
 											? "text-[var(--brand-orange)] font-bold"
@@ -265,10 +276,12 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 													dataKey="count"
 													radius={[6, 6, 0, 0]}
 													animationDuration={250}
-													onMouseEnter={(item: any) =>
-														setHoveredScore(item?.score ?? null)
-													}
-													onMouseLeave={() => setHoveredScore(null)}
+													onMouseEnter={(item: any) => {
+														if (item?.score !== undefined) {
+															handleHoverScore(item.score);
+														}
+													}}
+													onMouseLeave={handleLeaveScore}
 													onClick={(entry: any) =>
 														entry?.score !== undefined &&
 														onSelectScore?.(entry.score)
@@ -348,6 +361,7 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 												/>
 												<Tooltip
 													{...CHART_TOOLTIP_PROPS}
+													cursor={CHART_LINE_CURSOR}
 													formatter={(val: any, _name: any, item: any) => {
 														const p =
 															typeof val === "number" ? val : Number(val) || 0;
@@ -384,7 +398,7 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> =
 														onSelectScore?.(tier.range[0]);
 													}
 												}}
-												className="px-3.5 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] space-y-1.5 hover:border-[var(--brand-orange)]/50 hover:bg-[var(--bg-card)]/80 transition cursor-pointer group shadow-2xs focus:outline-none focus:ring-1 focus:ring-[var(--brand-orange)]/50"
+												className="px-3.5 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] space-y-1.5 hover:border-[var(--brand-orange)]/50 hover:bg-[var(--bg-card)]/80 transition-[background-color,border-color,box-shadow] duration-200 ease-out cursor-pointer group shadow-2xs focus:outline-none focus:ring-1 focus:ring-[var(--brand-orange)]/50"
 											>
 												<div className="flex justify-between items-center text-xs">
 													<div className="flex items-center space-x-2">

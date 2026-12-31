@@ -145,6 +145,11 @@ const CoverImage: React.FC<BlurredCoverProps> = ({
 			)}
 			<img
 				key={`${attempt}:${usedFallback ? "fb" : "primary"}`}
+				ref={(el) => {
+					if (el?.complete && el.naturalWidth > 0 && !loaded) {
+						setLoaded(true);
+					}
+				}}
 				src={activeSrc}
 				alt={alt}
 				onLoad={() => setLoaded(true)}
@@ -159,7 +164,7 @@ const CoverImage: React.FC<BlurredCoverProps> = ({
 				className={cn(
 					className,
 					loaded ? "opacity-100" : "opacity-0",
-					"transition-all duration-300",
+					"transition-opacity duration-200",
 					isCurrentlyBlurred && "scale-110 brightness-40 blur-2xl filter",
 				)}
 				referrerPolicy={

@@ -342,7 +342,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 				label: themeLabel,
 				keywords: ["theme", "dark", "light", "giao diện", "sáng", "tối"],
 				icon: resolvedMode === "dark" ? Sun : Moon,
-				onSelect: toggleTheme,
+				onSelect: () => {
+					const { x, y } = getEventOrigin();
+					void applyWithReveal(toggleTheme, x, y, resolvedMotion);
+				},
 				keepOpen: false,
 				url: undefined,
 				shortcut: undefined as string[] | undefined,
@@ -411,6 +414,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 	}, [
 		effectiveQuery,
 		resolvedMode,
+		resolvedMotion,
 		toggleTheme,
 		onOpenQuickSettings,
 		navigate,

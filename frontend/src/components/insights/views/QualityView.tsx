@@ -604,7 +604,10 @@ export const QualityView: React.FC<QualityViewProps> = ({
 							</thead>
 							<tbody>
 								{fields.map((field) => (
-									<tr key={field}>
+									<tr
+										key={field}
+										className="transition-colors duration-200 ease-out hover:bg-accent/25"
+									>
 										<th className="px-2 text-left font-medium text-foreground">
 											<Button
 												type="button"
@@ -625,7 +628,7 @@ export const QualityView: React.FC<QualityViewProps> = ({
 												<td
 													key={s}
 													className={cn(
-														"rounded-md px-2 py-1.5 text-center font-semibold tabular-nums",
+														"rounded-md px-2 py-1.5 text-center font-semibold tabular-nums transition-[opacity,box-shadow,transform] duration-200 ease-out hover:ring-2 hover:ring-primary/50",
 														cell
 															? tierClass(rate)
 															: "bg-muted/30 text-muted-foreground",

@@ -1,7 +1,11 @@
 import { cn } from "cn";
+import { AnimatePresence, motion } from "motion/react";
 import type React from "react";
 import { useCallback, useMemo, useRef } from "react";
+import { MOTION_EASE } from "@/components/motion/MotionPrimitives";
 import { Button } from "@/components/ui/button";
+import { useAppearance } from "@/hooks/useAppearance";
+import { useDelayedHover } from "@/hooks/useDelayedHover";
 import type { TagSynergyRow } from "@/types/insights";
 
 export type SynergyMetricKey =
@@ -29,24 +33,30 @@ function cellIntensityClass(
 	}
 	if (metric === "lift") {
 		if (val >= 2.0) return "bg-success text-primary-foreground";
-		if (val >= 1.4) return "bg-success/65 text-foreground";
-		if (val >= 1.1) return "bg-success-subtle text-success-foreground";
+		if (val >= 1.4)
+			return "bg-success-subtle text-success-foreground border border-success-border";
+		if (val >= 1.1) return "bg-success-subtle/60 text-success-foreground";
 		if (val <= 0.5) return "bg-destructive text-primary-foreground";
-		if (val <= 0.8) return "bg-destructive-subtle text-destructive-foreground";
+		if (val <= 0.8)
+			return "bg-destructive-subtle text-destructive-foreground border border-destructive-border";
 		return "bg-muted/60 text-foreground";
 	}
 	if (metric === "confidence_a_to_b") {
 		if (val >= 0.5) return "bg-success text-primary-foreground";
-		if (val >= 0.3) return "bg-success/65 text-foreground";
-		if (val >= 0.15) return "bg-success-subtle text-success-foreground";
+		if (val >= 0.3)
+			return "bg-success-subtle text-success-foreground border border-success-border";
+		if (val >= 0.15) return "bg-success-subtle/60 text-success-foreground";
 		return "bg-muted/60 text-foreground";
 	}
 	if (val >= 0.8) return "bg-success text-primary-foreground";
-	if (val >= 0.4) return "bg-success/65 text-foreground";
-	if (val >= 0.15) return "bg-success-subtle text-success-foreground";
+	if (val >= 0.4)
+		return "bg-success-subtle text-success-foreground border border-success-border";
+	if (val >= 0.15) return "bg-success-subtle/60 text-success-foreground";
 	if (val <= -0.8) return "bg-destructive text-primary-foreground";
-	if (val <= -0.4) return "bg-destructive/65 text-foreground";
-	if (val <= -0.15) return "bg-destructive-subtle text-destructive-foreground";
+	if (val <= -0.4)
+		return "bg-destructive-subtle text-destructive-foreground border border-destructive-border";
+	if (val <= -0.15)
+		return "bg-destructive-subtle/60 text-destructive-foreground";
 	return "bg-muted/60 text-foreground";
 }
 
@@ -68,6 +78,12 @@ export const TagSynergyMatrix: React.FC<TagSynergyMatrixProps> = ({
 	onSelectPair,
 }) => {
 	const gridRef = useRef<HTMLDivElement>(null);
+	const { resolvedMotion } = useAppearance();
+	const {
+		hovered: activeCell,
+		onEnter: handleCellEnter,
+		onLeave: handleCellLeave,
+	} = useDelayedHover<{ rIdx: number; cIdx: number; pair: TagSynergyRow }>();
 
 	const { tags, pairMap } = useMemo(() => {
 		const counts = new Map<
@@ -143,6 +159,10 @@ export const TagSynergyMatrix: React.FC<TagSynergyMatrixProps> = ({
 				? "< 15%"
 				: "Gần 0";
 
+	const activeReadout = activeCell
+		? `${activeCell.pair.tag_label_a} × ${activeCell.pair.tag_label_b}: ${formatCellValue(activeCell.pair[metric], metric)} (n=${activeCell.pair.co_occurrence_count})`
+		: "Di chuột hoặc dùng phím mũi tên qua từng ô để xem chi tiết cặp tag.";
+
 	return (
 		<div className="space-y-3 overflow-x-auto pb-2" ref={gridRef}>
 			<div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
@@ -164,15 +184,65 @@ export const TagSynergyMatrix: React.FC<TagSynergyMatrixProps> = ({
 				</span>
 			</div>
 
+			<div
+				aria-live="polite"
+				className="flex min-h-8 items-center rounded-lg border border-border/60 bg-muted/35 px-3 py-1.5 text-xs"
+			>
+				{resolvedMotion === "off" ? (
+					<span
+						className={
+							activeCell
+								? "font-medium text-foreground tabular-nums"
+								: "text-muted-foreground"
+						}
+					>
+						{activeReadout}
+					</span>
+				) : (
+					<AnimatePresence mode="wait" initial={false}>
+						<motion.span
+							key={activeCell ? activeCell.pair.mart_row_key : "idle"}
+							initial={
+								resolvedMotion === "subtle"
+									? { opacity: 0.5 }
+									: { opacity: 0, y: 2 }
+							}
+							animate={{ opacity: 1, y: 0 }}
+							exit={
+								resolvedMotion === "subtle"
+									? { opacity: 0.5 }
+									: { opacity: 0, y: -2 }
+							}
+							transition={{
+								duration: resolvedMotion === "subtle" ? 0.1 : 0.14,
+								ease: MOTION_EASE,
+							}}
+							className={
+								activeCell
+									? "font-medium text-foreground tabular-nums"
+									: "text-muted-foreground"
+							}
+						>
+							{activeReadout}
+						</motion.span>
+					</AnimatePresence>
+				)}
+			</div>
+
 			<div className="inline-block min-w-max rounded-xl border border-border bg-card p-2">
 				<table className="border-separate border-spacing-1 text-xs">
 					<thead>
 						<tr>
 							<th className="w-28 px-1 text-left text-muted-foreground">Tag</th>
-							{tags.map((t) => (
+							{tags.map((t, cIdx) => (
 								<th
 									key={t.id}
-									className="w-12 max-w-12 truncate px-0.5 text-center font-medium text-muted-foreground"
+									className={cn(
+										"w-12 max-w-12 truncate rounded-md px-0.5 py-0.5 text-center font-medium transition-colors duration-200 ease-out",
+										activeCell?.cIdx === cIdx
+											? "bg-accent/60 font-semibold text-primary"
+											: "text-muted-foreground",
+									)}
 									title={t.label}
 								>
 									{t.label.slice(0, 6)}
@@ -183,7 +253,14 @@ export const TagSynergyMatrix: React.FC<TagSynergyMatrixProps> = ({
 					<tbody>
 						{tags.map((rowTag, rIdx) => (
 							<tr key={rowTag.id}>
-								<th className="max-w-28 truncate pr-2 text-left font-medium text-foreground">
+								<th
+									className={cn(
+										"max-w-28 truncate rounded-md px-1 py-0.5 pr-2 text-left font-medium transition-colors duration-200 ease-out",
+										activeCell?.rIdx === rIdx
+											? "bg-accent/60 font-semibold text-primary"
+											: "text-foreground",
+									)}
+								>
 									{rowTag.label}
 								</th>
 								{tags.map((colTag, cIdx) => {
@@ -207,6 +284,11 @@ export const TagSynergyMatrix: React.FC<TagSynergyMatrixProps> = ({
 									const val = pair[metric];
 									const meetsSupport = pair.co_occurrence_count >= minSupport;
 									const displayText = formatCellValue(val, metric);
+									const isActive =
+										activeCell?.rIdx === rIdx && activeCell?.cIdx === cIdx;
+									const isCrosshair =
+										activeCell !== null &&
+										(activeCell.rIdx === rIdx || activeCell.cIdx === cIdx);
 									return (
 										<td key={colTag.id} className="p-0">
 											<Button
@@ -214,14 +296,23 @@ export const TagSynergyMatrix: React.FC<TagSynergyMatrixProps> = ({
 												variant="ghost"
 												size="icon-sm"
 												data-cell={`${rIdx}-${cIdx}`}
+												onMouseEnter={() =>
+													handleCellEnter({ rIdx, cIdx, pair })
+												}
+												onMouseLeave={handleCellLeave}
+												onFocus={() => handleCellEnter({ rIdx, cIdx, pair })}
+												onBlur={handleCellLeave}
 												onKeyDown={(e) => handleCellKeyDown(e, rIdx, cIdx)}
 												onClick={() => onSelectPair(pair.mart_row_key)}
 												title={`${pair.tag_label_a} × ${pair.tag_label_b}: ${displayText} (n=${pair.co_occurrence_count})`}
 												className={cn(
-													"size-10 rounded-md text-2xs font-semibold tabular-nums",
+													"size-10 rounded-md text-2xs font-semibold tabular-nums transition-[transform,opacity,box-shadow] duration-200 ease-out",
 													meetsSupport
 														? cellIntensityClass(val, metric)
 														: "insight-pattern-hatched border border-border/60 text-muted-foreground",
+													isActive &&
+														"z-10 scale-[1.06] ring-2 ring-primary/70",
+													activeCell !== null && !isCrosshair && "opacity-70",
 												)}
 											>
 												{displayText}

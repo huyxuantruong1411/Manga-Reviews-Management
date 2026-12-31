@@ -9,8 +9,14 @@ import {
 	Star,
 	TrendingUp,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { memo, useMemo, useState } from "react";
+import {
+	AnimatedTabPanel,
+	AnimatedTabPill,
+	CollapsiblePanel,
+} from "@/components/motion/MotionPrimitives";
 import type { OverviewStatsData } from "./StorytellingKPIDeck";
 
 interface ReadingProgressStoryBannerProps {
@@ -198,22 +204,35 @@ export const ReadingProgressStoryBanner: React.FC<ReadingProgressStoryBannerProp
 					{/* Carousel Tabs & Prev/Next */}
 					<div className="flex items-center space-x-2 self-end sm:self-auto">
 						{/* Story Pills */}
-						<div className="hidden md:flex items-center space-x-1.5 p-1 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs">
-							{stories.map((s, idx) => (
-								<button
-									key={s.id}
-									type="button"
-									onClick={() => setActiveStoryIndex(idx)}
-									className={`px-2.5 py-1 rounded-lg transition font-medium cursor-pointer ${
-										activeStoryIndex === idx
-											? "bg-[var(--bg-card)] text-[var(--brand-orange)] font-bold shadow-sm"
-											: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-									}`}
-								>
-									{s.title.split(" ")[0]}
-								</button>
-							))}
-						</div>
+						<LayoutGroup id="story-banner-pills">
+							<div className="hidden md:flex items-center space-x-1 p-1 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs">
+								{stories.map((s, idx) => {
+									const isActive = activeStoryIndex === idx;
+									return (
+										<button
+											key={s.id}
+											type="button"
+											onClick={() => setActiveStoryIndex(idx)}
+											className={`relative px-2.5 py-1 rounded-lg transition-colors duration-200 font-medium cursor-pointer ${
+												isActive
+													? "text-foreground font-bold"
+													: "text-muted-foreground hover:text-foreground"
+											}`}
+										>
+											{isActive && (
+												<AnimatedTabPill
+													layoutId="story-banner-active-pill"
+													className="rounded-lg bg-primary/14 ring-1 ring-inset ring-primary/35 shadow-xs"
+												/>
+											)}
+											<span className="relative z-10">
+												{s.title.split(" ")[0]}
+											</span>
+										</button>
+									);
+								})}
+							</div>
+						</LayoutGroup>
 
 						{/* Navigation Arrow Buttons */}
 						<div className="flex items-center space-x-1">
@@ -256,63 +275,65 @@ export const ReadingProgressStoryBanner: React.FC<ReadingProgressStoryBannerProp
 				</div>
 
 				{/* Story Content Body */}
-				{!isCollapsed && (
-					<div className="pt-4 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center animate-in fade-in duration-200">
-						{/* Left / Main text narrative (8 cols) */}
-						<div className="lg:col-span-8 space-y-2.5">
-							<div className="flex items-center space-x-2">
-								<span
-									className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${currentStory.badgeColor}`}
-								>
-									{currentStory.badge}
-								</span>
-								<span className="text-xs text-[var(--text-secondary)] italic">
-									{currentStory.tagline}
-								</span>
-							</div>
-
-							<p className="text-sm font-semibold text-[var(--text-primary)] leading-relaxed">
-								{currentStory.highlight}
-							</p>
-
-							<p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-								{currentStory.content}
-							</p>
-
-							{currentStory.suggestion && (
-								<div className="p-3 rounded-2xl bg-[var(--bg-card)]/70 border border-[var(--border-primary)] flex items-start space-x-2.5 text-xs text-[var(--text-primary)] mt-3">
-									<Lightbulb
-										size={16}
-										className="text-amber-400 shrink-0 mt-0.5"
-									/>
-									<span className="leading-relaxed">
-										{currentStory.suggestion}
+				<CollapsiblePanel isOpen={!isCollapsed}>
+					<AnimatedTabPanel tabKey={currentStory.id}>
+						<div className="pt-4 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+							{/* Left / Main text narrative (8 cols) */}
+							<div className="lg:col-span-8 space-y-2.5">
+								<div className="flex items-center space-x-2">
+									<span
+										className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${currentStory.badgeColor}`}
+									>
+										{currentStory.badge}
+									</span>
+									<span className="text-xs text-[var(--text-secondary)] italic">
+										{currentStory.tagline}
 									</span>
 								</div>
-							)}
-						</div>
 
-						{/* Right Action & Quick Filter Prompt (4 cols) */}
-						<div className="lg:col-span-4 flex flex-col justify-center items-start lg:items-end border-t lg:border-t-0 lg:border-l border-[var(--border-primary)] pt-4 lg:pt-0 lg:pl-6 space-y-3">
-							<div className="text-xs text-[var(--text-secondary)]">
-								Khám phá ngay bộ lọc tương ứng:
+								<p className="text-sm font-semibold text-[var(--text-primary)] leading-relaxed">
+									{currentStory.highlight}
+								</p>
+
+								<p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+									{currentStory.content}
+								</p>
+
+								{currentStory.suggestion && (
+									<div className="p-3 rounded-2xl bg-[var(--bg-card)]/70 border border-[var(--border-primary)] flex items-start space-x-2.5 text-xs text-[var(--text-primary)] mt-3">
+										<Lightbulb
+											size={16}
+											className="text-amber-400 shrink-0 mt-0.5"
+										/>
+										<span className="leading-relaxed">
+											{currentStory.suggestion}
+										</span>
+									</div>
+								)}
 							</div>
 
-							{currentStory.actionStatus && onFilterStatus && (
-								<button
-									type="button"
-									onClick={() =>
-										onFilterStatus(currentStory.actionStatus || "completed")
-									}
-									className="inline-flex items-center space-x-2 px-4 py-2 rounded-2xl bg-[var(--brand-orange)] hover:bg-[var(--brand-orange)]/90 text-primary-foreground font-bold text-xs shadow-md transition cursor-pointer"
-								>
-									<span>{currentStory.actionLabel}</span>
-									<ArrowRight size={14} />
-								</button>
-							)}
+							{/* Right Action & Quick Filter Prompt (4 cols) */}
+							<div className="lg:col-span-4 flex flex-col justify-center items-start lg:items-end border-t lg:border-t-0 lg:border-l border-[var(--border-primary)] pt-4 lg:pt-0 lg:pl-6 space-y-3">
+								<div className="text-xs text-[var(--text-secondary)]">
+									Khám phá ngay bộ lọc tương ứng:
+								</div>
+
+								{currentStory.actionStatus && onFilterStatus && (
+									<button
+										type="button"
+										onClick={() =>
+											onFilterStatus(currentStory.actionStatus || "completed")
+										}
+										className="inline-flex items-center space-x-2 px-4 py-2 rounded-2xl bg-[var(--brand-orange)] hover:bg-[var(--brand-orange)]/90 text-primary-foreground font-bold text-xs shadow-md transition-colors duration-200 cursor-pointer"
+									>
+										<span>{currentStory.actionLabel}</span>
+										<ArrowRight size={14} />
+									</button>
+								)}
+							</div>
 						</div>
-					</div>
-				)}
+					</AnimatedTabPanel>
+				</CollapsiblePanel>
 			</div>
 		);
 	});

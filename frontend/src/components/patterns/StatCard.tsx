@@ -45,7 +45,7 @@ export const StatCard: React.FC<StatCardProps> = ({
 	const content = (
 		<Card
 			className={cn(
-				"transition-colors",
+				"transition-[border-color,background-color,box-shadow] duration-200 ease-out",
 				onClick && "cursor-pointer hover:border-primary/50 hover:bg-accent/40",
 				className,
 			)}

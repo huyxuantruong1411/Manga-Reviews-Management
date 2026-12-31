@@ -1,12 +1,15 @@
 import { ArrowLeft } from "lucide-react";
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import client from "../api/client";
 import { ReviewEditor } from "../components/editor/ReviewEditor";
-import { MangaDetailSkeleton } from "../components/loading/PageSkeletons";
+import {
+	MangaDetailSkeleton,
+	TableRowsSkeleton,
+} from "../components/loading/PageSkeletons";
 import { ChapterStorageManager } from "../components/manga/ChapterStorageManager";
 import { CoverArtGallery } from "../components/manga/CoverArtGallery";
 import { PanelLexisTab } from "../components/manga/PanelLexisTab";
@@ -201,11 +204,13 @@ export const MangaDetailPage: React.FC = () => {
 		() => new Set<MangaDetailTabKey>(["details", activeTab]),
 	);
 	useEffect(() => {
-		setVisitedTabs((prev) => {
-			if (prev.has(activeTab)) return prev;
-			const next = new Set(prev);
-			next.add(activeTab);
-			return next;
+		startTransition(() => {
+			setVisitedTabs((prev) => {
+				if (prev.has(activeTab)) return prev;
+				const next = new Set(prev);
+				next.add(activeTab);
+				return next;
+			});
 		});
 	}, [activeTab]);
 
@@ -554,7 +559,7 @@ export const MangaDetailPage: React.FC = () => {
 								inert={activeTab !== "chapters" ? true : undefined}
 								className="mt-0 data-[state=inactive]:hidden"
 							>
-								{visitedTabs.has("chapters") && (
+								{visitedTabs.has("chapters") ? (
 									<ChapterStorageManager
 										mangaId={manga._id}
 										mangaTitle={manga.title}
@@ -573,7 +578,9 @@ export const MangaDetailPage: React.FC = () => {
 										}}
 										onChaptersCountChange={setStorageChaptersCount}
 									/>
-								)}
+								) : activeTab === "chapters" ? (
+									<TableRowsSkeleton rows={5} cols={4} />
+								) : null}
 							</TabsContent>
 							<TabsContent
 								value="panels"
@@ -582,7 +589,7 @@ export const MangaDetailPage: React.FC = () => {
 								inert={activeTab !== "panels" ? true : undefined}
 								className="mt-0 data-[state=inactive]:hidden"
 							>
-								{visitedTabs.has("panels") && (
+								{visitedTabs.has("panels") ? (
 									<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
 										<PanelLexisTab
 											mangaId={manga._id}
@@ -590,7 +597,9 @@ export const MangaDetailPage: React.FC = () => {
 											isActive={activeTab === "panels"}
 										/>
 									</div>
-								)}
+								) : activeTab === "panels" ? (
+									<TableRowsSkeleton rows={5} cols={4} />
+								) : null}
 							</TabsContent>
 							<TabsContent
 								value="reviews"
@@ -609,7 +618,7 @@ export const MangaDetailPage: React.FC = () => {
 									inert={activeTab !== "art" ? true : undefined}
 									className="mt-0 data-[state=inactive]:hidden"
 								>
-									{visitedTabs.has("art") && (
+									{visitedTabs.has("art") ? (
 										<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
 											<CoverArtGallery
 												key={`${id}-${manga.updated_at}`}
@@ -637,7 +646,9 @@ export const MangaDetailPage: React.FC = () => {
 												}}
 											/>
 										</div>
-									)}
+									) : activeTab === "art" ? (
+										<TableRowsSkeleton rows={5} cols={4} />
+									) : null}
 								</TabsContent>
 							)}
 							{manga.mangadex_id && id && (
@@ -648,7 +659,7 @@ export const MangaDetailPage: React.FC = () => {
 									inert={activeTab !== "recommendations" ? true : undefined}
 									className="mt-0 data-[state=inactive]:hidden"
 								>
-									{visitedTabs.has("recommendations") && (
+									{visitedTabs.has("recommendations") ? (
 										<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
 											<RecommendationsPanel
 												key={`${id}-${manga.updated_at}`}
@@ -656,7 +667,9 @@ export const MangaDetailPage: React.FC = () => {
 												onRecommendationsCountChange={setRecsCount}
 											/>
 										</div>
-									)}
+									) : activeTab === "recommendations" ? (
+										<TableRowsSkeleton rows={5} cols={4} />
+									) : null}
 								</TabsContent>
 							)}
 							<TabsContent

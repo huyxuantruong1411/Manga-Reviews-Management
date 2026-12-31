@@ -407,7 +407,14 @@ export const SettingsPage: React.FC = () => {
 						<CardContent>
 							<RadioGroup
 								value={layout}
-								onValueChange={(val) => setLayout(val as AppearanceLayout)}
+								onValueChange={(val) => {
+									void applyWithReveal(
+										() => setLayout(val as AppearanceLayout),
+										undefined,
+										undefined,
+										resolvedMotion,
+									);
+								}}
 								aria-label="Chọn kiểu hiển thị"
 								className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
 							>
@@ -544,7 +551,13 @@ export const SettingsPage: React.FC = () => {
 								<div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 p-3">
 									<div
 										key={motionDemoKey}
-										className="library-stagger-card text-xs font-medium text-foreground"
+										className={
+											resolvedMotion === "full"
+												? "ux-motion-demo-full text-xs font-medium text-foreground"
+												: resolvedMotion === "subtle"
+													? "ux-motion-demo-subtle text-xs font-medium text-foreground"
+													: "text-xs font-medium text-foreground"
+										}
 									>
 										Mẫu xem thử: mức hiện tại là{" "}
 										<strong>{resolvedMotion}</strong>

@@ -66,7 +66,12 @@ export const ThemeToggle: React.FC = () => {
 	};
 
 	const handleLayoutChange = (next: string) => {
-		setLayout(next as AppearanceLayout);
+		void applyWithReveal(
+			() => setLayout(next as AppearanceLayout),
+			undefined,
+			undefined,
+			resolvedMotion,
+		);
 	};
 
 	const layoutIcon = (id: AppearanceLayout) => {

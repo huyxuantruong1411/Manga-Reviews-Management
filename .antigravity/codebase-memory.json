@@ -1,6 +1,6 @@
 {
-  "last_synced_commit": "6d2b36063324eede0047de1831e1e4ef95ba96a9",
-  "last_synced_at": "2026-12-31T05:56:08.301617+00:00",
+  "last_synced_commit": "a76f3e75e9f2685c80e62e34c44e46c9818f6a1b",
+  "last_synced_at": "2026-12-31T17:34:59.503504+00:00",
   "architectural_decisions": [
     {
       "id": "ADR-001",
@@ -46,6 +46,41 @@
     }
   ],
   "recent_modifications": [
+    {
+      "commit": "a76f3e75e9f2685c80e62e34c44e46c9818f6a1b",
+      "short_hash": "a76f3e7",
+      "subject": "feat(ui): center notification dialogs, redesign chapter storage modes & RatingPicker, and sync docs",
+      "author": "Huy1411",
+      "timestamp": "2027-01-01T00:34:52+07:00",
+      "files_count": 34,
+      "files": [
+        ".antigravity/codebase-memory.json",
+        "docs/CHANGELOG.md",
+        "docs/adr-003-app-shell-v2.md",
+        "docs/ai-context.md",
+        "docs/code-map.md",
+        "frontend/src/components/editor/ReviewEditor.tsx",
+        "frontend/src/components/insights/actions/ActionRowCard.tsx",
+        "frontend/src/components/insights/views/ActionsView.tsx",
+        "frontend/src/components/manga/ChapterStorageManager.tsx",
+        "frontend/src/components/manga/chapter-storage/ChapterPagesExplorer.tsx",
+        "frontend/src/components/manga/chapter-storage/ChapterStorageList.tsx",
+        "frontend/src/components/manga/chapter-storage/ChapterStorageToolbar.tsx",
+        "frontend/src/components/semantic/ConfirmActionDialog.tsx",
+        "frontend/src/components/tierlist/CreatorTierlistWorkspace.tsx",
+        "frontend/src/components/tierlist/TierlistFeedbackModal.tsx",
+        "frontend/src/components/ui/RatingPicker.tsx",
+        "frontend/src/components/ui/alert-dialog.tsx",
+        "frontend/src/components/ui/button.tsx",
+        "frontend/src/components/ui/sonner.tsx",
+        "frontend/src/features/manga-detail/MangaHeroHeader.tsx",
+        "frontend/src/features/manga-detail/modals/DetailAuxModals.tsx",
+        "frontend/src/hooks/useAlert.tsx",
+        "frontend/src/hooks/useConfirm.tsx",
+        "frontend/src/lib/ratingScale.ts",
+        "frontend/src/pages/ListDetailPage.tsx"
+      ]
+    },
     {
       "commit": "6d2b36063324eede0047de1831e1e4ef95ba96a9",
       "short_hash": "6d2b360",

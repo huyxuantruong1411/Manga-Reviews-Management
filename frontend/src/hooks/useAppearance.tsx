@@ -5,6 +5,7 @@ import {
 	useContext,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
 } from "react";
 
@@ -280,6 +281,12 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({
 	const [osReduced, setOsReduced] = useState<boolean>(
 		getOsPrefersReducedMotion,
 	);
+	const stateRef = useRef(state);
+	const osDarkRef = useRef(osDark);
+	const osReducedRef = useRef(osReduced);
+	stateRef.current = state;
+	osDarkRef.current = osDark;
+	osReducedRef.current = osReduced;
 
 	const effective = useMemo<AppearanceState>(
 		() => (previewPatch ? { ...state, ...previewPatch } : state),
@@ -331,12 +338,18 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({
 	}, []);
 
 	const updateAppearance = useCallback((patch: Partial<AppearanceState>) => {
+		const next = sanitizeAppearance({ ...stateRef.current, ...patch });
+		stateRef.current = next;
+		saveAppearance(next);
+		// Synchronously commit DOM attributes so document.startViewTransition captures the new frame.
+		applyAppearanceToDom(
+			resolveMode(next.mode, osDarkRef.current),
+			next.palette,
+			resolveMotion(next.motion, osReducedRef.current),
+			next.layout,
+		);
 		setPreviewPatch(null);
-		setState((prev) => {
-			const next = sanitizeAppearance({ ...prev, ...patch });
-			saveAppearance(next);
-			return next;
-		});
+		setState(next);
 	}, []);
 
 	const previewAppearance = useCallback(

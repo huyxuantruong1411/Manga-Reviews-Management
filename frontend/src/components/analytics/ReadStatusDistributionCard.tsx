@@ -7,14 +7,17 @@ import {
 	Sparkles,
 	TrendingUp,
 } from "lucide-react";
-import { LayoutGroup } from "motion/react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import type React from "react";
 import { memo, startTransition, useMemo, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import {
 	AnimatedTabPanel,
 	AnimatedTabPill,
+	MOTION_EASE,
 } from "@/components/motion/MotionPrimitives";
+import { useAppearance } from "@/hooks/useAppearance";
+import { useDelayedHover } from "@/hooks/useDelayedHover";
 import { CHART_TOOLTIP_PROPS } from "./chartTheme";
 
 export interface StatusDistributionItem {
@@ -46,7 +49,18 @@ const VIETNAMESE_LABELS: Record<string, string> = {
 export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProps> =
 	memo(({ data, totalManga, onSelectStatus, className = "" }) => {
 		const [viewMode, setViewMode] = useState<ViewMode>("donut");
-		const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+		const { resolvedMotion } = useAppearance();
+		const {
+			hovered: hoveredIndex,
+			onEnter: handleHoverEnter,
+			onLeave: handleHoverLeave,
+			clearImmediate: clearHover,
+		} = useDelayedHover<number>();
+
+		const switchViewMode = (mode: ViewMode) => {
+			clearHover();
+			startTransition(() => setViewMode(mode));
+		};
 
 		const totalVal = useMemo(() => {
 			if (totalManga && totalManga > 0) return totalManga;
@@ -114,6 +128,36 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 			return null;
 		}, [hoveredIndex, data, totalVal]);
 
+		const centerHudContent = activeItem ? (
+			<>
+				<span
+					className="w-2.5 h-2.5 rounded-full mb-1"
+					style={{ backgroundColor: activeItem.color }}
+				/>
+				<span className="text-xs font-bold text-[var(--text-primary)] truncate max-w-[120px]">
+					{activeItem.viName}
+				</span>
+				<span className="text-xl font-black font-spartan text-[var(--text-primary)]">
+					{activeItem.value.toLocaleString()}
+				</span>
+				<span className="text-[11px] font-semibold text-[var(--brand-orange)]">
+					{activeItem.percentage}%
+				</span>
+			</>
+		) : (
+			<>
+				<span className="text-[11px] uppercase tracking-wider font-semibold text-[var(--text-secondary)]">
+					Tổng Manga
+				</span>
+				<span className="text-2xl font-black font-spartan text-[var(--text-primary)]">
+					{totalVal.toLocaleString()}
+				</span>
+				<span className="px-2 py-0.5 mt-0.5 rounded-full text-[10px] font-bold bg-green-500/10 text-green-500 border border-green-500/20">
+					{funnelStats.completionRate}% hoàn thành
+				</span>
+			</>
+		);
+
 		return (
 			<div
 				className={`bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 sm:p-7 space-y-6 shadow-sm hover:shadow-md transition-all duration-200 outline-none focus:outline-none focus:ring-0 [&_*]:focus:outline-none [&_.recharts-wrapper]:focus:outline-none [&_.recharts-wrapper]:outline-none [&_.recharts-surface]:focus:outline-none [&_.recharts-surface]:outline-none ${className}`}
@@ -142,7 +186,7 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 						<div className="flex items-center p-1 rounded-2xl bg-[var(--bg-primary)] border border-[var(--border-primary)] self-start sm:self-auto shadow-inner text-xs font-medium gap-0.5">
 							<button
 								type="button"
-								onClick={() => startTransition(() => setViewMode("donut"))}
+								onClick={() => switchViewMode("donut")}
 								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
 									viewMode === "donut"
 										? "text-[var(--brand-orange)] font-bold"
@@ -164,7 +208,7 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 
 							<button
 								type="button"
-								onClick={() => startTransition(() => setViewMode("bars"))}
+								onClick={() => switchViewMode("bars")}
 								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
 									viewMode === "bars"
 										? "text-[var(--brand-orange)] font-bold"
@@ -184,7 +228,7 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 
 							<button
 								type="button"
-								onClick={() => startTransition(() => setViewMode("funnel"))}
+								onClick={() => switchViewMode("funnel")}
 								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
 									viewMode === "funnel"
 										? "text-[var(--brand-orange)] font-bold"
@@ -206,7 +250,7 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 
 							<button
 								type="button"
-								onClick={() => startTransition(() => setViewMode("strip"))}
+								onClick={() => switchViewMode("strip")}
 								className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
 									viewMode === "strip"
 										? "text-[var(--brand-orange)] font-bold"
@@ -258,8 +302,8 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 													animationEasing="ease-out"
 													stroke="var(--bg-card)"
 													strokeWidth={3}
-													onMouseEnter={(_, index) => setHoveredIndex(index)}
-													onMouseLeave={() => setHoveredIndex(null)}
+													onMouseEnter={(_, index) => handleHoverEnter(index)}
+													onMouseLeave={handleHoverLeave}
 													onClick={(entry) => {
 														if (onSelectStatus && entry?.name) {
 															onSelectStatus(entry.name);
@@ -305,35 +349,36 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 
 										{/* Center HUD Info Card inside Donut Hole */}
 										<div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-											<div className="flex flex-col items-center justify-center text-center p-3 rounded-full w-36 h-36 bg-[var(--bg-card)]/80 backdrop-blur-sm border border-[var(--border-primary)] shadow-sm">
-												{activeItem ? (
-													<>
-														<span
-															className="w-2.5 h-2.5 rounded-full mb-1"
-															style={{ backgroundColor: activeItem.color }}
-														/>
-														<span className="text-xs font-bold text-[var(--text-primary)] truncate max-w-[120px]">
-															{activeItem.viName}
-														</span>
-														<span className="text-xl font-black font-spartan text-[var(--text-primary)]">
-															{activeItem.value.toLocaleString()}
-														</span>
-														<span className="text-[11px] font-semibold text-[var(--brand-orange)]">
-															{activeItem.percentage}%
-														</span>
-													</>
+											<div className="flex flex-col items-center justify-center text-center p-3 rounded-full w-36 h-36 bg-[var(--bg-card)]/80 backdrop-blur-sm border border-[var(--border-primary)] shadow-sm overflow-hidden">
+												{resolvedMotion === "off" ? (
+													<div className="flex flex-col items-center justify-center">
+														{centerHudContent}
+													</div>
 												) : (
-													<>
-														<span className="text-[11px] uppercase tracking-wider font-semibold text-[var(--text-secondary)]">
-															Tổng Manga
-														</span>
-														<span className="text-2xl font-black font-spartan text-[var(--text-primary)]">
-															{totalVal.toLocaleString()}
-														</span>
-														<span className="px-2 py-0.5 mt-0.5 rounded-full text-[10px] font-bold bg-green-500/10 text-green-500 border border-green-500/20">
-															{funnelStats.completionRate}% hoàn thành
-														</span>
-													</>
+													<AnimatePresence mode="wait" initial={false}>
+														<motion.div
+															key={activeItem ? activeItem.name : "total"}
+															initial={
+																resolvedMotion === "subtle"
+																	? { opacity: 0.5 }
+																	: { opacity: 0, y: 3, scale: 0.98 }
+															}
+															animate={{ opacity: 1, y: 0, scale: 1 }}
+															exit={
+																resolvedMotion === "subtle"
+																	? { opacity: 0.5 }
+																	: { opacity: 0, y: -2, scale: 0.98 }
+															}
+															transition={{
+																duration:
+																	resolvedMotion === "subtle" ? 0.11 : 0.15,
+																ease: MOTION_EASE,
+															}}
+															className="flex flex-col items-center justify-center"
+														>
+															{centerHudContent}
+														</motion.div>
+													</AnimatePresence>
 												)}
 											</div>
 										</div>
@@ -350,13 +395,15 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 											return (
 												<div
 													key={item.name}
-													onMouseEnter={() => setHoveredIndex(idx)}
-													onMouseLeave={() => setHoveredIndex(null)}
+													onMouseEnter={() => handleHoverEnter(idx)}
+													onMouseLeave={handleHoverLeave}
 													onClick={() => onSelectStatus?.(item.name)}
-													className={`p-2.5 rounded-2xl transition cursor-pointer border ${
+													className={`p-2.5 rounded-2xl transition-[background-color,border-color,box-shadow,opacity] duration-200 ease-out cursor-pointer border ${
 														isHovered
-															? "bg-[var(--bg-primary)] border-[var(--brand-orange)] shadow-sm"
-															: "border-transparent hover:border-[var(--border-primary)]"
+															? "bg-[var(--bg-primary)] border-[var(--brand-orange)] shadow-sm opacity-100"
+															: hoveredIndex !== null
+																? "border-transparent opacity-65 hover:border-[var(--border-primary)]"
+																: "border-transparent hover:border-[var(--border-primary)]"
 													}`}
 												>
 													<div className="flex items-center justify-between text-xs mb-1.5">
@@ -504,19 +551,25 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 
 											{/* Segmented Ribbon */}
 											<div className="h-8 w-full rounded-2xl overflow-hidden flex shadow-inner border border-[var(--border-primary)] p-0.5 bg-[var(--bg-primary)]">
-												{data.map((item) => {
+												{data.map((item, idx) => {
 													const pct =
 														totalVal > 0 ? (item.value / totalVal) * 100 : 0;
 													if (pct <= 0) return null;
+													const dimmed =
+														hoveredIndex !== null && hoveredIndex !== idx;
 													return (
 														<div
 															key={item.name}
+															onMouseEnter={() => handleHoverEnter(idx)}
+															onMouseLeave={handleHoverLeave}
 															style={{
 																width: `${pct}%`,
 																backgroundColor: item.color,
 															}}
 															title={`${VIETNAMESE_LABELS[item.name] || item.name}: ${item.value} (${pct.toFixed(1)}%)`}
-															className="h-full first:rounded-l-xl last:rounded-r-xl transition-all duration-300 hover:brightness-125 cursor-pointer relative group"
+															className={`h-full first:rounded-l-xl last:rounded-r-xl transition-[opacity,filter,border-color,background-color] duration-200 ease-out hover:brightness-110 cursor-pointer relative group ${
+																dimmed ? "opacity-45" : "opacity-100"
+															}`}
 														/>
 													);
 												})}
@@ -525,15 +578,24 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 
 										{/* Metric Chips Matrix */}
 										<div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-											{data.map((item) => {
+											{data.map((item, idx) => {
 												const pct =
 													totalVal > 0
 														? ((item.value / totalVal) * 100).toFixed(1)
 														: "0.0";
+												const isHov = hoveredIndex === idx;
 												return (
 													<div
 														key={item.name}
-														className="p-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] flex items-center justify-between"
+														onMouseEnter={() => handleHoverEnter(idx)}
+														onMouseLeave={handleHoverLeave}
+														className={`p-2.5 rounded-xl bg-[var(--bg-primary)] border flex items-center justify-between transition-[opacity,filter,border-color,background-color] duration-200 ease-out cursor-pointer ${
+															isHov
+																? "border-[var(--brand-orange)] shadow-sm opacity-100"
+																: hoveredIndex !== null
+																	? "border-[var(--border-primary)] opacity-65"
+																	: "border-[var(--border-primary)]"
+														}`}
 													>
 														<div className="flex items-center space-x-1.5 min-w-0">
 															<span
@@ -582,13 +644,15 @@ export const ReadStatusDistributionCard: React.FC<ReadStatusDistributionCardProp
 									return (
 										<div
 											key={item.name}
-											onMouseEnter={() => setHoveredIndex(idx)}
-											onMouseLeave={() => setHoveredIndex(null)}
+											onMouseEnter={() => handleHoverEnter(idx)}
+											onMouseLeave={handleHoverLeave}
 											onClick={() => onSelectStatus?.(item.name)}
-											className={`p-2 rounded-xl transition cursor-pointer border ${
+											className={`p-2 rounded-xl transition-[background-color,border-color,box-shadow,opacity] duration-200 ease-out cursor-pointer border ${
 												isSelected
-													? "bg-[var(--bg-primary)] border-[var(--brand-orange)] shadow-sm"
-													: "border-transparent hover:bg-[var(--bg-primary)]/50"
+													? "bg-[var(--bg-primary)] border-[var(--brand-orange)] shadow-sm opacity-100"
+													: hoveredIndex !== null
+														? "border-transparent opacity-65 hover:bg-[var(--bg-primary)]/50"
+														: "border-transparent hover:bg-[var(--bg-primary)]/50"
 											}`}
 										>
 											<div className="flex items-center justify-between text-xs mb-1">

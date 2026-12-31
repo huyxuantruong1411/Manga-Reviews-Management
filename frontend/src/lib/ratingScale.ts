@@ -15,7 +15,7 @@ const TONE_CLASSES: Record<
 	{ badgeClass: string; textClass: string; starClass: string }
 > = {
 	top: {
-		badgeClass: "border-primary/40 bg-primary/10 text-primary",
+		badgeClass: "border-primary/40 bg-primary/12 text-foreground",
 		textClass: "text-primary",
 		starClass: "fill-primary text-primary",
 	},

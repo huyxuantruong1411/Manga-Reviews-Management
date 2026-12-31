@@ -1,5 +1,7 @@
 import { flushSync } from "react-dom";
 
+let activeTransitionSeq = 0;
+
 export function getEventOrigin(
 	event?: MouseEvent | React.MouseEvent | KeyboardEvent | React.KeyboardEvent,
 ): { x: number; y: number } {
@@ -30,50 +32,71 @@ export function getEventOrigin(
 }
 
 /**
- * Circular View Transition reveal when switching theme mode/palette.
- * Falls back immediately when View Transitions API is unavailable or motion level !== "full".
+ * Soft GPU View Transition crossfade when switching theme mode, palette, or layout.
+ * Runs synchronously inside startViewTransition callback so old/new snapshots never match.
+ * Falls back immediately when View Transitions API is unavailable or motion level is "off".
  */
 export async function applyWithReveal(
 	apply: () => void,
-	x: number,
-	y: number,
-	resolvedMotion: "full" | "subtle" | "off",
+	_x?: number,
+	_y?: number,
+	resolvedMotion: "full" | "subtle" | "off" = "full",
 ): Promise<void> {
-	if (
-		typeof document === "undefined" ||
-		typeof document.startViewTransition !== "function" ||
-		resolvedMotion !== "full"
-	) {
+	if (typeof document === "undefined" || resolvedMotion === "off") {
 		apply();
 		return;
 	}
 
 	const root = document.documentElement;
+	if (typeof document.startViewTransition !== "function") {
+		const seq = ++activeTransitionSeq;
+		root.classList.add("theme-color-transition");
+		apply();
+		window.setTimeout(() => {
+			if (seq === activeTransitionSeq) {
+				root.classList.remove("theme-color-transition");
+			}
+		}, 300);
+		return;
+	}
+
+	const seq = ++activeTransitionSeq;
+	root.classList.remove("theme-color-transition");
 	root.classList.add("theme-switching");
+
 	const transition = document.startViewTransition(() => {
 		flushSync(apply);
 	});
+
+	const duration = resolvedMotion === "subtle" ? 180 : 280;
+	const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
+
 	try {
 		await transition.ready;
-		const r = Math.hypot(
-			Math.max(x, window.innerWidth - x),
-			Math.max(y, window.innerHeight - y),
+		root.animate(
+			{ opacity: [1, 0] },
+			{
+				duration,
+				easing,
+				fill: "both",
+				pseudoElement: "::view-transition-old(root)",
+			},
 		);
 		root.animate(
+			{ opacity: [0, 1] },
 			{
-				clipPath: [
-					`circle(0px at ${x}px ${y}px)`,
-					`circle(${r}px at ${x}px ${y}px)`,
-				],
-			},
-			{
-				duration: 420,
-				easing: "cubic-bezier(.22,1,.36,1)",
+				duration,
+				easing,
+				fill: "both",
 				pseudoElement: "::view-transition-new(root)",
 			},
 		);
 		await transition.finished;
+	} catch {
+		// Silently ignore aborted transitions when switching themes rapidly.
 	} finally {
-		root.classList.remove("theme-switching");
+		if (seq === activeTransitionSeq) {
+			root.classList.remove("theme-switching");
+		}
 	}
 }

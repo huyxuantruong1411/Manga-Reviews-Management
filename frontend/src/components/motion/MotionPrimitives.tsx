@@ -19,9 +19,9 @@ export const MOTION_SPRING = {
 
 export const MOTION_PILL_SPRING = {
 	type: "spring" as const,
-	stiffness: 460,
-	damping: 34,
-	mass: 0.72,
+	stiffness: 420,
+	damping: 42,
+	mass: 0.78,
 };
 
 export const MOTION_DURATIONS = {
@@ -79,11 +79,11 @@ export const PageTransition: React.FC<PageTransitionProps> = ({
 	return (
 		<motion.div
 			key={pageKey}
-			initial={{ opacity: isSubtle ? 0.72 : 0.5, y: isSubtle ? 2 : 5 }}
+			initial={{ opacity: isSubtle ? 0.84 : 0.68, y: isSubtle ? 2 : 4 }}
 			animate={{ opacity: 1, y: 0 }}
-			exit={{ opacity: isSubtle ? 0.72 : 0.5, y: isSubtle ? -2 : -3 }}
+			exit={{ opacity: isSubtle ? 0.84 : 0.68, y: isSubtle ? -2 : -3 }}
 			transition={{
-				duration: isSubtle ? 0.14 : MOTION_DURATIONS.normal,
+				duration: isSubtle ? 0.125 : 0.17,
 				ease: MOTION_EASE,
 			}}
 			className={className}
@@ -120,9 +120,9 @@ export const AnimatedViewSwitcher: React.FC<AnimatedViewSwitcherProps> = ({
 	return (
 		<motion.div
 			key={viewKey}
-			initial={{ opacity: isSubtle ? 0.72 : 0.45, y: isSubtle ? 2 : 5 }}
+			initial={{ opacity: isSubtle ? 0.55 : 0, y: isSubtle ? 5 : 10 }}
 			animate={{ opacity: 1, y: 0 }}
-			transition={{ duration: isSubtle ? 0.13 : 0.18, ease: MOTION_EASE }}
+			transition={{ duration: isSubtle ? 0.18 : 0.28, ease: MOTION_EASE }}
 			className={className}
 		>
 			{children}
@@ -246,9 +246,9 @@ export const AnimatedTabPanel: React.FC<AnimatedTabPanelProps> = ({
 	return (
 		<motion.div
 			key={tabKey}
-			initial={{ opacity: isSubtle ? 0.72 : 0.45, y: isSubtle ? 2 : 4 }}
+			initial={{ opacity: isSubtle ? 0.65 : 0, y: isSubtle ? 4 : 8 }}
 			animate={{ opacity: 1, y: 0 }}
-			transition={{ duration: isSubtle ? 0.13 : 0.18, ease: MOTION_EASE }}
+			transition={{ duration: isSubtle ? 0.17 : 0.26, ease: MOTION_EASE }}
 			className={className}
 		>
 			{children}

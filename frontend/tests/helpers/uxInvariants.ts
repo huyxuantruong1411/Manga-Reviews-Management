@@ -38,10 +38,13 @@ function getAxeSource(): string {
 	return cachedAxeSource;
 }
 
-async function waitForRouteTransitionSettled(page: Page): Promise<void> {
+async function waitForRouteTransitionSettled(
+	page: Page,
+	includeSelectors: string[][] = [],
+): Promise<void> {
 	await page
 		.waitForFunction(
-			() => {
+			(selectors: string[][]) => {
 				if (document.querySelector('main [aria-label="Đang tải trang..."]')) {
 					return false;
 				}
@@ -52,9 +55,31 @@ async function waitForRouteTransitionSettled(page: Page): Promise<void> {
 				) {
 					return false;
 				}
+				// Ensure scoped containers & their animated descendants/ancestors settled to full opacity
+				for (const [sel] of selectors) {
+					const el = document.querySelector(sel);
+					if (!el) continue;
+					let cur: Element | null = el;
+					while (cur && cur !== document.body) {
+						if (
+							Number.parseFloat(getComputedStyle(cur).opacity || "1") < 0.99
+						) {
+							return false;
+						}
+						cur = cur.parentElement;
+					}
+					const animating = el.querySelectorAll('[style*="opacity"]');
+					for (const child of Array.from(animating)) {
+						if (
+							Number.parseFloat(getComputedStyle(child).opacity || "1") < 0.99
+						) {
+							return false;
+						}
+					}
+				}
 				return true;
 			},
-			undefined,
+			includeSelectors,
 			{ timeout: 1500 },
 		)
 		.catch(() => {});
@@ -71,7 +96,7 @@ export async function runAxeWcagCheck(
 	if (!hasAxe) {
 		await page.addScriptTag({ content: getAxeSource() });
 	}
-	await waitForRouteTransitionSettled(page);
+	await waitForRouteTransitionSettled(page, includeSelectors);
 	const violations = await page.evaluate(async (includes) => {
 		const w = window as unknown as {
 			axe: {

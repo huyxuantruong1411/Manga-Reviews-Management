@@ -1,12 +1,15 @@
 import { BarChart3, PieChart as PieIcon } from "lucide-react";
-import { LayoutGroup } from "motion/react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import type React from "react";
 import { memo, startTransition, useMemo, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import {
 	AnimatedTabPanel,
 	AnimatedTabPill,
+	MOTION_EASE,
 } from "@/components/motion/MotionPrimitives";
+import { useAppearance } from "@/hooks/useAppearance";
+import { useDelayedHover } from "@/hooks/useDelayedHover";
 import { CHART_TOOLTIP_PROPS } from "./chartTheme";
 
 export interface MetadataItem {
@@ -36,7 +39,18 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 			onItemClick,
 		}) => {
 			const [viewMode, setViewMode] = useState<"donut" | "bars">("donut");
-			const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+			const { resolvedMotion } = useAppearance();
+			const {
+				hovered: hoveredIdx,
+				onEnter: handleHoverEnter,
+				onLeave: handleHoverLeave,
+				clearImmediate: clearHover,
+			} = useDelayedHover<number>();
+
+			const switchViewMode = (mode: "donut" | "bars") => {
+				clearHover();
+				startTransition(() => setViewMode(mode));
+			};
 
 			const activeItems = useMemo(
 				() => data.filter((d) => d.value > 0),
@@ -76,7 +90,7 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 							<div className="flex items-center p-0.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs gap-0.5">
 								<button
 									type="button"
-									onClick={() => startTransition(() => setViewMode("donut"))}
+									onClick={() => switchViewMode("donut")}
 									className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
 										viewMode === "donut"
 											? "text-[var(--brand-orange)] font-bold"
@@ -94,7 +108,7 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 								</button>
 								<button
 									type="button"
-									onClick={() => startTransition(() => setViewMode("bars"))}
+									onClick={() => switchViewMode("bars")}
 									className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
 										viewMode === "bars"
 											? "text-[var(--brand-orange)] font-bold"
@@ -136,8 +150,8 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 													dataKey="value"
 													animationBegin={0}
 													animationDuration={250}
-													onMouseEnter={(_, idx) => setHoveredIdx(idx)}
-													onMouseLeave={() => setHoveredIdx(null)}
+													onMouseEnter={(_, idx) => handleHoverEnter(idx)}
+													onMouseLeave={handleHoverLeave}
 													onClick={(entry) =>
 														entry?.name && onItemClick?.(entry.name)
 													}
@@ -178,13 +192,49 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 
 										{/* Center count in Donut */}
 										<div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-											<span className="text-xs font-bold text-[var(--text-primary)] font-mono">
-												{hoveredIdx !== null && activeItems[hoveredIdx]
-													? `${(
-															(activeItems[hoveredIdx].value / totalVal) * 100
-														).toFixed(0)}%`
-													: `${totalVal}`}
-											</span>
+											{resolvedMotion === "off" ? (
+												<span className="text-xs font-bold text-[var(--text-primary)] font-mono">
+													{hoveredIdx !== null && activeItems[hoveredIdx]
+														? `${(
+																(activeItems[hoveredIdx].value / totalVal) * 100
+															).toFixed(0)}%`
+														: `${totalVal}`}
+												</span>
+											) : (
+												<AnimatePresence mode="wait" initial={false}>
+													<motion.span
+														key={
+															hoveredIdx !== null && activeItems[hoveredIdx]
+																? `slice-${activeItems[hoveredIdx].name}`
+																: "total"
+														}
+														initial={
+															resolvedMotion === "subtle"
+																? { opacity: 0.5 }
+																: { opacity: 0, y: 2 }
+														}
+														animate={{ opacity: 1, y: 0 }}
+														exit={
+															resolvedMotion === "subtle"
+																? { opacity: 0.5 }
+																: { opacity: 0, y: -2 }
+														}
+														transition={{
+															duration:
+																resolvedMotion === "subtle" ? 0.1 : 0.14,
+															ease: MOTION_EASE,
+														}}
+														className="text-xs font-bold text-[var(--text-primary)] font-mono"
+													>
+														{hoveredIdx !== null && activeItems[hoveredIdx]
+															? `${(
+																	(activeItems[hoveredIdx].value / totalVal) *
+																		100
+																).toFixed(0)}%`
+															: `${totalVal}`}
+													</motion.span>
+												</AnimatePresence>
+											)}
 										</div>
 									</div>
 								) : (
@@ -197,7 +247,7 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 												<div
 													key={item.name}
 													onClick={() => onItemClick?.(item.name)}
-													className="p-1.5 rounded-lg hover:bg-[var(--bg-primary)] transition cursor-pointer text-xs space-y-1"
+													className="p-1.5 rounded-lg hover:bg-[var(--bg-primary)] transition-[background-color,border-color,box-shadow,opacity] duration-200 ease-out cursor-pointer text-xs space-y-1"
 												>
 													<div className="flex justify-between items-center text-[11px]">
 														<span className="font-semibold text-[var(--text-primary)] truncate max-w-[130px]">
@@ -236,13 +286,15 @@ export const MetadataDistributionCard: React.FC<MetadataDistributionCardProps> =
 									<button
 										key={item.name}
 										type="button"
-										onMouseEnter={() => setHoveredIdx(idx)}
-										onMouseLeave={() => setHoveredIdx(null)}
+										onMouseEnter={() => handleHoverEnter(idx)}
+										onMouseLeave={handleHoverLeave}
 										onClick={() => onItemClick?.(item.name)}
-										className={`inline-flex items-center space-x-1.5 py-0.5 px-1.5 rounded-md transition cursor-pointer ${
+										className={`inline-flex items-center space-x-1.5 py-0.5 px-1.5 rounded-md transition-[background-color,border-color,box-shadow,opacity] duration-200 ease-out cursor-pointer ${
 											isHov
-												? "bg-[var(--bg-primary)] ring-1 ring-[var(--brand-orange)]"
-												: ""
+												? "bg-[var(--bg-primary)] ring-1 ring-[var(--brand-orange)] opacity-100"
+												: hoveredIdx !== null
+													? "opacity-65"
+													: ""
 										}`}
 									>
 										<span

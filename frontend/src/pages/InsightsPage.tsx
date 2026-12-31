@@ -14,7 +14,14 @@ import {
 } from "lucide-react";
 import { LayoutGroup } from "motion/react";
 import type React from "react";
-import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import {
+	lazy,
+	Suspense,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import { EntityDrawer } from "@/components/insights/shared/EntityDrawer";
 import { GlobalInsightFilters } from "@/components/insights/shared/GlobalInsightFilters";
@@ -45,6 +52,7 @@ import {
 	useReleaseCapabilities,
 	useReleasesList,
 } from "@/hooks/useAnalyticsLabDatasets";
+import { useDeferredSwitch } from "@/hooks/useDeferredSwitch";
 import { useInsightActions } from "@/hooks/useInsightActions";
 import {
 	parseFocusToken,
@@ -133,10 +141,26 @@ const InsightsStudioInner: React.FC = () => {
 	const [populationFilter, setPopulationFilter] = useState<PopulationFilter>(
 		DEFAULT_POPULATION_FILTER,
 	);
+	const [activeView, setActiveView] = useState<InsightViewId>(state.view);
+	useEffect(() => {
+		setActiveView(state.view);
+	}, [state.view]);
+	const handleSelectView = useCallback(
+		(view: InsightViewId, opts?: { queue?: string; sub?: string }) => {
+			setActiveView(view);
+			setView(view, opts);
+		},
+		[setView],
+	);
 
 	const manifestQuery = useActiveOrSelectedManifest(state.release);
 	const releasesQuery = useReleasesList();
 	const manifest = manifestQuery.data ?? null;
+	const { renderedKey: renderedView, isSwitching: isViewSwitching } =
+		useDeferredSwitch(activeView, {
+			enabled: Boolean(manifest),
+			minSkeletonMs: 75,
+		});
 	const capabilities = useReleaseCapabilities(manifest);
 	const actions = useInsightActions(manifest?.release_id ?? null);
 	const pipeline = usePipelineControl({
@@ -440,14 +464,14 @@ const InsightsStudioInner: React.FC = () => {
 				>
 					{VIEW_TABS.map((tab) => {
 						const Icon = tab.icon;
-						const active = state.view === tab.id;
+						const active = activeView === tab.id;
 						return (
 							<Button
 								key={tab.id}
 								type="button"
 								size="sm"
 								variant="ghost"
-								onClick={() => setView(tab.id)}
+								onClick={() => handleSelectView(tab.id)}
 								aria-current={active ? "page" : undefined}
 								className={
 									active
@@ -536,154 +560,161 @@ const InsightsStudioInner: React.FC = () => {
 					isError={false}
 					error={null}
 				>
-					{manifest && (
-						<AnimatedTabPanel tabKey={state.view}>
-							{state.view === "overview" && (
-								<OverviewView
-									loading={
-										feedQuery.isLoading ||
-										tasteQuery.isLoading ||
-										mangaQuery.isLoading
-									}
-									isLegacyRelease={Boolean(capabilities?.isLegacyV1Release)}
-									feedRows={feedQuery.data ?? []}
-									previousFeedRows={prevFeedQuery.data ?? []}
-									previousReleaseId={previousReleaseId}
-									tasteRows={tasteQuery.data ?? []}
-									consensusRows={consensusQuery.data ?? []}
-									backtestRows={backtestQuery.data ?? []}
-									mangaRows={filteredMangaRows}
-									scope={state.scope}
-									minRel={state.minRel}
-									fdrOnly={state.fdrOnly}
-									dismissedIds={actions.dismissedIds}
-									onDismiss={actions.dismissInsight}
-									onPrimaryAction={handlePrimaryAction}
-									onInspectInsight={handleInspectInsight}
-									onOpenExplorer={handleOpenExplorerFromInsight}
-									onNavigateView={(view, queue, sub) =>
-										setView(view, { queue, sub })
-									}
-								/>
-							)}
-
-							{state.view === "ecosystem" && (
-								<EcosystemView
-									loading={ecosystemQuery.isLoading || mangaQuery.isLoading}
-									isLegacyRelease={Boolean(capabilities?.isLegacyV1Release)}
-									rows={ecosystemQuery.data ?? []}
-									mangaRows={filteredMangaRows}
-									isPopulationFiltered={isPopulationFiltered}
-								/>
-							)}
-
-							{state.view === "taste" && (
-								<TasteView
-									loading={tasteQuery.isLoading || mangaQuery.isLoading}
-									rows={tasteQuery.data ?? []}
-									mangaRows={filteredMangaRows}
-									isPopulationFiltered={isPopulationFiltered}
-									scope={state.scope}
-									minRel={state.minRel}
-									fdrOnly={state.fdrOnly}
-									onSelectFocus={setFocus}
-								/>
-							)}
-
-							{state.view === "synergy" && (
-								<SynergyView
-									loading={synergyQuery.isLoading || mangaQuery.isLoading}
-									rows={synergyQuery.data ?? []}
-									mangaRows={filteredMangaRows}
-									isPopulationFiltered={isPopulationFiltered}
-									minRel={state.minRel}
-									onSelectFocus={setFocus}
-								/>
-							)}
-
-							{state.view === "journey" && (
-								<JourneyView
-									loading={
-										completionQuery.isLoading ||
-										velocityQuery.isLoading ||
-										mangaQuery.isLoading
-									}
-									completionRows={completionQuery.data ?? []}
-									velocityRows={velocityQuery.data ?? []}
-									mangaRows={filteredMangaRows}
-									isPopulationFiltered={isPopulationFiltered}
-									onSelectFocus={setFocus}
-								/>
-							)}
-
-							{state.view === "creators" && (
-								<CreatorsView
-									loading={creatorsQuery.isLoading || mangaQuery.isLoading}
-									rows={creatorsQuery.data ?? []}
-									mangaRows={filteredMangaRows}
-									isPopulationFiltered={isPopulationFiltered}
-									onSelectFocus={setFocus}
-								/>
-							)}
-
-							{state.view === "consensus" && (
-								<ConsensusView
-									loading={consensusQuery.isLoading || mangaQuery.isLoading}
-									rows={consensusQuery.data ?? []}
-									mangaRows={filteredMangaRows}
-									isPopulationFiltered={isPopulationFiltered}
-									onSelectFocus={setFocus}
-									onOpenTrackerQueue={() =>
-										setView("actions", { queue: "tracker_enrichment" })
-									}
-								/>
-							)}
-
-							{state.view === "quality" && (
-								<QualityView
-									loading={
-										aspectQuery.isLoading ||
-										metadataQuery.isLoading ||
-										ocrQuery.isLoading
-									}
-									aspectRows={aspectQuery.data ?? []}
-									metadataRows={metadataQuery.data ?? []}
-									ocrRows={ocrQuery.data ?? []}
-									mangaRows={filteredMangaRows}
-									onSelectFocus={setFocus}
-								/>
-							)}
-
-							{state.view === "actions" && (
-								<ActionsView
-									loading={mangaQuery.isLoading}
-									isLegacyRelease={Boolean(capabilities?.isLegacyV1Release)}
-									rows={allMangaRows}
-									initialQueue={activeQueue}
-									initialSub={state.sub}
-									doneIds={actions.doneIds}
-									busyIds={actions.busyIds}
-									batchProgress={actions.batchProgress}
-									onMarkDone={actions.markDone}
-									onExecuteSingle={actions.executeSingleAction}
-									onExecuteBatch={actions.executeBatch}
-									onResetBatchSummary={actions.resetBatchSummary}
-								/>
-							)}
-
-							{state.view === "explorer" && (
-								<Suspense fallback={<ChartPanelSkeleton height="h-[540px]" />}>
-									<OlapExplorerView
-										manifest={manifest}
-										activePresetId={state.preset}
-										focusCol={state.focusCol}
-										focusVal={state.focusVal}
-										onSelectPreset={setPreset}
+					{manifest &&
+						(isViewSwitching ? (
+							<AnimatedTabPanel tabKey={`skeleton-${activeView}`}>
+								<ChartPanelSkeleton height="h-80" />
+							</AnimatedTabPanel>
+						) : (
+							<AnimatedTabPanel tabKey={`content-${renderedView}`}>
+								{renderedView === "overview" && (
+									<OverviewView
+										loading={
+											feedQuery.isLoading ||
+											tasteQuery.isLoading ||
+											mangaQuery.isLoading
+										}
+										isLegacyRelease={Boolean(capabilities?.isLegacyV1Release)}
+										feedRows={feedQuery.data ?? []}
+										previousFeedRows={prevFeedQuery.data ?? []}
+										previousReleaseId={previousReleaseId}
+										tasteRows={tasteQuery.data ?? []}
+										consensusRows={consensusQuery.data ?? []}
+										backtestRows={backtestQuery.data ?? []}
+										mangaRows={filteredMangaRows}
+										scope={state.scope}
+										minRel={state.minRel}
+										fdrOnly={state.fdrOnly}
+										dismissedIds={actions.dismissedIds}
+										onDismiss={actions.dismissInsight}
+										onPrimaryAction={handlePrimaryAction}
+										onInspectInsight={handleInspectInsight}
+										onOpenExplorer={handleOpenExplorerFromInsight}
+										onNavigateView={(view, queue, sub) =>
+											handleSelectView(view, { queue, sub })
+										}
 									/>
-								</Suspense>
-							)}
-						</AnimatedTabPanel>
-					)}
+								)}
+
+								{renderedView === "ecosystem" && (
+									<EcosystemView
+										loading={ecosystemQuery.isLoading || mangaQuery.isLoading}
+										isLegacyRelease={Boolean(capabilities?.isLegacyV1Release)}
+										rows={ecosystemQuery.data ?? []}
+										mangaRows={filteredMangaRows}
+										isPopulationFiltered={isPopulationFiltered}
+									/>
+								)}
+
+								{renderedView === "taste" && (
+									<TasteView
+										loading={tasteQuery.isLoading || mangaQuery.isLoading}
+										rows={tasteQuery.data ?? []}
+										mangaRows={filteredMangaRows}
+										isPopulationFiltered={isPopulationFiltered}
+										scope={state.scope}
+										minRel={state.minRel}
+										fdrOnly={state.fdrOnly}
+										onSelectFocus={setFocus}
+									/>
+								)}
+
+								{renderedView === "synergy" && (
+									<SynergyView
+										loading={synergyQuery.isLoading || mangaQuery.isLoading}
+										rows={synergyQuery.data ?? []}
+										mangaRows={filteredMangaRows}
+										isPopulationFiltered={isPopulationFiltered}
+										minRel={state.minRel}
+										onSelectFocus={setFocus}
+									/>
+								)}
+
+								{renderedView === "journey" && (
+									<JourneyView
+										loading={
+											completionQuery.isLoading ||
+											velocityQuery.isLoading ||
+											mangaQuery.isLoading
+										}
+										completionRows={completionQuery.data ?? []}
+										velocityRows={velocityQuery.data ?? []}
+										mangaRows={filteredMangaRows}
+										isPopulationFiltered={isPopulationFiltered}
+										onSelectFocus={setFocus}
+									/>
+								)}
+
+								{renderedView === "creators" && (
+									<CreatorsView
+										loading={creatorsQuery.isLoading || mangaQuery.isLoading}
+										rows={creatorsQuery.data ?? []}
+										mangaRows={filteredMangaRows}
+										isPopulationFiltered={isPopulationFiltered}
+										onSelectFocus={setFocus}
+									/>
+								)}
+
+								{renderedView === "consensus" && (
+									<ConsensusView
+										loading={consensusQuery.isLoading || mangaQuery.isLoading}
+										rows={consensusQuery.data ?? []}
+										mangaRows={filteredMangaRows}
+										isPopulationFiltered={isPopulationFiltered}
+										onSelectFocus={setFocus}
+										onOpenTrackerQueue={() =>
+											setView("actions", { queue: "tracker_enrichment" })
+										}
+									/>
+								)}
+
+								{renderedView === "quality" && (
+									<QualityView
+										loading={
+											aspectQuery.isLoading ||
+											metadataQuery.isLoading ||
+											ocrQuery.isLoading
+										}
+										aspectRows={aspectQuery.data ?? []}
+										metadataRows={metadataQuery.data ?? []}
+										ocrRows={ocrQuery.data ?? []}
+										mangaRows={filteredMangaRows}
+										onSelectFocus={setFocus}
+									/>
+								)}
+
+								{renderedView === "actions" && (
+									<ActionsView
+										loading={mangaQuery.isLoading}
+										isLegacyRelease={Boolean(capabilities?.isLegacyV1Release)}
+										rows={allMangaRows}
+										initialQueue={activeQueue}
+										initialSub={state.sub}
+										doneIds={actions.doneIds}
+										busyIds={actions.busyIds}
+										batchProgress={actions.batchProgress}
+										onMarkDone={actions.markDone}
+										onExecuteSingle={actions.executeSingleAction}
+										onExecuteBatch={actions.executeBatch}
+										onResetBatchSummary={actions.resetBatchSummary}
+									/>
+								)}
+
+								{renderedView === "explorer" && (
+									<Suspense
+										fallback={<ChartPanelSkeleton height="h-[540px]" />}
+									>
+										<OlapExplorerView
+											manifest={manifest}
+											activePresetId={state.preset}
+											focusCol={state.focusCol}
+											focusVal={state.focusVal}
+											onSelectPreset={setPreset}
+										/>
+									</Suspense>
+								)}
+							</AnimatedTabPanel>
+						))}
 				</DataState>
 			)}
 

@@ -36,9 +36,11 @@ import {
 	AnimatedTabPanel,
 	MOTION_PILL_SPRING,
 } from "@/components/motion/MotionPrimitives";
+import { useDeferredSwitch } from "@/hooks/useDeferredSwitch";
 import client from "../api/client";
 import {
 	CHART_BAR_CURSOR,
+	CHART_LINE_CURSOR,
 	CHART_TOOLTIP_PROPS,
 } from "../components/analytics/chartTheme";
 import { MetadataDistributionCard } from "../components/analytics/MetadataDistributionCard";
@@ -214,6 +216,8 @@ export const AnalyticsPage: React.FC = () => {
 			: rawTab === "review-corpus"
 				? "ai-export"
 				: rawTab;
+	const { renderedKey: renderedTab, isSwitching: isTabSwitching } =
+		useDeferredSwitch(currentTab, { enabled: true, minSkeletonMs: 80 });
 	// Library All Tags
 	const [allTags, setAllTags] = useState<Tag[]>([]);
 
@@ -2003,9 +2007,14 @@ export const AnalyticsPage: React.FC = () => {
 			</LayoutGroup>
 
 			{/* TAB PANELS */}
-			<AnimatedTabPanel tabKey={currentTab}>
+			<AnimatedTabPanel
+				tabKey={
+					isTabSwitching ? `skeleton-${currentTab}` : `content-${renderedTab}`
+				}
+			>
+				{isTabSwitching && <ChartPanelSkeleton height="h-80" />}
 				{/* TAB 1: THỐNG KÊ MANGA */}
-				{currentTab === "manga" && (
+				{!isTabSwitching && renderedTab === "manga" && (
 					<div className="space-y-8">
 						{renderFiltersPool()}
 						{analyticsError && !overview ? (
@@ -2858,19 +2867,8 @@ export const AnalyticsPage: React.FC = () => {
 													<XAxis dataKey="period" />
 													<YAxis width={44} allowDecimals={false} />
 													<Tooltip
-														contentStyle={{
-															backgroundColor: "var(--bg-card)",
-															borderColor: "var(--border-primary)",
-															color: "var(--text-primary)",
-															borderRadius: "12px",
-															fontSize: "12px",
-															boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)",
-														}}
-														itemStyle={{ color: "var(--text-primary)" }}
-														labelStyle={{
-															color: "var(--text-secondary)",
-															fontWeight: "bold",
-														}}
+														{...CHART_TOOLTIP_PROPS}
+														cursor={CHART_LINE_CURSOR}
 													/>
 													<Area
 														type="monotone"
@@ -2954,19 +2952,8 @@ export const AnalyticsPage: React.FC = () => {
 													<XAxis dataKey="period" />
 													<YAxis width={44} allowDecimals={false} />
 													<Tooltip
-														contentStyle={{
-															backgroundColor: "var(--bg-card)",
-															borderColor: "var(--border-primary)",
-															color: "var(--text-primary)",
-															borderRadius: "12px",
-															fontSize: "12px",
-															boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)",
-														}}
-														itemStyle={{ color: "var(--text-primary)" }}
-														labelStyle={{
-															color: "var(--text-secondary)",
-															fontWeight: "bold",
-														}}
+														{...CHART_TOOLTIP_PROPS}
+														cursor={CHART_LINE_CURSOR}
 													/>
 													<Area
 														type="monotone"
@@ -2992,7 +2979,7 @@ export const AnalyticsPage: React.FC = () => {
 				)}
 
 				{/* TAB 2: ĐÁNH GIÁ & REVIEWS */}
-				{currentTab === "reviews" && (
+				{!isTabSwitching && renderedTab === "reviews" && (
 					<div className="space-y-8">
 						<div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
 							{/* Score Distribution Chart with Multiple Views */}
@@ -3133,7 +3120,10 @@ export const AnalyticsPage: React.FC = () => {
 											<CartesianGrid strokeDasharray="3 3" vertical={false} />
 											<XAxis dataKey="period" />
 											<YAxis width={44} allowDecimals={false} />
-											<Tooltip {...CHART_TOOLTIP_PROPS} />
+											<Tooltip
+												{...CHART_TOOLTIP_PROPS}
+												cursor={CHART_LINE_CURSOR}
+											/>
 											<Line
 												type="monotone"
 												dataKey="count"
@@ -3157,7 +3147,7 @@ export const AnalyticsPage: React.FC = () => {
 				)}
 
 				{/* TAB 3: TÁC GIẢ & HỌA SĨ */}
-				{currentTab === "creators" && (
+				{!isTabSwitching && renderedTab === "creators" && (
 					<div className="space-y-8">
 						{renderFiltersPool()}
 						{/* Library Creator Distributions Section */}
@@ -3874,7 +3864,7 @@ export const AnalyticsPage: React.FC = () => {
 				)}
 
 				{/* TAB 4: THỂ LOẠI & TAGS */}
-				{currentTab === "tags" && (
+				{!isTabSwitching && renderedTab === "tags" && (
 					<div className="space-y-8">
 						{renderFiltersPool()}
 						{/* Genres / Tags in Pool Section */}
@@ -4514,7 +4504,7 @@ export const AnalyticsPage: React.FC = () => {
 				)}
 
 				{/* TAB 5: TỔNG HỢP & XUẤT REVIEW AI */}
-				{currentTab === "ai-export" && (
+				{!isTabSwitching && renderedTab === "ai-export" && (
 					<div>
 						<ReviewCorpusExport />
 					</div>

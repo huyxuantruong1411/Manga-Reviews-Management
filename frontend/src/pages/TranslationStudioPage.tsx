@@ -23,10 +23,12 @@ import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { TableRowsSkeleton } from "@/components/loading/PageSkeletons";
 import {
 	AnimatedTabPanel,
 	AnimatedTabPill,
 } from "@/components/motion/MotionPrimitives";
+import { useDeferredSwitch } from "@/hooks/useDeferredSwitch";
 import {
 	type StorageUsage,
 	type TranslationFontPack,
@@ -58,6 +60,8 @@ export const TranslationStudioPage: React.FC = () => {
 	];
 	const rawTab = searchParams.get("tab") as StudioTab;
 	const activeTab: StudioTab = validTabs.includes(rawTab) ? rawTab : "overview";
+	const { renderedKey: renderedTab, isSwitching: isTabSwitching } =
+		useDeferredSwitch(activeTab, { enabled: true, minSkeletonMs: 70 });
 
 	// Core State
 	const [capabilities, setCapabilities] = useState<any>(null);
@@ -1560,15 +1564,21 @@ export const TranslationStudioPage: React.FC = () => {
 			</LayoutGroup>
 
 			{/* Tab Content */}
-			<AnimatedTabPanel tabKey={activeTab} className="pt-2">
-				{activeTab === "overview" && renderOverview()}
-				{activeTab === "demo" && renderDemoWorkspace()}
-				{activeTab === "profiles" && renderProfiles()}
-				{activeTab === "providers" && renderProviders()}
-				{activeTab === "fonts" && renderFonts()}
-				{activeTab === "jobs" && renderJobs()}
-				{activeTab === "storage" && renderStorage()}
-			</AnimatedTabPanel>
+			{isTabSwitching ? (
+				<AnimatedTabPanel tabKey={`skeleton-${activeTab}`} className="pt-2">
+					<TableRowsSkeleton rows={6} cols={5} />
+				</AnimatedTabPanel>
+			) : (
+				<AnimatedTabPanel tabKey={`content-${renderedTab}`} className="pt-2">
+					{renderedTab === "overview" && renderOverview()}
+					{renderedTab === "demo" && renderDemoWorkspace()}
+					{renderedTab === "profiles" && renderProfiles()}
+					{renderedTab === "providers" && renderProviders()}
+					{renderedTab === "fonts" && renderFonts()}
+					{renderedTab === "jobs" && renderJobs()}
+					{renderedTab === "storage" && renderStorage()}
+				</AnimatedTabPanel>
+			)}
 		</div>
 	);
 };

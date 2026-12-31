@@ -462,6 +462,87 @@ svg.recharts-surface:focus {
 	box-shadow: none !important;
 }
 
+/* Calm Editorial Chart Tooltips, Cursors & Mark Hover Transitions */
+.recharts-tooltip-wrapper:has(.ux-chart-tooltip-shell[data-state="entering"]) {
+	transition: none !important;
+}
+:root[data-motion="subtle"]
+	.recharts-tooltip-wrapper:not(
+		:has(.ux-chart-tooltip-shell[data-state="entering"])
+	) {
+	transition-duration: 120ms !important;
+}
+.ux-chart-tooltip-shell {
+	transition:
+		opacity 170ms var(--ease-out),
+		transform 170ms var(--ease-out);
+	will-change: opacity, transform;
+}
+.ux-chart-tooltip-shell[data-state="entering"] {
+	opacity: 0;
+	transform: translate3d(0, 4px, 0) scale(0.975);
+}
+.ux-chart-tooltip-shell[data-state="visible"] {
+	opacity: 1;
+	transform: translate3d(0, 0, 0) scale(1);
+}
+.ux-chart-tooltip-shell[data-state="exiting"] {
+	opacity: 0;
+	transform: translate3d(0, 2px, 0) scale(0.985);
+	transition-duration: 160ms;
+}
+:root[data-motion="subtle"] .ux-chart-tooltip-shell {
+	transition-duration: 120ms;
+}
+:root[data-motion="subtle"] .ux-chart-tooltip-shell[data-state="entering"],
+:root[data-motion="subtle"] .ux-chart-tooltip-shell[data-state="exiting"] {
+	transform: translate3d(0, 2px, 0) scale(0.99);
+}
+
+@keyframes ux-chart-cursor-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+:root:not([data-motion="off"]) .recharts-tooltip-cursor {
+	animation: ux-chart-cursor-in 150ms var(--ease-out) both;
+	transition:
+		d 180ms var(--ease-out),
+		opacity 160ms var(--ease-out),
+		fill 160ms var(--ease-out),
+		stroke 160ms var(--ease-out);
+}
+:root:not([data-motion="off"]) .recharts-active-dot {
+	animation: ux-chart-cursor-in 150ms var(--ease-out) both;
+	transition:
+		cx 160ms var(--ease-out),
+		cy 160ms var(--ease-out),
+		r 160ms var(--ease-out),
+		opacity 160ms var(--ease-out);
+}
+:root:not([data-motion="off"])
+	:is(
+		.recharts-bar-rectangle path,
+		.recharts-pie-sector path,
+		.recharts-scatter-symbol path
+	) {
+	transition:
+		opacity 200ms var(--ease-out),
+		filter 200ms var(--ease-out),
+		fill-opacity 200ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+	:root:not([data-motion="off"]) .recharts-bar-rectangle:hover path {
+		filter: brightness(1.06);
+	}
+	:root:not([data-motion="off"]) .recharts-scatter-symbol:hover path {
+		filter: brightness(1.12);
+	}
+}
+
 /* Smooth Container Width Transition for Review Editor & Dynamic Layouts */
 .review-editor-container,
 .review-editor-canvas {
@@ -787,7 +868,7 @@ svg.recharts-surface:focus {
 /* Smooth GPU-only tab panel enter (never dips to opacity 0 blank flash) */
 @keyframes ux-tab-enter {
 	from {
-		opacity: 0.45;
+		opacity: 0.68;
 		transform: translate3d(0, 4px, 0);
 	}
 	to {
@@ -797,7 +878,7 @@ svg.recharts-surface:focus {
 }
 @keyframes ux-tab-enter-subtle {
 	from {
-		opacity: 0.72;
+		opacity: 0.84;
 		transform: translate3d(0, 2px, 0);
 	}
 	to {
@@ -809,13 +890,19 @@ svg.recharts-surface:focus {
 	[data-slot="tabs-content"][data-state="active"]:not(
 		[data-no-tab-anim="true"]
 	) {
-	animation: ux-tab-enter 180ms var(--ease-out) both;
+	animation: ux-tab-enter 170ms var(--ease-out) both;
 }
 :root[data-motion="subtle"]
 	[data-slot="tabs-content"][data-state="active"]:not(
 		[data-no-tab-anim="true"]
 	) {
-	animation: ux-tab-enter-subtle 130ms var(--ease-out) both;
+	animation: ux-tab-enter-subtle 125ms var(--ease-out) both;
+}
+.ux-motion-demo-full {
+	animation: ux-tab-enter 170ms var(--ease-out) both;
+}
+.ux-motion-demo-subtle {
+	animation: ux-tab-enter-subtle 125ms var(--ease-out) both;
 }
 
 /* Data-motion-aware reduced motion (preserving spinners at every level) */
@@ -866,64 +953,145 @@ html.theme-switching [data-vt-cover="true"] {
 	view-transition-name: none !important;
 }
 
+/* Smooth CSS fallback when View Transitions API is unavailable */
+html.theme-color-transition
+:is(
+	body,
+	main,
+	aside,
+	header,
+	nav,
+	article,
+	section,
+	table,
+	tr,
+	td,
+	th,
+	[data-slot="card"],
+	[data-testid="manga-grid-card"],
+	[data-testid="manga-detailed-card"],
+	[data-testid="manga-list-row"],
+	[data-testid="manga-list-row-mobile"],
+	[data-testid="detailed-card-rail"]
+) {
+	transition-property:
+		background-color, border-color, color, box-shadow !important;
+	transition-duration: 260ms, 260ms, 220ms, 260ms !important;
+	transition-timing-function: var(--ease-out) !important;
+}
+
 /* Shared cover element View Transition duration (T3.6 #13) */
 ::view-transition-group(*) {
 	animation-duration: var(--motion-slow);
 	animation-timing-function: var(--ease-out);
 }
 
-/* Micro-interaction #4: Library initial cover stagger (max 12 cards, <= 50 items, full only) */
+/* Micro-interaction #4: Library card/row cascade stagger (backwards fill avoids transform stacking traps) */
 @keyframes ux-card-enter {
 	from {
 		opacity: 0;
-		transform: translateY(8px);
+		transform: translate3d(0, 12px, 0) scale(0.985);
 	}
 	to {
 		opacity: 1;
-		transform: translateY(0);
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+@keyframes ux-card-enter-subtle {
+	from {
+		opacity: 0.35;
+		transform: translate3d(0, 6px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+@keyframes ux-row-enter {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 8px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+@keyframes ux-row-enter-subtle {
+	from {
+		opacity: 0.45;
+		transform: translate3d(0, 4px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
 	}
 }
 :root[data-motion="full"] .library-stagger-card {
-	animation: ux-card-enter var(--motion-base) var(--ease-out) both;
-	animation-delay: calc(var(--stagger-index, 0) * 30ms);
+	animation: ux-card-enter 280ms var(--ease-out) backwards;
+	animation-delay: calc(var(--stagger-index, 0) * 26ms);
 }
-.library-stagger-card:nth-child(1) {
+:root[data-motion="subtle"] .library-stagger-card {
+	animation: ux-card-enter-subtle 180ms var(--ease-out) backwards;
+	animation-delay: calc(var(--stagger-index, 0) * 14ms);
+}
+:root[data-motion="full"] .library-stagger-row {
+	animation: ux-row-enter 240ms var(--ease-out) backwards;
+	animation-delay: calc(var(--stagger-index, 0) * 20ms);
+}
+:root[data-motion="subtle"] .library-stagger-row {
+	animation: ux-row-enter-subtle 160ms var(--ease-out) backwards;
+	animation-delay: calc(var(--stagger-index, 0) * 12ms);
+}
+:is(.library-stagger-card, .library-stagger-row):nth-child(1) {
 	--stagger-index: 0;
 }
-.library-stagger-card:nth-child(2) {
+:is(.library-stagger-card, .library-stagger-row):nth-child(2) {
 	--stagger-index: 1;
 }
-.library-stagger-card:nth-child(3) {
+:is(.library-stagger-card, .library-stagger-row):nth-child(3) {
 	--stagger-index: 2;
 }
-.library-stagger-card:nth-child(4) {
+:is(.library-stagger-card, .library-stagger-row):nth-child(4) {
 	--stagger-index: 3;
 }
-.library-stagger-card:nth-child(5) {
+:is(.library-stagger-card, .library-stagger-row):nth-child(5) {
 	--stagger-index: 4;
 }
-.library-stagger-card:nth-child(6) {
+:is(.library-stagger-card, .library-stagger-row):nth-child(6) {
 	--stagger-index: 5;
 }
-.library-stagger-card:nth-child(7) {
+:is(.library-stagger-card, .library-stagger-row):nth-child(7) {
 	--stagger-index: 6;
 }
-.library-stagger-card:nth-child(8) {
+:is(.library-stagger-card, .library-stagger-row):nth-child(8) {
 	--stagger-index: 7;
 }
-.library-stagger-card:nth-child(9) {
+:is(.library-stagger-card, .library-stagger-row):nth-child(9) {
 	--stagger-index: 8;
 }
-.library-stagger-card:nth-child(10) {
+:is(.library-stagger-card, .library-stagger-row):nth-child(10) {
 	--stagger-index: 9;
 }
-.library-stagger-card:nth-child(11) {
+:is(.library-stagger-card, .library-stagger-row):nth-child(11) {
 	--stagger-index: 10;
 }
-.library-stagger-card:nth-child(12) {
+:is(.library-stagger-card, .library-stagger-row):nth-child(12) {
 	--stagger-index: 11;
 }
-.library-stagger-card:nth-child(n + 13) {
+:is(.library-stagger-card, .library-stagger-row):nth-child(13) {
+	--stagger-index: 12;
+}
+:is(.library-stagger-card, .library-stagger-row):nth-child(14) {
+	--stagger-index: 13;
+}
+:is(.library-stagger-card, .library-stagger-row):nth-child(15) {
+	--stagger-index: 14;
+}
+:is(.library-stagger-card, .library-stagger-row):nth-child(16) {
+	--stagger-index: 15;
+}
+:is(.library-stagger-card, .library-stagger-row):nth-child(n + 17) {
 	--stagger-index: 12;
 }
 

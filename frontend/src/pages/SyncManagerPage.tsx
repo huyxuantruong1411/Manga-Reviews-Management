@@ -43,6 +43,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PaginationBar } from "@/components/ui/PaginationBar";
+import { useDeferredSwitch } from "@/hooks/useDeferredSwitch";
 import client from "../api/client";
 import { TableRowsSkeleton } from "../components/loading/PageSkeletons";
 import { BlurredCover } from "../components/ui/BlurredCover";
@@ -180,6 +181,13 @@ export const SyncManagerPage: React.FC = () => {
 	// Workspace navigation state
 	const [activeWorkspaceTab, setActiveWorkspaceTab] =
 		useState<WorkspaceTab>("pools");
+	const {
+		renderedKey: renderedWorkspaceTab,
+		isSwitching: isWorkspaceSwitching,
+	} = useDeferredSwitch(activeWorkspaceTab, {
+		enabled: true,
+		minSkeletonMs: 70,
+	});
 
 	// Core States
 	const [pools, setPools] = useState<SyncPool[]>([]);
@@ -1712,1220 +1720,1539 @@ export const SyncManagerPage: React.FC = () => {
 			</LayoutGroup>
 
 			{/* Workspace Tab Panels */}
-			<AnimatedTabPanel tabKey={activeWorkspaceTab}>
-				{/* TAB 1: SYNC POOLS MASTER-DETAIL WORKSPACE */}
-				{activeWorkspaceTab === "pools" && (
-					<div className="space-y-4">
-						{loadingPools ? (
-							<div
-								role="status"
-								aria-busy="true"
-								className="grid grid-cols-1 lg:grid-cols-12 gap-6"
-							>
-								<span className="sr-only">
-									Đang tải danh sách pool đồng bộ...
-								</span>
-								<div className="lg:col-span-5 space-y-3">
-									{Array.from({ length: 3 }, (_, i) => `skel-pool-${i}`).map(
-										(k) => (
-											<div
-												key={k}
-												className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl p-4 space-y-3"
-											>
-												<Skeleton className="h-5 w-44 rounded" />
-												<Skeleton className="h-4 w-full rounded" />
-												<Skeleton className="h-8 w-full rounded-xl" />
-											</div>
-										),
-									)}
-								</div>
-								<div className="lg:col-span-7 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl p-6 space-y-4">
-									<Skeleton className="h-7 w-56 rounded" />
-									<Skeleton className="h-24 w-full rounded-xl" />
-									<Skeleton className="h-48 w-full rounded-xl" />
-								</div>
-							</div>
-						) : pools.length === 0 ? (
-							<Card className="border-[var(--border-primary)] bg-[var(--bg-card)] py-0">
-								<CardContent className="py-14 flex flex-col items-center justify-center text-center space-y-3">
-									<div className="h-14 w-14 rounded-2xl bg-orange-500/10 text-[var(--brand-orange)] flex items-center justify-center">
-										<Layers size={28} />
+			{isWorkspaceSwitching ? (
+				<AnimatedTabPanel tabKey={`skeleton-${activeWorkspaceTab}`}>
+					<TableRowsSkeleton rows={6} cols={5} />
+				</AnimatedTabPanel>
+			) : (
+				<AnimatedTabPanel tabKey={`content-${renderedWorkspaceTab}`}>
+					{/* TAB 1: SYNC POOLS MASTER-DETAIL WORKSPACE */}
+					{renderedWorkspaceTab === "pools" && (
+						<div className="space-y-4">
+							{loadingPools ? (
+								<div
+									role="status"
+									aria-busy="true"
+									className="grid grid-cols-1 lg:grid-cols-12 gap-6"
+								>
+									<span className="sr-only">
+										Đang tải danh sách pool đồng bộ...
+									</span>
+									<div className="lg:col-span-5 space-y-3">
+										{Array.from({ length: 3 }, (_, i) => `skel-pool-${i}`).map(
+											(k) => (
+												<div
+													key={k}
+													className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl p-4 space-y-3"
+												>
+													<Skeleton className="h-5 w-44 rounded" />
+													<Skeleton className="h-4 w-full rounded" />
+													<Skeleton className="h-8 w-full rounded-xl" />
+												</div>
+											),
+										)}
 									</div>
-									<div className="space-y-1">
-										<h3 className="text-base font-bold text-[var(--text-primary)]">
-											No Sync Pools Yet
-										</h3>
-										<p className="text-xs text-[var(--text-secondary)] max-w-sm">
-											Create filter-based Sync Pools to batch update metadata,
-											covers, recommendations, and trackers in one click.
-										</p>
+									<div className="lg:col-span-7 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl p-6 space-y-4">
+										<Skeleton className="h-7 w-56 rounded" />
+										<Skeleton className="h-24 w-full rounded-xl" />
+										<Skeleton className="h-48 w-full rounded-xl" />
 									</div>
-									<button
-										type="button"
-										onClick={() => handleOpenPoolModal(null)}
-										className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer"
-									>
-										<Plus size={14} />
-										<span>Create First Pool</span>
-									</button>
-								</CardContent>
-							</Card>
-						) : (
-							<div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-								{/* Left Column: Pool Directory */}
-								<div className="lg:col-span-5 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-5 shadow-xs space-y-4">
-									<div className="flex flex-wrap items-center justify-between gap-2">
-										<div>
-											<h2 className="text-base font-bold text-[var(--text-primary)]">
-												Pool Directory
-											</h2>
-											<p className="text-xs text-[var(--text-secondary)]">
-												{filteredPools.length} / {pools.length} pools matching
+								</div>
+							) : pools.length === 0 ? (
+								<Card className="border-[var(--border-primary)] bg-[var(--bg-card)] py-0">
+									<CardContent className="py-14 flex flex-col items-center justify-center text-center space-y-3">
+										<div className="h-14 w-14 rounded-2xl bg-orange-500/10 text-[var(--brand-orange)] flex items-center justify-center">
+											<Layers size={28} />
+										</div>
+										<div className="space-y-1">
+											<h3 className="text-base font-bold text-[var(--text-primary)]">
+												No Sync Pools Yet
+											</h3>
+											<p className="text-xs text-[var(--text-secondary)] max-w-sm">
+												Create filter-based Sync Pools to batch update metadata,
+												covers, recommendations, and trackers in one click.
 											</p>
 										</div>
 										<button
 											type="button"
 											onClick={() => handleOpenPoolModal(null)}
-											className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] px-2.5 py-1.5 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
+											className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer"
 										>
-											<Plus size={13} />
-											<span>Add</span>
+											<Plus size={14} />
+											<span>Create First Pool</span>
 										</button>
-									</div>
-
-									{/* Pool Directory Filter Toolbar */}
-									<div className="flex flex-col sm:flex-row gap-2">
-										<div className="relative flex-1">
-											<Search
-												size={15}
-												className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
-											/>
-											<input
-												type="text"
-												value={poolSearch}
-												onChange={(e) => setPoolSearch(e.target.value)}
-												placeholder="Tìm tên hoặc mô tả pool..."
-												aria-label="Tìm Sync Pool"
-												className="w-full rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] pl-9 pr-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
-											/>
-										</div>
-										<select
-											value={poolStatusFilter}
-											onChange={(e) =>
-												setPoolStatusFilter(
-													e.target.value as "all" | "enabled" | "disabled",
-												)
-											}
-											aria-label="Lọc trạng thái Pool"
-											className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
-										>
-											<option value="all">Tất cả</option>
-											<option value="enabled">Đang bật</option>
-											<option value="disabled">Đang tắt</option>
-										</select>
-									</div>
-
-									{/* Pool Cards */}
-									{filteredPools.length === 0 ? (
-										<div className="rounded-2xl border border-dashed border-[var(--border-primary)] p-8 text-center space-y-2">
-											<p className="text-xs font-semibold text-[var(--text-secondary)]">
-												Không tìm thấy Sync Pool nào khớp bộ lọc.
-											</p>
+									</CardContent>
+								</Card>
+							) : (
+								<div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+									{/* Left Column: Pool Directory */}
+									<div className="lg:col-span-5 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-5 shadow-xs space-y-4">
+										<div className="flex flex-wrap items-center justify-between gap-2">
+											<div>
+												<h2 className="text-base font-bold text-[var(--text-primary)]">
+													Pool Directory
+												</h2>
+												<p className="text-xs text-[var(--text-secondary)]">
+													{filteredPools.length} / {pools.length} pools matching
+												</p>
+											</div>
 											<button
 												type="button"
-												onClick={() => {
-													setPoolSearch("");
-													setPoolStatusFilter("all");
-												}}
-												className="inline-flex items-center gap-1 text-xs font-bold text-[var(--brand-orange)] hover:underline cursor-pointer"
+												onClick={() => handleOpenPoolModal(null)}
+												className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] px-2.5 py-1.5 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
 											>
-												<FilterX size={13} />
-												<span>Xóa bộ lọc</span>
+												<Plus size={13} />
+												<span>Add</span>
 											</button>
 										</div>
-									) : (
-										<div className="space-y-3">
-											{paginatedPools.map((pool) => {
-												const isExecuting = executingPoolId === pool._id;
-												const isSelected = selectedPool?._id === pool._id;
-												const filterChips = getPoolFilterChips(pool.filters);
-												const targetBadges = getPoolTargetBadges(
-													pool.sync_options,
-												);
 
-												return (
-													<div
-														key={pool._id}
-														role="button"
-														tabIndex={0}
-														onClick={() => void handleSelectPool(pool)}
-														onKeyDown={(e) => {
-															if (e.key === "Enter" || e.key === " ") {
-																e.preventDefault();
-																void handleSelectPool(pool);
-															}
-														}}
-														className={`rounded-2xl border p-4 transition-all cursor-pointer space-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)] ${
-															isSelected
-																? "border-[var(--brand-orange)] bg-orange-500/5 shadow-sm ring-1 ring-[var(--brand-orange)]/40"
-																: pool.enabled
-																	? "border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)]/60"
-																	: "border-[var(--border-primary)]/60 bg-[var(--bg-primary)] opacity-75 hover:opacity-100"
-														}`}
-													>
-														<div className="flex items-start justify-between gap-3">
-															<div className="min-w-0 space-y-1">
-																<div className="flex items-center gap-2 flex-wrap">
-																	<h3 className="font-bold text-sm text-[var(--text-primary)] truncate">
-																		{pool.name}
-																	</h3>
-																	<span
-																		className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-																			pool.enabled
-																				? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-																				: "bg-zinc-500/15 text-[var(--text-secondary)]"
-																		}`}
-																	>
-																		{pool.enabled ? "Active" : "Disabled"}
-																	</span>
+										{/* Pool Directory Filter Toolbar */}
+										<div className="flex flex-col sm:flex-row gap-2">
+											<div className="relative flex-1">
+												<Search
+													size={15}
+													className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
+												/>
+												<input
+													type="text"
+													value={poolSearch}
+													onChange={(e) => setPoolSearch(e.target.value)}
+													placeholder="Tìm tên hoặc mô tả pool..."
+													aria-label="Tìm Sync Pool"
+													className="w-full rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] pl-9 pr-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
+												/>
+											</div>
+											<select
+												value={poolStatusFilter}
+												onChange={(e) =>
+													setPoolStatusFilter(
+														e.target.value as "all" | "enabled" | "disabled",
+													)
+												}
+												aria-label="Lọc trạng thái Pool"
+												className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
+											>
+												<option value="all">Tất cả</option>
+												<option value="enabled">Đang bật</option>
+												<option value="disabled">Đang tắt</option>
+											</select>
+										</div>
+
+										{/* Pool Cards */}
+										{filteredPools.length === 0 ? (
+											<div className="rounded-2xl border border-dashed border-[var(--border-primary)] p-8 text-center space-y-2">
+												<p className="text-xs font-semibold text-[var(--text-secondary)]">
+													Không tìm thấy Sync Pool nào khớp bộ lọc.
+												</p>
+												<button
+													type="button"
+													onClick={() => {
+														setPoolSearch("");
+														setPoolStatusFilter("all");
+													}}
+													className="inline-flex items-center gap-1 text-xs font-bold text-[var(--brand-orange)] hover:underline cursor-pointer"
+												>
+													<FilterX size={13} />
+													<span>Xóa bộ lọc</span>
+												</button>
+											</div>
+										) : (
+											<div className="space-y-3">
+												{paginatedPools.map((pool) => {
+													const isExecuting = executingPoolId === pool._id;
+													const isSelected = selectedPool?._id === pool._id;
+													const filterChips = getPoolFilterChips(pool.filters);
+													const targetBadges = getPoolTargetBadges(
+														pool.sync_options,
+													);
+
+													return (
+														<div
+															key={pool._id}
+															role="button"
+															tabIndex={0}
+															onClick={() => void handleSelectPool(pool)}
+															onKeyDown={(e) => {
+																if (e.key === "Enter" || e.key === " ") {
+																	e.preventDefault();
+																	void handleSelectPool(pool);
+																}
+															}}
+															className={`rounded-2xl border p-4 transition-all cursor-pointer space-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)] ${
+																isSelected
+																	? "border-[var(--brand-orange)] bg-orange-500/5 shadow-sm ring-1 ring-[var(--brand-orange)]/40"
+																	: pool.enabled
+																		? "border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)]/60"
+																		: "border-[var(--border-primary)]/60 bg-[var(--bg-primary)] opacity-75 hover:opacity-100"
+															}`}
+														>
+															<div className="flex items-start justify-between gap-3">
+																<div className="min-w-0 space-y-1">
+																	<div className="flex items-center gap-2 flex-wrap">
+																		<h3 className="font-bold text-sm text-[var(--text-primary)] truncate">
+																			{pool.name}
+																		</h3>
+																		<span
+																			className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+																				pool.enabled
+																					? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+																					: "bg-zinc-500/15 text-[var(--text-secondary)]"
+																			}`}
+																		>
+																			{pool.enabled ? "Active" : "Disabled"}
+																		</span>
+																	</div>
+																	<p className="text-xs text-[var(--text-secondary)] line-clamp-2">
+																		{pool.description ||
+																			"No description provided."}
+																	</p>
 																</div>
-																<p className="text-xs text-[var(--text-secondary)] line-clamp-2">
-																	{pool.description ||
-																		"No description provided."}
-																</p>
+
+																<button
+																	type="button"
+																	aria-label={`Bật/tắt pool ${pool.name}`}
+																	onClick={(e) => {
+																		e.stopPropagation();
+																		void handleTogglePool(pool);
+																	}}
+																	className={`w-10 h-6 shrink-0 rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
+																		pool.enabled
+																			? "bg-[var(--brand-orange)]"
+																			: "bg-zinc-300 dark:bg-zinc-700"
+																	}`}
+																>
+																	<div
+																		className={`bg-white w-5 h-5 rounded-full shadow-sm transform transition-transform duration-200 ${
+																			pool.enabled
+																				? "translate-x-4"
+																				: "translate-x-0"
+																		}`}
+																	/>
+																</button>
 															</div>
 
-															<button
-																type="button"
-																aria-label={`Bật/tắt pool ${pool.name}`}
-																onClick={(e) => {
-																	e.stopPropagation();
-																	void handleTogglePool(pool);
-																}}
-																className={`w-10 h-6 shrink-0 rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
-																	pool.enabled
-																		? "bg-[var(--brand-orange)]"
-																		: "bg-zinc-300 dark:bg-zinc-700"
+															{/* Targets & Filter Chips */}
+															<div className="flex flex-wrap items-center gap-1.5">
+																{targetBadges.map((b) => (
+																	<span
+																		key={b.label}
+																		className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${b.tone}`}
+																	>
+																		{b.label}
+																	</span>
+																))}
+																{filterChips.length > 0 ? (
+																	filterChips.map((chip) => (
+																		<span
+																			key={chip}
+																			className="px-2 py-0.5 rounded-md bg-[var(--bg-card)] border border-[var(--border-primary)] text-[10px] font-semibold text-[var(--text-secondary)]"
+																		>
+																			{chip}
+																		</span>
+																	))
+																) : (
+																	<span className="text-[10px] text-[var(--text-secondary)] italic">
+																		All synced titles
+																	</span>
+																)}
+															</div>
+
+															{/* Footer actions */}
+															<div
+																className="pt-2.5 border-t border-[var(--border-primary)]/60 flex items-center justify-between gap-2"
+																onClick={(e) => e.stopPropagation()}
+															>
+																<div className="flex items-center gap-1">
+																	<button
+																		type="button"
+																		onClick={() =>
+																			void handlePreviewPool(
+																				pool._id,
+																				pool.name,
+																			)
+																		}
+																		title="Preview Matching Titles"
+																		aria-label={`Preview pool ${pool.name}`}
+																		className="p-1.5 rounded-lg border border-[var(--border-primary)] hover:border-[var(--brand-orange)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+																	>
+																		<Eye size={13} />
+																	</button>
+																	<button
+																		type="button"
+																		onClick={() => handleOpenPoolModal(pool)}
+																		title="Edit Pool"
+																		aria-label={`Edit pool ${pool.name}`}
+																		className="p-1.5 rounded-lg border border-[var(--border-primary)] hover:border-[var(--brand-orange)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+																	>
+																		<Edit2 size={13} />
+																	</button>
+																	<button
+																		type="button"
+																		onClick={() =>
+																			void handleDeletePool(pool._id, pool.name)
+																		}
+																		title="Delete Pool"
+																		aria-label={`Delete pool ${pool.name}`}
+																		className="p-1.5 rounded-lg border border-rose-500/25 hover:border-rose-500 text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+																	>
+																		<Trash2 size={13} />
+																	</button>
+																</div>
+
+																<button
+																	type="button"
+																	onClick={() =>
+																		void handleExecutePool(pool._id, pool.name)
+																	}
+																	disabled={isExecuting || !pool.enabled}
+																	className="inline-flex items-center gap-1 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-45 px-3 py-1.5 text-xs font-bold text-primary-foreground shadow-xs transition cursor-pointer"
+																>
+																	{isExecuting ? (
+																		<Loader2
+																			size={12}
+																			className="animate-spin"
+																		/>
+																	) : (
+																		<Play size={12} />
+																	)}
+																	<span>Execute</span>
+																</button>
+															</div>
+														</div>
+													);
+												})}
+											</div>
+										)}
+
+										<PaginationBar
+											currentPage={poolPage}
+											totalItems={filteredPools.length}
+											pageSize={poolPageSize}
+											onPageChange={setPoolPage}
+											pageSizeOptions={[6, 12, 24]}
+											onPageSizeChange={setPoolPageSize}
+											itemLabel="pools"
+											compact
+										/>
+									</div>
+
+									{/* Right Column: Selected Pool Inspector & Matching Titles Explorer */}
+									<div className="lg:col-span-7 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-5">
+										{selectedPool ? (
+											<>
+												<div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[var(--border-primary)] pb-4">
+													<div className="min-w-0 space-y-1.5">
+														<div className="flex items-center gap-2 flex-wrap">
+															<h2 className="text-xl font-extrabold text-[var(--text-primary)] truncate">
+																{selectedPool.name}
+															</h2>
+															<span
+																className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+																	selectedPool.enabled
+																		? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+																		: "bg-zinc-500/15 text-[var(--text-secondary)] border border-zinc-500/30"
 																}`}
 															>
-																<div
-																	className={`bg-white w-5 h-5 rounded-full shadow-sm transform transition-transform duration-200 ${
-																		pool.enabled
-																			? "translate-x-4"
-																			: "translate-x-0"
-																	}`}
-																/>
-															</button>
+																{selectedPool.enabled ? "Active" : "Disabled"}
+															</span>
 														</div>
+														<p className="text-xs text-[var(--text-secondary)]">
+															{selectedPool.description ||
+																"No description configured for this pool."}
+														</p>
+														<div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-[var(--text-secondary)]">
+															<span>
+																Schedule:{" "}
+																<strong className="text-[var(--text-primary)]">
+																	{selectedPool.schedule?.type === "interval"
+																		? "Manual only (interval disabled)"
+																		: "Manual Run"}
+																</strong>
+															</span>
+															<span>•</span>
+															<span>
+																Last run:{" "}
+																<strong className="text-[var(--text-primary)]">
+																	{selectedPool.last_synced_at
+																		? new Date(
+																				selectedPool.last_synced_at,
+																			).toLocaleString()
+																		: "Never"}
+																</strong>
+															</span>
+														</div>
+													</div>
 
-														{/* Targets & Filter Chips */}
-														<div className="flex flex-wrap items-center gap-1.5">
-															{targetBadges.map((b) => (
-																<span
-																	key={b.label}
-																	className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${b.tone}`}
-																>
-																	{b.label}
-																</span>
-															))}
-															{filterChips.length > 0 ? (
-																filterChips.map((chip) => (
+													<div className="flex items-center gap-2 shrink-0">
+														<button
+															type="button"
+															onClick={() => handleOpenPoolModal(selectedPool)}
+															className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
+														>
+															<Edit2 size={13} />
+															<span>Edit</span>
+														</button>
+														<button
+															type="button"
+															onClick={() =>
+																void handlePreviewPool(
+																	selectedPool._id,
+																	selectedPool.name,
+																)
+															}
+															className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
+														>
+															<Eye size={13} />
+															<span>Popout</span>
+														</button>
+													</div>
+												</div>
+
+												{/* Configuration Summary Strip */}
+												<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+													<div className="rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-3.5 space-y-2">
+														<span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block">
+															Sync Targets
+														</span>
+														<div className="flex flex-wrap gap-1.5">
+															{getPoolTargetBadges(selectedPool.sync_options)
+																.length > 0 ? (
+																getPoolTargetBadges(
+																	selectedPool.sync_options,
+																).map((b) => (
 																	<span
-																		key={chip}
-																		className="px-2 py-0.5 rounded-md bg-[var(--bg-card)] border border-[var(--border-primary)] text-[10px] font-semibold text-[var(--text-secondary)]"
+																		key={b.label}
+																		className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${b.tone}`}
 																	>
-																		{chip}
+																		{b.label}
 																	</span>
 																))
 															) : (
-																<span className="text-[10px] text-[var(--text-secondary)] italic">
-																	All synced titles
+																<span className="text-xs text-[var(--text-secondary)] italic">
+																	No sync targets enabled
 																</span>
 															)}
 														</div>
-
-														{/* Footer actions */}
-														<div
-															className="pt-2.5 border-t border-[var(--border-primary)]/60 flex items-center justify-between gap-2"
-															onClick={(e) => e.stopPropagation()}
-														>
-															<div className="flex items-center gap-1">
-																<button
-																	type="button"
-																	onClick={() =>
-																		void handlePreviewPool(pool._id, pool.name)
-																	}
-																	title="Preview Matching Titles"
-																	aria-label={`Preview pool ${pool.name}`}
-																	className="p-1.5 rounded-lg border border-[var(--border-primary)] hover:border-[var(--brand-orange)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-																>
-																	<Eye size={13} />
-																</button>
-																<button
-																	type="button"
-																	onClick={() => handleOpenPoolModal(pool)}
-																	title="Edit Pool"
-																	aria-label={`Edit pool ${pool.name}`}
-																	className="p-1.5 rounded-lg border border-[var(--border-primary)] hover:border-[var(--brand-orange)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-																>
-																	<Edit2 size={13} />
-																</button>
-																<button
-																	type="button"
-																	onClick={() =>
-																		void handleDeletePool(pool._id, pool.name)
-																	}
-																	title="Delete Pool"
-																	aria-label={`Delete pool ${pool.name}`}
-																	className="p-1.5 rounded-lg border border-rose-500/25 hover:border-rose-500 text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
-																>
-																	<Trash2 size={13} />
-																</button>
-															</div>
-
-															<button
-																type="button"
-																onClick={() =>
-																	void handleExecutePool(pool._id, pool.name)
-																}
-																disabled={isExecuting || !pool.enabled}
-																className="inline-flex items-center gap-1 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-45 px-3 py-1.5 text-xs font-bold text-primary-foreground shadow-xs transition cursor-pointer"
-															>
-																{isExecuting ? (
-																	<Loader2 size={12} className="animate-spin" />
-																) : (
-																	<Play size={12} />
-																)}
-																<span>Execute</span>
-															</button>
+													</div>
+													<div className="rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-3.5 space-y-2">
+														<span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block">
+															Filter Scope
+														</span>
+														<div className="flex flex-wrap gap-1.5">
+															{getPoolFilterChips(selectedPool.filters).length >
+															0 ? (
+																getPoolFilterChips(selectedPool.filters).map(
+																	(chip) => (
+																		<span
+																			key={chip}
+																			className="px-2 py-0.5 rounded-md bg-[var(--bg-card)] border border-[var(--border-primary)] text-[11px] font-semibold text-[var(--text-primary)]"
+																		>
+																			{chip}
+																		</span>
+																	),
+																)
+															) : (
+																<span className="text-xs text-[var(--text-secondary)]">
+																	Matches all synced MangaDex titles
+																</span>
+															)}
 														</div>
 													</div>
-												);
-											})}
-										</div>
-									)}
+												</div>
 
-									<PaginationBar
-										currentPage={poolPage}
-										totalItems={filteredPools.length}
-										pageSize={poolPageSize}
-										onPageChange={setPoolPage}
-										pageSizeOptions={[6, 12, 24]}
-										onPageSizeChange={setPoolPageSize}
-										itemLabel="pools"
-										compact
-									/>
-								</div>
+												{/* Matching Titles Explorer */}
+												<div className="space-y-3">
+													<div className="flex flex-wrap items-center justify-between gap-2">
+														<div className="flex items-center gap-2">
+															<h3 className="text-sm font-bold text-[var(--text-primary)]">
+																Matching Titles
+															</h3>
+															<Badge
+																variant="secondary"
+																className="font-mono text-xs tabular-nums"
+															>
+																{loadingPoolPreview
+																	? "..."
+																	: filteredPoolPreviewMangas.length}
+															</Badge>
+														</div>
 
-								{/* Right Column: Selected Pool Inspector & Matching Titles Explorer */}
-								<div className="lg:col-span-7 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-5">
-									{selectedPool ? (
-										<>
-											<div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[var(--border-primary)] pb-4">
-												<div className="min-w-0 space-y-1.5">
-													<div className="flex items-center gap-2 flex-wrap">
-														<h2 className="text-xl font-extrabold text-[var(--text-primary)] truncate">
-															{selectedPool.name}
-														</h2>
-														<span
-															className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-																selectedPool.enabled
-																	? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
-																	: "bg-zinc-500/15 text-[var(--text-secondary)] border border-zinc-500/30"
-															}`}
+														<div className="flex flex-wrap items-center gap-2">
+															<div className="relative">
+																<Search
+																	size={14}
+																	className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
+																/>
+																<input
+																	type="text"
+																	value={poolPreviewSearch}
+																	onChange={(e) =>
+																		setPoolPreviewSearch(e.target.value)
+																	}
+																	placeholder="Lọc theo tên manga..."
+																	aria-label="Tìm truyện khớp pool"
+																	className="w-44 sm:w-52 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] pl-8 pr-3 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
+																/>
+															</div>
+															<select
+																value={poolPreviewStatusFilter}
+																onChange={(e) =>
+																	setPoolPreviewStatusFilter(e.target.value)
+																}
+																aria-label="Lọc trạng thái phát hành"
+																className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
+															>
+																<option value="all">Mọi trạng thái</option>
+																<option value="ongoing">Ongoing</option>
+																<option value="completed">Completed</option>
+																<option value="hiatus">Hiatus</option>
+																<option value="cancelled">Cancelled</option>
+															</select>
+														</div>
+													</div>
+
+													{loadingPoolPreview ? (
+														<div
+															role="status"
+															aria-busy="true"
+															className="space-y-2 py-2"
 														>
-															{selectedPool.enabled ? "Active" : "Disabled"}
-														</span>
-													</div>
-													<p className="text-xs text-[var(--text-secondary)]">
-														{selectedPool.description ||
-															"No description configured for this pool."}
-													</p>
-													<div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-[var(--text-secondary)]">
-														<span>
-															Schedule:{" "}
-															<strong className="text-[var(--text-primary)]">
-																{selectedPool.schedule?.type === "interval"
-																	? "Manual only (interval disabled)"
-																	: "Manual Run"}
-															</strong>
-														</span>
-														<span>•</span>
-														<span>
-															Last run:{" "}
-															<strong className="text-[var(--text-primary)]">
-																{selectedPool.last_synced_at
-																	? new Date(
-																			selectedPool.last_synced_at,
-																		).toLocaleString()
-																	: "Never"}
-															</strong>
-														</span>
-													</div>
-												</div>
-
-												<div className="flex items-center gap-2 shrink-0">
-													<button
-														type="button"
-														onClick={() => handleOpenPoolModal(selectedPool)}
-														className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
-													>
-														<Edit2 size={13} />
-														<span>Edit</span>
-													</button>
-													<button
-														type="button"
-														onClick={() =>
-															void handlePreviewPool(
-																selectedPool._id,
-																selectedPool.name,
-															)
-														}
-														className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
-													>
-														<Eye size={13} />
-														<span>Popout</span>
-													</button>
-												</div>
-											</div>
-
-											{/* Configuration Summary Strip */}
-											<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-												<div className="rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-3.5 space-y-2">
-													<span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block">
-														Sync Targets
-													</span>
-													<div className="flex flex-wrap gap-1.5">
-														{getPoolTargetBadges(selectedPool.sync_options)
-															.length > 0 ? (
-															getPoolTargetBadges(
-																selectedPool.sync_options,
-															).map((b) => (
-																<span
-																	key={b.label}
-																	className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${b.tone}`}
+															<span className="sr-only">
+																Đang tải danh sách truyện khớp pool...
+															</span>
+															{Array.from(
+																{ length: 4 },
+																(_, i) => `skel-pool-prev-${i}`,
+															).map((k) => (
+																<div
+																	key={k}
+																	className="flex items-center gap-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-2.5"
 																>
-																	{b.label}
-																</span>
-															))
-														) : (
-															<span className="text-xs text-[var(--text-secondary)] italic">
-																No sync targets enabled
-															</span>
-														)}
-													</div>
-												</div>
-												<div className="rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-3.5 space-y-2">
-													<span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block">
-														Filter Scope
-													</span>
-													<div className="flex flex-wrap gap-1.5">
-														{getPoolFilterChips(selectedPool.filters).length >
-														0 ? (
-															getPoolFilterChips(selectedPool.filters).map(
-																(chip) => (
-																	<span
-																		key={chip}
-																		className="px-2 py-0.5 rounded-md bg-[var(--bg-card)] border border-[var(--border-primary)] text-[11px] font-semibold text-[var(--text-primary)]"
-																	>
-																		{chip}
-																	</span>
-																),
-															)
-														) : (
-															<span className="text-xs text-[var(--text-secondary)]">
-																Matches all synced MangaDex titles
-															</span>
-														)}
-													</div>
-												</div>
-											</div>
+																	<Skeleton className="h-10 w-8 rounded shrink-0" />
+																	<div className="flex-1 space-y-1.5">
+																		<Skeleton className="h-3.5 w-2/3 rounded" />
+																		<Skeleton className="h-3 w-1/3 rounded" />
+																	</div>
+																</div>
+															))}
+														</div>
+													) : filteredPoolPreviewMangas.length === 0 ? (
+														<div className="rounded-2xl border border-dashed border-[var(--border-primary)] py-8 text-center text-xs text-[var(--text-secondary)]">
+															No matching library titles found.
+														</div>
+													) : (
+														<div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+															{paginatedPoolPreviewMangas.map((manga) => (
+																<div
+																	key={manga._id}
+																	className="flex items-center gap-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-2.5"
+																>
+																	{manga.cover_url ? (
+																		<div className="h-11 w-8 rounded-md overflow-hidden shrink-0 border border-[var(--border-primary)]">
+																			<BlurredCover
+																				src={manga.cover_url}
+																				alt={manga.title}
+																				censored={manga.cover_censored}
+																				contentRating={manga.content_rating}
+																				shouldBlur={
+																					Boolean(manga.cover_censored) ||
+																					shouldBlur(manga)
+																				}
+																				showCensoredTitle={false}
+																				className="h-full w-full object-cover"
+																			/>
+																		</div>
+																	) : (
+																		<div className="flex h-11 w-8 shrink-0 items-center justify-center rounded-md bg-zinc-100 dark:bg-zinc-800 text-[var(--text-secondary)]">
+																			<Layers size={14} />
+																		</div>
+																	)}
+																	<div className="min-w-0 flex-1">
+																		<span
+																			className="block truncate text-xs font-bold text-[var(--text-primary)]"
+																			title={manga.title}
+																		>
+																			{manga.title}
+																		</span>
+																		<span className="block truncate text-[11px] text-[var(--text-secondary)] capitalize mt-0.5">
+																			{manga.status || "unknown"} •{" "}
+																			{(
+																				manga.read_status || "unread"
+																			).replaceAll("_", " ")}
+																		</span>
+																	</div>
+																</div>
+															))}
+														</div>
+													)}
 
-											{/* Matching Titles Explorer */}
-											<div className="space-y-3">
-												<div className="flex flex-wrap items-center justify-between gap-2">
+													<PaginationBar
+														currentPage={poolPreviewPage}
+														totalItems={filteredPoolPreviewMangas.length}
+														pageSize={poolPreviewPageSize}
+														onPageChange={setPoolPreviewPage}
+														pageSizeOptions={[8, 16, 32]}
+														onPageSizeChange={setPoolPreviewPageSize}
+														itemLabel="truyện"
+														compact
+													/>
+												</div>
+
+												{/* Execution Footer Bar */}
+												<div className="pt-4 border-t border-[var(--border-primary)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
 													<div className="flex items-center gap-2">
-														<h3 className="text-sm font-bold text-[var(--text-primary)]">
-															Matching Titles
-														</h3>
-														<Badge
-															variant="secondary"
-															className="font-mono text-xs tabular-nums"
-														>
-															{loadingPoolPreview
-																? "..."
-																: filteredPoolPreviewMangas.length}
-														</Badge>
+														<span className="text-xs font-bold text-[var(--text-secondary)]">
+															Workers:
+														</span>
+														<input
+															type="number"
+															min={1}
+															max={50}
+															value={concurrency}
+															onChange={(e) =>
+																setConcurrency(
+																	Math.max(
+																		1,
+																		Math.min(50, Number(e.target.value) || 1),
+																	),
+																)
+															}
+															aria-label="Số worker đồng thời"
+															className="w-16 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] px-2.5 py-1.5 text-center text-xs font-bold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
+														/>
+														<span className="text-xs text-[var(--text-secondary)] font-mono">
+															(x{concurrency})
+														</span>
 													</div>
 
 													<div className="flex flex-wrap items-center gap-2">
-														<div className="relative">
-															<Search
-																size={14}
-																className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
-															/>
-															<input
-																type="text"
-																value={poolPreviewSearch}
-																onChange={(e) =>
-																	setPoolPreviewSearch(e.target.value)
-																}
-																placeholder="Lọc theo tên manga..."
-																aria-label="Tìm truyện khớp pool"
-																className="w-44 sm:w-52 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] pl-8 pr-3 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
-															/>
-														</div>
-														<select
-															value={poolPreviewStatusFilter}
-															onChange={(e) =>
-																setPoolPreviewStatusFilter(e.target.value)
+														<button
+															type="button"
+															onClick={() =>
+																void handleExecutePool(
+																	selectedPool._id,
+																	selectedPool.name,
+																)
 															}
-															aria-label="Lọc trạng thái phát hành"
-															className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
+															disabled={
+																executingPoolId === selectedPool._id ||
+																!selectedPool.enabled
+															}
+															className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] disabled:opacity-50 px-4 py-2 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
 														>
-															<option value="all">Mọi trạng thái</option>
-															<option value="ongoing">Ongoing</option>
-															<option value="completed">Completed</option>
-															<option value="hiatus">Hiatus</option>
-															<option value="cancelled">Cancelled</option>
-														</select>
+															<Layers size={14} />
+															<span>Queue Backend</span>
+														</button>
+														<button
+															type="button"
+															onClick={() =>
+																void triggerSequentialSync(
+																	poolPreviewMangas,
+																	selectedPool.sync_options,
+																	selectedPool.name,
+																	"pool",
+																)
+															}
+															disabled={
+																poolPreviewMangas.length === 0 ||
+																!selectedPool.enabled
+															}
+															className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer"
+														>
+															<Play size={14} />
+															<span>
+																Sequential Sync ({poolPreviewMangas.length})
+															</span>
+														</button>
 													</div>
 												</div>
-
-												{loadingPoolPreview ? (
-													<div
-														role="status"
-														aria-busy="true"
-														className="space-y-2 py-2"
-													>
-														<span className="sr-only">
-															Đang tải danh sách truyện khớp pool...
-														</span>
-														{Array.from(
-															{ length: 4 },
-															(_, i) => `skel-pool-prev-${i}`,
-														).map((k) => (
-															<div
-																key={k}
-																className="flex items-center gap-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-2.5"
-															>
-																<Skeleton className="h-10 w-8 rounded shrink-0" />
-																<div className="flex-1 space-y-1.5">
-																	<Skeleton className="h-3.5 w-2/3 rounded" />
-																	<Skeleton className="h-3 w-1/3 rounded" />
-																</div>
-															</div>
-														))}
-													</div>
-												) : filteredPoolPreviewMangas.length === 0 ? (
-													<div className="rounded-2xl border border-dashed border-[var(--border-primary)] py-8 text-center text-xs text-[var(--text-secondary)]">
-														No matching library titles found.
-													</div>
-												) : (
-													<div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-														{paginatedPoolPreviewMangas.map((manga) => (
-															<div
-																key={manga._id}
-																className="flex items-center gap-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-2.5"
-															>
-																{manga.cover_url ? (
-																	<div className="h-11 w-8 rounded-md overflow-hidden shrink-0 border border-[var(--border-primary)]">
-																		<BlurredCover
-																			src={manga.cover_url}
-																			alt={manga.title}
-																			censored={manga.cover_censored}
-																			contentRating={manga.content_rating}
-																			shouldBlur={
-																				Boolean(manga.cover_censored) ||
-																				shouldBlur(manga)
-																			}
-																			showCensoredTitle={false}
-																			className="h-full w-full object-cover"
-																		/>
-																	</div>
-																) : (
-																	<div className="flex h-11 w-8 shrink-0 items-center justify-center rounded-md bg-zinc-100 dark:bg-zinc-800 text-[var(--text-secondary)]">
-																		<Layers size={14} />
-																	</div>
-																)}
-																<div className="min-w-0 flex-1">
-																	<span
-																		className="block truncate text-xs font-bold text-[var(--text-primary)]"
-																		title={manga.title}
-																	>
-																		{manga.title}
-																	</span>
-																	<span className="block truncate text-[11px] text-[var(--text-secondary)] capitalize mt-0.5">
-																		{manga.status || "unknown"} •{" "}
-																		{(manga.read_status || "unread").replaceAll(
-																			"_",
-																			" ",
-																		)}
-																	</span>
-																</div>
-															</div>
-														))}
-													</div>
-												)}
-
-												<PaginationBar
-													currentPage={poolPreviewPage}
-													totalItems={filteredPoolPreviewMangas.length}
-													pageSize={poolPreviewPageSize}
-													onPageChange={setPoolPreviewPage}
-													pageSizeOptions={[8, 16, 32]}
-													onPageSizeChange={setPoolPreviewPageSize}
-													itemLabel="truyện"
-													compact
+											</>
+										) : (
+											<div className="flex flex-col items-center justify-center py-16 text-center">
+												<Terminal
+													size={34}
+													className="text-[var(--text-secondary)] mb-2"
 												/>
+												<h3 className="text-sm font-bold text-[var(--text-primary)]">
+													No Pool Selected
+												</h3>
+												<p className="text-xs text-[var(--text-secondary)] mt-1 max-w-xs">
+													Click any pool card on the left to inspect matching
+													titles and trigger synchronization.
+												</p>
 											</div>
-
-											{/* Execution Footer Bar */}
-											<div className="pt-4 border-t border-[var(--border-primary)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-												<div className="flex items-center gap-2">
-													<span className="text-xs font-bold text-[var(--text-secondary)]">
-														Workers:
-													</span>
-													<input
-														type="number"
-														min={1}
-														max={50}
-														value={concurrency}
-														onChange={(e) =>
-															setConcurrency(
-																Math.max(
-																	1,
-																	Math.min(50, Number(e.target.value) || 1),
-																),
-															)
-														}
-														aria-label="Số worker đồng thời"
-														className="w-16 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] px-2.5 py-1.5 text-center text-xs font-bold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
-													/>
-													<span className="text-xs text-[var(--text-secondary)] font-mono">
-														(x{concurrency})
-													</span>
-												</div>
-
-												<div className="flex flex-wrap items-center gap-2">
-													<button
-														type="button"
-														onClick={() =>
-															void handleExecutePool(
-																selectedPool._id,
-																selectedPool.name,
-															)
-														}
-														disabled={
-															executingPoolId === selectedPool._id ||
-															!selectedPool.enabled
-														}
-														className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] disabled:opacity-50 px-4 py-2 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
-													>
-														<Layers size={14} />
-														<span>Queue Backend</span>
-													</button>
-													<button
-														type="button"
-														onClick={() =>
-															void triggerSequentialSync(
-																poolPreviewMangas,
-																selectedPool.sync_options,
-																selectedPool.name,
-																"pool",
-															)
-														}
-														disabled={
-															poolPreviewMangas.length === 0 ||
-															!selectedPool.enabled
-														}
-														className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer"
-													>
-														<Play size={14} />
-														<span>
-															Sequential Sync ({poolPreviewMangas.length})
-														</span>
-													</button>
-												</div>
-											</div>
-										</>
-									) : (
-										<div className="flex flex-col items-center justify-center py-16 text-center">
-											<Terminal
-												size={34}
-												className="text-[var(--text-secondary)] mb-2"
-											/>
-											<h3 className="text-sm font-bold text-[var(--text-primary)]">
-												No Pool Selected
-											</h3>
-											<p className="text-xs text-[var(--text-secondary)] mt-1 max-w-xs">
-												Click any pool card on the left to inspect matching
-												titles and trigger synchronization.
-											</p>
-										</div>
-									)}
-								</div>
-							</div>
-						)}
-					</div>
-				)}
-
-				{/* TAB 2: MANUAL BATCH SYNC */}
-				{activeWorkspaceTab === "batch" && (
-					<div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-						{/* Library Selector (8 cols) */}
-						<div className="lg:col-span-8 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-4">
-							<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-								<div>
-									<h2 className="text-lg font-bold text-[var(--text-primary)]">
-										Manual Batch Selection
-									</h2>
-									<p className="text-xs text-[var(--text-secondary)]">
-										Tìm kiếm, lọc và chọn các truyện cụ thể để đồng bộ thủ công.
-									</p>
-								</div>
-								<div className="flex items-center gap-2">
-									<Badge variant="secondary" className="font-mono tabular-nums">
-										{selectedMangaIds.length} selected
-									</Badge>
-									{selectedMangaIds.length > 0 && (
-										<button
-											type="button"
-											onClick={() => setSelectedMangaIds([])}
-											className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-primary)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-										>
-											<X size={12} />
-											<span>Clear</span>
-										</button>
-									)}
-								</div>
-							</div>
-
-							{/* Filter Bar */}
-							<div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-								<div className="relative sm:col-span-6">
-									<Search
-										size={15}
-										className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
-									/>
-									<input
-										type="text"
-										value={searchQuery}
-										onChange={(e) => setSearchQuery(e.target.value)}
-										placeholder="Tìm theo tên truyện, tác giả, họa sĩ..."
-										aria-label="Tìm manga trong batch"
-										className="w-full rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] pl-9 pr-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
-									/>
-								</div>
-								<select
-									value={batchPublishFilter}
-									onChange={(e) => setBatchPublishFilter(e.target.value)}
-									aria-label="Lọc trạng thái phát hành"
-									className="sm:col-span-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
-								>
-									<option value="all">Publish: Tất cả</option>
-									<option value="ongoing">Ongoing</option>
-									<option value="completed">Completed</option>
-									<option value="hiatus">Hiatus</option>
-									<option value="cancelled">Cancelled</option>
-								</select>
-								<select
-									value={batchReadFilter}
-									onChange={(e) => setBatchReadFilter(e.target.value)}
-									aria-label="Lọc trạng thái đọc"
-									className="sm:col-span-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
-								>
-									<option value="all">Read: Tất cả</option>
-									<option value="unread">Unread</option>
-									<option value="reading">Reading</option>
-									<option value="completed">Completed</option>
-									<option value="on_hold">On Hold</option>
-									<option value="dropped">Dropped</option>
-									<option value="plan_to_read">Plan to Read</option>
-									<option value="re_reading">Re-reading</option>
-								</select>
-							</div>
-
-							{/* Batch Quick Actions */}
-							<div className="flex flex-wrap items-center justify-between gap-2">
-								<div className="flex flex-wrap items-center gap-2">
-									<button
-										type="button"
-										onClick={toggleSelectAllFilteredBatch}
-										className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
-									>
-										{filteredBatchMangas.length > 0 &&
-										filteredBatchMangas.every((m) =>
-											selectedMangaIds.includes(m._id),
-										)
-											? `Deselect Filtered (${filteredBatchMangas.length})`
-											: `Select Filtered (${filteredBatchMangas.length})`}
-									</button>
-									<button
-										type="button"
-										onClick={() => void handleLoadAndSelectAll()}
-										disabled={loadingAllLocal}
-										className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] disabled:opacity-50 px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
-									>
-										{loadingAllLocal && (
-											<Loader2 size={12} className="animate-spin" />
 										)}
-										<span>Load & Select All in System</span>
-									</button>
-								</div>
-								<span className="text-xs text-[var(--text-secondary)]">
-									{filteredBatchMangas.length} syncable titles
-								</span>
-							</div>
-
-							{/* List */}
-							{loadingBatchMangas ? (
-								<TableRowsSkeleton
-									rows={5}
-									cols={3}
-									label="Đang tải danh sách manga..."
-								/>
-							) : filteredBatchMangas.length === 0 ? (
-								<div className="rounded-2xl border border-dashed border-[var(--border-primary)] py-12 text-center text-xs text-[var(--text-secondary)]">
-									No matching titles found in local library.
-								</div>
-							) : (
-								<div className="divide-y divide-[var(--border-primary)]/50 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] overflow-hidden">
-									{paginatedBatchMangas.map((manga) => {
-										const isSelected = selectedMangaIds.includes(manga._id);
-										return (
-											<div
-												key={manga._id}
-												role="button"
-												tabIndex={0}
-												onClick={() => toggleSelectManga(manga._id)}
-												onKeyDown={(e) => {
-													if (e.key === "Enter" || e.key === " ") {
-														e.preventDefault();
-														toggleSelectManga(manga._id);
-													}
-												}}
-												className={`flex items-center justify-between gap-3 px-4 py-3 transition cursor-pointer ${
-													isSelected
-														? "bg-orange-500/5"
-														: "hover:bg-[var(--bg-card)]"
-												}`}
-											>
-												<div className="flex items-center gap-3 min-w-0">
-													<span className="text-[var(--brand-orange)] shrink-0">
-														{isSelected ? (
-															<CheckSquare size={18} />
-														) : (
-															<Square
-																size={18}
-																className="text-[var(--text-secondary)]"
-															/>
-														)}
-													</span>
-													<div className="min-w-0">
-														<span className="font-bold text-sm text-[var(--text-primary)] block truncate">
-															{manga.title}
-														</span>
-														<span className="text-[11px] text-[var(--text-secondary)] capitalize">
-															Publish: {manga.status || "unknown"} • Read:{" "}
-															{(manga.read_status || "unread").replaceAll(
-																"_",
-																" ",
-															)}
-														</span>
-													</div>
-												</div>
-											</div>
-										);
-									})}
+									</div>
 								</div>
 							)}
-
-							<PaginationBar
-								currentPage={batchPage}
-								totalItems={filteredBatchMangas.length}
-								pageSize={batchPageSize}
-								onPageChange={setBatchPage}
-								pageSizeOptions={[15, 30, 50]}
-								onPageSizeChange={setBatchPageSize}
-								itemLabel="truyện"
-							/>
 						</div>
+					)}
 
-						{/* Sync Options & Trigger Panel (4 cols) */}
-						<div className="lg:col-span-4 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-5 lg:sticky lg:top-24">
-							<div>
-								<h3 className="text-lg font-bold text-[var(--text-primary)]">
-									Sync Options
-								</h3>
-								<p className="text-xs text-[var(--text-secondary)]">
-									Chọn loại dữ liệu sẽ cập nhật cho danh sách đã chọn.
-								</p>
-							</div>
-
-							<div className="space-y-2.5">
-								<label className="flex items-start gap-3 p-3 border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)]/40 rounded-2xl cursor-pointer select-none transition">
-									<input
-										type="checkbox"
-										checked={batchOptions.sync_metadata}
-										onChange={() =>
-											setBatchOptions((prev) => ({
-												...prev,
-												sync_metadata: !prev.sync_metadata,
-											}))
-										}
-										className="mt-0.5 accent-[var(--brand-orange)]"
-									/>
+					{/* TAB 2: MANUAL BATCH SYNC */}
+					{renderedWorkspaceTab === "batch" && (
+						<div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+							{/* Library Selector (8 cols) */}
+							<div className="lg:col-span-8 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-4">
+								<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
 									<div>
-										<strong className="text-xs text-[var(--text-primary)] block">
-											Sync Metadata
-										</strong>
-										<span className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-											Synopsis, tags, author, publish status, volumes/chapters.
-										</span>
+										<h2 className="text-lg font-bold text-[var(--text-primary)]">
+											Manual Batch Selection
+										</h2>
+										<p className="text-xs text-[var(--text-secondary)]">
+											Tìm kiếm, lọc và chọn các truyện cụ thể để đồng bộ thủ
+											công.
+										</p>
 									</div>
-								</label>
-
-								<label className="flex items-start gap-3 p-3 border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)]/40 rounded-2xl cursor-pointer select-none transition">
-									<input
-										type="checkbox"
-										checked={batchOptions.sync_covers}
-										onChange={() =>
-											setBatchOptions((prev) => ({
-												...prev,
-												sync_covers: !prev.sync_covers,
-											}))
-										}
-										className="mt-0.5 accent-[var(--brand-orange)]"
-									/>
-									<div>
-										<strong className="text-xs text-[var(--text-primary)] block">
-											Sync Cover Art Gallery
-										</strong>
-										<span className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-											Tải toàn bộ cover arts từ MangaDex và cập nhật ảnh bìa
-											chính.
-										</span>
-									</div>
-								</label>
-
-								<label className="flex items-start gap-3 p-3 border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)]/40 rounded-2xl cursor-pointer select-none transition">
-									<input
-										type="checkbox"
-										checked={batchOptions.sync_recommendations}
-										onChange={() =>
-											setBatchOptions((prev) => ({
-												...prev,
-												sync_recommendations: !prev.sync_recommendations,
-											}))
-										}
-										className="mt-0.5 accent-[var(--brand-orange)]"
-									/>
-									<div>
-										<strong className="text-xs text-[var(--text-primary)] block">
-											Sync Recommendations
-										</strong>
-										<span className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-											Làm mới danh sách truyện tương tự và cache vào DB.
-										</span>
-									</div>
-								</label>
-
-								<label className="flex items-start gap-3 p-3 border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-purple-500/40 rounded-2xl cursor-pointer select-none transition">
-									<input
-										type="checkbox"
-										checked={batchOptions.sync_trackers}
-										onChange={() =>
-											setBatchOptions((prev) => ({
-												...prev,
-												sync_trackers: !prev.sync_trackers,
-											}))
-										}
-										className="mt-0.5 accent-purple-500"
-									/>
-									<div>
-										<strong className="text-xs text-[var(--text-primary)] block">
-											Sync Tracker Metadata
-										</strong>
-										<span className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-											Bổ sung ngày phát hành, điểm số từ AniList & MyAnimeList.
-										</span>
-									</div>
-								</label>
-							</div>
-
-							<div className="flex items-center justify-between py-2 border-t border-[var(--border-primary)]">
-								<span className="text-xs font-bold text-[var(--text-secondary)]">
-									Sync Speed (Workers):
-								</span>
-								<div className="flex items-center gap-1.5">
-									<input
-										type="number"
-										min={1}
-										max={50}
-										value={concurrency}
-										onChange={(e) =>
-											setConcurrency(
-												Math.max(1, Math.min(50, Number(e.target.value) || 1)),
-											)
-										}
-										className="w-16 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] px-2 py-1 text-center text-xs font-bold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
-									/>
-									<span className="text-xs font-mono text-[var(--text-secondary)]">
-										(x{concurrency})
-									</span>
-								</div>
-							</div>
-
-							<div className="flex flex-col sm:flex-row lg:flex-col gap-2">
-								<button
-									type="button"
-									onClick={handleTriggerBatch}
-									disabled={
-										batchSyncing ||
-										selectedMangaIds.length === 0 ||
-										(!batchOptions.sync_metadata &&
-											!batchOptions.sync_covers &&
-											!batchOptions.sync_recommendations &&
-											!batchOptions.sync_trackers)
-									}
-									className="w-full py-2.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] disabled:opacity-50 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
-								>
-									Queue Backend
-								</button>
-								<button
-									type="button"
-									onClick={() => {
-										const selectedMangas = localMangas.filter((m) =>
-											selectedMangaIds.includes(m._id),
-										);
-										void triggerSequentialSync(
-											selectedMangas,
-											batchOptions,
-											`Batch of ${selectedMangaIds.length} titles`,
-											"batch",
-										);
-									}}
-									disabled={
-										selectedMangaIds.length === 0 ||
-										(!batchOptions.sync_metadata &&
-											!batchOptions.sync_covers &&
-											!batchOptions.sync_recommendations &&
-											!batchOptions.sync_trackers)
-									}
-									className="w-full py-2.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5"
-								>
-									<Play size={14} />
-									<span>Sequential Sync ({selectedMangaIds.length})</span>
-								</button>
-							</div>
-						</div>
-					</div>
-				)}
-
-				{/* TAB 3: SYNC LOGS & RUNS HISTORY (WITH FILTERS & PAGINATION) */}
-				{activeWorkspaceTab === "history" && (
-					<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-5">
-						<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--border-primary)] pb-4">
-							<LayoutGroup id="sync-history-subtabs">
-								<div
-									role="tablist"
-									aria-label="Sync History Sub-tabs"
-									className="inline-flex items-center gap-1 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-1"
-								>
-									<button
-										type="button"
-										role="tab"
-										aria-selected={activeHistoryTab === "items"}
-										onClick={() => setActiveHistoryTab("items")}
-										className={`relative rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
-											activeHistoryTab === "items"
-												? "text-white"
-												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-										}`}
-									>
-										{activeHistoryTab === "items" && (
-											<AnimatedTabPill
-												layoutId="sync-history-subtab"
-												className="rounded-xl bg-[var(--brand-orange)] shadow-sm"
-											/>
-										)}
-										<span className="relative z-10">
-											Item Sync Logs ({logs.length})
-										</span>
-									</button>
-									<button
-										type="button"
-										role="tab"
-										aria-selected={activeHistoryTab === "runs"}
-										onClick={() => {
-											setActiveHistoryTab("runs");
-											void fetchSyncRuns();
-										}}
-										className={`relative rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
-											activeHistoryTab === "runs"
-												? "text-white"
-												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-										}`}
-									>
-										{activeHistoryTab === "runs" && (
-											<AnimatedTabPill
-												layoutId="sync-history-subtab"
-												className="rounded-xl bg-[var(--brand-orange)] shadow-sm"
-											/>
-										)}
-										<span className="relative z-10">
-											Sync Runs History ({syncRuns.length})
-										</span>
-									</button>
-								</div>
-							</LayoutGroup>
-
-							<button
-								type="button"
-								onClick={() =>
-									activeHistoryTab === "items"
-										? void fetchLogs()
-										: void fetchSyncRuns()
-								}
-								className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer self-start sm:self-auto"
-								title="Làm mới nhật ký"
-							>
-								<RefreshCw size={14} />
-								<span>Refresh</span>
-							</button>
-						</div>
-
-						<AnimatedTabPanel tabKey={activeHistoryTab}>
-							{/* Sub-tab 1: Detailed Item Logs */}
-							{activeHistoryTab === "items" && (
-								<div className="space-y-4">
-									{/* Filter Toolbar */}
-									<div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-3">
-										<div className="relative flex-1 min-w-52">
-											<Search
-												size={15}
-												className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
-											/>
-											<input
-												type="text"
-												value={logSearch}
-												onChange={(e) => setLogSearch(e.target.value)}
-												placeholder="Tìm theo tên truyện hoặc MangaDex ID..."
-												aria-label="Tìm item sync logs"
-												className="w-full rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] pl-9 pr-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
-											/>
-										</div>
-										<select
-											value={logStatusFilter}
-											onChange={(e) => setLogStatusFilter(e.target.value)}
-											aria-label="Lọc trạng thái sync log"
-											className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
+									<div className="flex items-center gap-2">
+										<Badge
+											variant="secondary"
+											className="font-mono tabular-nums"
 										>
-											<option value="all">Mọi trạng thái</option>
-											<option value="completed">Completed</option>
-											<option value="failed">Failed</option>
-											<option value="running">Running</option>
-											<option value="pending">Queued</option>
-										</select>
-										<select
-											value={logOpFilter}
-											onChange={(e) => setLogOpFilter(e.target.value)}
-											aria-label="Lọc tác vụ sync log"
-											className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
-										>
-											<option value="all">Mọi tác vụ</option>
-											{distinctLogOperations.map((op) => (
-												<option key={op} value={op}>
-													{op}
-												</option>
-											))}
-										</select>
-										{(logSearch ||
-											logStatusFilter !== "all" ||
-											logOpFilter !== "all") && (
+											{selectedMangaIds.length} selected
+										</Badge>
+										{selectedMangaIds.length > 0 && (
 											<button
 												type="button"
-												onClick={() => {
-													setLogSearch("");
-													setLogStatusFilter("all");
-													setLogOpFilter("all");
-												}}
-												className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--brand-orange)] hover:border-[var(--brand-orange)] transition cursor-pointer"
+												onClick={() => setSelectedMangaIds([])}
+												className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-primary)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
 											>
-												<FilterX size={13} />
-												<span>Reset</span>
+												<X size={12} />
+												<span>Clear</span>
 											</button>
 										)}
 									</div>
+								</div>
 
-									{loadingLogs ? (
-										<TableRowsSkeleton
-											rows={5}
-											cols={5}
-											label="Đang tải lịch sử đồng bộ..."
+								{/* Filter Bar */}
+								<div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+									<div className="relative sm:col-span-6">
+										<Search
+											size={15}
+											className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
 										/>
-									) : filteredLogs.length === 0 ? (
-										<div className="rounded-2xl border border-dashed border-[var(--border-primary)] py-12 text-center text-xs text-[var(--text-secondary)]">
-											{logs.length === 0
-												? "No single item synchronization logs recorded yet."
-												: "Không có sync log nào khớp bộ lọc hiện tại."}
-										</div>
-									) : (
-										<div className="border border-[var(--border-primary)] rounded-2xl overflow-hidden bg-[var(--bg-primary)]">
-											<div className="overflow-x-auto">
-												<table className="w-full text-left border-collapse text-sm">
-													<thead>
-														<tr className="bg-[var(--bg-card)] text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider border-b border-[var(--border-primary)]">
-															<th className="p-4">Title</th>
-															<th className="p-4">Operation</th>
-															<th className="p-4">Started At</th>
-															<th className="p-4">Status</th>
-															<th className="p-4 text-right">Details</th>
-														</tr>
-													</thead>
-													<tbody className="divide-y divide-[var(--border-primary)]/40 font-medium text-[var(--text-primary)]">
-														{paginatedLogs.map((log) => {
-															const isExpanded = expandedLogId === log._id;
-															const logDate = new Date(
-																log.started_at,
-															).toLocaleString();
-															const hasDetails =
-																log.details.covers_synced > 0 ||
-																log.details.covers_failed > 0 ||
-																log.details.recommendations_found > 0 ||
-																log.details.errors.length > 0;
+										<input
+											type="text"
+											value={searchQuery}
+											onChange={(e) => setSearchQuery(e.target.value)}
+											placeholder="Tìm theo tên truyện, tác giả, họa sĩ..."
+											aria-label="Tìm manga trong batch"
+											className="w-full rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] pl-9 pr-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
+										/>
+									</div>
+									<select
+										value={batchPublishFilter}
+										onChange={(e) => setBatchPublishFilter(e.target.value)}
+										aria-label="Lọc trạng thái phát hành"
+										className="sm:col-span-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
+									>
+										<option value="all">Publish: Tất cả</option>
+										<option value="ongoing">Ongoing</option>
+										<option value="completed">Completed</option>
+										<option value="hiatus">Hiatus</option>
+										<option value="cancelled">Cancelled</option>
+									</select>
+									<select
+										value={batchReadFilter}
+										onChange={(e) => setBatchReadFilter(e.target.value)}
+										aria-label="Lọc trạng thái đọc"
+										className="sm:col-span-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
+									>
+										<option value="all">Read: Tất cả</option>
+										<option value="unread">Unread</option>
+										<option value="reading">Reading</option>
+										<option value="completed">Completed</option>
+										<option value="on_hold">On Hold</option>
+										<option value="dropped">Dropped</option>
+										<option value="plan_to_read">Plan to Read</option>
+										<option value="re_reading">Re-reading</option>
+									</select>
+								</div>
 
-															return (
-																<React.Fragment key={log._id}>
-																	<tr className="hover:bg-[var(--bg-card)]/70 transition">
-																		<td className="p-4">
-																			<span className="font-bold block truncate max-w-[240px]">
-																				{log.manga_title}
-																			</span>
-																			<span className="text-[11px] font-mono text-[var(--text-secondary)] block truncate">
-																				{log.mangadex_id}
-																			</span>
-																		</td>
-																		<td className="p-4 capitalize text-xs text-[var(--text-secondary)]">
-																			{log.operation}
-																		</td>
-																		<td className="p-4 text-xs text-[var(--text-secondary)] tabular-nums">
-																			{logDate}
-																		</td>
-																		<td className="p-4">
-																			{getLogStatusBadge(log.status)}
-																		</td>
-																		<td className="p-4 text-right">
-																			{hasDetails && (
+								{/* Batch Quick Actions */}
+								<div className="flex flex-wrap items-center justify-between gap-2">
+									<div className="flex flex-wrap items-center gap-2">
+										<button
+											type="button"
+											onClick={toggleSelectAllFilteredBatch}
+											className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
+										>
+											{filteredBatchMangas.length > 0 &&
+											filteredBatchMangas.every((m) =>
+												selectedMangaIds.includes(m._id),
+											)
+												? `Deselect Filtered (${filteredBatchMangas.length})`
+												: `Select Filtered (${filteredBatchMangas.length})`}
+										</button>
+										<button
+											type="button"
+											onClick={() => void handleLoadAndSelectAll()}
+											disabled={loadingAllLocal}
+											className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] disabled:opacity-50 px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
+										>
+											{loadingAllLocal && (
+												<Loader2 size={12} className="animate-spin" />
+											)}
+											<span>Load & Select All in System</span>
+										</button>
+									</div>
+									<span className="text-xs text-[var(--text-secondary)]">
+										{filteredBatchMangas.length} syncable titles
+									</span>
+								</div>
+
+								{/* List */}
+								{loadingBatchMangas ? (
+									<TableRowsSkeleton
+										rows={5}
+										cols={3}
+										label="Đang tải danh sách manga..."
+									/>
+								) : filteredBatchMangas.length === 0 ? (
+									<div className="rounded-2xl border border-dashed border-[var(--border-primary)] py-12 text-center text-xs text-[var(--text-secondary)]">
+										No matching titles found in local library.
+									</div>
+								) : (
+									<div className="divide-y divide-[var(--border-primary)]/50 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] overflow-hidden">
+										{paginatedBatchMangas.map((manga) => {
+											const isSelected = selectedMangaIds.includes(manga._id);
+											return (
+												<div
+													key={manga._id}
+													role="button"
+													tabIndex={0}
+													onClick={() => toggleSelectManga(manga._id)}
+													onKeyDown={(e) => {
+														if (e.key === "Enter" || e.key === " ") {
+															e.preventDefault();
+															toggleSelectManga(manga._id);
+														}
+													}}
+													className={`flex items-center justify-between gap-3 px-4 py-3 transition cursor-pointer ${
+														isSelected
+															? "bg-orange-500/5"
+															: "hover:bg-[var(--bg-card)]"
+													}`}
+												>
+													<div className="flex items-center gap-3 min-w-0">
+														<span className="text-[var(--brand-orange)] shrink-0">
+															{isSelected ? (
+																<CheckSquare size={18} />
+															) : (
+																<Square
+																	size={18}
+																	className="text-[var(--text-secondary)]"
+																/>
+															)}
+														</span>
+														<div className="min-w-0">
+															<span className="font-bold text-sm text-[var(--text-primary)] block truncate">
+																{manga.title}
+															</span>
+															<span className="text-[11px] text-[var(--text-secondary)] capitalize">
+																Publish: {manga.status || "unknown"} • Read:{" "}
+																{(manga.read_status || "unread").replaceAll(
+																	"_",
+																	" ",
+																)}
+															</span>
+														</div>
+													</div>
+												</div>
+											);
+										})}
+									</div>
+								)}
+
+								<PaginationBar
+									currentPage={batchPage}
+									totalItems={filteredBatchMangas.length}
+									pageSize={batchPageSize}
+									onPageChange={setBatchPage}
+									pageSizeOptions={[15, 30, 50]}
+									onPageSizeChange={setBatchPageSize}
+									itemLabel="truyện"
+								/>
+							</div>
+
+							{/* Sync Options & Trigger Panel (4 cols) */}
+							<div className="lg:col-span-4 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-5 lg:sticky lg:top-24">
+								<div>
+									<h3 className="text-lg font-bold text-[var(--text-primary)]">
+										Sync Options
+									</h3>
+									<p className="text-xs text-[var(--text-secondary)]">
+										Chọn loại dữ liệu sẽ cập nhật cho danh sách đã chọn.
+									</p>
+								</div>
+
+								<div className="space-y-2.5">
+									<label className="flex items-start gap-3 p-3 border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)]/40 rounded-2xl cursor-pointer select-none transition">
+										<input
+											type="checkbox"
+											checked={batchOptions.sync_metadata}
+											onChange={() =>
+												setBatchOptions((prev) => ({
+													...prev,
+													sync_metadata: !prev.sync_metadata,
+												}))
+											}
+											className="mt-0.5 accent-[var(--brand-orange)]"
+										/>
+										<div>
+											<strong className="text-xs text-[var(--text-primary)] block">
+												Sync Metadata
+											</strong>
+											<span className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+												Synopsis, tags, author, publish status,
+												volumes/chapters.
+											</span>
+										</div>
+									</label>
+
+									<label className="flex items-start gap-3 p-3 border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)]/40 rounded-2xl cursor-pointer select-none transition">
+										<input
+											type="checkbox"
+											checked={batchOptions.sync_covers}
+											onChange={() =>
+												setBatchOptions((prev) => ({
+													...prev,
+													sync_covers: !prev.sync_covers,
+												}))
+											}
+											className="mt-0.5 accent-[var(--brand-orange)]"
+										/>
+										<div>
+											<strong className="text-xs text-[var(--text-primary)] block">
+												Sync Cover Art Gallery
+											</strong>
+											<span className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+												Tải toàn bộ cover arts từ MangaDex và cập nhật ảnh bìa
+												chính.
+											</span>
+										</div>
+									</label>
+
+									<label className="flex items-start gap-3 p-3 border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)]/40 rounded-2xl cursor-pointer select-none transition">
+										<input
+											type="checkbox"
+											checked={batchOptions.sync_recommendations}
+											onChange={() =>
+												setBatchOptions((prev) => ({
+													...prev,
+													sync_recommendations: !prev.sync_recommendations,
+												}))
+											}
+											className="mt-0.5 accent-[var(--brand-orange)]"
+										/>
+										<div>
+											<strong className="text-xs text-[var(--text-primary)] block">
+												Sync Recommendations
+											</strong>
+											<span className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+												Làm mới danh sách truyện tương tự và cache vào DB.
+											</span>
+										</div>
+									</label>
+
+									<label className="flex items-start gap-3 p-3 border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-purple-500/40 rounded-2xl cursor-pointer select-none transition">
+										<input
+											type="checkbox"
+											checked={batchOptions.sync_trackers}
+											onChange={() =>
+												setBatchOptions((prev) => ({
+													...prev,
+													sync_trackers: !prev.sync_trackers,
+												}))
+											}
+											className="mt-0.5 accent-purple-500"
+										/>
+										<div>
+											<strong className="text-xs text-[var(--text-primary)] block">
+												Sync Tracker Metadata
+											</strong>
+											<span className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+												Bổ sung ngày phát hành, điểm số từ AniList &
+												MyAnimeList.
+											</span>
+										</div>
+									</label>
+								</div>
+
+								<div className="flex items-center justify-between py-2 border-t border-[var(--border-primary)]">
+									<span className="text-xs font-bold text-[var(--text-secondary)]">
+										Sync Speed (Workers):
+									</span>
+									<div className="flex items-center gap-1.5">
+										<input
+											type="number"
+											min={1}
+											max={50}
+											value={concurrency}
+											onChange={(e) =>
+												setConcurrency(
+													Math.max(
+														1,
+														Math.min(50, Number(e.target.value) || 1),
+													),
+												)
+											}
+											className="w-16 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] px-2 py-1 text-center text-xs font-bold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
+										/>
+										<span className="text-xs font-mono text-[var(--text-secondary)]">
+											(x{concurrency})
+										</span>
+									</div>
+								</div>
+
+								<div className="flex flex-col sm:flex-row lg:flex-col gap-2">
+									<button
+										type="button"
+										onClick={handleTriggerBatch}
+										disabled={
+											batchSyncing ||
+											selectedMangaIds.length === 0 ||
+											(!batchOptions.sync_metadata &&
+												!batchOptions.sync_covers &&
+												!batchOptions.sync_recommendations &&
+												!batchOptions.sync_trackers)
+										}
+										className="w-full py-2.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] disabled:opacity-50 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer"
+									>
+										Queue Backend
+									</button>
+									<button
+										type="button"
+										onClick={() => {
+											const selectedMangas = localMangas.filter((m) =>
+												selectedMangaIds.includes(m._id),
+											);
+											void triggerSequentialSync(
+												selectedMangas,
+												batchOptions,
+												`Batch of ${selectedMangaIds.length} titles`,
+												"batch",
+											);
+										}}
+										disabled={
+											selectedMangaIds.length === 0 ||
+											(!batchOptions.sync_metadata &&
+												!batchOptions.sync_covers &&
+												!batchOptions.sync_recommendations &&
+												!batchOptions.sync_trackers)
+										}
+										className="w-full py-2.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5"
+									>
+										<Play size={14} />
+										<span>Sequential Sync ({selectedMangaIds.length})</span>
+									</button>
+								</div>
+							</div>
+						</div>
+					)}
+
+					{/* TAB 3: SYNC LOGS & RUNS HISTORY (WITH FILTERS & PAGINATION) */}
+					{renderedWorkspaceTab === "history" && (
+						<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-5">
+							<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--border-primary)] pb-4">
+								<LayoutGroup id="sync-history-subtabs">
+									<div
+										role="tablist"
+										aria-label="Sync History Sub-tabs"
+										className="inline-flex items-center gap-1 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-1"
+									>
+										<button
+											type="button"
+											role="tab"
+											aria-selected={activeHistoryTab === "items"}
+											onClick={() => setActiveHistoryTab("items")}
+											className={`relative rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+												activeHistoryTab === "items"
+													? "text-white"
+													: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+											}`}
+										>
+											{activeHistoryTab === "items" && (
+												<AnimatedTabPill
+													layoutId="sync-history-subtab"
+													className="rounded-xl bg-[var(--brand-orange)] shadow-sm"
+												/>
+											)}
+											<span className="relative z-10">
+												Item Sync Logs ({logs.length})
+											</span>
+										</button>
+										<button
+											type="button"
+											role="tab"
+											aria-selected={activeHistoryTab === "runs"}
+											onClick={() => {
+												setActiveHistoryTab("runs");
+												void fetchSyncRuns();
+											}}
+											className={`relative rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+												activeHistoryTab === "runs"
+													? "text-white"
+													: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+											}`}
+										>
+											{activeHistoryTab === "runs" && (
+												<AnimatedTabPill
+													layoutId="sync-history-subtab"
+													className="rounded-xl bg-[var(--brand-orange)] shadow-sm"
+												/>
+											)}
+											<span className="relative z-10">
+												Sync Runs History ({syncRuns.length})
+											</span>
+										</button>
+									</div>
+								</LayoutGroup>
+
+								<button
+									type="button"
+									onClick={() =>
+										activeHistoryTab === "items"
+											? void fetchLogs()
+											: void fetchSyncRuns()
+									}
+									className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] transition cursor-pointer self-start sm:self-auto"
+									title="Làm mới nhật ký"
+								>
+									<RefreshCw size={14} />
+									<span>Refresh</span>
+								</button>
+							</div>
+
+							<AnimatedTabPanel tabKey={activeHistoryTab}>
+								{/* Sub-tab 1: Detailed Item Logs */}
+								{activeHistoryTab === "items" && (
+									<div className="space-y-4">
+										{/* Filter Toolbar */}
+										<div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-3">
+											<div className="relative flex-1 min-w-52">
+												<Search
+													size={15}
+													className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
+												/>
+												<input
+													type="text"
+													value={logSearch}
+													onChange={(e) => setLogSearch(e.target.value)}
+													placeholder="Tìm theo tên truyện hoặc MangaDex ID..."
+													aria-label="Tìm item sync logs"
+													className="w-full rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] pl-9 pr-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
+												/>
+											</div>
+											<select
+												value={logStatusFilter}
+												onChange={(e) => setLogStatusFilter(e.target.value)}
+												aria-label="Lọc trạng thái sync log"
+												className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
+											>
+												<option value="all">Mọi trạng thái</option>
+												<option value="completed">Completed</option>
+												<option value="failed">Failed</option>
+												<option value="running">Running</option>
+												<option value="pending">Queued</option>
+											</select>
+											<select
+												value={logOpFilter}
+												onChange={(e) => setLogOpFilter(e.target.value)}
+												aria-label="Lọc tác vụ sync log"
+												className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
+											>
+												<option value="all">Mọi tác vụ</option>
+												{distinctLogOperations.map((op) => (
+													<option key={op} value={op}>
+														{op}
+													</option>
+												))}
+											</select>
+											{(logSearch ||
+												logStatusFilter !== "all" ||
+												logOpFilter !== "all") && (
+												<button
+													type="button"
+													onClick={() => {
+														setLogSearch("");
+														setLogStatusFilter("all");
+														setLogOpFilter("all");
+													}}
+													className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--brand-orange)] hover:border-[var(--brand-orange)] transition cursor-pointer"
+												>
+													<FilterX size={13} />
+													<span>Reset</span>
+												</button>
+											)}
+										</div>
+
+										{loadingLogs ? (
+											<TableRowsSkeleton
+												rows={5}
+												cols={5}
+												label="Đang tải lịch sử đồng bộ..."
+											/>
+										) : filteredLogs.length === 0 ? (
+											<div className="rounded-2xl border border-dashed border-[var(--border-primary)] py-12 text-center text-xs text-[var(--text-secondary)]">
+												{logs.length === 0
+													? "No single item synchronization logs recorded yet."
+													: "Không có sync log nào khớp bộ lọc hiện tại."}
+											</div>
+										) : (
+											<div className="border border-[var(--border-primary)] rounded-2xl overflow-hidden bg-[var(--bg-primary)]">
+												<div className="overflow-x-auto">
+													<table className="w-full text-left border-collapse text-sm">
+														<thead>
+															<tr className="bg-[var(--bg-card)] text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider border-b border-[var(--border-primary)]">
+																<th className="p-4">Title</th>
+																<th className="p-4">Operation</th>
+																<th className="p-4">Started At</th>
+																<th className="p-4">Status</th>
+																<th className="p-4 text-right">Details</th>
+															</tr>
+														</thead>
+														<tbody className="divide-y divide-[var(--border-primary)]/40 font-medium text-[var(--text-primary)]">
+															{paginatedLogs.map((log) => {
+																const isExpanded = expandedLogId === log._id;
+																const logDate = new Date(
+																	log.started_at,
+																).toLocaleString();
+																const hasDetails =
+																	log.details.covers_synced > 0 ||
+																	log.details.covers_failed > 0 ||
+																	log.details.recommendations_found > 0 ||
+																	log.details.errors.length > 0;
+
+																return (
+																	<React.Fragment key={log._id}>
+																		<tr className="hover:bg-[var(--bg-card)]/70 transition">
+																			<td className="p-4">
+																				<span className="font-bold block truncate max-w-[240px]">
+																					{log.manga_title}
+																				</span>
+																				<span className="text-[11px] font-mono text-[var(--text-secondary)] block truncate">
+																					{log.mangadex_id}
+																				</span>
+																			</td>
+																			<td className="p-4 capitalize text-xs text-[var(--text-secondary)]">
+																				{log.operation}
+																			</td>
+																			<td className="p-4 text-xs text-[var(--text-secondary)] tabular-nums">
+																				{logDate}
+																			</td>
+																			<td className="p-4">
+																				{getLogStatusBadge(log.status)}
+																			</td>
+																			<td className="p-4 text-right">
+																				{hasDetails && (
+																					<button
+																						type="button"
+																						aria-label="Xem chi tiết log"
+																						onClick={() =>
+																							setExpandedLogId(
+																								isExpanded ? null : log._id,
+																							)
+																						}
+																						className="p-1.5 hover:bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-lg transition cursor-pointer"
+																					>
+																						{isExpanded ? (
+																							<ChevronUp size={16} />
+																						) : (
+																							<ChevronDown size={16} />
+																						)}
+																					</button>
+																				)}
+																			</td>
+																		</tr>
+																		{isExpanded && (
+																			<tr className="bg-[var(--bg-card)]/60">
+																				<td
+																					colSpan={5}
+																					className="p-4 border-t border-[var(--border-primary)]/40 text-xs space-y-2"
+																				>
+																					<div className="grid grid-cols-3 gap-4 pb-2 border-b border-[var(--border-primary)]/30">
+																						<div>
+																							<strong className="text-[var(--text-secondary)] uppercase block tracking-wider">
+																								Covers Synced
+																							</strong>
+																							<span className="font-bold text-[var(--text-primary)] tabular-nums">
+																								{log.details.covers_synced}
+																							</span>
+																						</div>
+																						<div>
+																							<strong className="text-[var(--text-secondary)] uppercase block tracking-wider">
+																								Covers Failed
+																							</strong>
+																							<span
+																								className={`font-bold tabular-nums ${log.details.covers_failed > 0 ? "text-rose-500" : "text-[var(--text-primary)]"}`}
+																							>
+																								{log.details.covers_failed}
+																							</span>
+																						</div>
+																						<div>
+																							<strong className="text-[var(--text-secondary)] uppercase block tracking-wider">
+																								Recommendations Found
+																							</strong>
+																							<span className="font-bold text-[var(--text-primary)] tabular-nums">
+																								{
+																									log.details
+																										.recommendations_found
+																								}
+																							</span>
+																						</div>
+																					</div>
+
+																					{log.details.errors &&
+																						log.details.errors.length > 0 && (
+																							<div className="space-y-1">
+																								<strong className="text-rose-500 block uppercase tracking-wider">
+																									Errors Recorded
+																								</strong>
+																								<ul className="list-disc pl-5 space-y-1 text-rose-500 font-mono text-[11px]">
+																									{log.details.errors.map(
+																										(err, index) => (
+																											<li key={index}>{err}</li>
+																										),
+																									)}
+																								</ul>
+																							</div>
+																						)}
+																				</td>
+																			</tr>
+																		)}
+																	</React.Fragment>
+																);
+															})}
+														</tbody>
+													</table>
+												</div>
+											</div>
+										)}
+
+										<PaginationBar
+											currentPage={logPage}
+											totalItems={filteredLogs.length}
+											pageSize={logPageSize}
+											onPageChange={setLogPage}
+											pageSizeOptions={[10, 15, 25, 50]}
+											onPageSizeChange={setLogPageSize}
+											itemLabel="logs"
+										/>
+									</div>
+								)}
+
+								{/* Sub-tab 2: Sync Runs History */}
+								{activeHistoryTab === "runs" && (
+									<div className="space-y-4">
+										{/* Filter Toolbar */}
+										<div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-3">
+											<div className="relative flex-1 min-w-52">
+												<Search
+													size={15}
+													className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
+												/>
+												<input
+													type="text"
+													value={runSearch}
+													onChange={(e) => setRunSearch(e.target.value)}
+													placeholder="Tìm theo tên Sync Run..."
+													aria-label="Tìm sync runs"
+													className="w-full rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] pl-9 pr-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
+												/>
+											</div>
+											<select
+												value={runStatusFilter}
+												onChange={(e) => setRunStatusFilter(e.target.value)}
+												aria-label="Lọc trạng thái sync run"
+												className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
+											>
+												<option value="all">Mọi trạng thái</option>
+												<option value="completed">Completed</option>
+												<option value="failed">Failed</option>
+												<option value="cancelled">Cancelled</option>
+												<option value="running">Running</option>
+											</select>
+											<select
+												value={runTypeFilter}
+												onChange={(e) => setRunTypeFilter(e.target.value)}
+												aria-label="Lọc loại sync run"
+												className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
+											>
+												<option value="all">Mọi loại</option>
+												<option value="pool">Pool Run</option>
+												<option value="batch">Manual Batch</option>
+											</select>
+											{(runSearch ||
+												runStatusFilter !== "all" ||
+												runTypeFilter !== "all") && (
+												<button
+													type="button"
+													onClick={() => {
+														setRunSearch("");
+														setRunStatusFilter("all");
+														setRunTypeFilter("all");
+													}}
+													className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--brand-orange)] hover:border-[var(--brand-orange)] transition cursor-pointer"
+												>
+													<FilterX size={13} />
+													<span>Reset</span>
+												</button>
+											)}
+										</div>
+
+										{loadingRuns ? (
+											<TableRowsSkeleton
+												rows={5}
+												cols={6}
+												label="Đang tải danh sách các lần chạy đồng bộ..."
+											/>
+										) : filteredRuns.length === 0 ? (
+											<div className="rounded-2xl border border-dashed border-[var(--border-primary)] py-12 text-center text-xs text-[var(--text-secondary)]">
+												{syncRuns.length === 0
+													? "No pool or batch sync runs recorded yet."
+													: "Không có Sync Run nào khớp bộ lọc hiện tại."}
+											</div>
+										) : (
+											<div className="border border-[var(--border-primary)] rounded-2xl overflow-hidden bg-[var(--bg-primary)]">
+												<div className="overflow-x-auto">
+													<table className="w-full text-left border-collapse text-sm">
+														<thead>
+															<tr className="bg-[var(--bg-card)] text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider border-b border-[var(--border-primary)]">
+																<th className="p-4">Run Name & Type</th>
+																<th className="p-4">Sync Targets</th>
+																<th className="p-4">Manga Progress</th>
+																<th className="p-4">Started At</th>
+																<th className="p-4">Status</th>
+																<th className="p-4 text-right">Details</th>
+															</tr>
+														</thead>
+														<tbody className="divide-y divide-[var(--border-primary)]/40 font-medium text-[var(--text-primary)]">
+															{paginatedRuns.map((run) => {
+																const isExpanded = expandedRunId === run._id;
+																const runDate = new Date(
+																	run.started_at,
+																).toLocaleString();
+																const durationSec = run.completed_at
+																	? Math.round(
+																			(new Date(run.completed_at).getTime() -
+																				new Date(run.started_at).getTime()) /
+																				1000,
+																		)
+																	: Math.round(
+																			(Date.now() -
+																				new Date(run.started_at).getTime()) /
+																				1000,
+																		);
+
+																const formatDuration = (sec: number) => {
+																	const safe = Math.max(0, sec);
+																	const m = Math.floor(safe / 60);
+																	const s = safe % 60;
+																	return `${m}:${s < 10 ? "0" : ""}${s}`;
+																};
+
+																const activeOptions = [
+																	run.sync_options.sync_metadata
+																		? "Metadata"
+																		: null,
+																	run.sync_options.sync_covers
+																		? "Covers"
+																		: null,
+																	run.sync_options.sync_recommendations
+																		? "Recs"
+																		: null,
+																	run.sync_options.sync_trackers
+																		? "Trackers"
+																		: null,
+																]
+																	.filter(Boolean)
+																	.join(", ");
+
+																const runItems = run.items || [];
+																const filteredRunItems = isExpanded
+																	? runItems.filter((item) => {
+																			if (
+																				expandedRunItemStatus !== "all" &&
+																				item.status !== expandedRunItemStatus
+																			) {
+																				return false;
+																			}
+																			if (
+																				expandedRunItemSearch.trim() &&
+																				!item.title
+																					.toLowerCase()
+																					.includes(
+																						expandedRunItemSearch
+																							.trim()
+																							.toLowerCase(),
+																					)
+																			) {
+																				return false;
+																			}
+																			return true;
+																		})
+																	: [];
+																const runItemsPageSize = 9;
+																const paginatedRunItems =
+																	filteredRunItems.slice(
+																		(expandedRunItemPage - 1) *
+																			runItemsPageSize,
+																		expandedRunItemPage * runItemsPageSize,
+																	);
+
+																return (
+																	<React.Fragment key={run._id}>
+																		<tr className="hover:bg-[var(--bg-card)]/70 transition">
+																			<td className="p-4">
+																				<span
+																					className="font-bold block truncate max-w-[220px]"
+																					title={run.name}
+																				>
+																					{run.name}
+																				</span>
+																				<span className="text-[11px] text-[var(--text-secondary)] font-semibold uppercase block">
+																					{run.type === "pool"
+																						? "Pool Run"
+																						: "Manual Batch"}
+																				</span>
+																			</td>
+																			<td className="p-4 text-xs text-[var(--text-secondary)]">
+																				{activeOptions || "None"}
+																			</td>
+																			<td className="p-4 text-xs text-[var(--text-secondary)]">
+																				<span className="font-bold text-[var(--text-primary)] tabular-nums">
+																					{run.completed_count +
+																						run.failed_count}
+																				</span>{" "}
+																				/ {run.total_count} titles
+																				<span className="text-[11px] text-[var(--text-secondary)] block">
+																					Succeeded: {run.completed_count},
+																					Failed: {run.failed_count}
+																				</span>
+																			</td>
+																			<td className="p-4 text-xs text-[var(--text-secondary)]">
+																				<div className="tabular-nums">
+																					{runDate}
+																				</div>
+																				<div className="text-[11px] font-mono mt-0.5">
+																					Duration:{" "}
+																					{formatDuration(durationSec)}
+																				</div>
+																			</td>
+																			<td className="p-4">
+																				{getLogStatusBadge(run.status)}
+																			</td>
+																			<td className="p-4 text-right">
 																				<button
 																					type="button"
-																					aria-label="Xem chi tiết log"
-																					onClick={() =>
-																						setExpandedLogId(
-																							isExpanded ? null : log._id,
-																						)
-																					}
+																					aria-label="Xem chi tiết Sync Run"
+																					onClick={() => {
+																						setExpandedRunItemSearch("");
+																						setExpandedRunItemStatus("all");
+																						setExpandedRunId(
+																							isExpanded ? null : run._id,
+																						);
+																					}}
 																					className="p-1.5 hover:bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-lg transition cursor-pointer"
 																				>
 																					{isExpanded ? (
@@ -2934,570 +3261,287 @@ export const SyncManagerPage: React.FC = () => {
 																						<ChevronDown size={16} />
 																					)}
 																				</button>
-																			)}
-																		</td>
-																	</tr>
-																	{isExpanded && (
-																		<tr className="bg-[var(--bg-card)]/60">
-																			<td
-																				colSpan={5}
-																				className="p-4 border-t border-[var(--border-primary)]/40 text-xs space-y-2"
-																			>
-																				<div className="grid grid-cols-3 gap-4 pb-2 border-b border-[var(--border-primary)]/30">
-																					<div>
-																						<strong className="text-[var(--text-secondary)] uppercase block tracking-wider">
-																							Covers Synced
-																						</strong>
-																						<span className="font-bold text-[var(--text-primary)] tabular-nums">
-																							{log.details.covers_synced}
-																						</span>
-																					</div>
-																					<div>
-																						<strong className="text-[var(--text-secondary)] uppercase block tracking-wider">
-																							Covers Failed
-																						</strong>
-																						<span
-																							className={`font-bold tabular-nums ${log.details.covers_failed > 0 ? "text-rose-500" : "text-[var(--text-primary)]"}`}
-																						>
-																							{log.details.covers_failed}
-																						</span>
-																					</div>
-																					<div>
-																						<strong className="text-[var(--text-secondary)] uppercase block tracking-wider">
-																							Recommendations Found
-																						</strong>
-																						<span className="font-bold text-[var(--text-primary)] tabular-nums">
-																							{
-																								log.details
-																									.recommendations_found
-																							}
-																						</span>
-																					</div>
-																				</div>
-
-																				{log.details.errors &&
-																					log.details.errors.length > 0 && (
-																						<div className="space-y-1">
-																							<strong className="text-rose-500 block uppercase tracking-wider">
-																								Errors Recorded
-																							</strong>
-																							<ul className="list-disc pl-5 space-y-1 text-rose-500 font-mono text-[11px]">
-																								{log.details.errors.map(
-																									(err, index) => (
-																										<li key={index}>{err}</li>
-																									),
-																								)}
-																							</ul>
-																						</div>
-																					)}
 																			</td>
 																		</tr>
-																	)}
-																</React.Fragment>
-															);
-														})}
-													</tbody>
-												</table>
-											</div>
-										</div>
-									)}
-
-									<PaginationBar
-										currentPage={logPage}
-										totalItems={filteredLogs.length}
-										pageSize={logPageSize}
-										onPageChange={setLogPage}
-										pageSizeOptions={[10, 15, 25, 50]}
-										onPageSizeChange={setLogPageSize}
-										itemLabel="logs"
-									/>
-								</div>
-							)}
-
-							{/* Sub-tab 2: Sync Runs History */}
-							{activeHistoryTab === "runs" && (
-								<div className="space-y-4">
-									{/* Filter Toolbar */}
-									<div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-3">
-										<div className="relative flex-1 min-w-52">
-											<Search
-												size={15}
-												className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
-											/>
-											<input
-												type="text"
-												value={runSearch}
-												onChange={(e) => setRunSearch(e.target.value)}
-												placeholder="Tìm theo tên Sync Run..."
-												aria-label="Tìm sync runs"
-												className="w-full rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] pl-9 pr-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
-											/>
-										</div>
-										<select
-											value={runStatusFilter}
-											onChange={(e) => setRunStatusFilter(e.target.value)}
-											aria-label="Lọc trạng thái sync run"
-											className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
-										>
-											<option value="all">Mọi trạng thái</option>
-											<option value="completed">Completed</option>
-											<option value="failed">Failed</option>
-											<option value="cancelled">Cancelled</option>
-											<option value="running">Running</option>
-										</select>
-										<select
-											value={runTypeFilter}
-											onChange={(e) => setRunTypeFilter(e.target.value)}
-											aria-label="Lọc loại sync run"
-											className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
-										>
-											<option value="all">Mọi loại</option>
-											<option value="pool">Pool Run</option>
-											<option value="batch">Manual Batch</option>
-										</select>
-										{(runSearch ||
-											runStatusFilter !== "all" ||
-											runTypeFilter !== "all") && (
-											<button
-												type="button"
-												onClick={() => {
-													setRunSearch("");
-													setRunStatusFilter("all");
-													setRunTypeFilter("all");
-												}}
-												className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--brand-orange)] hover:border-[var(--brand-orange)] transition cursor-pointer"
-											>
-												<FilterX size={13} />
-												<span>Reset</span>
-											</button>
-										)}
-									</div>
-
-									{loadingRuns ? (
-										<TableRowsSkeleton
-											rows={5}
-											cols={6}
-											label="Đang tải danh sách các lần chạy đồng bộ..."
-										/>
-									) : filteredRuns.length === 0 ? (
-										<div className="rounded-2xl border border-dashed border-[var(--border-primary)] py-12 text-center text-xs text-[var(--text-secondary)]">
-											{syncRuns.length === 0
-												? "No pool or batch sync runs recorded yet."
-												: "Không có Sync Run nào khớp bộ lọc hiện tại."}
-										</div>
-									) : (
-										<div className="border border-[var(--border-primary)] rounded-2xl overflow-hidden bg-[var(--bg-primary)]">
-											<div className="overflow-x-auto">
-												<table className="w-full text-left border-collapse text-sm">
-													<thead>
-														<tr className="bg-[var(--bg-card)] text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider border-b border-[var(--border-primary)]">
-															<th className="p-4">Run Name & Type</th>
-															<th className="p-4">Sync Targets</th>
-															<th className="p-4">Manga Progress</th>
-															<th className="p-4">Started At</th>
-															<th className="p-4">Status</th>
-															<th className="p-4 text-right">Details</th>
-														</tr>
-													</thead>
-													<tbody className="divide-y divide-[var(--border-primary)]/40 font-medium text-[var(--text-primary)]">
-														{paginatedRuns.map((run) => {
-															const isExpanded = expandedRunId === run._id;
-															const runDate = new Date(
-																run.started_at,
-															).toLocaleString();
-															const durationSec = run.completed_at
-																? Math.round(
-																		(new Date(run.completed_at).getTime() -
-																			new Date(run.started_at).getTime()) /
-																			1000,
-																	)
-																: Math.round(
-																		(Date.now() -
-																			new Date(run.started_at).getTime()) /
-																			1000,
-																	);
-
-															const formatDuration = (sec: number) => {
-																const safe = Math.max(0, sec);
-																const m = Math.floor(safe / 60);
-																const s = safe % 60;
-																return `${m}:${s < 10 ? "0" : ""}${s}`;
-															};
-
-															const activeOptions = [
-																run.sync_options.sync_metadata
-																	? "Metadata"
-																	: null,
-																run.sync_options.sync_covers ? "Covers" : null,
-																run.sync_options.sync_recommendations
-																	? "Recs"
-																	: null,
-																run.sync_options.sync_trackers
-																	? "Trackers"
-																	: null,
-															]
-																.filter(Boolean)
-																.join(", ");
-
-															const runItems = run.items || [];
-															const filteredRunItems = isExpanded
-																? runItems.filter((item) => {
-																		if (
-																			expandedRunItemStatus !== "all" &&
-																			item.status !== expandedRunItemStatus
-																		) {
-																			return false;
-																		}
-																		if (
-																			expandedRunItemSearch.trim() &&
-																			!item.title
-																				.toLowerCase()
-																				.includes(
-																					expandedRunItemSearch
-																						.trim()
-																						.toLowerCase(),
-																				)
-																		) {
-																			return false;
-																		}
-																		return true;
-																	})
-																: [];
-															const runItemsPageSize = 9;
-															const paginatedRunItems = filteredRunItems.slice(
-																(expandedRunItemPage - 1) * runItemsPageSize,
-																expandedRunItemPage * runItemsPageSize,
-															);
-
-															return (
-																<React.Fragment key={run._id}>
-																	<tr className="hover:bg-[var(--bg-card)]/70 transition">
-																		<td className="p-4">
-																			<span
-																				className="font-bold block truncate max-w-[220px]"
-																				title={run.name}
-																			>
-																				{run.name}
-																			</span>
-																			<span className="text-[11px] text-[var(--text-secondary)] font-semibold uppercase block">
-																				{run.type === "pool"
-																					? "Pool Run"
-																					: "Manual Batch"}
-																			</span>
-																		</td>
-																		<td className="p-4 text-xs text-[var(--text-secondary)]">
-																			{activeOptions || "None"}
-																		</td>
-																		<td className="p-4 text-xs text-[var(--text-secondary)]">
-																			<span className="font-bold text-[var(--text-primary)] tabular-nums">
-																				{run.completed_count + run.failed_count}
-																			</span>{" "}
-																			/ {run.total_count} titles
-																			<span className="text-[11px] text-[var(--text-secondary)] block">
-																				Succeeded: {run.completed_count},
-																				Failed: {run.failed_count}
-																			</span>
-																		</td>
-																		<td className="p-4 text-xs text-[var(--text-secondary)]">
-																			<div className="tabular-nums">
-																				{runDate}
-																			</div>
-																			<div className="text-[11px] font-mono mt-0.5">
-																				Duration: {formatDuration(durationSec)}
-																			</div>
-																		</td>
-																		<td className="p-4">
-																			{getLogStatusBadge(run.status)}
-																		</td>
-																		<td className="p-4 text-right">
-																			<button
-																				type="button"
-																				aria-label="Xem chi tiết Sync Run"
-																				onClick={() => {
-																					setExpandedRunItemSearch("");
-																					setExpandedRunItemStatus("all");
-																					setExpandedRunId(
-																						isExpanded ? null : run._id,
-																					);
-																				}}
-																				className="p-1.5 hover:bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-lg transition cursor-pointer"
-																			>
-																				{isExpanded ? (
-																					<ChevronUp size={16} />
-																				) : (
-																					<ChevronDown size={16} />
-																				)}
-																			</button>
-																		</td>
-																	</tr>
-																	{isExpanded && (
-																		<tr className="bg-[var(--bg-card)]/60">
-																			<td
-																				colSpan={6}
-																				className="p-5 border-t border-[var(--border-primary)]/40 space-y-4"
-																			>
-																				<div className="space-y-1.5">
-																					<span className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
-																						Terminal Outputs Log
-																					</span>
-																					<div className="h-44 bg-zinc-950 text-green-400 font-mono text-[11px] p-4 rounded-xl overflow-y-auto border border-zinc-800 space-y-0.5 select-text">
-																						{run.logs && run.logs.length > 0 ? (
-																							run.logs.map((logLine, idx) => (
-																								<div
-																									key={idx}
-																									className="leading-normal whitespace-pre-wrap"
-																								>
-																									{logLine}
-																								</div>
-																							))
-																						) : (
-																							<div className="text-zinc-500 italic">
-																								No terminal logs recorded for
-																								this sync.
-																							</div>
-																						)}
-																					</div>
-																				</div>
-
-																				{runItems.length > 0 && (
-																					<div className="space-y-3">
-																						<div className="flex flex-wrap items-center justify-between gap-2">
-																							<span className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
-																								Titles Processed (
-																								{filteredRunItems.length} /{" "}
-																								{runItems.length})
-																							</span>
-																							<div className="flex flex-wrap items-center gap-2">
-																								<input
-																									type="text"
-																									value={expandedRunItemSearch}
-																									onChange={(e) =>
-																										setExpandedRunItemSearch(
-																											e.target.value,
-																										)
-																									}
-																									placeholder="Lọc tên truyện..."
-																									aria-label="Lọc truyện trong Sync Run"
-																									className="w-40 rounded-lg border border-[var(--border-primary)] bg-[var(--bg-primary)] px-2.5 py-1 text-xs text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
-																								/>
-																								<select
-																									value={expandedRunItemStatus}
-																									onChange={(e) =>
-																										setExpandedRunItemStatus(
-																											e.target.value as
-																												| "all"
-																												| "completed"
-																												| "failed",
-																										)
-																									}
-																									aria-label="Lọc kết quả truyện"
-																									className="rounded-lg border border-[var(--border-primary)] bg-[var(--bg-primary)] px-2 py-1 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
-																								>
-																									<option value="all">
-																										All
-																									</option>
-																									<option value="completed">
-																										Completed
-																									</option>
-																									<option value="failed">
-																										Failed
-																									</option>
-																								</select>
-																							</div>
-																						</div>
-
-																						<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-																							{paginatedRunItems.map(
-																								(item, idx) => (
+																		{isExpanded && (
+																			<tr className="bg-[var(--bg-card)]/60">
+																				<td
+																					colSpan={6}
+																					className="p-5 border-t border-[var(--border-primary)]/40 space-y-4"
+																				>
+																					<div className="space-y-1.5">
+																						<span className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
+																							Terminal Outputs Log
+																						</span>
+																						<div className="h-44 bg-zinc-950 text-green-400 font-mono text-[11px] p-4 rounded-xl overflow-y-auto border border-zinc-800 space-y-0.5 select-text">
+																							{run.logs &&
+																							run.logs.length > 0 ? (
+																								run.logs.map((logLine, idx) => (
 																									<div
-																										key={`${item.manga_id}-${idx}`}
-																										className="p-2.5 border border-[var(--border-primary)] bg-[var(--bg-primary)] rounded-xl flex items-center justify-between gap-3 text-xs"
+																										key={idx}
+																										className="leading-normal whitespace-pre-wrap"
 																									>
-																										<div className="min-w-0">
-																											<span
-																												className="font-bold text-[var(--text-primary)] block truncate"
-																												title={item.title}
-																											>
-																												{item.title}
-																											</span>
-																											<span className="text-[11px] text-[var(--text-secondary)] block truncate mt-0.5">
-																												{item.details}
-																											</span>
-																										</div>
-																										<span
-																											className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase shrink-0 ${
-																												item.status ===
-																												"completed"
-																													? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-																													: "bg-rose-500/15 text-rose-600 dark:text-rose-400"
-																											}`}
-																										>
-																											{item.status}
-																										</span>
+																										{logLine}
 																									</div>
-																								),
+																								))
+																							) : (
+																								<div className="text-zinc-500 italic">
+																									No terminal logs recorded for
+																									this sync.
+																								</div>
 																							)}
 																						</div>
-
-																						<PaginationBar
-																							currentPage={expandedRunItemPage}
-																							totalItems={
-																								filteredRunItems.length
-																							}
-																							pageSize={runItemsPageSize}
-																							onPageChange={
-																								setExpandedRunItemPage
-																							}
-																							itemLabel="truyện"
-																							compact
-																						/>
 																					</div>
-																				)}
-																			</td>
-																		</tr>
-																	)}
-																</React.Fragment>
-															);
-														})}
-													</tbody>
-												</table>
+
+																					{runItems.length > 0 && (
+																						<div className="space-y-3">
+																							<div className="flex flex-wrap items-center justify-between gap-2">
+																								<span className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
+																									Titles Processed (
+																									{filteredRunItems.length} /{" "}
+																									{runItems.length})
+																								</span>
+																								<div className="flex flex-wrap items-center gap-2">
+																									<input
+																										type="text"
+																										value={
+																											expandedRunItemSearch
+																										}
+																										onChange={(e) =>
+																											setExpandedRunItemSearch(
+																												e.target.value,
+																											)
+																										}
+																										placeholder="Lọc tên truyện..."
+																										aria-label="Lọc truyện trong Sync Run"
+																										className="w-40 rounded-lg border border-[var(--border-primary)] bg-[var(--bg-primary)] px-2.5 py-1 text-xs text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
+																									/>
+																									<select
+																										value={
+																											expandedRunItemStatus
+																										}
+																										onChange={(e) =>
+																											setExpandedRunItemStatus(
+																												e.target.value as
+																													| "all"
+																													| "completed"
+																													| "failed",
+																											)
+																										}
+																										aria-label="Lọc kết quả truyện"
+																										className="rounded-lg border border-[var(--border-primary)] bg-[var(--bg-primary)] px-2 py-1 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none cursor-pointer"
+																									>
+																										<option value="all">
+																											All
+																										</option>
+																										<option value="completed">
+																											Completed
+																										</option>
+																										<option value="failed">
+																											Failed
+																										</option>
+																									</select>
+																								</div>
+																							</div>
+
+																							<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+																								{paginatedRunItems.map(
+																									(item, idx) => (
+																										<div
+																											key={`${item.manga_id}-${idx}`}
+																											className="p-2.5 border border-[var(--border-primary)] bg-[var(--bg-primary)] rounded-xl flex items-center justify-between gap-3 text-xs"
+																										>
+																											<div className="min-w-0">
+																												<span
+																													className="font-bold text-[var(--text-primary)] block truncate"
+																													title={item.title}
+																												>
+																													{item.title}
+																												</span>
+																												<span className="text-[11px] text-[var(--text-secondary)] block truncate mt-0.5">
+																													{item.details}
+																												</span>
+																											</div>
+																											<span
+																												className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase shrink-0 ${
+																													item.status ===
+																													"completed"
+																														? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+																														: "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+																												}`}
+																											>
+																												{item.status}
+																											</span>
+																										</div>
+																									),
+																								)}
+																							</div>
+
+																							<PaginationBar
+																								currentPage={
+																									expandedRunItemPage
+																								}
+																								totalItems={
+																									filteredRunItems.length
+																								}
+																								pageSize={runItemsPageSize}
+																								onPageChange={
+																									setExpandedRunItemPage
+																								}
+																								itemLabel="truyện"
+																								compact
+																							/>
+																						</div>
+																					)}
+																				</td>
+																			</tr>
+																		)}
+																	</React.Fragment>
+																);
+															})}
+														</tbody>
+													</table>
+												</div>
 											</div>
-										</div>
-									)}
+										)}
 
-									<PaginationBar
-										currentPage={runPage}
-										totalItems={filteredRuns.length}
-										pageSize={runPageSize}
-										onPageChange={setRunPage}
-										pageSizeOptions={[10, 20, 50]}
-										onPageSizeChange={setRunPageSize}
-										itemLabel="runs"
-									/>
-								</div>
-							)}
-						</AnimatedTabPanel>
-					</div>
-				)}
+										<PaginationBar
+											currentPage={runPage}
+											totalItems={filteredRuns.length}
+											pageSize={runPageSize}
+											onPageChange={setRunPage}
+											pageSizeOptions={[10, 20, 50]}
+											onPageSizeChange={setRunPageSize}
+											itemLabel="runs"
+										/>
+									</div>
+								)}
+							</AnimatedTabPanel>
+						</div>
+					)}
 
-				{/* TAB 4: GLOBAL SETTINGS */}
-				{activeWorkspaceTab === "settings" && (
-					<div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-						<div className="lg:col-span-7 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-5">
-							<div className="flex items-start gap-3">
-								<div className="p-2.5 rounded-xl bg-orange-500/10 text-[var(--brand-orange)] border border-orange-500/20">
-									<Settings size={20} />
+					{/* TAB 4: GLOBAL SETTINGS */}
+					{renderedWorkspaceTab === "settings" && (
+						<div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+							<div className="lg:col-span-7 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-5">
+								<div className="flex items-start gap-3">
+									<div className="p-2.5 rounded-xl bg-orange-500/10 text-[var(--brand-orange)] border border-orange-500/20">
+										<Settings size={20} />
+									</div>
+									<div>
+										<h2 className="text-lg font-bold text-[var(--text-primary)]">
+											Cover Art Sync Resolution
+										</h2>
+										<p className="text-xs text-[var(--text-secondary)] leading-relaxed mt-0.5">
+											Chọn độ phân giải mặc định khi tải và lưu Cover Arts từ
+											MangaDex về MinIO.
+										</p>
+									</div>
 								</div>
-								<div>
-									<h2 className="text-lg font-bold text-[var(--text-primary)]">
-										Cover Art Sync Resolution
-									</h2>
-									<p className="text-xs text-[var(--text-secondary)] leading-relaxed mt-0.5">
-										Chọn độ phân giải mặc định khi tải và lưu Cover Arts từ
-										MangaDex về MinIO.
-									</p>
+
+								<div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+									{RESOLUTION_OPTIONS.map((opt) => {
+										const active = resolution === opt.value;
+										return (
+											<button
+												key={opt.value}
+												type="button"
+												onClick={() => setResolution(opt.value)}
+												className={`rounded-2xl border p-4 text-left transition cursor-pointer space-y-2 ${
+													active
+														? "border-[var(--brand-orange)] bg-orange-500/5 ring-1 ring-[var(--brand-orange)]/40"
+														: "border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)]/50"
+												}`}
+											>
+												<div className="flex items-center justify-between gap-2">
+													<span className="font-bold text-sm text-[var(--text-primary)]">
+														{opt.title}
+													</span>
+													<span
+														className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+															active
+																? "bg-[var(--brand-orange)] text-primary-foreground"
+																: "bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-primary)]"
+														}`}
+													>
+														{opt.badge}
+													</span>
+												</div>
+												<p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+													{opt.subtitle}
+												</p>
+											</button>
+										);
+									})}
+								</div>
+
+								<div className="pt-2 flex justify-end">
+									<button
+										type="button"
+										onClick={() => void handleSaveSettings()}
+										disabled={savingSettings}
+										className="inline-flex items-center gap-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 px-5 py-2.5 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer"
+									>
+										{savingSettings && (
+											<Loader2 size={14} className="animate-spin" />
+										)}
+										<span>Save Settings</span>
+									</button>
 								</div>
 							</div>
 
-							<div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-								{RESOLUTION_OPTIONS.map((opt) => {
-									const active = resolution === opt.value;
-									return (
-										<button
-											key={opt.value}
-											type="button"
-											onClick={() => setResolution(opt.value)}
-											className={`rounded-2xl border p-4 text-left transition cursor-pointer space-y-2 ${
-												active
-													? "border-[var(--brand-orange)] bg-orange-500/5 ring-1 ring-[var(--brand-orange)]/40"
-													: "border-[var(--border-primary)] bg-[var(--bg-primary)] hover:border-[var(--brand-orange)]/50"
-											}`}
-										>
-											<div className="flex items-center justify-between gap-2">
-												<span className="font-bold text-sm text-[var(--text-primary)]">
-													{opt.title}
-												</span>
-												<span
-													className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-														active
-															? "bg-[var(--brand-orange)] text-primary-foreground"
-															: "bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-primary)]"
-													}`}
-												>
-													{opt.badge}
-												</span>
-											</div>
-											<p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-												{opt.subtitle}
-											</p>
-										</button>
-									);
-								})}
-							</div>
+							<div className="lg:col-span-5 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-4">
+								<div className="flex items-start gap-3">
+									<div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-500 border border-blue-500/20">
+										<SlidersHorizontal size={20} />
+									</div>
+									<div>
+										<h3 className="text-base font-bold text-[var(--text-primary)]">
+											Sequential Runner Concurrency
+										</h3>
+										<p className="text-xs text-[var(--text-secondary)] leading-relaxed mt-0.5">
+											Điều chỉnh số worker song song mặc định cho các phiên
+											Sequential Sync (tự giảm tốc khi gặp rate-limit MangaDex).
+										</p>
+									</div>
+								</div>
 
-							<div className="pt-2 flex justify-end">
-								<button
-									type="button"
-									onClick={() => void handleSaveSettings()}
-									disabled={savingSettings}
-									className="inline-flex items-center gap-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] disabled:opacity-50 px-5 py-2.5 text-xs font-bold text-primary-foreground shadow-sm transition cursor-pointer"
-								>
-									{savingSettings && (
-										<Loader2 size={14} className="animate-spin" />
-									)}
-									<span>Save Settings</span>
-								</button>
+								<div className="flex items-center justify-between rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-4">
+									<div>
+										<span className="text-xs font-bold text-[var(--text-primary)] block">
+											Concurrent Workers
+										</span>
+										<span className="text-[11px] text-[var(--text-secondary)]">
+											Giới hạn cho phép: 1 – 50 workers
+										</span>
+									</div>
+									<div className="flex items-center gap-2">
+										<input
+											type="number"
+											min={1}
+											max={50}
+											value={concurrency}
+											onChange={(e) =>
+												setConcurrency(
+													Math.max(
+														1,
+														Math.min(50, Number(e.target.value) || 1),
+													),
+												)
+											}
+											aria-label="Mặc định số worker"
+											className="w-16 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-2.5 py-1.5 text-center text-xs font-bold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
+										/>
+										<span className="text-xs font-mono text-[var(--text-secondary)]">
+											(x{concurrency})
+										</span>
+									</div>
+								</div>
 							</div>
 						</div>
-
-						<div className="lg:col-span-5 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-xs space-y-4">
-							<div className="flex items-start gap-3">
-								<div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-500 border border-blue-500/20">
-									<SlidersHorizontal size={20} />
-								</div>
-								<div>
-									<h3 className="text-base font-bold text-[var(--text-primary)]">
-										Sequential Runner Concurrency
-									</h3>
-									<p className="text-xs text-[var(--text-secondary)] leading-relaxed mt-0.5">
-										Điều chỉnh số worker song song mặc định cho các phiên
-										Sequential Sync (tự giảm tốc khi gặp rate-limit MangaDex).
-									</p>
-								</div>
-							</div>
-
-							<div className="flex items-center justify-between rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-4">
-								<div>
-									<span className="text-xs font-bold text-[var(--text-primary)] block">
-										Concurrent Workers
-									</span>
-									<span className="text-[11px] text-[var(--text-secondary)]">
-										Giới hạn cho phép: 1 – 50 workers
-									</span>
-								</div>
-								<div className="flex items-center gap-2">
-									<input
-										type="number"
-										min={1}
-										max={50}
-										value={concurrency}
-										onChange={(e) =>
-											setConcurrency(
-												Math.max(1, Math.min(50, Number(e.target.value) || 1)),
-											)
-										}
-										aria-label="Mặc định số worker"
-										className="w-16 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-2.5 py-1.5 text-center text-xs font-bold text-[var(--text-primary)] focus:border-[var(--brand-orange)] focus:outline-none"
-									/>
-									<span className="text-xs font-mono text-[var(--text-secondary)]">
-										(x{concurrency})
-									</span>
-								</div>
-							</div>
-						</div>
-					</div>
-				)}
-			</AnimatedTabPanel>
+					)}
+				</AnimatedTabPanel>
+			)}
 
 			{/* MODAL 1: PREVIEW MATCHING TITLES */}
 			{isPreviewOpen && (

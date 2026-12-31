@@ -8,8 +8,10 @@ import {
 	TrendingDown,
 	TrendingUp,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { memo, useState } from "react";
+import { AnimatedTabPill } from "@/components/motion/MotionPrimitives";
 import { useAppearance } from "@/hooks/useAppearance";
 import { useCountUp } from "@/hooks/useCountUp";
 
@@ -150,36 +152,50 @@ export const StorytellingKPIDeck: React.FC<StorytellingKPIDeckProps> = memo(
 					</div>
 
 					{/* Timeframe selector pill */}
-					<div className="inline-flex items-center p-1 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs font-semibold self-start sm:self-auto">
-						<button
-							type="button"
-							onClick={() => setTimeframe("7d")}
-							className={`px-3 py-1 rounded-lg transition cursor-pointer ${
-								timeframe === "7d"
-									? "bg-[var(--bg-card)] text-[var(--brand-orange)] font-bold shadow-sm border border-[var(--border-primary)]"
-									: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-							}`}
-						>
-							7 Ngày Qua
-						</button>
-						<button
-							type="button"
-							onClick={() => setTimeframe("30d")}
-							className={`px-3 py-1 rounded-lg transition cursor-pointer ${
-								timeframe === "30d"
-									? "bg-[var(--bg-card)] text-[var(--brand-orange)] font-bold shadow-sm border border-[var(--border-primary)]"
-									: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-							}`}
-						>
-							30 Ngày Qua
-						</button>
-					</div>
+					<LayoutGroup id="kpi-timeframe-pills">
+						<div className="inline-flex items-center p-1 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-xs font-semibold self-start sm:self-auto gap-0.5">
+							<button
+								type="button"
+								onClick={() => setTimeframe("7d")}
+								className={`relative px-3 py-1 rounded-lg transition-colors duration-200 cursor-pointer ${
+									timeframe === "7d"
+										? "text-foreground font-bold"
+										: "text-muted-foreground hover:text-foreground"
+								}`}
+							>
+								{timeframe === "7d" && (
+									<AnimatedTabPill
+										layoutId="kpi-timeframe-active-pill"
+										className="rounded-lg bg-primary/14 ring-1 ring-inset ring-primary/35 shadow-xs"
+									/>
+								)}
+								<span className="relative z-10">7 Ngày Qua</span>
+							</button>
+							<button
+								type="button"
+								onClick={() => setTimeframe("30d")}
+								className={`relative px-3 py-1 rounded-lg transition-colors duration-200 cursor-pointer ${
+									timeframe === "30d"
+										? "text-foreground font-bold"
+										: "text-muted-foreground hover:text-foreground"
+								}`}
+							>
+								{timeframe === "30d" && (
+									<AnimatedTabPill
+										layoutId="kpi-timeframe-active-pill"
+										className="rounded-lg bg-primary/14 ring-1 ring-inset ring-primary/35 shadow-xs"
+									/>
+								)}
+								<span className="relative z-10">30 Ngày Qua</span>
+							</button>
+						</div>
+					</LayoutGroup>
 				</div>
 
 				{/* 4 Storytelling KPI Cards */}
 				<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
 					{/* CARD 1: LIBRARY SCALE & INFLOW */}
-					<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-5 space-y-3 shadow-sm hover:shadow-md transition">
+					<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-5 space-y-3 shadow-sm transition-[border-color,box-shadow] duration-200 ease-out hover:border-primary/35 hover:shadow-md">
 						<div className="flex items-center justify-between">
 							<div className="p-3 bg-orange-500/10 text-[var(--brand-orange)] rounded-2xl border border-orange-500/20">
 								<BookOpen size={22} />
@@ -232,7 +248,7 @@ export const StorytellingKPIDeck: React.FC<StorytellingKPIDeckProps> = memo(
 					</div>
 
 					{/* CARD 2: READING VELOCITY & COMPLETIONS */}
-					<div className="bg-[var(--bg-card)] border border-emerald-500/20 rounded-3xl p-5 space-y-3 shadow-sm hover:shadow-md transition relative overflow-hidden">
+					<div className="bg-[var(--bg-card)] border border-emerald-500/20 rounded-3xl p-5 space-y-3 shadow-sm transition-[border-color,box-shadow] duration-200 ease-out hover:border-primary/35 hover:shadow-md relative overflow-hidden">
 						<div className="flex items-center justify-between">
 							<div className="p-3 bg-emerald-500/10 text-emerald-400 rounded-2xl border border-emerald-500/20">
 								<Award size={22} />
@@ -298,7 +314,7 @@ export const StorytellingKPIDeck: React.FC<StorytellingKPIDeckProps> = memo(
 					</div>
 
 					{/* CARD 3: BACKLOG PRESSURE & QUEUE HEALTH */}
-					<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-5 space-y-3 shadow-sm hover:shadow-md transition">
+					<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-5 space-y-3 shadow-sm transition-[border-color,box-shadow] duration-200 ease-out hover:border-primary/35 hover:shadow-md">
 						<div className="flex items-center justify-between">
 							<div className="p-3 bg-purple-500/10 text-purple-400 rounded-2xl border border-purple-500/20">
 								<Layers size={22} />
@@ -328,7 +344,7 @@ export const StorytellingKPIDeck: React.FC<StorytellingKPIDeckProps> = memo(
 					</div>
 
 					{/* CARD 4: CRITIQUE & REVIEW DEPTH */}
-					<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-5 space-y-3 shadow-sm hover:shadow-md transition">
+					<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-5 space-y-3 shadow-sm transition-[border-color,box-shadow] duration-200 ease-out hover:border-primary/35 hover:shadow-md">
 						<div className="flex items-center justify-between">
 							<div className="p-3 bg-yellow-500/10 text-yellow-500 rounded-2xl border border-yellow-500/20">
 								<Star size={22} />

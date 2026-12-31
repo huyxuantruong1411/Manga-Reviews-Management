@@ -398,7 +398,14 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 												variant={active ? "secondary" : "outline"}
 												aria-pressed={active}
 												title={opt.description}
-												onClick={() => setLayout(opt.id as AppearanceLayout)}
+												onClick={() => {
+													void applyWithReveal(
+														() => setLayout(opt.id as AppearanceLayout),
+														undefined,
+														undefined,
+														resolvedMotion,
+													);
+												}}
 												className={
 													active
 														? "gap-1.5 border-primary ring-1 ring-primary/40"

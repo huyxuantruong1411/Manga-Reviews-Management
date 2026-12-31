@@ -955,11 +955,17 @@ test.describe("Semantic Lab UX Audit (§1 Protocol)", () => {
 		const exportBtn = page.getByRole("button", {
 			name: /Tạo gói|Tạo bản xuất|Xuất dữ liệu/i,
 		});
+		await exportBtn
+			.first()
+			.waitFor({ state: "visible", timeout: 5000 })
+			.catch(() => {});
 		if ((await exportBtn.count()) > 0) {
 			await checkMutationFeedback("ExportsTab.createExport", async () => {
 				await exportBtn.first().click();
 			});
 		}
+		// Ensure lazy ExportsTab initial fetches settle before counting SettingsTab requests
+		await page.waitForLoadState("networkidle").catch(() => {});
 
 		// 5. UX-14 Lazy settings fetch check (<= 3 requests on opening Tab 8)
 		const settingsRequests: string[] = [];

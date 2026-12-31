@@ -10,6 +10,7 @@ import {
 	Trash2,
 	Trophy,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -21,6 +22,14 @@ import {
 	removeMangaListItems,
 	updateMangaList,
 } from "@/api/mangaLists";
+import {
+	MangaGridSkeleton,
+	MangaListRowsSkeleton,
+} from "@/components/loading/PageSkeletons";
+import {
+	AnimatedTabPill,
+	AnimatedViewSwitcher,
+} from "@/components/motion/MotionPrimitives";
 import { BlurredCover } from "@/components/ui/BlurredCover";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,6 +47,7 @@ import { AddMangaToListDialog } from "@/features/manga-lists/AddMangaToListDialo
 import type { TagOption } from "@/features/manga-lists/TriStateTagPicker";
 import { useAlert } from "@/hooks/useAlert";
 import { useConfirm } from "@/hooks/useConfirm";
+import { useDeferredSwitch } from "@/hooks/useDeferredSwitch";
 import { useMangaBlur } from "@/hooks/useMangaBlur";
 import type { MangaListDetail, MangaListSummary } from "@/types/mangaList";
 
@@ -113,6 +123,12 @@ export const ListDetailPage: React.FC = () => {
 		if (!q) return detail.items;
 		return detail.items.filter((i) => i.title.toLowerCase().includes(q));
 	}, [detail, search]);
+
+	const { renderedKey: renderedViewMode, isSwitching: isViewSwitching } =
+		useDeferredSwitch(viewMode, {
+			enabled: filteredItems.length > 0,
+			minSkeletonMs: 85,
+		});
 
 	const toggleSelect = (mangaId: string) => {
 		setSelectedIds((prev) => {
@@ -341,34 +357,59 @@ export const ListDetailPage: React.FC = () => {
 							</Button>
 						</>
 					)}
-					<div
-						role="group"
-						aria-label="Chế độ hiển thị danh sách truyện"
-						className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5"
-					>
-						<Button
-							type="button"
-							variant={viewMode === "grid" ? "default" : "ghost"}
-							size="xs"
-							aria-pressed={viewMode === "grid"}
-							onClick={() => setViewMode("grid")}
-							className="whitespace-nowrap"
+					<LayoutGroup id="list-detail-view-mode">
+						<div
+							role="group"
+							aria-label="Chế độ hiển thị danh sách truyện"
+							className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5"
 						>
-							<LayoutGrid className="size-3.5" aria-hidden="true" />
-							<span>Grid</span>
-						</Button>
-						<Button
-							type="button"
-							variant={viewMode === "list" ? "default" : "ghost"}
-							size="xs"
-							aria-pressed={viewMode === "list"}
-							onClick={() => setViewMode("list")}
-							className="whitespace-nowrap"
-						>
-							<List className="size-3.5" aria-hidden="true" />
-							<span>List</span>
-						</Button>
-					</div>
+							<Button
+								type="button"
+								variant="ghost"
+								size="xs"
+								aria-pressed={viewMode === "grid"}
+								onClick={() => setViewMode("grid")}
+								className={`relative whitespace-nowrap transition-none hover:bg-transparent ${
+									viewMode === "grid"
+										? "text-foreground"
+										: "text-muted-foreground hover:text-foreground"
+								}`}
+							>
+								{viewMode === "grid" && (
+									<AnimatedTabPill
+										layoutId="list-detail-view-pill"
+										className="rounded-md border border-primary/40 bg-primary/14 shadow-xs"
+									/>
+								)}
+								<LayoutGrid
+									className="relative z-10 size-3.5"
+									aria-hidden="true"
+								/>
+								<span className="relative z-10">Grid</span>
+							</Button>
+							<Button
+								type="button"
+								variant="ghost"
+								size="xs"
+								aria-pressed={viewMode === "list"}
+								onClick={() => setViewMode("list")}
+								className={`relative whitespace-nowrap transition-none hover:bg-transparent ${
+									viewMode === "list"
+										? "text-foreground"
+										: "text-muted-foreground hover:text-foreground"
+								}`}
+							>
+								{viewMode === "list" && (
+									<AnimatedTabPill
+										layoutId="list-detail-view-pill"
+										className="rounded-md border border-primary/40 bg-primary/14 shadow-xs"
+									/>
+								)}
+								<List className="relative z-10 size-3.5" aria-hidden="true" />
+								<span className="relative z-10">List</span>
+							</Button>
+						</div>
+					</LayoutGroup>
 				</div>
 			</div>
 
@@ -386,153 +427,165 @@ export const ListDetailPage: React.FC = () => {
 						</Button>
 					)}
 				</Card>
-			) : viewMode === "list" ? (
-				<div
-					data-testid="list-detail-rows"
-					className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
-				>
-					<div className="hidden items-center gap-x-4 bg-muted/40 px-4 py-2.5 text-xs font-semibold text-muted-foreground md:grid md:grid-cols-[1.75rem_minmax(0,2.2fr)_minmax(4.5rem,0.5fr)_minmax(5rem,0.55fr)_auto]">
-						<div />
-						<div>Truyện</div>
-						<div className="text-right">Năm</div>
-						<div className="text-right">Điểm</div>
-						<div className="text-right">Thao tác</div>
-					</div>
-					{filteredItems.map((item) => {
-						const checked = selectedIds.has(item.manga_id);
-						return (
-							<div
-								key={item.manga_id}
-								className={`flex items-center gap-3 px-4 py-2.5 transition-colors md:grid md:grid-cols-[1.75rem_minmax(0,2.2fr)_minmax(4.5rem,0.5fr)_minmax(5rem,0.55fr)_auto] md:gap-x-4 ${
-									checked ? "bg-primary/5" : "hover:bg-muted/35"
-								}`}
-							>
-								<Checkbox
-									checked={checked}
-									aria-label={`Chọn ${item.title}`}
-									onCheckedChange={() => toggleSelect(item.manga_id)}
-								/>
-								<Link
-									to={`/manga/${item.manga_id}`}
-									className="flex min-w-0 flex-1 items-center gap-3"
-								>
-									<div className="h-12 w-8 shrink-0 overflow-hidden rounded-md border border-border bg-muted">
-										{item.cover_url ? (
-											<BlurredCover
-												src={item.cover_url}
-												alt={item.title}
-												className="h-full w-full object-cover"
-												censored={item.cover_censored}
-												contentRating={item.content_rating}
-												showCensoredTitle={false}
-												shouldBlur={
-													Boolean(item.cover_censored) ||
-													shouldBlur({
-														content_rating: item.content_rating,
-														tag_ids: item.tag_ids,
-													})
-												}
-											/>
-										) : null}
-									</div>
-									<div className="min-w-0">
-										<p
-											className="truncate text-sm font-semibold text-foreground hover:text-primary"
-											title={item.title}
-										>
-											{item.title}
-										</p>
-										<p className="text-xs text-muted-foreground md:hidden">
-											{item.year || "—"}
-											{!hideRating && item.personal_rating != null
-												? ` · ★ ${item.personal_rating}`
-												: ""}
-										</p>
-									</div>
-								</Link>
-								<div className="hidden text-right text-xs text-muted-foreground tabular-nums md:block">
-									{item.year || "—"}
-								</div>
-								<div className="hidden text-right text-xs font-semibold text-foreground tabular-nums md:block">
-									{!hideRating && item.personal_rating != null
-										? `★ ${item.personal_rating}`
-										: "—"}
-								</div>
-								<div className="shrink-0 text-right">
-									<Button
-										asChild
-										variant="outline"
-										size="sm"
-										className="whitespace-nowrap border-primary/40 bg-primary/10 font-semibold text-primary hover:border-primary hover:bg-primary hover:text-primary-foreground"
-									>
-										<Link to={`/manga/${item.manga_id}`}>Mở</Link>
-									</Button>
-								</div>
-							</div>
-						);
-					})}
-				</div>
+			) : isViewSwitching ? (
+				<AnimatedViewSwitcher viewKey={`skeleton-${viewMode}`}>
+					{viewMode === "list" ? (
+						<MangaListRowsSkeleton count={Math.min(filteredItems.length, 8)} />
+					) : (
+						<MangaGridSkeleton count={Math.min(filteredItems.length, 10)} />
+					)}
+				</AnimatedViewSwitcher>
 			) : (
-				<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8">
-					{filteredItems.map((item) => {
-						const checked = selectedIds.has(item.manga_id);
-						return (
-							<div
-								key={item.manga_id}
-								className={`group relative overflow-hidden rounded-xl border bg-card transition ${
-									checked
-										? "border-primary ring-2 ring-primary/30"
-										: "border-border"
-								}`}
-							>
-								<div className="absolute left-2 top-2 z-10">
-									<Checkbox
-										checked={checked}
-										aria-label={`Chọn ${item.title}`}
-										onCheckedChange={() => toggleSelect(item.manga_id)}
-										className="bg-background/90"
-									/>
-								</div>
-								<Link
-									to={`/manga/${item.manga_id}`}
-									className="block aspect-[2/3] w-full overflow-hidden bg-muted"
-								>
-									{item.cover_url ? (
-										<BlurredCover
-											src={item.cover_url}
-											alt={item.title}
-											className="h-full w-full object-cover"
-											censored={item.cover_censored}
-											contentRating={item.content_rating}
-											shouldBlur={
-												Boolean(item.cover_censored) ||
-												shouldBlur({
-													content_rating: item.content_rating,
-													tag_ids: item.tag_ids,
-												})
-											}
-										/>
-									) : null}
-								</Link>
-								<div className="space-y-0.5 p-2">
-									<Link
-										to={`/manga/${item.manga_id}`}
-										className="block truncate text-xs font-semibold text-foreground hover:text-primary"
-										title={item.title}
-									>
-										{item.title}
-									</Link>
-									<p className="text-xs text-muted-foreground">
-										{item.year || "—"}
-										{!hideRating && item.personal_rating != null
-											? ` · ★ ${item.personal_rating}`
-											: ""}
-									</p>
-								</div>
+				<AnimatedViewSwitcher viewKey={`content-${renderedViewMode}`}>
+					{renderedViewMode === "list" ? (
+						<div
+							data-testid="list-detail-rows"
+							className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
+						>
+							<div className="hidden items-center gap-x-4 bg-muted/40 px-4 py-2.5 text-xs font-semibold text-muted-foreground md:grid md:grid-cols-[1.75rem_minmax(0,2.2fr)_minmax(4.5rem,0.5fr)_minmax(5rem,0.55fr)_auto]">
+								<div />
+								<div>Truyện</div>
+								<div className="text-right">Năm</div>
+								<div className="text-right">Điểm</div>
+								<div className="text-right">Thao tác</div>
 							</div>
-						);
-					})}
-				</div>
+							{filteredItems.map((item) => {
+								const checked = selectedIds.has(item.manga_id);
+								return (
+									<div
+										key={item.manga_id}
+										className={`flex items-center gap-3 px-4 py-2.5 transition-colors md:grid md:grid-cols-[1.75rem_minmax(0,2.2fr)_minmax(4.5rem,0.5fr)_minmax(5rem,0.55fr)_auto] md:gap-x-4 ${
+											checked ? "bg-primary/5" : "hover:bg-muted/35"
+										}`}
+									>
+										<Checkbox
+											checked={checked}
+											aria-label={`Chọn ${item.title}`}
+											onCheckedChange={() => toggleSelect(item.manga_id)}
+										/>
+										<Link
+											to={`/manga/${item.manga_id}`}
+											className="flex min-w-0 flex-1 items-center gap-3"
+										>
+											<div className="h-12 w-8 shrink-0 overflow-hidden rounded-md border border-border bg-muted">
+												{item.cover_url ? (
+													<BlurredCover
+														src={item.cover_url}
+														alt={item.title}
+														className="h-full w-full object-cover"
+														censored={item.cover_censored}
+														contentRating={item.content_rating}
+														showCensoredTitle={false}
+														shouldBlur={
+															Boolean(item.cover_censored) ||
+															shouldBlur({
+																content_rating: item.content_rating,
+																tag_ids: item.tag_ids,
+															})
+														}
+													/>
+												) : null}
+											</div>
+											<div className="min-w-0">
+												<p
+													className="truncate text-sm font-semibold text-foreground hover:text-primary"
+													title={item.title}
+												>
+													{item.title}
+												</p>
+												<p className="text-xs text-muted-foreground md:hidden">
+													{item.year || "—"}
+													{!hideRating && item.personal_rating != null
+														? ` · ★ ${item.personal_rating}`
+														: ""}
+												</p>
+											</div>
+										</Link>
+										<div className="hidden text-right text-xs text-muted-foreground tabular-nums md:block">
+											{item.year || "—"}
+										</div>
+										<div className="hidden text-right text-xs font-semibold text-foreground tabular-nums md:block">
+											{!hideRating && item.personal_rating != null
+												? `★ ${item.personal_rating}`
+												: "—"}
+										</div>
+										<div className="shrink-0 text-right">
+											<Button
+												asChild
+												variant="outline"
+												size="sm"
+												className="whitespace-nowrap border-primary/40 bg-primary/10 font-semibold text-primary hover:border-primary hover:bg-primary hover:text-primary-foreground"
+											>
+												<Link to={`/manga/${item.manga_id}`}>Mở</Link>
+											</Button>
+										</div>
+									</div>
+								);
+							})}
+						</div>
+					) : (
+						<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8">
+							{filteredItems.map((item) => {
+								const checked = selectedIds.has(item.manga_id);
+								return (
+									<div
+										key={item.manga_id}
+										className={`group relative overflow-hidden rounded-xl border bg-card transition ${
+											checked
+												? "border-primary ring-2 ring-primary/30"
+												: "border-border"
+										}`}
+									>
+										<div className="absolute left-2 top-2 z-10">
+											<Checkbox
+												checked={checked}
+												aria-label={`Chọn ${item.title}`}
+												onCheckedChange={() => toggleSelect(item.manga_id)}
+												className="bg-background/90"
+											/>
+										</div>
+										<Link
+											to={`/manga/${item.manga_id}`}
+											className="block aspect-[2/3] w-full overflow-hidden bg-muted"
+										>
+											{item.cover_url ? (
+												<BlurredCover
+													src={item.cover_url}
+													alt={item.title}
+													className="h-full w-full object-cover"
+													censored={item.cover_censored}
+													contentRating={item.content_rating}
+													shouldBlur={
+														Boolean(item.cover_censored) ||
+														shouldBlur({
+															content_rating: item.content_rating,
+															tag_ids: item.tag_ids,
+														})
+													}
+												/>
+											) : null}
+										</Link>
+										<div className="space-y-0.5 p-2">
+											<Link
+												to={`/manga/${item.manga_id}`}
+												className="block truncate text-xs font-semibold text-foreground hover:text-primary"
+												title={item.title}
+											>
+												{item.title}
+											</Link>
+											<p className="text-xs text-muted-foreground">
+												{item.year || "—"}
+												{!hideRating && item.personal_rating != null
+													? ` · ★ ${item.personal_rating}`
+													: ""}
+											</p>
+										</div>
+									</div>
+								);
+							})}
+						</div>
+					)}
+				</AnimatedViewSwitcher>
 			)}
 
 			<AddMangaToListDialog

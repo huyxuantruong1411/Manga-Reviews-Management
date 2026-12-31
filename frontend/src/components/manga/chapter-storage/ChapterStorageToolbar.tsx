@@ -18,7 +18,9 @@ import {
 	Upload,
 	X,
 } from "lucide-react";
+import { LayoutGroup } from "motion/react";
 import type React from "react";
+import { AnimatedTabPill } from "@/components/motion/MotionPrimitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -519,48 +521,89 @@ export const ChapterStorageToolbar: React.FC<ChapterStorageToolbarProps> = ({
 								</span>
 
 								{/* Segmented Grid / List / Compact Switcher */}
-								<div
-									role="group"
-									aria-label="Chế độ hiển thị chương"
-									className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
-								>
-									<Button
-										type="button"
-										variant={viewMode === "grid" ? "default" : "ghost"}
-										size="xs"
-										aria-pressed={viewMode === "grid"}
-										title="Dạng thẻ trực quan"
-										onClick={() => onViewModeChange("grid")}
-										className="whitespace-nowrap transition-none"
+								<LayoutGroup id="chapter-storage-view-mode">
+									<div
+										role="group"
+										aria-label="Chế độ hiển thị chương"
+										className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
 									>
-										<LayoutGrid className="size-3.5" aria-hidden="true" />
-										<span>Grid</span>
-									</Button>
-									<Button
-										type="button"
-										variant={viewMode === "list" ? "default" : "ghost"}
-										size="xs"
-										aria-pressed={viewMode === "list"}
-										title="Dạng danh sách cột cân đối"
-										onClick={() => onViewModeChange("list")}
-										className="whitespace-nowrap transition-none"
-									>
-										<List className="size-3.5" aria-hidden="true" />
-										<span>List</span>
-									</Button>
-									<Button
-										type="button"
-										variant={viewMode === "compact" ? "default" : "ghost"}
-										size="xs"
-										aria-pressed={viewMode === "compact"}
-										title="Dạng gọn mật độ cao"
-										onClick={() => onViewModeChange("compact")}
-										className="whitespace-nowrap transition-none"
-									>
-										<Rows3 className="size-3.5" aria-hidden="true" />
-										<span>Gọn</span>
-									</Button>
-								</div>
+										<Button
+											type="button"
+											variant="ghost"
+											size="xs"
+											aria-pressed={viewMode === "grid"}
+											title="Dạng thẻ trực quan"
+											onClick={() => onViewModeChange("grid")}
+											className={`relative overflow-hidden whitespace-nowrap transition-none hover:bg-transparent ${
+												viewMode === "grid"
+													? "text-foreground"
+													: "text-muted-foreground hover:text-foreground"
+											}`}
+										>
+											{viewMode === "grid" && (
+												<AnimatedTabPill
+													layoutId="chapter-storage-view-pill"
+													className="rounded-md bg-primary/14 ring-1 ring-inset ring-primary/40 shadow-xs"
+												/>
+											)}
+											<LayoutGrid
+												className="relative z-10 size-3.5"
+												aria-hidden="true"
+											/>
+											<span className="relative z-10">Grid</span>
+										</Button>
+										<Button
+											type="button"
+											variant="ghost"
+											size="xs"
+											aria-pressed={viewMode === "list"}
+											title="Dạng danh sách cột cân đối"
+											onClick={() => onViewModeChange("list")}
+											className={`relative overflow-hidden whitespace-nowrap transition-none hover:bg-transparent ${
+												viewMode === "list"
+													? "text-foreground"
+													: "text-muted-foreground hover:text-foreground"
+											}`}
+										>
+											{viewMode === "list" && (
+												<AnimatedTabPill
+													layoutId="chapter-storage-view-pill"
+													className="rounded-md bg-primary/14 ring-1 ring-inset ring-primary/40 shadow-xs"
+												/>
+											)}
+											<List
+												className="relative z-10 size-3.5"
+												aria-hidden="true"
+											/>
+											<span className="relative z-10">List</span>
+										</Button>
+										<Button
+											type="button"
+											variant="ghost"
+											size="xs"
+											aria-pressed={viewMode === "compact"}
+											title="Dạng gọn mật độ cao"
+											onClick={() => onViewModeChange("compact")}
+											className={`relative overflow-hidden whitespace-nowrap transition-none hover:bg-transparent ${
+												viewMode === "compact"
+													? "text-foreground"
+													: "text-muted-foreground hover:text-foreground"
+											}`}
+										>
+											{viewMode === "compact" && (
+												<AnimatedTabPill
+													layoutId="chapter-storage-view-pill"
+													className="rounded-md bg-primary/14 ring-1 ring-inset ring-primary/40 shadow-xs"
+												/>
+											)}
+											<Rows3
+												className="relative z-10 size-3.5"
+												aria-hidden="true"
+											/>
+											<span className="relative z-10">Gọn</span>
+										</Button>
+									</div>
+								</LayoutGroup>
 							</div>
 						</div>
 					</div>

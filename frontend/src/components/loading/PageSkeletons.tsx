@@ -18,35 +18,35 @@ export const PageHeaderSkeleton: React.FC<{ hasAction?: boolean }> = ({
 );
 
 /**
- * Manga card skeleton for grid view (3/4 aspect ratio)
+ * Manga card skeleton for grid view (2/3 poster aspect ratio)
  */
 export const MangaCardSkeleton: React.FC = () => (
-	<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl overflow-hidden shadow-xs flex flex-col">
-		<Skeleton className="aspect-[3/4] w-full rounded-none" />
-		<div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
-			<div className="space-y-2">
+	<div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+		<Skeleton className="aspect-[2/3] w-full rounded-none" />
+		<div className="flex flex-1 flex-col justify-between gap-2 p-3">
+			<div className="space-y-1.5">
 				<Skeleton className="h-4 w-4/5 rounded" />
 				<Skeleton className="h-3 w-1/2 rounded" />
 			</div>
-			<div className="flex items-center justify-between pt-1">
-				<Skeleton className="h-6 w-20 rounded-full" />
-				<Skeleton className="h-5 w-12 rounded-md" />
+			<div className="flex items-center justify-between gap-1.5 border-t border-border/50 pt-2">
+				<Skeleton className="h-7 w-20 rounded-md" />
+				<Skeleton className="h-6 w-12 rounded-md" />
 			</div>
 		</div>
 	</div>
 );
 
 /**
- * Responsive grid of manga cards (default 8 slots)
+ * Responsive grid of manga cards (default 10 slots matching poster shelf)
  */
 export const MangaGridSkeleton: React.FC<{
 	count?: number;
 	label?: string;
-}> = ({ count = 8, label = "Đang tải danh sách manga..." }) => {
+}> = ({ count = 10, label = "Đang tải danh sách manga..." }) => {
 	const items = Array.from({ length: count }, (_, i) => `skel-manga-card-${i}`);
 	return (
 		<LoadingRegion label={label}>
-			<div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+			<div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
 				{items.map((key) => (
 					<MangaCardSkeleton key={key} />
 				))}
@@ -56,31 +56,33 @@ export const MangaGridSkeleton: React.FC<{
 };
 
 /**
- * Row skeleton for list view mode
+ * Row skeleton for compact catalog list view mode
  */
 export const MangaListRowsSkeleton: React.FC<{
 	count?: number;
 	label?: string;
-}> = ({ count = 6, label = "Đang tải danh sách manga..." }) => {
+}> = ({ count = 8, label = "Đang tải danh sách manga..." }) => {
 	const items = Array.from({ length: count }, (_, i) => `skel-manga-row-${i}`);
 	return (
 		<LoadingRegion label={label}>
-			<div className="space-y-3">
+			<div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
 				{items.map((key) => (
 					<div
 						key={key}
-						className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl p-4 flex items-center justify-between gap-4"
+						className="flex h-28 items-center justify-between gap-4 px-4 py-3.5"
 					>
-						<div className="flex items-center gap-4 min-w-0 flex-1">
-							<Skeleton className="w-12 h-16 rounded-lg shrink-0" />
-							<div className="space-y-2 min-w-0 flex-1">
+						<div className="flex min-w-0 flex-1 items-center gap-3">
+							<Skeleton className="h-20 w-14 shrink-0 rounded-lg" />
+							<div className="min-w-0 flex-1 space-y-1.5">
 								<Skeleton className="h-4 w-1/2 rounded" />
 								<Skeleton className="h-3 w-1/3 rounded" />
 							</div>
 						</div>
-						<div className="flex items-center gap-3 shrink-0">
-							<Skeleton className="h-6 w-20 rounded-full" />
-							<Skeleton className="h-5 w-10 rounded" />
+						<div className="flex shrink-0 items-center gap-4">
+							<Skeleton className="hidden h-5 w-12 rounded-md md:block" />
+							<Skeleton className="hidden h-5 w-20 rounded-md md:block" />
+							<Skeleton className="h-6 w-14 rounded-md" />
+							<Skeleton className="h-7 w-24 rounded-lg" />
 						</div>
 					</div>
 				))}
@@ -90,42 +92,54 @@ export const MangaListRowsSkeleton: React.FC<{
 };
 
 /**
- * Detailed card skeleton for detailed view mode
+ * Editorial 2-column detailed card skeleton for detailed view mode
  */
 export const MangaDetailedCardsSkeleton: React.FC<{
 	count?: number;
 	label?: string;
-}> = ({ count = 4, label = "Đang tải danh sách manga..." }) => {
+}> = ({ count = 6, label = "Đang tải danh sách manga..." }) => {
 	const items = Array.from(
 		{ length: count },
 		(_, i) => `skel-manga-detailed-${i}`,
 	);
 	return (
 		<LoadingRegion label={label}>
-			<div className="space-y-4">
+			<div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
 				{items.map((key) => (
 					<div
 						key={key}
-						className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl p-5 flex flex-col sm:flex-row gap-5"
+						className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs sm:flex-row"
 					>
-						<Skeleton className="w-28 sm:w-36 aspect-[3/4] rounded-xl shrink-0 self-center sm:self-start" />
-						<div className="flex-1 space-y-3 min-w-0">
-							<div className="flex justify-between items-start gap-4">
-								<div className="space-y-1.5 flex-1">
-									<Skeleton className="h-5 w-2/3 rounded-lg" />
-									<Skeleton className="h-3.5 w-1/3 rounded" />
+						<Skeleton className="aspect-[2/3] w-full shrink-0 rounded-none sm:aspect-auto sm:min-h-[256px] sm:w-40 md:w-44" />
+						<div className="flex min-w-0 flex-1 flex-col lg:flex-row">
+							<div className="flex min-w-0 flex-1 flex-col justify-between gap-3 p-4 sm:p-5">
+								<div className="space-y-2.5">
+									<div className="space-y-1.5">
+										<Skeleton className="h-5 w-4/5 rounded-lg" />
+										<Skeleton className="h-3.5 w-1/2 rounded" />
+									</div>
+									<Skeleton className="h-12 w-full rounded-lg" />
 								</div>
-								<Skeleton className="h-6 w-16 rounded-full shrink-0" />
+								<div className="flex flex-wrap gap-1.5 border-t border-border/50 pt-2.5">
+									<Skeleton className="h-5 w-14 rounded-md" />
+									<Skeleton className="h-5 w-16 rounded-md" />
+									<Skeleton className="h-5 w-12 rounded-md" />
+								</div>
 							</div>
-							<div className="space-y-1.5 pt-2">
-								<Skeleton className="h-3 w-full rounded" />
-								<Skeleton className="h-3 w-5/6 rounded" />
-								<Skeleton className="h-3 w-3/4 rounded" />
-							</div>
-							<div className="flex gap-2 pt-2">
-								<Skeleton className="h-5 w-14 rounded-md" />
-								<Skeleton className="h-5 w-16 rounded-md" />
-								<Skeleton className="h-5 w-12 rounded-md" />
+							<div className="flex shrink-0 flex-col justify-between gap-3 border-t border-border/60 bg-muted/20 p-4 lg:w-56 lg:border-t-0 lg:border-l">
+								<div className="space-y-2">
+									<Skeleton className="h-8 w-full rounded-lg" />
+									<Skeleton className="h-8 w-full rounded-lg" />
+									<div className="space-y-1.5 border-t border-border/50 pt-2.5">
+										<Skeleton className="h-4 w-full rounded" />
+										<Skeleton className="h-4 w-4/5 rounded" />
+										<Skeleton className="h-4 w-3/4 rounded" />
+									</div>
+								</div>
+								<div className="grid grid-cols-2 gap-2 border-t border-border/60 pt-2.5">
+									<Skeleton className="h-8 w-full rounded-lg" />
+									<Skeleton className="h-8 w-full rounded-lg" />
+								</div>
 							</div>
 						</div>
 					</div>

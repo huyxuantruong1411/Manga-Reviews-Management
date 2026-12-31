@@ -18,6 +18,7 @@ import {
 	X,
 } from "lucide-react";
 import type React from "react";
+import { AnimatedViewSwitcher } from "@/components/motion/MotionPrimitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AppearanceLayout } from "@/hooks/useAppearance";
+import { useDeferredSwitch } from "@/hooks/useDeferredSwitch";
 import type { Chapter } from "@/types/chapter";
 import type { ChapterViewMode } from "./ChapterStorageToolbar";
 
@@ -664,7 +666,7 @@ export const ChapterStorageList: React.FC<ChapterStorageListProps> = ({
 											e.stopPropagation();
 											onOpenReader(chap.id, 1);
 										}}
-										className="whitespace-nowrap border-primary/40 bg-primary/10 font-semibold text-primary transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground"
+										className="whitespace-nowrap border-primary/40 bg-primary/10 font-semibold text-foreground transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground"
 										title="Đọc chapter này ngay"
 									>
 										<BookOpen className="size-3.5" aria-hidden="true" />
@@ -1033,14 +1035,20 @@ export const ChapterStorageList: React.FC<ChapterStorageListProps> = ({
 		);
 	};
 
+	const { renderedKey: renderedViewMode, isSwitching: isViewSwitching } =
+		useDeferredSwitch(viewMode, {
+			enabled: !loading && paginatedChapters.length > 0,
+			minSkeletonMs: 80,
+		});
+
 	const renderChapters = (chapList: Chapter[]) => {
-		if (viewMode === "list") return renderChapterList(chapList);
-		if (viewMode === "compact") return renderChapterCompact(chapList);
+		if (renderedViewMode === "list") return renderChapterList(chapList);
+		if (renderedViewMode === "compact") return renderChapterCompact(chapList);
 		return renderChapterGrid(chapList);
 	};
 
-	if (loading) {
-		if (viewMode === "list") {
+	const renderViewSkeleton = (mode: ChapterViewMode) => {
+		if (mode === "list") {
 			return (
 				<div
 					role="status"
@@ -1063,7 +1071,7 @@ export const ChapterStorageList: React.FC<ChapterStorageListProps> = ({
 				</div>
 			);
 		}
-		if (viewMode === "compact") {
+		if (mode === "compact") {
 			return (
 				<div
 					role="status"
@@ -1116,6 +1124,10 @@ export const ChapterStorageList: React.FC<ChapterStorageListProps> = ({
 				))}
 			</div>
 		);
+	};
+
+	if (loading) {
+		return renderViewSkeleton(viewMode);
 	}
 
 	if (totalFilteredCount === 0) {
@@ -1165,94 +1177,107 @@ export const ChapterStorageList: React.FC<ChapterStorageListProps> = ({
 
 	return (
 		<div ref={listTopRef} className="space-y-4">
-			{groupByVolume && hasAnyVolume && volumeGroups.length > 1 ? (
-				<div className="space-y-3.5">
-					{volumeGroups.map((volGroup) => {
-						const isCollapsed = Boolean(collapsedVolumes[volGroup.label]);
-						const volIds = volGroup.chapters.map((c) => c.id);
-						const allVolSelected =
-							volIds.length > 0 &&
-							volIds.every((id) => selectedChapterIds.includes(id));
-						const someVolSelected = volIds.some((id) =>
-							selectedChapterIds.includes(id),
-						);
-
-						return (
-							<div
-								key={volGroup.label}
-								className="overflow-hidden rounded-xl border border-border bg-muted/20"
-							>
-								<div
-									onClick={() => onToggleVolumeCollapse(volGroup.label)}
-									className="flex cursor-pointer select-none items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 transition-colors hover:bg-muted/40"
-								>
-									<div className="flex min-w-0 items-center gap-2.5">
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon-xs"
-											aria-label={
-												allVolSelected
-													? `Bỏ chọn ${volGroup.label}`
-													: `Chọn ${volGroup.label}`
-											}
-											onClick={(e) => {
-												e.stopPropagation();
-												onSelectVolume(volGroup.chapters);
-											}}
-											className={
-												allVolSelected
-													? "text-primary"
-													: "text-muted-foreground"
-											}
-										>
-											{allVolSelected ? (
-												<CheckSquare className="size-4" aria-hidden="true" />
-											) : someVolSelected ? (
-												<CheckSquare
-													className="size-4 text-muted-foreground"
-													aria-hidden="true"
-												/>
-											) : (
-												<Square className="size-4" aria-hidden="true" />
-											)}
-										</Button>
-										<span className="truncate text-sm font-bold text-foreground">
-											{volGroup.label === "No Volume"
-												? "Chưa phân tập"
-												: volGroup.label}
-										</span>
-										<Badge variant="secondary" className="font-medium">
-											{volGroup.chapters.length} chương
-											{volGroup.minChapter
-												? ` (Ch. ${volGroup.minChapter}–${volGroup.maxChapter})`
-												: ""}
-										</Badge>
-									</div>
-
-									<span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
-										<span className="hidden sm:inline">
-											{isCollapsed ? "Mở rộng" : "Thu gọn"}
-										</span>
-										{isCollapsed ? (
-											<ChevronDown className="size-4" aria-hidden="true" />
-										) : (
-											<ChevronUp className="size-4" aria-hidden="true" />
-										)}
-									</span>
-								</div>
-
-								{!isCollapsed && (
-									<div className="p-3.5">
-										{renderChapters(volGroup.chapters)}
-									</div>
-								)}
-							</div>
-						);
-					})}
-				</div>
+			{isViewSwitching ? (
+				<AnimatedViewSwitcher viewKey={`skeleton-${viewMode}`}>
+					<div data-testid="chapter-view-switch-skeleton">
+						{renderViewSkeleton(viewMode)}
+					</div>
+				</AnimatedViewSwitcher>
 			) : (
-				renderChapters(paginatedChapters)
+				<AnimatedViewSwitcher viewKey={`content-${renderedViewMode}`}>
+					{groupByVolume && hasAnyVolume && volumeGroups.length > 1 ? (
+						<div className="space-y-3.5">
+							{volumeGroups.map((volGroup) => {
+								const isCollapsed = Boolean(collapsedVolumes[volGroup.label]);
+								const volIds = volGroup.chapters.map((c) => c.id);
+								const allVolSelected =
+									volIds.length > 0 &&
+									volIds.every((id) => selectedChapterIds.includes(id));
+								const someVolSelected = volIds.some((id) =>
+									selectedChapterIds.includes(id),
+								);
+
+								return (
+									<div
+										key={volGroup.label}
+										className="overflow-hidden rounded-xl border border-border bg-muted/20"
+									>
+										<div
+											onClick={() => onToggleVolumeCollapse(volGroup.label)}
+											className="flex cursor-pointer select-none items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 transition-colors hover:bg-muted/40"
+										>
+											<div className="flex min-w-0 items-center gap-2.5">
+												<Button
+													type="button"
+													variant="ghost"
+													size="icon-xs"
+													aria-label={
+														allVolSelected
+															? `Bỏ chọn ${volGroup.label}`
+															: `Chọn ${volGroup.label}`
+													}
+													onClick={(e) => {
+														e.stopPropagation();
+														onSelectVolume(volGroup.chapters);
+													}}
+													className={
+														allVolSelected
+															? "text-primary"
+															: "text-muted-foreground"
+													}
+												>
+													{allVolSelected ? (
+														<CheckSquare
+															className="size-4"
+															aria-hidden="true"
+														/>
+													) : someVolSelected ? (
+														<CheckSquare
+															className="size-4 text-muted-foreground"
+															aria-hidden="true"
+														/>
+													) : (
+														<Square className="size-4" aria-hidden="true" />
+													)}
+												</Button>
+												<span className="truncate text-sm font-bold text-foreground">
+													{volGroup.label === "No Volume"
+														? "Chưa phân tập"
+														: volGroup.label}
+												</span>
+												<Badge variant="secondary" className="font-medium">
+													{volGroup.chapters.length} chương
+													{volGroup.minChapter
+														? ` (Ch. ${volGroup.minChapter}–${volGroup.maxChapter})`
+														: ""}
+												</Badge>
+											</div>
+
+											<span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
+												<span className="hidden sm:inline">
+													{isCollapsed ? "Mở rộng" : "Thu gọn"}
+												</span>
+												{isCollapsed ? (
+													<ChevronDown className="size-4" aria-hidden="true" />
+												) : (
+													<ChevronUp className="size-4" aria-hidden="true" />
+												)}
+											</span>
+										</div>
+
+										{!isCollapsed && (
+											<div className="p-3.5">
+												{renderChapters(volGroup.chapters)}
+											</div>
+										)}
+									</div>
+								);
+							})}
+						</div>
+					) : (
+						renderChapters(paginatedChapters)
+					)}
+				</AnimatedViewSwitcher>
 			)}
 
 			{/* Single Smart Bottom Pagination Bar (hidden when <= 12 chapters) */}
