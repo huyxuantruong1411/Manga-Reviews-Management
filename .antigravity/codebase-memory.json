@@ -1,6 +1,6 @@
 {
-  "last_synced_commit": "c2af6ed0f22619d9b14d5d9d3ec79341c330bcc0",
-  "last_synced_at": "2026-12-30T22:17:01.867852+00:00",
+  "last_synced_commit": "6d2b36063324eede0047de1831e1e4ef95ba96a9",
+  "last_synced_at": "2026-12-31T05:56:08.301617+00:00",
   "architectural_decisions": [
     {
       "id": "ADR-001",
@@ -46,6 +46,41 @@
     }
   ],
   "recent_modifications": [
+    {
+      "commit": "6d2b36063324eede0047de1831e1e4ef95ba96a9",
+      "short_hash": "6d2b360",
+      "subject": "feat(ui): add 4 display layouts, fix floating widget overlaps, enforce pointer cursors, and sync docs",
+      "author": "Huy1411",
+      "timestamp": "2026-12-31T12:55:52+07:00",
+      "files_count": 30,
+      "files": [
+        ".antigravity/codebase-memory.json",
+        "docs/CHANGELOG.md",
+        "docs/adr-003-app-shell-v2.md",
+        "docs/ai-context.md",
+        "docs/code-map.md",
+        "frontend/README.md",
+        "frontend/index.html",
+        "frontend/src/App.tsx",
+        "frontend/src/components/layout/CommandPalette.tsx",
+        "frontend/src/components/layout/GlobalSettingsDialog.tsx",
+        "frontend/src/components/ui/DownloadWidget.tsx",
+        "frontend/src/components/ui/HeroBackdrop.tsx",
+        "frontend/src/components/ui/ScrollToTopButton.tsx",
+        "frontend/src/components/ui/SteamNotification.tsx",
+        "frontend/src/components/ui/ThemeToggle.tsx",
+        "frontend/src/components/ui/accordion.tsx",
+        "frontend/src/components/ui/dropdown-menu.tsx",
+        "frontend/src/components/ui/radio-group.tsx",
+        "frontend/src/components/ui/slider.tsx",
+        "frontend/src/components/ui/switch.tsx",
+        "frontend/src/components/ui/toggle.tsx",
+        "frontend/src/features/manga-detail/MangaHeroHeader.tsx",
+        "frontend/src/features/manga-detail/detailHelpers.tsx",
+        "frontend/src/hooks/useAppearance.tsx",
+        "frontend/src/index.css"
+      ]
+    },
     {
       "commit": "c2af6ed0f22619d9b14d5d9d3ec79341c330bcc0",
       "short_hash": "c2af6ed",

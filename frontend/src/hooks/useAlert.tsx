@@ -16,6 +16,7 @@ import {
 	AlertDialogDescription,
 	AlertDialogFooter,
 	AlertDialogHeader,
+	AlertDialogMedia,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -91,22 +92,29 @@ export const AlertProvider: React.FC<{ children: ReactNode }> = ({
 		[],
 	);
 
+	const getMediaClassName = () => {
+		switch (type) {
+			case "success":
+				return "border-success-border/70 bg-success-subtle text-success ring-4 ring-success/10";
+			case "error":
+				return "border-destructive-border/70 bg-destructive-subtle text-destructive ring-4 ring-destructive/10";
+			case "warning":
+				return "border-warning-border/70 bg-warning-subtle text-warning ring-4 ring-warning/10";
+			default:
+				return "border-info-border/70 bg-info-subtle text-info ring-4 ring-info/10";
+		}
+	};
+
 	const renderIcon = () => {
 		switch (type) {
 			case "success":
-				return (
-					<CheckCircle2 className="size-10 text-success" aria-hidden="true" />
-				);
+				return <CheckCircle2 className="size-7" aria-hidden="true" />;
 			case "error":
-				return (
-					<XCircle className="size-10 text-destructive" aria-hidden="true" />
-				);
+				return <XCircle className="size-7" aria-hidden="true" />;
 			case "warning":
-				return (
-					<AlertTriangle className="size-10 text-warning" aria-hidden="true" />
-				);
+				return <AlertTriangle className="size-7" aria-hidden="true" />;
 			default:
-				return <Info className="size-10 text-info" aria-hidden="true" />;
+				return <Info className="size-7" aria-hidden="true" />;
 		}
 	};
 
@@ -120,7 +128,6 @@ export const AlertProvider: React.FC<{ children: ReactNode }> = ({
 				}}
 			>
 				<AlertDialogContent
-					className="sm:max-w-md"
 					onOpenAutoFocus={(e) => {
 						e.preventDefault();
 						okBtnRef.current?.focus();
@@ -140,25 +147,27 @@ export const AlertProvider: React.FC<{ children: ReactNode }> = ({
 						size="icon-sm"
 						aria-label="Đóng thông báo"
 						onClick={hideAlert}
-						className="absolute top-3 right-3 text-muted-foreground hover:text-foreground"
+						className="absolute top-3.5 right-3.5 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
 					>
 						<X className="size-4" aria-hidden="true" />
 					</Button>
 
-					<AlertDialogHeader className="flex flex-col items-center text-center sm:place-items-center sm:text-center pt-2">
-						<div className="mb-2 flex size-14 items-center justify-center rounded-full bg-muted">
+					<AlertDialogHeader className="pt-1">
+						<AlertDialogMedia className={getMediaClassName()}>
 							{renderIcon()}
-						</div>
-						<AlertDialogTitle className="text-lg font-bold tracking-tight">
-							{title}
-						</AlertDialogTitle>
-						<AlertDialogDescription className="whitespace-pre-wrap leading-relaxed">
+						</AlertDialogMedia>
+						<AlertDialogTitle>{title}</AlertDialogTitle>
+						<AlertDialogDescription className="whitespace-pre-wrap break-words">
 							{message}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 
-					<AlertDialogFooter className="sm:justify-center">
-						<AlertDialogAction ref={okBtnRef} onClick={hideAlert}>
+					<AlertDialogFooter>
+						<AlertDialogAction
+							ref={okBtnRef}
+							onClick={hideAlert}
+							className="w-full sm:w-auto sm:min-w-32"
+						>
 							Đóng
 						</AlertDialogAction>
 					</AlertDialogFooter>

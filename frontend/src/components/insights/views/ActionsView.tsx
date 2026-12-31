@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Download, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { Download, Info, RotateCcw, SlidersHorizontal } from "lucide-react";
 import type React from "react";
 import {
 	useCallback,
@@ -19,6 +19,7 @@ import {
 	AlertDialogDescription,
 	AlertDialogFooter,
 	AlertDialogHeader,
+	AlertDialogMedia,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -735,7 +736,10 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
 
 			<AlertDialog open={batchConfirmOpen} onOpenChange={setBatchConfirmOpen}>
 				<AlertDialogContent>
-					<AlertDialogHeader>
+					<AlertDialogHeader className="pt-1">
+						<AlertDialogMedia className="border-info-border/70 bg-info-subtle text-info ring-4 ring-info/10">
+							<Info className="size-6" aria-hidden="true" />
+						</AlertDialogMedia>
 						<AlertDialogTitle>Xác nhận xử lý hàng loạt</AlertDialogTitle>
 						<AlertDialogDescription>
 							Hệ thống sẽ kiểm tra trạng thái trực tiếp của tối đa{" "}

@@ -10,7 +10,6 @@ import {
 	MoreHorizontal,
 	RefreshCw,
 	Sparkles,
-	Star,
 	Trash2,
 	User,
 } from "lucide-react";
@@ -27,6 +26,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { HeroBackdrop } from "@/components/ui/HeroBackdrop";
+import { RatingPicker } from "@/components/ui/RatingPicker";
 import { useAppearance } from "@/hooks/useAppearance";
 import { getTagBadgePresentation } from "@/lib/tagContrast";
 import { BlurredCover } from "../../components/ui/BlurredCover";
@@ -214,51 +214,15 @@ export const MangaHeroHeader: React.FC = () => {
 				</select>
 			</div>
 
-			{/* Personal Rating Interactive Select */}
-			<div
-				className={`relative inline-flex items-center ${isRatingHidden ? "blur-[4px] pointer-events-none select-none" : ""}`}
-			>
-				<Star
-					size={12}
-					className="absolute left-3 text-yellow-500 fill-yellow-500 pointer-events-none"
-				/>
-				<select
-					value={manga.personal_rating ?? ""}
-					onChange={(e) => {
-						const val = e.target.value === "" ? null : Number(e.target.value);
-						handleQuickUpdateRating(val);
-					}}
-					className={`pl-8 pr-8 py-1 border rounded-full text-xs font-bold outline-none cursor-pointer appearance-none transition bg-no-repeat bg-[right_0.5rem_center] ${
-						onBanner
-							? "bg-yellow-500/20 border-yellow-400/40 text-yellow-200"
-							: "bg-yellow-500/10 border-yellow-500/30 text-yellow-800 dark:text-yellow-300"
-					}`}
-					style={{
-						backgroundImage: `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%23eab308' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e")`,
-						backgroundSize: "1.25rem",
-					}}
-					title="Click to change personal rating"
-				>
-					<option
-						value=""
-						className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-					>
-						No Rating
-					</option>
-					{Array.from({ length: 21 }, (_, i) => {
-						const num = 10 - i * 0.5;
-						return (
-							<option
-								key={num}
-								value={num}
-								className="text-zinc-800 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-							>
-								{num.toFixed(1)} / 10
-							</option>
-						);
-					})}
-				</select>
-			</div>
+			{/* Personal Rating Interactive Picker */}
+			<RatingPicker
+				value={manga.personal_rating ?? null}
+				onChange={handleQuickUpdateRating}
+				variant={onBanner ? "hero-banner" : "hero"}
+				hidden={isRatingHidden}
+				align="start"
+				testId="manga-rating-picker"
+			/>
 		</div>
 	);
 

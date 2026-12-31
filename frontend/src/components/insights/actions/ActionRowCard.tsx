@@ -16,6 +16,7 @@ import { Slider } from "@/components/ui/slider";
 import { labelFieldVi } from "@/config/insights/insightTemplates";
 import type { UpdateMangaActionInput } from "@/hooks/useInsightActions";
 import { parseFitReason } from "@/lib/insightScoring";
+import { getRatingMeta } from "@/lib/ratingScale";
 import type { ActionQueueId, MangaInsightProfileRow } from "@/types/insights";
 
 export interface ActionRowCardProps {
@@ -249,6 +250,14 @@ export const ActionRowCard: React.FC<ActionRowCardProps> = React.memo(
 									aria-label={`Nhập điểm cho ${m.manga_title}`}
 									className="h-8 w-16 text-xs tabular-nums"
 								/>
+								{getRatingMeta(draftRating) && (
+									<Badge
+										variant="outline"
+										className={`whitespace-nowrap font-semibold ${getRatingMeta(draftRating)?.badgeClass}`}
+									>
+										{getRatingMeta(draftRating)?.shortLabel}
+									</Badge>
+								)}
 								<Button
 									type="button"
 									size="sm"

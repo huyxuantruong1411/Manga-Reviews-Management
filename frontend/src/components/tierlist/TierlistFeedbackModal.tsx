@@ -59,27 +59,27 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 		switch (effectiveIcon) {
 			case "trash":
 				return (
-					<div className="w-12 h-12 rounded-2xl bg-destructive/15 text-destructive border border-destructive/25 flex items-center justify-center shrink-0 shadow-inner">
-						<Trash2 size={24} />
+					<div className="mb-1 inline-flex size-14 shrink-0 items-center justify-center rounded-full border border-destructive-border/70 bg-destructive-subtle text-destructive shadow-xs ring-4 ring-destructive/10">
+						<Trash2 className="size-6" aria-hidden="true" />
 					</div>
 				);
 			case "warning":
 				return (
-					<div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-500 border border-amber-500/25 flex items-center justify-center shrink-0 shadow-inner">
-						<AlertTriangle size={24} />
+					<div className="mb-1 inline-flex size-14 shrink-0 items-center justify-center rounded-full border border-warning-border/70 bg-warning-subtle text-warning shadow-xs ring-4 ring-warning/10">
+						<AlertTriangle className="size-6" aria-hidden="true" />
 					</div>
 				);
 			case "sparkles":
 				return (
-					<div className="w-12 h-12 rounded-2xl bg-primary/15 text-primary border border-primary/25 flex items-center justify-center shrink-0 shadow-inner">
-						<Sparkles size={24} />
+					<div className="mb-1 inline-flex size-14 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary shadow-xs ring-4 ring-primary/10">
+						<Sparkles className="size-6" aria-hidden="true" />
 					</div>
 				);
 			case "info":
 			default:
 				return (
-					<div className="w-12 h-12 rounded-2xl bg-sky-500/15 text-sky-500 border border-sky-500/25 flex items-center justify-center shrink-0 shadow-inner">
-						<Info size={24} />
+					<div className="mb-1 inline-flex size-14 shrink-0 items-center justify-center rounded-full border border-info-border/70 bg-info-subtle text-info shadow-xs ring-4 ring-info/10">
+						<Info className="size-6" aria-hidden="true" />
 					</div>
 				);
 		}
@@ -95,7 +95,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 					onClick={() => {
 						onConfirm();
 					}}
-					className="font-bold shadow-xs"
+					className="font-semibold shadow-xs sm:min-w-28"
 				>
 					{loading ? "Đang xử lý..." : confirmText}
 				</Button>
@@ -110,7 +110,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 					onClick={() => {
 						onConfirm();
 					}}
-					className="bg-amber-600 hover:bg-amber-500 text-white font-bold shadow-xs"
+					className="bg-warning font-semibold text-primary-foreground shadow-xs hover:bg-warning/90 sm:min-w-28"
 				>
 					{loading ? "Đang xử lý..." : confirmText}
 				</Button>
@@ -125,7 +125,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 				onClick={() => {
 					onConfirm();
 				}}
-				className="font-bold shadow-xs"
+				className="font-semibold shadow-xs sm:min-w-28"
 			>
 				{loading ? "Đang xử lý..." : confirmText}
 			</Button>
@@ -134,27 +134,24 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 
 	return (
 		<Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-			<DialogContent className="max-w-md p-6">
-				<div className="flex items-start gap-4">
+			<DialogContent className="w-[calc(100%-2rem)] max-w-md gap-5 rounded-2xl border border-border/80 p-6 shadow-2xl">
+				<DialogHeader className="flex flex-col items-center gap-2.5 pt-1 text-center">
 					{renderIcon()}
-					<div className="space-y-1.5 flex-1 min-w-0">
-						<DialogHeader className="text-left space-y-1 p-0">
-							<DialogTitle className="text-base md:text-lg font-bold text-foreground">
-								{title}
-							</DialogTitle>
-							<DialogDescription className="text-xs md:text-sm text-muted-foreground leading-relaxed">
-								{description}
-							</DialogDescription>
-						</DialogHeader>
-					</div>
-				</div>
+					<DialogTitle className="w-full text-center font-heading text-lg leading-snug font-bold tracking-tight text-balance text-foreground">
+						{title}
+					</DialogTitle>
+					<DialogDescription className="w-full text-center text-sm leading-relaxed text-pretty text-muted-foreground">
+						{description}
+					</DialogDescription>
+				</DialogHeader>
 
-				<DialogFooter className="flex flex-row items-center justify-end gap-2.5 pt-4 mt-2 border-t border-border">
+				<DialogFooter className="-mx-6 -mb-6 mt-1 flex flex-col-reverse items-stretch justify-center gap-2.5 rounded-b-2xl border-t border-border/70 bg-muted/40 px-6 py-4 sm:flex-row sm:items-center sm:justify-center">
 					<Button
 						type="button"
 						variant="outline"
 						disabled={loading}
 						onClick={onClose}
+						className="font-semibold sm:min-w-28"
 					>
 						{cancelText}
 					</Button>
@@ -186,27 +183,27 @@ export const NoticeModal: React.FC<NoticeModalProps> = ({
 		switch (type) {
 			case "error":
 				return (
-					<div className="w-12 h-12 rounded-2xl bg-destructive/15 text-destructive border border-destructive/25 flex items-center justify-center shrink-0 shadow-inner">
-						<AlertCircle size={24} />
+					<div className="mb-1 inline-flex size-14 shrink-0 items-center justify-center rounded-full border border-destructive-border/70 bg-destructive-subtle text-destructive shadow-xs ring-4 ring-destructive/10">
+						<AlertCircle className="size-7" aria-hidden="true" />
 					</div>
 				);
 			case "warning":
 				return (
-					<div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-500 border border-amber-500/25 flex items-center justify-center shrink-0 shadow-inner">
-						<AlertTriangle size={24} />
+					<div className="mb-1 inline-flex size-14 shrink-0 items-center justify-center rounded-full border border-warning-border/70 bg-warning-subtle text-warning shadow-xs ring-4 ring-warning/10">
+						<AlertTriangle className="size-7" aria-hidden="true" />
 					</div>
 				);
 			case "success":
 				return (
-					<div className="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/25 flex items-center justify-center shrink-0 shadow-inner">
-						<CheckCircle2 size={24} />
+					<div className="mb-1 inline-flex size-14 shrink-0 items-center justify-center rounded-full border border-success-border/70 bg-success-subtle text-success shadow-xs ring-4 ring-success/10">
+						<CheckCircle2 className="size-7" aria-hidden="true" />
 					</div>
 				);
 			case "info":
 			default:
 				return (
-					<div className="w-12 h-12 rounded-2xl bg-sky-500/15 text-sky-500 border border-sky-500/25 flex items-center justify-center shrink-0 shadow-inner">
-						<Info size={24} />
+					<div className="mb-1 inline-flex size-14 shrink-0 items-center justify-center rounded-full border border-info-border/70 bg-info-subtle text-info shadow-xs ring-4 ring-info/10">
+						<Info className="size-7" aria-hidden="true" />
 					</div>
 				);
 		}
@@ -214,23 +211,23 @@ export const NoticeModal: React.FC<NoticeModalProps> = ({
 
 	return (
 		<Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-			<DialogContent className="max-w-md p-6">
-				<div className="flex items-start gap-4">
+			<DialogContent className="w-[calc(100%-2rem)] max-w-md gap-5 rounded-2xl border border-border/80 p-6 shadow-2xl">
+				<DialogHeader className="flex flex-col items-center gap-2.5 pt-1 text-center">
 					{renderIcon()}
-					<div className="space-y-1.5 flex-1 min-w-0">
-						<DialogHeader className="text-left space-y-1 p-0">
-							<DialogTitle className="text-base md:text-lg font-bold text-foreground">
-								{title}
-							</DialogTitle>
-							<DialogDescription className="text-xs md:text-sm text-muted-foreground leading-relaxed">
-								{description}
-							</DialogDescription>
-						</DialogHeader>
-					</div>
-				</div>
+					<DialogTitle className="w-full text-center font-heading text-lg leading-snug font-bold tracking-tight text-balance text-foreground">
+						{title}
+					</DialogTitle>
+					<DialogDescription className="w-full text-center text-sm leading-relaxed text-pretty text-muted-foreground">
+						{description}
+					</DialogDescription>
+				</DialogHeader>
 
-				<DialogFooter className="pt-4 mt-2 border-t border-border flex justify-end">
-					<Button type="button" onClick={onClose} className="font-bold">
+				<DialogFooter className="-mx-6 -mb-6 mt-1 flex flex-col-reverse items-stretch justify-center gap-2.5 rounded-b-2xl border-t border-border/70 bg-muted/40 px-6 py-4 sm:flex-row sm:items-center sm:justify-center">
+					<Button
+						type="button"
+						onClick={onClose}
+						className="w-full font-semibold sm:w-auto sm:min-w-32"
+					>
 						{actionText}
 					</Button>
 				</DialogFooter>

@@ -201,12 +201,15 @@ test.describe("MangaDetail PUT /api/manga FormData contract & modal regressions"
 		await expect(page.getByText("Đã cập nhật trạng thái đọc.")).toBeVisible();
 		expect(putPayloads[0]?.read_status).toBe("reading");
 
-		const ratingSelect = page.locator(
-			'select[title="Click to change personal rating"]',
-		);
-		await expect(ratingSelect).toHaveValue("");
-		await ratingSelect.selectOption("8.5");
-		await expect(ratingSelect).toHaveValue("8.5");
+		const ratingTrigger = page.getByTestId("manga-rating-picker");
+		await expect(ratingTrigger).toContainText("Chấm điểm");
+		await ratingTrigger.click();
+		const ratingPopover = page.getByTestId("rating-picker-popover");
+		await expect(ratingPopover).toBeVisible();
+		await ratingPopover.locator('[data-rating-option="8.5"]').click();
+		await expect(ratingPopover).toHaveCount(0);
+		await expect(ratingTrigger).toContainText("8.5");
+		await expect(ratingTrigger).toContainText("Rất cuốn");
 		await expect(page.getByText("Đã cập nhật điểm đánh giá.")).toBeVisible();
 		expect(putPayloads[1]?.personal_rating).toBe(8.5);
 

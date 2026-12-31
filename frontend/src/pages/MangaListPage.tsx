@@ -15,7 +15,6 @@ import {
 	Search,
 	SlidersHorizontal,
 	Sparkles,
-	Star,
 	Upload,
 	X,
 	XCircle,
@@ -45,6 +44,7 @@ import { Button } from "../components/ui/button";
 import { CreatorLiveSearchInput } from "../components/ui/CreatorLiveSearchInput";
 import { CreatorMultiSelect } from "../components/ui/CreatorMultiSelect";
 import { GroupedTagSelector } from "../components/ui/GroupedTagSelector";
+import { RatingPicker } from "../components/ui/RatingPicker";
 import { SaveFilterToListDialog } from "../features/manga-lists/SaveFilterToListDialog";
 import { useAlert } from "../hooks/useAlert";
 import { useConfirm } from "../hooks/useConfirm";
@@ -2518,53 +2518,21 @@ export const MangaListPage: React.FC = () => {
 
 											{/* Rating Badge (Select) */}
 											<div
-												className="absolute bottom-3 right-3"
+												className="absolute right-3 bottom-3"
 												onClick={(e) => e.stopPropagation()}
 												onMouseDown={(e) => e.stopPropagation()}
 												onMouseUp={(e) => e.stopPropagation()}
 											>
-												<div
-													className={`relative inline-flex items-center ${isRatingHidden ? "blur-[4px] pointer-events-none select-none" : ""}`}
-												>
-													<Star
-														size={10}
-														className="absolute left-2 text-yellow-500 fill-yellow-500 pointer-events-none"
-													/>
-													<select
-														value={manga.personal_rating ?? ""}
-														onChange={(e) => {
-															const val =
-																e.target.value === ""
-																	? null
-																	: Number(e.target.value);
-															handleQuickUpdateRating(manga._id, val);
-														}}
-														className={`pl-5.5 pr-2 py-0.5 rounded text-[10px] font-bold border-none outline-none cursor-pointer appearance-none shadow-sm transition hover:brightness-110 ${
-															manga.personal_rating !== null
-																? "bg-zinc-900/95 text-white"
-																: "bg-zinc-950/60 text-zinc-400"
-														}`}
-													>
-														<option
-															value=""
-															className="text-zinc-850 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-														>
-															Chưa chấm
-														</option>
-														{Array.from({ length: 21 }, (_, i) => {
-															const num = 10 - i * 0.5;
-															return (
-																<option
-																	key={num}
-																	value={num}
-																	className="text-zinc-850 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-																>
-																	{num.toFixed(1)}
-																</option>
-															);
-														})}
-													</select>
-												</div>
+												<RatingPicker
+													value={manga.personal_rating ?? null}
+													onChange={(val) =>
+														handleQuickUpdateRating(manga._id, val)
+													}
+													variant="cover-overlay"
+													hidden={isRatingHidden}
+													align="end"
+													testId={`library-rating-${manga._id}`}
+												/>
 											</div>
 										</div>
 
@@ -2771,51 +2739,16 @@ export const MangaListPage: React.FC = () => {
 													)}
 												</td>
 												<td className="py-3 px-4">
-													<div
-														className={`relative inline-flex items-center ${isRatingHidden ? "blur-[4px] pointer-events-none select-none" : ""}`}
-														onClick={(e) => e.stopPropagation()}
-														onMouseDown={(e) => e.stopPropagation()}
-														onMouseUp={(e) => e.stopPropagation()}
-													>
-														<Star
-															size={12}
-															className="absolute left-2 text-yellow-500 fill-yellow-500 pointer-events-none"
-														/>
-														<select
-															value={manga.personal_rating ?? ""}
-															onChange={(e) => {
-																const val =
-																	e.target.value === ""
-																		? null
-																		: Number(e.target.value);
-																handleQuickUpdateRating(manga._id, val);
-															}}
-															className={`pl-6 pr-2 py-1 rounded-xl text-xs font-bold border border-[var(--border-primary)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none cursor-pointer appearance-none shadow-sm transition hover:border-zinc-450 ${
-																manga.personal_rating !== null
-																	? "text-yellow-600 dark:text-yellow-400 font-extrabold"
-																	: "text-zinc-400"
-															}`}
-														>
-															<option
-																value=""
-																className="text-zinc-850 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-															>
-																-
-															</option>
-															{Array.from({ length: 21 }, (_, i) => {
-																const num = 10 - i * 0.5;
-																return (
-																	<option
-																		key={num}
-																		value={num}
-																		className="text-zinc-850 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-																	>
-																		{num.toFixed(1)}
-																	</option>
-																);
-															})}
-														</select>
-													</div>
+													<RatingPicker
+														value={manga.personal_rating ?? null}
+														onChange={(val) =>
+															handleQuickUpdateRating(manga._id, val)
+														}
+														variant="table-cell"
+														hidden={isRatingHidden}
+														align="end"
+														testId={`library-rating-${manga._id}`}
+													/>
 												</td>
 												<td className="py-3 px-4">
 													<select
@@ -3046,51 +2979,16 @@ export const MangaListPage: React.FC = () => {
 													)}
 													{manga.status &&
 														renderPublicationStatusBadge(manga.status)}
-													<div
-														className={`relative inline-flex items-center ${isRatingHidden ? "blur-[4px] pointer-events-none select-none" : ""}`}
-														onClick={(e) => e.stopPropagation()}
-														onMouseDown={(e) => e.stopPropagation()}
-														onMouseUp={(e) => e.stopPropagation()}
-													>
-														<Star
-															size={12}
-															className="absolute left-2 text-yellow-500 fill-yellow-500 pointer-events-none"
-														/>
-														<select
-															value={manga.personal_rating ?? ""}
-															onChange={(e) => {
-																const val =
-																	e.target.value === ""
-																		? null
-																		: Number(e.target.value);
-																handleQuickUpdateRating(manga._id, val);
-															}}
-															className={`pl-6 pr-2 py-0.5 rounded text-[11px] font-bold border border-[var(--border-primary)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none cursor-pointer appearance-none shadow-sm transition hover:border-zinc-450 ${
-																manga.personal_rating !== null
-																	? "text-yellow-600 dark:text-yellow-400 font-extrabold"
-																	: "text-zinc-400"
-															}`}
-														>
-															<option
-																value=""
-																className="text-zinc-850 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-															>
-																Chưa chấm
-															</option>
-															{Array.from({ length: 21 }, (_, i) => {
-																const num = 10 - i * 0.5;
-																return (
-																	<option
-																		key={num}
-																		value={num}
-																		className="text-zinc-850 bg-white dark:bg-zinc-900 dark:text-zinc-200"
-																	>
-																		{num.toFixed(1)} / 10
-																	</option>
-																);
-															})}
-														</select>
-													</div>
+													<RatingPicker
+														value={manga.personal_rating ?? null}
+														onChange={(val) =>
+															handleQuickUpdateRating(manga._id, val)
+														}
+														variant="inline-badge"
+														hidden={isRatingHidden}
+														align="start"
+														testId={`library-rating-${manga._id}`}
+													/>
 													{manga.year && (
 														<span className="text-xs text-[var(--text-secondary)] font-semibold">
 															Released: {manga.year}

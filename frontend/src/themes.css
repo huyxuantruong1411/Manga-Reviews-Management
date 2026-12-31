@@ -459,3 +459,17 @@
 :root[data-layout="compact"] .manga-card-hover {
 	border-radius: 0.75rem;
 }
+:root[data-layout="mangadex"] [data-testid="chapter-row"],
+:root[data-layout="mangadex"] [data-testid="chapter-compact-row"] {
+	border-left: 2px solid transparent;
+}
+:root[data-layout="mangadex"] [data-testid="chapter-row"]:hover,
+:root[data-layout="mangadex"] [data-testid="chapter-compact-row"]:hover {
+	border-left-color: var(--primary);
+}
+:root[data-layout="cinematic"] [data-testid="chapter-card"] {
+	box-shadow: 0 6px 20px -10px rgba(0, 0, 0, 0.28);
+}
+:root[data-layout="compact"] [data-testid="chapter-list-header"] {
+	padding-block: 0.375rem;
+}

@@ -34,7 +34,7 @@ function AlertDialogOverlay({
 		<AlertDialogPrimitive.Overlay
 			data-slot="alert-dialog-overlay"
 			className={cn(
-				"fixed inset-0 z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+				"fixed inset-0 z-50 bg-black/50 duration-150 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
 				className,
 			)}
 			{...props}
@@ -56,7 +56,7 @@ function AlertDialogContent({
 				data-slot="alert-dialog-content"
 				data-size={size}
 				className={cn(
-					"group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+					"group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid max-h-[90dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-5 overflow-x-hidden overflow-y-auto rounded-2xl border border-border/80 bg-popover p-6 text-popover-foreground shadow-2xl ring-1 ring-foreground/5 duration-150 outline-none data-[size=sm]:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
 					className,
 				)}
 				{...props}
@@ -73,7 +73,7 @@ function AlertDialogHeader({
 		<div
 			data-slot="alert-dialog-header"
 			className={cn(
-				"grid grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]",
+				"flex flex-col items-center gap-2.5 text-center",
 				className,
 			)}
 			{...props}
@@ -89,7 +89,7 @@ function AlertDialogFooter({
 		<div
 			data-slot="alert-dialog-footer"
 			className={cn(
-				"-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:justify-end",
+				"-mx-6 -mb-6 mt-1 flex flex-col-reverse items-stretch justify-center gap-2.5 rounded-b-2xl border-t border-border/70 bg-muted/40 px-6 py-4 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center",
 				className,
 			)}
 			{...props}
@@ -105,7 +105,7 @@ function AlertDialogMedia({
 		<div
 			data-slot="alert-dialog-media"
 			className={cn(
-				"mb-2 inline-flex size-10 items-center justify-center rounded-md bg-muted sm:group-data-[size=default]/alert-dialog-content:row-span-2 *:[svg:not([class*='size-'])]:size-6",
+				"mb-1 inline-flex size-14 shrink-0 items-center justify-center rounded-full border border-border/60 bg-muted/80 shadow-xs *:[svg:not([class*='size-'])]:size-6",
 				className,
 			)}
 			{...props}
@@ -121,7 +121,7 @@ function AlertDialogTitle({
 		<AlertDialogPrimitive.Title
 			data-slot="alert-dialog-title"
 			className={cn(
-				"font-heading text-base font-medium sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
+				"w-full text-center font-heading text-lg leading-snug font-bold tracking-tight text-balance text-foreground",
 				className,
 			)}
 			{...props}
@@ -137,7 +137,7 @@ function AlertDialogDescription({
 		<AlertDialogPrimitive.Description
 			data-slot="alert-dialog-description"
 			className={cn(
-				"text-sm text-balance text-muted-foreground md:text-pretty *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+				"w-full max-h-[45dvh] overflow-y-auto text-center text-sm leading-relaxed text-pretty text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
 				className,
 			)}
 			{...props}
@@ -156,7 +156,7 @@ function AlertDialogAction({
 		<Button variant={variant} size={size} asChild>
 			<AlertDialogPrimitive.Action
 				data-slot="alert-dialog-action"
-				className={cn(className)}
+				className={cn("font-semibold sm:min-w-24", className)}
 				{...props}
 			/>
 		</Button>
@@ -174,7 +174,7 @@ function AlertDialogCancel({
 		<Button variant={variant} size={size} asChild>
 			<AlertDialogPrimitive.Cancel
 				data-slot="alert-dialog-cancel"
-				className={cn(className)}
+				className={cn("font-semibold sm:min-w-24", className)}
 				{...props}
 			/>
 		</Button>

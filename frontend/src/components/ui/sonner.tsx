@@ -25,8 +25,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
 			toastOptions={{
 				classNames: {
 					toast:
-						"cn-toast bg-popover text-popover-foreground border border-border shadow-lg",
-					description: "text-muted-foreground",
+						"cn-toast rounded-xl border border-border/80 bg-popover/95 text-popover-foreground shadow-xl backdrop-blur-md",
+					title: "font-medium leading-snug",
+					description: "text-xs leading-relaxed text-muted-foreground",
+					closeButton:
+						"border-border bg-popover text-muted-foreground hover:bg-muted hover:text-foreground",
 				},
 			}}
 			{...props}

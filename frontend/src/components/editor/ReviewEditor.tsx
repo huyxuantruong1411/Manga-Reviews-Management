@@ -24,6 +24,7 @@ import { type Editor, EditorContent, useEditor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import {
+	AlertTriangle,
 	BookOpen,
 	Copy,
 	ExternalLink,
@@ -47,6 +48,7 @@ import {
 	AlertDialogDescription,
 	AlertDialogFooter,
 	AlertDialogHeader,
+	AlertDialogMedia,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -3030,7 +3032,6 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 				}}
 			>
 				<AlertDialogContent
-					className="sm:max-w-md"
 					onOpenAutoFocus={(e) => {
 						e.preventDefault();
 						stayButtonRef.current?.focus();
@@ -3044,18 +3045,22 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 						}
 					}}
 				>
-					<AlertDialogHeader>
+					<AlertDialogHeader className="pt-1">
+						<AlertDialogMedia className="border-warning-border/70 bg-warning-subtle text-warning ring-4 ring-warning/10">
+							<AlertTriangle className="size-6" aria-hidden="true" />
+						</AlertDialogMedia>
 						<AlertDialogTitle>Chưa lưu thay đổi</AlertDialogTitle>
 						<AlertDialogDescription>
 							Bài review đang có thay đổi chưa lưu lên máy chủ. Bản nháp cục bộ
 							sẽ được giữ để bạn khôi phục nếu rời đi.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
-					<AlertDialogFooter className="flex-wrap gap-2">
+					<AlertDialogFooter>
 						<Button
 							ref={stayButtonRef}
 							type="button"
 							variant="outline"
+							className="font-semibold sm:min-w-24"
 							onClick={() => {
 								setBackGuardOpen(false);
 								if (blocker.state === "blocked") {
@@ -3068,6 +3073,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 						<Button
 							type="button"
 							variant="secondary"
+							className="font-semibold sm:min-w-24"
 							onClick={() => {
 								if (blocker.state === "blocked") {
 									blocker.proceed?.();
@@ -3082,6 +3088,7 @@ export const ReviewEditor: React.FC<ReviewEditorProps> = ({
 						</Button>
 						<Button
 							type="button"
+							className="font-semibold sm:min-w-24"
 							onClick={async () => {
 								const ok = await handleSave({ skipUrlSync: true });
 								if (ok) {

@@ -555,26 +555,24 @@ export const MangaDetailPage: React.FC = () => {
 								className="mt-0 data-[state=inactive]:hidden"
 							>
 								{visitedTabs.has("chapters") && (
-									<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm">
-										<ChapterStorageManager
-											mangaId={manga._id}
-											mangaTitle={manga.title}
-											onOpenReader={(chapId, page) => {
-												navigate(
-													`/manga/${manga._id}/read/${chapId}${page ? `?page=${page}` : ""}`,
-												);
-											}}
-											onRefreshChapters={() => {
-												client
-													.get(`/api/manga/${manga._id}/reading-progress`)
-													.then((res) => {
-														dlState.setLastReadProgress(res.data);
-													})
-													.catch(() => {});
-											}}
-											onChaptersCountChange={setStorageChaptersCount}
-										/>
-									</div>
+									<ChapterStorageManager
+										mangaId={manga._id}
+										mangaTitle={manga.title}
+										onOpenReader={(chapId, page) => {
+											navigate(
+												`/manga/${manga._id}/read/${chapId}${page ? `?page=${page}` : ""}`,
+											);
+										}}
+										onRefreshChapters={() => {
+											client
+												.get(`/api/manga/${manga._id}/reading-progress`)
+												.then((res) => {
+													dlState.setLastReadProgress(res.data);
+												})
+												.catch(() => {});
+										}}
+										onChaptersCountChange={setStorageChaptersCount}
+									/>
 								)}
 							</TabsContent>
 							<TabsContent

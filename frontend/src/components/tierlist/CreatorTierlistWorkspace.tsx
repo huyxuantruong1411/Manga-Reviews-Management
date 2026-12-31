@@ -36,6 +36,7 @@ import {
 	AlertDialogDescription,
 	AlertDialogFooter,
 	AlertDialogHeader,
+	AlertDialogMedia,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -1293,7 +1294,10 @@ export const CreatorTierlistWorkspace: React.FC<
 			{/* 409 Conflict Dialog */}
 			<AlertDialog open={autosave.status === "conflict"}>
 				<AlertDialogContent>
-					<AlertDialogHeader>
+					<AlertDialogHeader className="pt-1">
+						<AlertDialogMedia className="border-warning-border/70 bg-warning-subtle text-warning ring-4 ring-warning/10">
+							<AlertTriangle className="size-6" aria-hidden="true" />
+						</AlertDialogMedia>
 						<AlertDialogTitle>Xung đột phiên bản (409)</AlertDialogTitle>
 						<AlertDialogDescription>
 							Bảng xếp hạng này đã được sửa từ một tab hoặc thiết bị khác. Chọn
@@ -1316,7 +1320,10 @@ export const CreatorTierlistWorkspace: React.FC<
 			{/* Route Leave Blocker Dialog */}
 			<AlertDialog open={autosave.blockerState === "blocked"}>
 				<AlertDialogContent>
-					<AlertDialogHeader>
+					<AlertDialogHeader className="pt-1">
+						<AlertDialogMedia className="border-warning-border/70 bg-warning-subtle text-warning ring-4 ring-warning/10">
+							<AlertTriangle className="size-6" aria-hidden="true" />
+						</AlertDialogMedia>
 						<AlertDialogTitle>Đang có thay đổi chưa lưu</AlertDialogTitle>
 						<AlertDialogDescription>
 							Bảng xếp hạng còn thay đổi chưa đồng bộ lên máy chủ. Bạn muốn xử
@@ -1330,6 +1337,7 @@ export const CreatorTierlistWorkspace: React.FC<
 						<Button
 							type="button"
 							variant="outline"
+							className="font-semibold sm:min-w-24"
 							onClick={() => autosave.proceedBlocked()}
 						>
 							Rời đi không lưu

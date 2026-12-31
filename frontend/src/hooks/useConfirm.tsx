@@ -83,7 +83,6 @@ export const ConfirmProvider: React.FC<{ children: ReactNode }> = ({
 				}}
 			>
 				<AlertDialogContent
-					className="sm:max-w-md"
 					onOpenAutoFocus={(e) => {
 						e.preventDefault();
 						cancelBtnRef.current?.focus();
@@ -97,22 +96,22 @@ export const ConfirmProvider: React.FC<{ children: ReactNode }> = ({
 						}
 					}}
 				>
-					<AlertDialogHeader>
+					<AlertDialogHeader className="pt-1">
 						<AlertDialogMedia
 							className={
 								variant === "danger"
-									? "border border-destructive/25 bg-destructive/10 text-destructive"
+									? "border-destructive-border/70 bg-destructive-subtle text-destructive ring-4 ring-destructive/10"
 									: variant === "warning"
-										? "border border-warning-border bg-warning-subtle text-warning"
-										: "border border-primary/25 bg-primary/10 text-primary"
+										? "border-warning-border/70 bg-warning-subtle text-warning ring-4 ring-warning/10"
+										: "border-primary/30 bg-primary/10 text-primary ring-4 ring-primary/10"
 							}
 						>
 							{variant === "danger" ? (
-								<Trash2 className="size-5" aria-hidden="true" />
+								<Trash2 className="size-6" aria-hidden="true" />
 							) : variant === "warning" ? (
-								<AlertTriangle className="size-5" aria-hidden="true" />
+								<AlertTriangle className="size-6" aria-hidden="true" />
 							) : (
-								<HelpCircle className="size-5" aria-hidden="true" />
+								<HelpCircle className="size-6" aria-hidden="true" />
 							)}
 						</AlertDialogMedia>
 						<AlertDialogTitle id="confirm-dialog-title">
@@ -120,7 +119,7 @@ export const ConfirmProvider: React.FC<{ children: ReactNode }> = ({
 						</AlertDialogTitle>
 						<AlertDialogDescription
 							id="confirm-dialog-desc"
-							className="whitespace-pre-wrap break-words leading-relaxed"
+							className="whitespace-pre-wrap break-words"
 						>
 							{active?.message}
 						</AlertDialogDescription>
@@ -130,12 +129,14 @@ export const ConfirmProvider: React.FC<{ children: ReactNode }> = ({
 						<AlertDialogCancel
 							ref={cancelBtnRef}
 							onClick={() => handleDecision(false)}
+							className="sm:min-w-28"
 						>
 							{active?.cancelLabel || "Hủy"}
 						</AlertDialogCancel>
 						<AlertDialogAction
 							variant={variant === "danger" ? "destructive" : "default"}
 							onClick={() => handleDecision(true)}
+							className="sm:min-w-28"
 						>
 							{active?.confirmLabel || "Xác nhận"}
 						</AlertDialogAction>

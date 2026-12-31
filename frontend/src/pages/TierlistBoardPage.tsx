@@ -40,6 +40,7 @@ import {
 	AlertDialogDescription,
 	AlertDialogFooter,
 	AlertDialogHeader,
+	AlertDialogMedia,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -863,7 +864,10 @@ export const TierlistBoardPage: React.FC = () => {
 			{/* Unsaved Navigation Blocker */}
 			<AlertDialog open={autosave.blockerState === "blocked"}>
 				<AlertDialogContent>
-					<AlertDialogHeader>
+					<AlertDialogHeader className="pt-1">
+						<AlertDialogMedia className="border-warning-border/70 bg-warning-subtle text-warning ring-4 ring-warning/10">
+							<AlertTriangle className="size-6" aria-hidden="true" />
+						</AlertDialogMedia>
 						<AlertDialogTitle>Bạn có thay đổi chưa lưu</AlertDialogTitle>
 						<AlertDialogDescription>
 							Bạn muốn lưu bảng xếp hạng trước khi rời trang hay bỏ thay đổi?
@@ -876,6 +880,7 @@ export const TierlistBoardPage: React.FC = () => {
 						<Button
 							type="button"
 							variant="destructive"
+							className="font-semibold sm:min-w-24"
 							onClick={autosave.proceedBlocked}
 						>
 							Rời không lưu

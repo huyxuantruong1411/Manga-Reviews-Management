@@ -2,6 +2,17 @@ import { AlertTriangle, X } from "lucide-react";
 import type React from "react";
 import { useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogMedia,
+	AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { CountryFlag } from "@/components/ui/CountryFlag";
 import { SourceDownloadDialog } from "../../../components/manga/download/SourceDownloadDialog";
 import { MetadataComparisonDrawer } from "../../../components/manga/MetadataComparisonDrawer";
@@ -29,83 +40,52 @@ export const DetailAuxModals: React.FC = () => {
 	} = useMangaDetailContext();
 
 	useLayoutEffect(() => {
-		if (!isOverwriteConfirmOpen && !isTitleModalOpen) return;
+		if (!isTitleModalOpen) return;
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (e.key !== "Escape" || e.defaultPrevented) return;
-			if (isTitleModalOpen) {
-				e.preventDefault();
-				e.stopPropagation();
-				setIsTitleModalOpen(false);
-			} else if (isOverwriteConfirmOpen) {
-				e.preventDefault();
-				e.stopPropagation();
-				setIsOverwriteConfirmOpen(false);
-			}
+			e.preventDefault();
+			e.stopPropagation();
+			setIsTitleModalOpen(false);
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [
-		isOverwriteConfirmOpen,
-		isTitleModalOpen,
-		setIsOverwriteConfirmOpen,
-		setIsTitleModalOpen,
-	]);
+	}, [isTitleModalOpen, setIsTitleModalOpen]);
 
 	return (
 		<>
 			{/* Overwrite Confirmation Modal */}
-			{isOverwriteConfirmOpen && (
-				<div
-					role="dialog"
-					aria-modal="true"
-					aria-label="Cảnh báo thư mục tải xuống"
+			<AlertDialog
+				open={isOverwriteConfirmOpen}
+				onOpenChange={setIsOverwriteConfirmOpen}
+			>
+				<AlertDialogContent
 					data-testid="overwrite-confirm-modal"
-					className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+					aria-label="Cảnh báo thư mục tải xuống"
 				>
-					<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-2xl w-full max-w-md overflow-hidden flex flex-col shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-						{/* Header */}
-						<div className="p-6 border-b border-[var(--border-primary)] flex justify-between items-center">
-							<h2 className="text-lg font-bold flex items-center space-x-2 text-amber-500">
-								<AlertTriangle size={20} />
-								<span>Cảnh báo thư mục tải xuống</span>
-							</h2>
-							<button
-								type="button"
-								onClick={() => setIsOverwriteConfirmOpen(false)}
-								className="p-1 rounded text-zinc-400 hover:bg-gray-100 dark:hover:bg-zinc-800 cursor-pointer"
-							>
-								<X size={18} />
-							</button>
-						</div>
-
-						{/* Body */}
-						<div className="p-6 text-sm text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed">
+					<AlertDialogHeader className="pt-1">
+						<AlertDialogMedia className="border-warning-border/70 bg-warning-subtle text-warning ring-4 ring-warning/10">
+							<AlertTriangle className="size-6" aria-hidden="true" />
+						</AlertDialogMedia>
+						<AlertDialogTitle>Cảnh báo thư mục tải xuống</AlertDialogTitle>
+						<AlertDialogDescription className="whitespace-pre-wrap break-words">
 							{overwriteWarningMsg}
-						</div>
+						</AlertDialogDescription>
+					</AlertDialogHeader>
 
-						{/* Footer */}
-						<div className="p-6 border-t border-[var(--border-primary)] flex justify-end space-x-3 bg-gray-50/50 dark:bg-zinc-900/30">
-							<button
-								type="button"
-								onClick={() => setIsOverwriteConfirmOpen(false)}
-								className="px-4 py-2 border border-[var(--border-primary)] rounded-xl text-sm font-bold text-[var(--text-secondary)] hover:bg-gray-50 dark:hover:bg-zinc-800 transition"
-							>
-								Hủy
-							</button>
-							<button
-								type="button"
-								onClick={() => {
-									setIsOverwriteConfirmOpen(false);
-									triggerDownload(true);
-								}}
-								className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl shadow-lg transition"
-							>
-								Tiếp tục & Ghi đè
-							</button>
-						</div>
-					</div>
-				</div>
-			)}
+					<AlertDialogFooter>
+						<AlertDialogCancel className="sm:min-w-28">Hủy</AlertDialogCancel>
+						<AlertDialogAction
+							className="sm:min-w-28"
+							onClick={() => {
+								setIsOverwriteConfirmOpen(false);
+								triggerDownload(true);
+							}}
+						>
+							Tiếp tục &amp; Ghi đè
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 
 			{/* Lightbox Zoom Portal/Overlay */}
 			{zoomedCoverUrl &&

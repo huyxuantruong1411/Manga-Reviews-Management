@@ -1,4 +1,4 @@
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, HelpCircle, Loader2 } from "lucide-react";
 import type React from "react";
 import {
 	AlertDialog,
@@ -40,29 +40,42 @@ export const ConfirmActionDialog: React.FC<ConfirmActionDialogProps> = ({
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
 			<AlertDialogContent>
-				<AlertDialogHeader>
-					{destructive && (
-						<AlertDialogMedia className="bg-destructive-subtle text-destructive-foreground">
-							<AlertTriangle className="h-5 w-5" aria-hidden="true" />
-						</AlertDialogMedia>
-					)}
+				<AlertDialogHeader className="pt-1">
+					<AlertDialogMedia
+						className={
+							destructive
+								? "border-destructive-border/70 bg-destructive-subtle text-destructive ring-4 ring-destructive/10"
+								: "border-info-border/70 bg-info-subtle text-info ring-4 ring-info/10"
+						}
+					>
+						{destructive ? (
+							<AlertTriangle className="size-6" aria-hidden="true" />
+						) : (
+							<HelpCircle className="size-6" aria-hidden="true" />
+						)}
+					</AlertDialogMedia>
 					<AlertDialogTitle>{title}</AlertDialogTitle>
 					<AlertDialogDescription>{description}</AlertDialogDescription>
 				</AlertDialogHeader>
 
 				{consequence && (
-					<div className="rounded-lg border border-destructive-border bg-destructive-subtle p-3 text-xs text-destructive-foreground">
+					<div className="rounded-xl border border-destructive-border/80 bg-destructive-subtle px-4 py-3 text-center text-xs leading-relaxed text-destructive-foreground">
 						{consequence}
 					</div>
 				)}
 
 				<AlertDialogFooter>
-					<AlertDialogCancel autoFocus disabled={isPending}>
+					<AlertDialogCancel
+						autoFocus
+						disabled={isPending}
+						className="sm:min-w-28"
+					>
 						{cancelLabel}
 					</AlertDialogCancel>
 					<AlertDialogAction
 						variant={destructive ? "destructive" : "default"}
 						disabled={isPending}
+						className="sm:min-w-28"
 						onClick={(e) => {
 							e.preventDefault();
 							void onConfirm();

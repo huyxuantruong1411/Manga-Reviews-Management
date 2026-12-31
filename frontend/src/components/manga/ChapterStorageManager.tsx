@@ -3,44 +3,28 @@ import {
 	AlertTriangle,
 	Check,
 	CheckCircle2,
-	CheckSquare,
-	ChevronDown,
 	ChevronLeft,
 	ChevronRight,
-	ChevronsLeft,
-	ChevronsRight,
-	ChevronUp,
 	Clock,
 	Copy,
-	Download,
 	Eye,
-	Folder,
-	FolderOpen,
-	Globe,
 	Image as ImageIcon,
 	Layers,
 	Loader2,
-	Maximize2,
 	Minus,
 	Pencil,
 	Plus,
 	RefreshCw,
 	Search,
-	SlidersHorizontal,
 	Sparkles,
-	Square,
 	Terminal,
 	Trash2,
 	Upload,
 	X,
 	Zap,
 } from "lucide-react";
-import { LayoutGroup } from "motion/react";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-	AnimatedTabPill,
-	AnimatedViewSwitcher,
-} from "@/components/motion/MotionPrimitives";
+import { useAppearance } from "@/hooks/useAppearance";
 import client from "../../api/client";
 import { useAlert } from "../../hooks/useAlert";
 import { useConfirm } from "../../hooks/useConfirm";
@@ -52,6 +36,15 @@ import type {
 	PageItem,
 	StorageDuplicateGroup,
 } from "../../types/chapter";
+import { ChapterPagesExplorer } from "./chapter-storage/ChapterPagesExplorer";
+import {
+	ChapterStorageList,
+	type ChapterVolumeGroup,
+} from "./chapter-storage/ChapterStorageList";
+import {
+	ChapterStorageToolbar,
+	type ChapterViewMode,
+} from "./chapter-storage/ChapterStorageToolbar";
 import { MangaExportModal } from "./MangaExportModal";
 
 interface ImportLogItem {
@@ -125,7 +118,7 @@ const formatLanguageLabel = (code: string): string => {
 	if (meta) {
 		return `${meta.flag} ${meta.name} (${lower.toUpperCase()})`;
 	}
-	return `🌐 ${code.toUpperCase()}`;
+	return code.toUpperCase();
 };
 
 const formatBytes = (bytes: number, decimals = 1) => {
@@ -161,6 +154,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 }) => {
 	const { showAlert } = useAlert();
 	const { confirm } = useConfirm();
+	const { layout: displayLayout } = useAppearance();
 
 	// State
 	const [chapters, setChapters] = useState<Chapter[]>([]);
@@ -175,11 +169,26 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 	const chapterRequestIdRef = useRef(0);
 
 	// View & Filter states
-	const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+	const [viewMode, setViewMode] = useState<ChapterViewMode>(() => {
+		const saved = localStorage.getItem("chapter_storage_view_mode");
+		return saved === "list" || saved === "compact" ? saved : "grid";
+	});
+	const [sortOrder, setSortOrder] = useState<"asc" | "desc">(() => {
+		const saved = localStorage.getItem("chapter_storage_sort_order");
+		return saved === "desc" ? "desc" : "asc";
+	});
 	const [searchQuery, setSearchQuery] = useState("");
 	const [selectedLanguage, setSelectedLanguage] = useState<string>("all");
 	const [selectedGroup, setSelectedGroup] = useState<string>("all");
 	const [selectedSource, setSelectedSource] = useState<string>("all");
+
+	useEffect(() => {
+		localStorage.setItem("chapter_storage_view_mode", viewMode);
+	}, [viewMode]);
+
+	useEffect(() => {
+		localStorage.setItem("chapter_storage_sort_order", sortOrder);
+	}, [sortOrder]);
 
 	// Selection states (for Ctrl+click, Shift+click)
 	const [selectedChapterIds, setSelectedChapterIds] = useState<string[]>([]);
@@ -223,10 +232,17 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 		localStorage.setItem("chapter_storage_page_size", String(chapterPageSize));
 	}, [chapterPageSize]);
 
-	// Reset to page 1 on filter, search, or page size change
+	// Reset to page 1 on filter, search, sort, or page size change
 	useEffect(() => {
 		setChapterCurrentPage(1);
-	}, [searchQuery, selectedLanguage, selectedGroup, chapterPageSize]);
+	}, [
+		searchQuery,
+		selectedLanguage,
+		selectedGroup,
+		selectedSource,
+		sortOrder,
+		chapterPageSize,
+	]);
 
 	// Keyboard navigation for Lightbox Preview
 	// Keyboard navigation for Lightbox Preview
@@ -597,6 +613,20 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 		return isNaN(num) ? 999999 : num;
 	};
 
+	const languageCounts = useMemo(() => {
+		const counts: Record<string, number> = {};
+		chapters.forEach((c) => {
+			const key = (c.language || "en").toLowerCase();
+			counts[key] = (counts[key] ?? 0) + 1;
+		});
+		return counts;
+	}, [chapters]);
+
+	const totalPagesInStorage = useMemo(
+		() => chapters.reduce((sum, c) => sum + (c.page_count || 0), 0),
+		[chapters],
+	);
+
 	// Filtered and sorted chapters
 	const filteredChapters = useMemo(() => {
 		const list = chapters.filter((c) => {
@@ -624,20 +654,26 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 			return true;
 		});
 
+		const dir = sortOrder === "asc" ? 1 : -1;
 		return [...list].sort((a, b) => {
 			if (groupByVolume) {
-				// Group by volume first: numbered volumes in ascending order, No Volume at end
+				// Group by volume first; keep No Volume at the end regardless of direction
 				const vA = parseVolNum(a.volume);
 				const vB = parseVolNum(b.volume);
-				if (vA !== vB) return vA - vB;
+				if (vA !== vB) {
+					if (vA === 999999) return 1;
+					if (vB === 999999) return -1;
+					return (vA - vB) * dir;
+				}
 			}
-			// Prioritize natural chapter number ordering
 			const numA = parseChapterNum(a.chapter_number);
 			const numB = parseChapterNum(b.chapter_number);
-			if (numA !== numB) return numA - numB;
-			return a.chapter_number.localeCompare(b.chapter_number, undefined, {
-				numeric: true,
-			});
+			if (numA !== numB) return (numA - numB) * dir;
+			return (
+				a.chapter_number.localeCompare(b.chapter_number, undefined, {
+					numeric: true,
+				}) * dir
+			);
 		});
 	}, [
 		chapters,
@@ -646,6 +682,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 		selectedSource,
 		searchQuery,
 		groupByVolume,
+		sortOrder,
 	]);
 
 	// Distinct logical chapters count vs total release count
@@ -732,15 +769,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 	};
 
 	// Group chapters by Volume for current view (Issue 6 - MangaDex style)
-	interface VolumeGroup {
-		volume: string | null;
-		label: string;
-		chapters: Chapter[];
-		minChapter: string;
-		maxChapter: string;
-	}
-
-	const paginatedVolumeGroups = useMemo<VolumeGroup[]>(() => {
+	const paginatedVolumeGroups = useMemo<ChapterVolumeGroup[]>(() => {
 		const map = new Map<string, Chapter[]>();
 		const order: string[] = [];
 
@@ -759,9 +788,20 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 			map.get(volKey)!.push(c);
 		});
 
+		const dir = sortOrder === "asc" ? 1 : -1;
 		return order.map((volKey) => {
 			const chaps = map.get(volKey)!;
 			chaps.sort((a, b) => {
+				const numA = parseChapterNum(a.chapter_number);
+				const numB = parseChapterNum(b.chapter_number);
+				if (numA !== numB) return (numA - numB) * dir;
+				return (
+					a.chapter_number.localeCompare(b.chapter_number, undefined, {
+						numeric: true,
+					}) * dir
+				);
+			});
+			const ascending = [...chaps].sort((a, b) => {
 				const numA = parseChapterNum(a.chapter_number);
 				const numB = parseChapterNum(b.chapter_number);
 				if (numA !== numB) return numA - numB;
@@ -769,8 +809,8 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 					numeric: true,
 				});
 			});
-			const minChap = chaps[0]?.chapter_number || "";
-			const maxChap = chaps[chaps.length - 1]?.chapter_number || "";
+			const minChap = ascending[0]?.chapter_number || "";
+			const maxChap = ascending[ascending.length - 1]?.chapter_number || "";
 			return {
 				volume: volKey.startsWith("Volume ")
 					? volKey.replace("Volume ", "")
@@ -781,7 +821,7 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 				maxChapter: maxChap,
 			};
 		});
-	}, [paginatedChapters]);
+	}, [paginatedChapters, sortOrder]);
 
 	const hasAnyVolume = useMemo(() => {
 		return chapters.some((c) => {
@@ -1088,7 +1128,11 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 			await client.post(`/api/manga/${mangaId}/storage-duplicates/cleanup`, {
 				object_keys: selectedDupKeys,
 			});
-			alert(`Đã dọn dẹp thành công ${selectedDupKeys.length} ảnh trùng lặp!`);
+			showAlert({
+				title: "Dọn dẹp thành công",
+				message: `Đã dọn dẹp thành công ${selectedDupKeys.length} ảnh trùng lặp!`,
+				type: "success",
+			});
 			setIsDupModalOpen(false);
 			setSelectedDupKeys([]);
 			fetchChapters();
@@ -1097,7 +1141,11 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 			}
 		} catch (err) {
 			console.error("Error cleaning up duplicates:", err);
-			alert("Lỗi khi xóa ảnh trùng lặp.");
+			showAlert({
+				title: "Lỗi dọn dẹp",
+				message: "Lỗi khi xóa ảnh trùng lặp.",
+				type: "error",
+			});
 		} finally {
 			setCleaningDups(false);
 		}
@@ -1122,10 +1170,13 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 			}
 		} catch (err: any) {
 			console.error("Error scanning local folder:", err);
-			alert(
-				err.response?.data?.detail ||
+			showAlert({
+				title: "Lỗi quét thư mục",
+				message:
+					err.response?.data?.detail ||
 					"Không thể quét thư mục này. Kiểm tra đường dẫn.",
-			);
+				type: "error",
+			});
 		} finally {
 			setScanningFolder(false);
 		}
@@ -1414,1407 +1465,132 @@ export const ChapterStorageManager: React.FC<ChapterStorageManagerProps> = ({
 	};
 
 	return (
-		<div className="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl p-6 shadow-sm space-y-6">
-			{/* Top Header & Breadcrumbs */}
-			<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border-primary)]">
-				<div>
-					<div className="flex items-center space-x-2 text-xs font-semibold text-[var(--text-secondary)]">
-						<button
-							onClick={handleBackToChapters}
-							className={`hover:text-[var(--brand-orange)] transition flex items-center space-x-1 ${
-								!activeChapter ? "text-[var(--brand-orange)] font-bold" : ""
-							}`}
-						>
-							<Folder size={14} className="shrink-0" />
-							<span>Storage</span>
-						</button>
-						<span>/</span>
-						<span className="truncate max-w-[200px]">{mangaTitle}</span>
-						{activeChapter && (
-							<>
-								<span>/</span>
-								<span className="text-[var(--brand-orange)] font-bold truncate max-w-[200px]">
-									Ch. {activeChapter.chapter_number}{" "}
-									{activeChapter.title ? `- ${activeChapter.title}` : ""}
-								</span>
-							</>
-						)}
-					</div>
-					<h3 className="text-xl font-black text-[var(--text-primary)] mt-1 flex items-center space-x-2.5">
-						<Layers className="text-[var(--brand-orange)]" size={22} />
-						<span>
-							{activeChapter
-								? `Chapter ${activeChapter.chapter_number} Pages (${activeChapterPages.length})`
-								: `Storage & Chapter Manager (${chapters.length})`}
-						</span>
-					</h3>
-				</div>
-
-				{/* Global Action Buttons */}
-				<div className="flex items-center flex-wrap gap-2.5">
-					<button
-						onClick={fetchChapters}
-						title="Refresh Storage"
-						className="p-2.5 rounded-xl border border-[var(--border-primary)] hover:border-zinc-400 bg-[var(--bg-primary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition shadow-sm"
-					>
-						<RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-					</button>
-
-					<button
-						onClick={handleOpenDuplicateScanner}
-						title="Scan for duplicate images in storage"
-						className="px-3.5 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold text-xs flex items-center space-x-2 transition shadow-sm"
-					>
-						<Copy size={15} />
-						<span>Quét ảnh trùng (Duplicates)</span>
-					</button>
-
-					<button
-						onClick={() => setIsImportModalOpen(true)}
-						title="Import chapters from a local folder on your PC"
-						className="px-3.5 py-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 font-bold text-xs flex items-center space-x-2 transition shadow-sm"
-					>
-						<Upload size={15} />
-						<span>Import từ Folder</span>
-					</button>
-
-					<button
-						type="button"
-						onClick={() => setIsExportModalOpen(true)}
-						title="Xuất dữ liệu truyện xuống máy (PDF, ZIP, CBZ, Thư mục ảnh)"
-						className="px-3.5 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center space-x-2 transition shadow-sm cursor-pointer"
-					>
-						<Download size={15} />
-						<span>Xuất dữ liệu (Export)</span>
-					</button>
-				</div>
-			</div>
+		<div
+			data-testid="chapter-storage-manager"
+			className={`rounded-2xl border border-border bg-card shadow-xs ${
+				displayLayout === "compact"
+					? "space-y-3.5 p-3 sm:p-4"
+					: "space-y-5 p-4 sm:p-6"
+			}`}
+		>
+			<ChapterStorageToolbar
+				mangaTitle={mangaTitle}
+				activeChapter={activeChapter}
+				activeChapterPageCount={activeChapterPages.length}
+				totalChaptersCount={chapters.length}
+				totalPagesInStorage={totalPagesInStorage}
+				totalFilteredCount={totalFilteredCount}
+				distinctLogicalCount={distinctLogicalCount}
+				startIndex={startIndex}
+				endIndex={endIndex}
+				loading={loading}
+				syncingMetadata={syncingMetadata}
+				searchQuery={searchQuery}
+				selectedLanguage={selectedLanguage}
+				selectedGroup={selectedGroup}
+				selectedSource={selectedSource}
+				availableLanguages={availableLanguages}
+				availableGroups={availableGroups}
+				availableSources={availableSources}
+				languageCounts={languageCounts}
+				formatLanguageLabel={formatLanguageLabel}
+				hasAnyVolume={hasAnyVolume}
+				groupByVolume={groupByVolume}
+				sortOrder={sortOrder}
+				viewMode={viewMode}
+				selectedChapterCount={selectedChapterIds.length}
+				selectedOnPageCount={
+					paginatedChapters.filter((c) => selectedChapterIds.includes(c.id))
+						.length
+				}
+				paginatedCount={paginatedChapters.length}
+				isCurrentPageAllSelected={isCurrentPageAllSelected}
+				isCurrentPageSomeSelected={isCurrentPageSomeSelected}
+				onBackToChapters={handleBackToChapters}
+				onRefresh={fetchChapters}
+				onSyncMetadata={handleSyncMetadata}
+				onOpenDuplicateScanner={handleOpenDuplicateScanner}
+				onOpenImportModal={() => setIsImportModalOpen(true)}
+				onOpenExportModal={() => setIsExportModalOpen(true)}
+				onSearchChange={setSearchQuery}
+				onLanguageChange={setSelectedLanguage}
+				onGroupChange={setSelectedGroup}
+				onSourceChange={setSelectedSource}
+				onToggleGroupByVolume={() => setGroupByVolume((prev) => !prev)}
+				onToggleSortOrder={() =>
+					setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"))
+				}
+				onViewModeChange={setViewMode}
+				onToggleCurrentPage={handleToggleCurrentPageChapters}
+				onSelectAllFiltered={handleSelectAllChapters}
+				onDeselectAll={handleDeselectAllChapters}
+				onOpenBatchEdit={() => setIsBatchEditModalOpen(true)}
+				onOpenDeleteModal={() => setIsDeleteModalOpen(true)}
+			/>
 
 			{/* Chapter Overview View */}
 			{!activeChapter ? (
-				<div className="space-y-4">
-					{/* Active Sync Progress Banner */}
-					{syncingMetadata && (
-						<div className="p-3 px-4 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-1 duration-150">
-							<div className="flex items-center gap-3">
-								<RefreshCw
-									size={18}
-									className="animate-spin text-blue-500 shrink-0"
-								/>
-								<div>
-									<h4 className="text-xs font-bold text-[var(--text-primary)]">
-										Đang đồng bộ Metadata từ MangaDex & MangaFire...
-									</h4>
-									<p className="text-[11px] text-[var(--text-secondary)]">
-										Hệ thống đang đối chiếu Volume, tiêu đề và số thứ tự của{" "}
-										{chapters.length} chapter trong thư viện.
-									</p>
-								</div>
-							</div>
-							<div className="w-36 bg-zinc-200 dark:bg-zinc-800 h-2.5 rounded-full overflow-hidden shadow-inner shrink-0">
-								<div className="bg-gradient-to-r from-blue-500 to-indigo-500 h-full w-3/4 animate-pulse rounded-full" />
-							</div>
-						</div>
-					)}
-
-					{/* Toolbar: Search & Filters (Row 1) */}
-					<div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-zinc-50/50 dark:bg-zinc-900/40 rounded-2xl border border-[var(--border-primary)]">
-						{/* Left: Search & Filter Selectors */}
-						<div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
-							<div className="relative flex-1 min-w-[180px] max-w-xs">
-								<Search
-									size={14}
-									className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
-								/>
-								<input
-									type="text"
-									placeholder="Tìm theo số chap, title..."
-									value={searchQuery}
-									onChange={(e) => setSearchQuery(e.target.value)}
-									className="w-full pl-9 pr-7 py-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand-orange)] transition"
-								/>
-								{searchQuery && (
-									<button
-										onClick={() => setSearchQuery("")}
-										className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 cursor-pointer"
-									>
-										<X size={13} />
-									</button>
-								)}
-							</div>
-
-							{/* Language Filter Dropdown (Scalable to dozens of languages) */}
-							{availableLanguages.length > 0 && (
-								<div className="relative inline-flex items-center shrink-0">
-									<Globe
-										size={13}
-										className="absolute left-3 text-zinc-400 pointer-events-none"
-									/>
-									<select
-										value={selectedLanguage}
-										onChange={(e) => setSelectedLanguage(e.target.value)}
-										className="pl-8 pr-8 py-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] text-xs font-semibold text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand-orange)] transition appearance-none cursor-pointer hover:border-zinc-400"
-										title="Lọc theo ngôn ngữ"
-									>
-										<option value="all">
-											🌐 Tất cả ngôn ngữ ({chapters.length})
-										</option>
-										{availableLanguages.map((l) => {
-											const count = chapters.filter(
-												(c) =>
-													(c.language || "en").toLowerCase() ===
-													l.toLowerCase(),
-											).length;
-											return (
-												<option key={l} value={l.toLowerCase()}>
-													{formatLanguageLabel(l)} ({count})
-												</option>
-											);
-										})}
-									</select>
-									<ChevronDown
-										size={12}
-										className="absolute right-2.5 text-zinc-400 pointer-events-none"
-									/>
-								</div>
-							)}
-
-							{/* Scanlation Group Dropdown */}
-							{availableGroups.length > 1 && (
-								<div className="relative inline-flex items-center shrink-0">
-									<select
-										value={selectedGroup}
-										onChange={(e) => setSelectedGroup(e.target.value)}
-										className="px-3 pr-7 py-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] text-xs font-semibold text-[var(--text-secondary)] focus:outline-none focus:border-[var(--brand-orange)] transition appearance-none cursor-pointer hover:border-zinc-400"
-									>
-										<option value="all">Tất cả nhóm dịch</option>
-										{availableGroups.map((g) => (
-											<option key={g} value={g}>
-												{g}
-											</option>
-										))}
-									</select>
-									<ChevronDown
-										size={12}
-										className="absolute right-2 text-zinc-400 pointer-events-none"
-									/>
-								</div>
-							)}
-
-							{/* Source Dropdown */}
-							{availableSources.length > 1 && (
-								<div className="relative inline-flex items-center shrink-0">
-									<select
-										value={selectedSource}
-										onChange={(e) => setSelectedSource(e.target.value)}
-										className="px-3 pr-7 py-1.5 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)] text-xs font-semibold text-[var(--text-secondary)] focus:outline-none focus:border-[var(--brand-orange)] transition appearance-none cursor-pointer hover:border-zinc-400"
-										title="Lọc theo nguồn dữ liệu"
-									>
-										<option value="all">
-											Tất cả nguồn ({chapters.length})
-										</option>
-										{availableSources.map((s) => (
-											<option key={s} value={s}>
-												{s === "comix"
-													? "Comix"
-													: s === "mangafire"
-														? "MangaFire"
-														: s === "mangadex"
-															? "MangaDex"
-															: s === "local_import"
-																? "Local Import"
-																: s}
-											</option>
-										))}
-									</select>
-									<ChevronDown
-										size={12}
-										className="absolute right-2 text-zinc-400 pointer-events-none"
-									/>
-								</div>
-							)}
-						</div>
-
-						{/* Right: View & Utility Controls */}
-						<div className="flex items-center gap-2 shrink-0 flex-wrap">
-							{/* Volume Grouping Toggle */}
-							{hasAnyVolume && (
-								<button
-									type="button"
-									onClick={() => setGroupByVolume(!groupByVolume)}
-									className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
-										groupByVolume
-											? "bg-[var(--brand-orange)]/15 border-[var(--brand-orange)] text-[var(--brand-orange)]"
-											: "border-[var(--border-primary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-zinc-400"
-									}`}
-									title="Bật/Tắt phân nhóm theo Volume như MangaDex"
-								>
-									<Layers size={14} />
-									<span>Nhóm Vol: {groupByVolume ? "BẬT" : "TẮT"}</span>
-								</button>
-							)}
-
-							{/* Metadata Sync */}
-							<button
-								type="button"
-								disabled={syncingMetadata}
-								onClick={handleSyncMetadata}
-								className="px-3 py-1.5 rounded-xl border border-[var(--border-primary)] hover:border-zinc-400 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-50"
-								title="Đồng bộ lại thông tin metadata (Volume, Tiêu đề, Số chapter, Nhóm dịch) từ MangaDex và MangaFire cho các chương đã tải"
-							>
-								<RefreshCw
-									size={13}
-									className={
-										syncingMetadata
-											? "animate-spin text-[var(--brand-orange)]"
-											: ""
-									}
-								/>
-								<span>
-									{syncingMetadata ? "Đang đồng bộ..." : "Đồng bộ Metadata"}
-								</span>
-							</button>
-
-							{/* Grid / List Switcher */}
-							<LayoutGroup id="chapter-storage-view-group">
-								<div
-									role="group"
-									aria-label="Chế độ hiển thị chương"
-									className="flex items-center border border-[var(--border-primary)] rounded-xl overflow-hidden p-0.5 bg-[var(--bg-primary)]"
-								>
-									<button
-										type="button"
-										aria-pressed={viewMode === "grid"}
-										onClick={() => setViewMode("grid")}
-										className={`relative px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-											viewMode === "grid"
-												? "text-white"
-												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-										}`}
-									>
-										{viewMode === "grid" && (
-											<AnimatedTabPill
-												layoutId="chapter-storage-view-mode"
-												className="rounded-lg bg-[var(--brand-orange)] shadow-sm"
-											/>
-										)}
-										<span className="relative z-10">Grid</span>
-									</button>
-									<button
-										type="button"
-										aria-pressed={viewMode === "list"}
-										onClick={() => setViewMode("list")}
-										className={`relative px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-											viewMode === "list"
-												? "text-white"
-												: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-										}`}
-									>
-										{viewMode === "list" && (
-											<AnimatedTabPill
-												layoutId="chapter-storage-view-mode"
-												className="rounded-lg bg-[var(--brand-orange)] shadow-sm"
-											/>
-										)}
-										<span className="relative z-10">List</span>
-									</button>
-								</div>
-							</LayoutGroup>
-						</div>
-					</div>
-
-					{/* Selection & Batch Actions Bar (Row 2) */}
-					{selectedChapterIds.length > 0 ? (
-						<div className="p-2.5 px-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 flex-wrap animate-in fade-in slide-in-from-top-1 duration-150">
-							<div className="flex items-center gap-2 flex-wrap">
-								<span className="text-xs font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-									<CheckSquare size={15} />
-									<span>
-										Đã chọn {selectedChapterIds.length} / {totalFilteredCount}{" "}
-										chương
-									</span>
-								</span>
-
-								<button
-									type="button"
-									onClick={handleToggleCurrentPageChapters}
-									className="px-2.5 py-1 rounded-lg border border-amber-500/30 hover:bg-amber-500/20 text-xs font-medium text-[var(--text-primary)] transition cursor-pointer inline-flex items-center gap-1.5"
-								>
-									{isCurrentPageAllSelected ? (
-										<CheckSquare
-											size={13}
-											className="text-[var(--brand-orange)]"
-										/>
-									) : isCurrentPageSomeSelected ? (
-										<CheckSquare size={13} className="text-zinc-400" />
-									) : (
-										<Square size={13} />
-									)}
-									<span>
-										{isCurrentPageAllSelected
-											? "Bỏ chọn trang này"
-											: "Chọn hết trang này"}
-									</span>
-								</button>
-
-								{totalFilteredCount > paginatedChapters.length &&
-									selectedChapterIds.length < totalFilteredCount && (
-										<button
-											type="button"
-											onClick={handleSelectAllChapters}
-											className="px-2.5 py-1 rounded-lg bg-[var(--brand-orange)] text-primary-foreground text-xs font-bold shadow-xs transition cursor-pointer"
-										>
-											Chọn toàn bộ ({totalFilteredCount})
-										</button>
-									)}
-
-								<button
-									type="button"
-									onClick={handleDeselectAllChapters}
-									className="px-2.5 py-1 rounded-lg hover:bg-zinc-500/20 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition cursor-pointer inline-flex items-center gap-1"
-									title="Bỏ chọn toàn bộ"
-								>
-									<X size={13} />
-									<span>Bỏ chọn</span>
-								</button>
-							</div>
-
-							<div className="flex items-center gap-2 flex-wrap">
-								<button
-									type="button"
-									onClick={() => setIsBatchEditModalOpen(true)}
-									className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center space-x-1.5 transition shadow-sm cursor-pointer"
-									title="Gán Volume và sửa metadata hàng loạt cho các chapters đã chọn"
-								>
-									<Layers size={14} />
-									<span>Gán Vol / Sửa ({selectedChapterIds.length})</span>
-								</button>
-
-								<button
-									type="button"
-									onClick={() => setIsExportModalOpen(true)}
-									className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center space-x-1.5 transition shadow-sm cursor-pointer"
-									title="Xuất các chapters đã được chọn"
-								>
-									<Download size={14} />
-									<span>Xuất đã chọn ({selectedChapterIds.length})</span>
-								</button>
-
-								<button
-									type="button"
-									onClick={() => setIsDeleteModalOpen(true)}
-									className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center space-x-1.5 transition shadow-sm cursor-pointer"
-									title="Xóa các chapters đã được chọn"
-								>
-									<Trash2 size={14} />
-									<span>Xóa đã chọn ({selectedChapterIds.length})</span>
-								</button>
-							</div>
-						</div>
-					) : (
-						<div className="flex items-center gap-2 text-xs">
-							<button
-								type="button"
-								onClick={handleToggleCurrentPageChapters}
-								className="px-3 py-1.5 rounded-xl border border-[var(--border-primary)] hover:border-zinc-400 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center space-x-1.5 transition cursor-pointer"
-								title="Chọn / Bỏ chọn toàn bộ các chapter hiển thị trên trang này"
-							>
-								<Square size={14} />
-								<span>Chọn trang này (0/{paginatedChapters.length})</span>
-							</button>
-
-							{totalFilteredCount > paginatedChapters.length && (
-								<button
-									type="button"
-									onClick={handleSelectAllChapters}
-									className="px-3 py-1.5 rounded-xl border border-[var(--border-primary)] hover:border-zinc-400 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center space-x-1.5 transition cursor-pointer"
-									title="Chọn toàn bộ chapters trong danh sách đã lọc"
-								>
-									<CheckSquare size={14} />
-									<span>Chọn toàn bộ ({totalFilteredCount})</span>
-								</button>
-							)}
-						</div>
-					)}
-
-					{/* Sub-bar: Status and Top Pagination Controls */}
-					{totalFilteredCount > 0 && (
-						<div
-							ref={chapterListTopRef}
-							className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 pb-1 border-t border-[var(--border-primary)]/60 text-xs"
-						>
-							{/* Left: Summary Info */}
-							<div className="flex items-center space-x-2 text-[var(--text-secondary)] font-medium flex-wrap">
-								<span>
-									Hiển thị{" "}
-									<strong className="text-[var(--text-primary)] font-bold">
-										{totalFilteredCount === 0
-											? 0
-											: `${startIndex + 1} - ${endIndex}`}
-									</strong>{" "}
-									/{" "}
-									<strong className="text-[var(--text-primary)] font-bold">
-										{distinctLogicalCount}
-									</strong>{" "}
-									chương logic ({totalFilteredCount} bản)
-								</span>
-								{filteredChapters.length !== chapters.length && (
-									<span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-500/10 text-zinc-400">
-										(Lọc từ {chapters.length})
-									</span>
-								)}
-								{totalPages > 1 && (
-									<span className="text-[11px] text-[var(--brand-orange)] font-bold bg-[var(--brand-orange)]/10 px-2 py-0.5 rounded-full">
-										Trang {chapterCurrentPage} / {totalPages}
-									</span>
-								)}
-							</div>
-
-							{/* Right: Page Size Selector & Mini Navigation */}
-							<div className="flex items-center space-x-3 shrink-0 flex-wrap">
-								{/* Page Size Selector Pills */}
-								<div className="flex items-center space-x-1.5">
-									<SlidersHorizontal
-										size={13}
-										className="text-zinc-400 shrink-0"
-									/>
-									<span className="text-[11px] font-semibold text-zinc-400 hidden md:inline">
-										Mỗi trang:
-									</span>
-									<div className="flex items-center bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-xl p-0.5 font-bold">
-										{[12, 24, 48, 96, 120, "all"].map((size) => (
-											<button
-												key={size}
-												type="button"
-												onClick={() => {
-													setChapterPageSize(size as any);
-													setChapterCurrentPage(1);
-												}}
-												className={`px-2 py-0.5 rounded-lg transition cursor-pointer text-[11px] ${
-													chapterPageSize === size
-														? "bg-[var(--brand-orange)] text-primary-foreground shadow-xs"
-														: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-												}`}
-												title={
-													size === "all"
-														? "Hiển thị toàn bộ"
-														: `Hiển thị ${size} chương mỗi trang`
-												}
-											>
-												{size === "all" ? "Tất cả" : size}
-											</button>
-										))}
-									</div>
-								</div>
-
-								{/* Mini Page Switcher */}
-								{totalPages > 1 && (
-									<div className="flex items-center space-x-1 bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-xl p-0.5 font-bold">
-										<button
-											type="button"
-											disabled={chapterCurrentPage <= 1}
-											onClick={() => handlePageChange(chapterCurrentPage - 1)}
-											className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer transition"
-											title="Trang trước"
-										>
-											<ChevronLeft size={14} />
-										</button>
-										<span className="px-2 font-mono text-[11px] text-[var(--text-primary)]">
-											{chapterCurrentPage} / {totalPages}
-										</span>
-										<button
-											type="button"
-											disabled={chapterCurrentPage >= totalPages}
-											onClick={() => handlePageChange(chapterCurrentPage + 1)}
-											className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer transition"
-											title="Trang tiếp"
-										>
-											<ChevronRight size={14} />
-										</button>
-									</div>
-								)}
-							</div>
-						</div>
-					)}
-
-					{/* Hint */}
-					<div className="text-[11px] text-[var(--text-secondary)] italic flex items-center space-x-1.5">
-						<span className="font-semibold text-zinc-400">Mẹo:</span>
-						<span>
-							Giữ phím <strong>Ctrl</strong> để click chọn nhiều, hoặc giữ{" "}
-							<strong>Shift</strong> để quét chọn một khoảng chapters. Click đúp
-							hoặc nhấn vào chapter để xem các trang ảnh bên trong.
-						</span>
-					</div>
-
-					{/* Chapter Content */}
-					{(() => {
-						const renderChapterGrid = (chapList: Chapter[]) => (
-							<div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-4">
-								{chapList.map((chap) => {
-									const isSelected = selectedChapterIds.includes(chap.id);
-									return (
-										<div
-											key={chap.id}
-											onClick={(e) => handleChapterSelect(chap.id, e)}
-											onDoubleClick={() => handleOpenChapter(chap)}
-											className={`group relative p-4 rounded-2xl border transition duration-200 cursor-pointer select-none flex flex-col justify-between ${
-												isSelected
-													? "bg-[var(--brand-orange)]/10 border-[var(--brand-orange)] ring-2 ring-[var(--brand-orange)]/30"
-													: "bg-[var(--bg-primary)] border-[var(--border-primary)] hover:border-zinc-400 dark:hover:border-zinc-700 shadow-sm hover:shadow-md"
-											}`}
-										>
-											<div>
-												<div className="flex items-start justify-between gap-2">
-													<div className="flex items-center space-x-2.5 min-w-0 flex-1">
-														<div
-															className={`p-2.5 rounded-xl shrink-0 ${
-																isSelected
-																	? "bg-[var(--brand-orange)] text-primary-foreground"
-																	: "bg-[var(--brand-orange)]/10 text-[var(--brand-orange)]"
-															}`}
-														>
-															<Folder size={18} />
-														</div>
-														<div className="min-w-0 flex-1">
-															<h4 className="text-sm font-black text-[var(--text-primary)] group-hover:text-[var(--brand-orange)] transition truncate">
-																Chapter {chap.chapter_number}
-															</h4>
-															{chap.title && (
-																<p
-																	className="text-xs text-[var(--text-secondary)] truncate"
-																	title={chap.title}
-																>
-																	{chap.title}
-																</p>
-															)}
-														</div>
-													</div>
-
-													{/* Selection Checkbox */}
-													<div
-														onClick={(e) => handleChapterSelect(chap.id, e)}
-														className={`p-1.5 rounded-lg transition cursor-pointer shrink-0 ${
-															isSelected
-																? "text-[var(--brand-orange)]"
-																: "text-zinc-300 dark:text-zinc-600 hover:text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-														}`}
-														title={
-															isSelected
-																? "Bỏ chọn chapter này"
-																: "Chọn chapter này"
-														}
-													>
-														{isSelected ? (
-															<CheckSquare size={18} />
-														) : (
-															<Square size={18} />
-														)}
-													</div>
-												</div>
-
-												{/* Badges */}
-												<div className="flex flex-wrap gap-1.5 mt-3 text-[10px] font-bold">
-													<span className="px-2 py-0.5 rounded-md bg-zinc-200 dark:bg-zinc-800 text-[var(--text-secondary)] whitespace-nowrap">
-														{chap.page_count} trang
-													</span>
-													{chap.volume ? (
-														<span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 whitespace-nowrap">
-															Vol. {chap.volume}
-														</span>
-													) : (
-														<span className="px-2 py-0.5 rounded-md bg-zinc-500/10 text-zinc-400 whitespace-nowrap">
-															No Volume
-														</span>
-													)}
-													{chap.language && (
-														<span className="px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 uppercase whitespace-nowrap">
-															{chap.language}
-														</span>
-													)}
-													{chap.scanlation_group && (
-														<span
-															className="px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 truncate max-w-[120px]"
-															title={chap.scanlation_group}
-														>
-															{chap.scanlation_group}
-														</span>
-													)}
-													{chap.uploader && (
-														<span
-															className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 truncate max-w-[110px]"
-															title={`Người đăng: ${chap.uploader}`}
-														>
-															👤 {chap.uploader}
-														</span>
-													)}
-													{chap.publish_at && (
-														<span
-															className="px-2 py-0.5 rounded-md bg-zinc-500/10 text-zinc-400 whitespace-nowrap"
-															title={`Ngày đăng: ${new Date(chap.publish_at).toLocaleString()}`}
-														>
-															📅{" "}
-															{new Date(chap.publish_at).toLocaleDateString()}
-														</span>
-													)}
-													{chap.source && (
-														<span
-															className={`px-2 py-0.5 rounded-md whitespace-nowrap font-mono text-[10px] ${
-																chap.source === "comix"
-																	? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20"
-																	: chap.source === "mangafire"
-																		? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
-																		: chap.source === "mangadex"
-																			? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
-																			: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-															}`}
-														>
-															{chap.source === "comix"
-																? "Comix"
-																: chap.source === "mangafire"
-																	? "MangaFire"
-																	: chap.source === "mangadex"
-																		? "MangaDex"
-																		: "Import"}
-														</span>
-													)}
-												</div>
-											</div>
-
-											{/* Bottom Actions */}
-											<div className="flex items-center gap-1.5 pt-3 mt-3 border-t border-[var(--border-primary)]/40">
-												<button
-													type="button"
-													onClick={(e) => {
-														e.stopPropagation();
-														handleOpenSingleEditModal(chap);
-													}}
-													className="p-1.5 rounded-xl border border-[var(--border-primary)] hover:border-amber-500 hover:bg-amber-500/10 text-zinc-400 hover:text-amber-500 dark:text-zinc-500 dark:hover:text-amber-400 transition cursor-pointer shrink-0 flex items-center justify-center"
-													title="Sửa metadata chương (Số chương, Volume, Tiêu đề, Nhóm dịch)"
-												>
-													<Pencil size={14} className="text-amber-500" />
-												</button>
-
-												<button
-													type="button"
-													onClick={(e) => {
-														e.stopPropagation();
-														handleOpenChapter(chap);
-													}}
-													className="py-1.5 px-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/80 dark:hover:bg-zinc-700/80 text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-													title="Xem và quản lý các trang ảnh bên trong chapter"
-												>
-													<FolderOpen
-														size={13}
-														className="shrink-0 text-zinc-400"
-													/>
-													<span>Xem ảnh</span>
-												</button>
-
-												<button
-													type="button"
-													onClick={(e) => {
-														e.stopPropagation();
-														onOpenReader(chap.id, 1);
-													}}
-													className="flex-1 py-1.5 px-3 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold shadow-sm transition flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0"
-													title="Đọc chapter này trong trình đọc toàn màn hình"
-												>
-													<Eye size={13} className="shrink-0" />
-													<span className="truncate">Đọc ngay</span>
-												</button>
-											</div>
-										</div>
-									);
-								})}
-							</div>
-						);
-
-						const renderChapterTable = (chapList: Chapter[]) => (
-							<div className="overflow-x-auto border border-[var(--border-primary)] rounded-2xl">
-								<table className="w-full text-left text-xs text-[var(--text-secondary)]">
-									<thead className="bg-[var(--bg-primary)] uppercase text-[10px] tracking-wider border-b border-[var(--border-primary)] font-bold">
-										<tr>
-											<th className="p-3 w-10">
-												<button onClick={() => handleSelectVolume(chapList)}>
-													{chapList.length > 0 &&
-													chapList.every((c) =>
-														selectedChapterIds.includes(c.id),
-													) ? (
-														<CheckSquare
-															size={16}
-															className="text-[var(--brand-orange)]"
-														/>
-													) : (
-														<Square size={16} />
-													)}
-												</button>
-											</th>
-											<th className="p-3">Chapter</th>
-											<th className="p-3">Title</th>
-											<th className="p-3">Volume</th>
-											<th className="p-3">Language</th>
-											<th className="p-3">Scanlation Group</th>
-											<th className="p-3">Người đăng</th>
-											<th className="p-3">Ngày đăng</th>
-											<th className="p-3">Trang</th>
-											<th className="p-3 text-right whitespace-nowrap w-[240px]">
-												Hành động
-											</th>
-										</tr>
-									</thead>
-									<tbody className="divide-y divide-[var(--border-primary)]">
-										{chapList.map((chap) => {
-											const isSelected = selectedChapterIds.includes(chap.id);
-											return (
-												<tr
-													key={chap.id}
-													onClick={(e) => handleChapterSelect(chap.id, e)}
-													onDoubleClick={() => handleOpenChapter(chap)}
-													className={`hover:bg-zinc-50 dark:hover:bg-zinc-800/40 cursor-pointer transition select-none ${
-														isSelected ? "bg-[var(--brand-orange)]/10" : ""
-													}`}
-												>
-													<td className="p-3">
-														<div
-															onClick={(e) => handleChapterSelect(chap.id, e)}
-														>
-															{isSelected ? (
-																<CheckSquare
-																	size={16}
-																	className="text-[var(--brand-orange)]"
-																/>
-															) : (
-																<Square size={16} />
-															)}
-														</div>
-													</td>
-													<td className="p-3 font-bold text-[var(--text-primary)]">
-														Ch. {chap.chapter_number}
-													</td>
-													<td className="p-3">{chap.title || "-"}</td>
-													<td className="p-3">
-														{chap.volume ? (
-															<span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold whitespace-nowrap">
-																Vol. {chap.volume}
-															</span>
-														) : (
-															<span className="px-2 py-0.5 rounded bg-zinc-500/10 text-zinc-400 font-medium whitespace-nowrap">
-																No Volume
-															</span>
-														)}
-													</td>
-													<td className="p-3">
-														<span className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold uppercase">
-															{chap.language}
-														</span>
-													</td>
-													<td className="p-3">
-														{chap.scanlation_group || "No Group"}
-													</td>
-													<td
-														className="p-3 text-zinc-400 truncate max-w-[110px]"
-														title={chap.uploader || ""}
-													>
-														{chap.uploader ? (
-															<span className="text-sky-600 dark:text-sky-400 font-medium">
-																👤 {chap.uploader}
-															</span>
-														) : (
-															"-"
-														)}
-													</td>
-													<td className="p-3 text-zinc-400 whitespace-nowrap">
-														{chap.publish_at ? (
-															<span>
-																📅{" "}
-																{new Date(chap.publish_at).toLocaleDateString()}
-															</span>
-														) : (
-															"-"
-														)}
-													</td>
-													<td className="p-3 font-bold">{chap.page_count}</td>
-													<td className="p-3 text-right whitespace-nowrap">
-														<div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-															<button
-																type="button"
-																onClick={(e) => {
-																	e.stopPropagation();
-																	handleOpenSingleEditModal(chap);
-																}}
-																className="p-1.5 rounded-lg border border-[var(--border-primary)] hover:border-amber-500 hover:bg-amber-500/10 text-zinc-400 hover:text-amber-500 transition cursor-pointer shrink-0 inline-flex items-center justify-center"
-																title="Sửa metadata chương (Số chapter, Volume, Tiêu đề, Nhóm dịch)"
-															>
-																<Pencil size={13} className="text-amber-500" />
-															</button>
-															<button
-																type="button"
-																onClick={(e) => {
-																	e.stopPropagation();
-																	handleOpenChapter(chap);
-																}}
-																className="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-semibold text-[var(--text-primary)] transition shrink-0 inline-flex items-center gap-1.5"
-																title="Xem và quản lý các trang ảnh bên trong"
-															>
-																<FolderOpen
-																	size={12}
-																	className="text-zinc-400"
-																/>
-																<span>Xem ảnh</span>
-															</button>
-															<button
-																type="button"
-																onClick={(e) => {
-																	e.stopPropagation();
-																	onOpenReader(chap.id, 1);
-																}}
-																className="px-3 py-1.5 rounded-lg bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold shadow-sm transition shrink-0 inline-flex items-center gap-1.5"
-																title="Đọc chương này ngay"
-															>
-																<Eye size={12} />
-																<span>Đọc ngay</span>
-															</button>
-														</div>
-													</td>
-												</tr>
-											);
-										})}
-									</tbody>
-								</table>
-							</div>
-						);
-
-						const renderChapters = (chapList: Chapter[]) => (
-							<AnimatedViewSwitcher viewKey={viewMode}>
-								{viewMode === "grid"
-									? renderChapterGrid(chapList)
-									: renderChapterTable(chapList)}
-							</AnimatedViewSwitcher>
-						);
-
-						if (loading) {
-							return (
-								<div className="py-20 flex flex-col items-center justify-center space-y-3">
-									<Loader2
-										size={32}
-										className="animate-spin text-[var(--brand-orange)]"
-									/>
-									<p className="text-xs text-[var(--text-secondary)]">
-										Đang tải danh sách chương từ Storage...
-									</p>
-								</div>
-							);
-						}
-
-						if (filteredChapters.length === 0) {
-							return (
-								<div className="py-16 text-center border-2 border-dashed border-[var(--border-primary)] rounded-2xl space-y-3">
-									<FolderOpen size={40} className="mx-auto text-zinc-400/60" />
-									<div className="text-sm font-bold text-[var(--text-primary)]">
-										Chưa có chapter nào trong Storage
-									</div>
-									<p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto">
-										Tải xuống các chương qua MangaDex API hoặc import trực tiếp
-										từ thư mục trên máy tính của bạn để đọc và quản lý.
-									</p>
-								</div>
-							);
-						}
-
-						// MangaDex Volume Grouping view
-						if (
-							groupByVolume &&
-							hasAnyVolume &&
-							paginatedVolumeGroups.length > 1
-						) {
-							return (
-								<div className="space-y-4">
-									{paginatedVolumeGroups.map((volGroup) => {
-										const isCollapsed = !!collapsedVolumes[volGroup.label];
-										const volIds = volGroup.chapters.map((c) => c.id);
-										const allVolSelected =
-											volIds.length > 0 &&
-											volIds.every((id) => selectedChapterIds.includes(id));
-										const someVolSelected = volIds.some((id) =>
-											selectedChapterIds.includes(id),
-										);
-
-										return (
-											<div
-												key={volGroup.label}
-												className="border border-[var(--border-primary)] rounded-2xl overflow-hidden bg-[var(--bg-primary)]/40 shadow-xs transition"
-											>
-												{/* Volume Accordion Header */}
-												<div
-													onClick={() => toggleVolumeCollapse(volGroup.label)}
-													className="flex items-center justify-between p-3.5 bg-[var(--bg-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800/60 border-b border-[var(--border-primary)] cursor-pointer select-none transition"
-												>
-													<div className="flex items-center space-x-3 min-w-0">
-														<button
-															type="button"
-															onClick={(e) => {
-																e.stopPropagation();
-																handleSelectVolume(volGroup.chapters);
-															}}
-															className="text-zinc-400 hover:text-[var(--brand-orange)] transition cursor-pointer"
-															title="Chọn / Bỏ chọn toàn bộ volume này"
-														>
-															{allVolSelected ? (
-																<CheckSquare
-																	size={16}
-																	className="text-[var(--brand-orange)]"
-																/>
-															) : someVolSelected ? (
-																<CheckSquare
-																	size={16}
-																	className="text-zinc-400"
-																/>
-															) : (
-																<Square size={16} />
-															)}
-														</button>
-														<div className="flex items-center space-x-2.5 flex-wrap">
-															<span className="font-black text-sm text-[var(--text-primary)]">
-																{volGroup.label}
-															</span>
-															<span className="text-xs text-[var(--text-secondary)] font-medium bg-zinc-500/10 px-2.5 py-0.5 rounded-full">
-																{volGroup.chapters.length} chương{" "}
-																{volGroup.minChapter
-																	? `(Ch. ${volGroup.minChapter} - Ch. ${volGroup.maxChapter})`
-																	: ""}
-															</span>
-														</div>
-													</div>
-
-													<div className="flex items-center space-x-2 text-xs font-semibold text-[var(--text-secondary)]">
-														<span>{isCollapsed ? "Mở rộng" : "Thu gọn"}</span>
-														{isCollapsed ? (
-															<ChevronDown size={16} />
-														) : (
-															<ChevronUp size={16} />
-														)}
-													</div>
-												</div>
-
-												{/* Volume Chapters content */}
-												{!isCollapsed && (
-													<div className="p-4">
-														{renderChapters(volGroup.chapters)}
-													</div>
-												)}
-											</div>
-										);
-									})}
-								</div>
-							);
-						}
-
-						// Flat chapters
-						return renderChapters(paginatedChapters);
-					})()}
-
-					{/* Professional Bottom Pagination Component */}
-					{totalFilteredCount > 0 && (
-						<div className="mt-6 p-4 rounded-2xl bg-[var(--bg-primary)] border border-[var(--border-primary)] shadow-sm flex flex-col lg:flex-row items-center justify-between gap-4">
-							{/* Left: Detailed Info & Dropdown Page Size */}
-							<div className="flex items-center space-x-3 text-xs text-[var(--text-secondary)] font-medium flex-wrap">
-								<span>
-									Hiển thị{" "}
-									<strong className="text-[var(--text-primary)] font-bold">
-										{startIndex + 1} - {endIndex}
-									</strong>{" "}
-									trên{" "}
-									<strong className="text-[var(--text-primary)] font-bold">
-										{totalFilteredCount}
-									</strong>{" "}
-									chapter
-									{totalPages > 1 &&
-										` (Trang ${chapterCurrentPage}/${totalPages})`}
-								</span>
-								<div className="h-4 w-px bg-zinc-300 dark:bg-zinc-700 hidden sm:block" />
-								<div className="flex items-center space-x-2">
-									<span className="text-zinc-400 text-xs">Cỡ trang:</span>
-									<select
-										value={chapterPageSize}
-										onChange={(e) => {
-											const val = e.target.value;
-											setChapterPageSize(val === "all" ? "all" : Number(val));
-											setChapterCurrentPage(1);
-										}}
-										className="px-2.5 py-1 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] text-xs font-bold text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand-orange)] cursor-pointer"
-									>
-										<option value={12}>12 mục / trang</option>
-										<option value={24}>24 mục / trang</option>
-										<option value={48}>48 mục / trang</option>
-										<option value={96}>96 mục / trang</option>
-										<option value={120}>120 mục / trang</option>
-										<option value="all">Tất cả ({totalFilteredCount})</option>
-									</select>
-								</div>
-							</div>
-
-							{/* Center: Numeric Page Navigation with smart ellipsis */}
-							{totalPages > 1 && (
-								<div className="flex items-center space-x-1 flex-wrap justify-center">
-									{/* First Page button */}
-									<button
-										type="button"
-										disabled={chapterCurrentPage <= 1}
-										onClick={() => handlePageChange(1)}
-										className="p-2 rounded-xl border border-[var(--border-primary)] hover:border-zinc-400 disabled:opacity-20 disabled:cursor-not-allowed text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-										title="Về trang đầu tiên (Trang 1)"
-									>
-										<ChevronsLeft size={15} />
-									</button>
-
-									{/* Prev Page button */}
-									<button
-										type="button"
-										disabled={chapterCurrentPage <= 1}
-										onClick={() => handlePageChange(chapterCurrentPage - 1)}
-										className="p-2 rounded-xl border border-[var(--border-primary)] hover:border-zinc-400 disabled:opacity-20 disabled:cursor-not-allowed text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-										title="Trang trước"
-									>
-										<ChevronLeft size={15} />
-									</button>
-
-									{/* Page number buttons */}
-									<div className="flex items-center space-x-1">
-										{getPageNumbers().map((item, idx) => {
-											if (item === "ellipsis") {
-												return (
-													<span
-														key={`ellipsis-${idx}`}
-														className="px-2 py-1 text-xs text-zinc-400 select-none"
-													>
-														...
-													</span>
-												);
-											}
-											const isCurrent = item === chapterCurrentPage;
-											return (
-												<button
-													key={item}
-													type="button"
-													onClick={() => handlePageChange(item)}
-													className={`min-w-[34px] h-[34px] rounded-xl text-xs font-bold transition cursor-pointer flex items-center justify-center ${
-														isCurrent
-															? "bg-[var(--brand-orange)] text-primary-foreground shadow-md font-black"
-															: "border border-[var(--border-primary)] hover:border-zinc-400 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800"
-													}`}
-												>
-													{item}
-												</button>
-											);
-										})}
-									</div>
-
-									{/* Next Page button */}
-									<button
-										type="button"
-										disabled={chapterCurrentPage >= totalPages}
-										onClick={() => handlePageChange(chapterCurrentPage + 1)}
-										className="p-2 rounded-xl border border-[var(--border-primary)] hover:border-zinc-400 disabled:opacity-20 disabled:cursor-not-allowed text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-										title="Trang tiếp"
-									>
-										<ChevronRight size={15} />
-									</button>
-
-									{/* Last Page button */}
-									<button
-										type="button"
-										disabled={chapterCurrentPage >= totalPages}
-										onClick={() => handlePageChange(totalPages)}
-										className="p-2 rounded-xl border border-[var(--border-primary)] hover:border-zinc-400 disabled:opacity-20 disabled:cursor-not-allowed text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-										title={`Đến trang cuối (Trang ${totalPages})`}
-									>
-										<ChevronsRight size={15} />
-									</button>
-								</div>
-							)}
-
-							{/* Right: Quick Jump Form */}
-							{totalPages > 1 && (
-								<form
-									onSubmit={handleJumpSubmit}
-									className="flex items-center space-x-1.5 text-xs"
-								>
-									<span className="text-zinc-400 font-medium">Nhảy tới:</span>
-									<input
-										type="number"
-										min={1}
-										max={totalPages}
-										placeholder={String(chapterCurrentPage)}
-										value={jumpPageInput}
-										onChange={(e) => setJumpPageInput(e.target.value)}
-										className="w-14 px-2 py-1.5 text-center rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] text-xs font-bold text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand-orange)]"
-									/>
-									<button
-										type="submit"
-										className="px-3 py-1.5 rounded-xl bg-zinc-200 dark:bg-zinc-800 hover:bg-[var(--brand-orange)] hover:text-primary-foreground text-xs font-bold text-[var(--text-primary)] transition cursor-pointer shadow-xs"
-									>
-										Đi
-									</button>
-								</form>
-							)}
-						</div>
-					)}
-				</div>
+				<ChapterStorageList
+					loading={loading}
+					totalChaptersCount={chapters.length}
+					totalFilteredCount={totalFilteredCount}
+					paginatedChapters={paginatedChapters}
+					volumeGroups={paginatedVolumeGroups}
+					hasAnyVolume={hasAnyVolume}
+					groupByVolume={groupByVolume}
+					collapsedVolumes={collapsedVolumes}
+					viewMode={viewMode}
+					displayLayout={displayLayout}
+					selectedChapterIds={selectedChapterIds}
+					chapterPageSize={chapterPageSize}
+					chapterCurrentPage={chapterCurrentPage}
+					totalPages={totalPages}
+					startIndex={startIndex}
+					endIndex={endIndex}
+					jumpPageInput={jumpPageInput}
+					pageNumbers={getPageNumbers()}
+					listTopRef={chapterListTopRef}
+					onToggleVolumeCollapse={toggleVolumeCollapse}
+					onSelectVolume={handleSelectVolume}
+					onChapterSelect={handleChapterSelect}
+					onOpenChapter={handleOpenChapter}
+					onOpenSingleEdit={handleOpenSingleEditModal}
+					onOpenReader={onOpenReader}
+					onClearFilters={() => {
+						setSearchQuery("");
+						setSelectedLanguage("all");
+						setSelectedGroup("all");
+						setSelectedSource("all");
+					}}
+					onOpenImportModal={() => setIsImportModalOpen(true)}
+					onPageSizeChange={(size) => {
+						setChapterPageSize(size);
+						setChapterCurrentPage(1);
+					}}
+					onPageChange={handlePageChange}
+					onJumpInputChange={setJumpPageInput}
+					onJumpSubmit={handleJumpSubmit}
+				/>
 			) : (
-				/* Inside Chapter: Pages Explorer */
-				<div className="space-y-4 animate-in fade-in duration-200">
-					{/* Sub Header for Chapter Pages */}
-					<div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[var(--bg-primary)] p-4 rounded-2xl border border-[var(--border-primary)]">
-						<div className="flex items-center gap-2.5 flex-wrap">
-							<button
-								type="button"
-								onClick={handleBackToChapters}
-								className="px-3 py-1.5 rounded-xl border border-[var(--border-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-bold text-[var(--text-secondary)] transition cursor-pointer"
-							>
-								← Quay lại danh sách chương
-							</button>
-
-							{/* Prev / Next Chapter Folder Navigation */}
-							<div className="flex items-center gap-1 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] p-1">
-								<button
-									type="button"
-									disabled={!chapterNav.prevChapter || loadingPages}
-									onClick={() =>
-										chapterNav.prevChapter &&
-										handleOpenChapter(chapterNav.prevChapter)
-									}
-									title={
-										chapterNav.prevChapter
-											? `Chuyển tới Ch. ${chapterNav.prevChapter.chapter_number}`
-											: "Đã ở chapter đầu tiên trong ngôn ngữ này"
-									}
-									aria-label="Chapter trước"
-									className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition cursor-pointer"
-								>
-									<ChevronLeft size={14} />
-									<span>Chương trước</span>
-								</button>
-								<span
-									className="px-2 text-[11px] font-mono font-semibold text-[var(--text-secondary)] border-x border-[var(--border-primary)] whitespace-nowrap"
-									title={`Ngôn ngữ đang lọc điều hướng: ${chapterNav.activeLanguage.toUpperCase()}`}
-								>
-									{chapterNav.activeLanguage.toUpperCase()} •{" "}
-									{chapterNav.currentIndex >= 0
-										? `${chapterNav.currentIndex + 1}/${chapterNav.totalInStream}`
-										: "—"}
-								</span>
-								<button
-									type="button"
-									disabled={!chapterNav.nextChapter || loadingPages}
-									onClick={() =>
-										chapterNav.nextChapter &&
-										handleOpenChapter(chapterNav.nextChapter)
-									}
-									title={
-										chapterNav.nextChapter
-											? `Chuyển tới Ch. ${chapterNav.nextChapter.chapter_number}`
-											: "Đã ở chapter cuối cùng trong ngôn ngữ này"
-									}
-									aria-label="Chapter sau"
-									className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition cursor-pointer"
-								>
-									<span>Chương sau</span>
-									<ChevronRight size={14} />
-								</button>
-							</div>
-
-							<div className="h-4 w-px bg-zinc-300 dark:bg-zinc-700 hidden sm:block" />
-							<button
-								type="button"
-								onClick={handleSelectAllPages}
-								className="text-xs font-semibold text-[var(--brand-orange)] hover:underline flex items-center space-x-1 cursor-pointer"
-							>
-								{selectedPageNumbers.length > 0 &&
-								selectedPageNumbers.length === activeChapterPages.length ? (
-									<CheckSquare size={14} />
-								) : (
-									<Square size={14} />
-								)}
-								<span>
-									Chọn tất cả trang ({selectedPageNumbers.length}/
-									{activeChapterPages.length})
-								</span>
-							</button>
-
-							{selectedPageNumbers.length > 0 && (
-								<button
-									type="button"
-									onClick={handleDeselectAllPages}
-									className="px-2.5 py-1 rounded-lg border border-[var(--border-primary)] hover:border-zinc-400 text-xs font-semibold text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 flex items-center space-x-1 transition cursor-pointer"
-									title="Bỏ chọn toàn bộ trang đang chọn"
-								>
-									<X size={12} />
-									<span>Bỏ chọn ({selectedPageNumbers.length})</span>
-								</button>
-							)}
-						</div>
-
-						<div className="flex items-center space-x-2.5">
-							{selectedPageNumbers.length > 0 && (
-								<button
-									type="button"
-									onClick={() => setIsDeleteModalOpen(true)}
-									className="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center space-x-1.5 transition"
-								>
-									<Trash2 size={14} />
-									<span>Xóa {selectedPageNumbers.length} trang đã chọn</span>
-								</button>
-							)}
-
-							<button
-								type="button"
-								onClick={() => onOpenReader(activeChapter.id, 1)}
-								className="px-4 py-1.5 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold flex items-center space-x-1.5 transition shadow"
-							>
-								<Eye size={14} />
-								<span>Bắt đầu đọc Chapter</span>
-							</button>
-						</div>
-					</div>
-
-					{/* Pages Grid */}
-					{loadingPages ? (
-						<div className="py-20 flex flex-col items-center justify-center space-y-3">
-							<Loader2
-								size={32}
-								className="animate-spin text-[var(--brand-orange)]"
-							/>
-							<p className="text-xs text-[var(--text-secondary)]">
-								Đang tải các trang truyện...
-							</p>
-						</div>
-					) : chapterPagesError ? (
-						<div className="py-12 px-4 rounded-2xl border border-rose-500/30 bg-rose-500/5 flex flex-col items-center justify-center text-center space-y-3">
-							<AlertTriangle size={28} className="text-rose-500" />
-							<div className="space-y-1">
-								<p className="text-sm font-bold text-[var(--text-primary)]">
-									{chapterPagesError}
-								</p>
-								<p className="text-xs text-[var(--text-secondary)]">
-									Ch. {activeChapter.chapter_number} (
-									{chapterNav.activeLanguage.toUpperCase()})
-								</p>
-							</div>
-							<button
-								type="button"
-								onClick={() => handleOpenChapter(activeChapter)}
-								className="px-4 py-2 rounded-xl bg-[var(--brand-orange)] hover:bg-[var(--brand-coral)] text-primary-foreground text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
-							>
-								<RefreshCw size={14} />
-								<span>Thử lại</span>
-							</button>
-						</div>
-					) : activeChapterPages.length === 0 ? (
-						<div className="py-12 text-center text-xs text-[var(--text-secondary)]">
-							Chapter này hiện không có trang ảnh nào.
-						</div>
-					) : (
-						<div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-							{activeChapterPages.map((page, idx) => {
-								const isSelected = selectedPageNumbers.includes(
-									page.page_number,
-								);
-								return (
-									<div
-										key={page.page_number}
-										onClick={() => {
-											setPreviewPageIndex(idx);
-											setPreviewZoom(100);
-										}}
-										onDoubleClick={() =>
-											onOpenReader(activeChapter.id, page.page_number)
-										}
-										className={`group relative rounded-xl border overflow-hidden cursor-pointer select-none transition ${
-											isSelected
-												? "border-[var(--brand-orange)] ring-2 ring-[var(--brand-orange)]/30"
-												: "border-[var(--border-primary)] hover:border-zinc-400 dark:hover:border-zinc-600"
-										}`}
-									>
-										{/* Thumbnail */}
-										<div className="aspect-[3/4] bg-zinc-900 flex items-center justify-center relative overflow-hidden">
-											{page.url ? (
-												<img
-													src={page.url}
-													alt={`Page ${page.page_number}`}
-													loading="lazy"
-													className="w-full h-full object-cover transition duration-300 group-hover:scale-105"
-												/>
-											) : (
-												<ImageIcon size={24} className="text-zinc-600" />
-											)}
-
-											{/* Page number badge */}
-											<span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-sm text-white text-[10px] font-black z-20 pointer-events-none">
-												#{page.page_number}
-											</span>
-
-											{/* Selection checkbox - Unblocked and z-30 */}
-											<div
-												onClick={(e) => {
-													e.stopPropagation();
-													handlePageSelect(page.page_number, e);
-												}}
-												className="absolute top-2 right-2 p-1.5 rounded-md bg-black/70 backdrop-blur-sm z-30 hover:scale-110 transition cursor-pointer"
-												title="Chọn trang (Shift+Click để chọn nhiều trang)"
-											>
-												{isSelected ? (
-													<CheckSquare
-														size={16}
-														className="text-[var(--brand-orange)]"
-													/>
-												) : (
-													<Square
-														size={16}
-														className="text-white/80 hover:text-white"
-													/>
-												)}
-											</div>
-
-											{/* Hover Hint: Preview */}
-											<div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none z-10">
-												<div className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md text-white text-[11px] font-semibold shadow">
-													<Maximize2
-														size={12}
-														className="text-[var(--brand-orange)]"
-													/>
-													<span>Xem lớn</span>
-												</div>
-											</div>
-
-											{/* Dedicated Read Button */}
-											<button
-												type="button"
-												onClick={(e) => {
-													e.stopPropagation();
-													onOpenReader(activeChapter.id, page.page_number);
-												}}
-												title="Đọc từ trang này trong trình đọc"
-												className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-ocr-surface/90 text-ocr-foreground hover:bg-[var(--brand-orange)] hover:text-primary-foreground text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-all z-20 shadow cursor-pointer flex items-center space-x-1"
-											>
-												<Eye size={11} />
-												<span>Đọc</span>
-											</button>
-										</div>
-
-										{/* Metadata Footer */}
-										<div className="p-2 bg-[var(--bg-primary)] text-[10px] text-[var(--text-secondary)] flex justify-between items-center">
-											<span className="truncate max-w-[80px] font-mono">
-												{page.filename}
-											</span>
-											<span>{(page.file_size / 1024).toFixed(0)} KB</span>
-										</div>
-									</div>
-								);
-							})}
-						</div>
-					)}
-				</div>
+				<ChapterPagesExplorer
+					activeChapter={activeChapter}
+					pages={activeChapterPages}
+					loadingPages={loadingPages}
+					error={chapterPagesError}
+					chapterNav={chapterNav}
+					selectedPageNumbers={selectedPageNumbers}
+					onBack={handleBackToChapters}
+					onOpenChapter={handleOpenChapter}
+					onOpenReader={onOpenReader}
+					onSelectAllPages={handleSelectAllPages}
+					onDeselectAllPages={handleDeselectAllPages}
+					onTogglePageSelect={handlePageSelect}
+					onOpenDeleteModal={() => setIsDeleteModalOpen(true)}
+					onPreviewPage={(idx) => {
+						setPreviewPageIndex(idx);
+						setPreviewZoom(100);
+					}}
+				/>
 			)}
 
 			{/* Delete Confirmation & Live Progress Modal */}
