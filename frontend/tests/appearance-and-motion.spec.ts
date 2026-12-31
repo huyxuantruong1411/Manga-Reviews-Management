@@ -98,6 +98,7 @@ test.describe("Phase 2 appearance, 5 palettes & motion (T2.1-T2.7)", () => {
 				JSON.stringify({
 					mode: "dark",
 					palette: "paper",
+					layout: "mangadex",
 					motion: "subtle",
 					singleKeyShortcuts: true,
 					readerTransition: "fade",
@@ -109,6 +110,7 @@ test.describe("Phase 2 appearance, 5 palettes & motion (T2.1-T2.7)", () => {
 		const attrs = await page.evaluate(() => ({
 			isDark: document.documentElement.classList.contains("dark"),
 			palette: document.documentElement.dataset.palette,
+			layout: document.documentElement.dataset.layout,
 			motion: document.documentElement.dataset.motion,
 			colorScheme: document.documentElement.style.colorScheme,
 			themeColor:
@@ -119,6 +121,7 @@ test.describe("Phase 2 appearance, 5 palettes & motion (T2.1-T2.7)", () => {
 		expect(attrs).toEqual({
 			isDark: true,
 			palette: "paper",
+			layout: "mangadex",
 			motion: "subtle",
 			colorScheme: "dark",
 			themeColor: "#262624",

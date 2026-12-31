@@ -20,7 +20,7 @@
 - **Medallion OLAP & Insight Studio** ([`analytics/`](../analytics/)): Bronze Parquet, DuckDB/dbt 23 Silver & 13 Gold Arrow IPC marts (`v2.0`) -> `/insights` (10 views incl. lazy Perspective WASM `/insights?view=explorer`, zero-CLI UI pipeline runner & custom X-axis cohort slicing).
 - **Semantic Feature Extraction Lab** (`/semantic-lab`, default `SEMANTIC_ENABLED=false`): 8-tab GUI, 41 stages (AST I/O + 15-check DQ gate [`data-quality-baseline.md`](./semantic/data-quality-baseline.md)), Page Bundle v1, ARQ Auto-Pipeline, bulk AI audit PDF/ZIP exports with live `operation_id` progress, LanceDB RRF, MNKG, QA/HITL & tour ([`adr-002`](semantic/adr-002-semantic-feature-extraction.md)).
 - **Stream-Safe Covers** (`/api/stream-mode`, `/api/covers/safe`): Server-side `CoverGuardMiddleware` with irreversible `0–100%` grid-first cover abstraction, safe tierlist PNG export, and safe lightbox zoom.
-- **Keyboard-First Shell & 5-Palette Appearance** ([`adr-003`](./adr-003-app-shell-v2.md)): `ShortcutProvider` (`singleKeyShortcuts` opt-in `false` default, locked in `ReviewEditor`, `?` help, `g <key>` chords), `appearance.v1` (5 palettes × light/dark, WCAG AA `tagContrast.ts`), and Data Router (`?review=` breadcrumb sync, 3-choice unsaved-exit guard + `useDraft`).
+- **Keyboard-First Shell & 5-Palette Appearance** ([`adr-003`](./adr-003-app-shell-v2.md)): `ShortcutProvider` (`singleKeyShortcuts` opt-in `false` default, locked in `ReviewEditor`, `?` help, `g <key>` chords), `appearance.v1` (5 palettes, 4 display layouts `classic`/`mangadex`/`cinematic`/`compact` + Stream-Safe `HeroBackdrop`, WCAG AA `tagContrast.ts`), and Data Router (`?review=` breadcrumb sync, 3-choice unsaved-exit guard + `useDraft`).
 
 ---
 

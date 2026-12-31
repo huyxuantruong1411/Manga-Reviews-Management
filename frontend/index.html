@@ -15,12 +15,14 @@
           const raw = localStorage.getItem("appearance.v1");
           let mode = "system";
           let palette = "editorial";
+          let layout = "classic";
           let motion = "system";
           if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && typeof parsed === "object") {
               if (parsed.mode === "light" || parsed.mode === "dark" || parsed.mode === "system") mode = parsed.mode;
               if (["editorial", "paper", "sakura", "screentone", "contrast"].includes(parsed.palette)) palette = parsed.palette;
+              if (["classic", "mangadex", "cinematic", "compact"].includes(parsed.layout)) layout = parsed.layout;
               if (["system", "full", "subtle", "off"].includes(parsed.motion)) motion = parsed.motion;
             }
           } else {
@@ -34,6 +36,7 @@
           const root = document.documentElement;
           root.classList.toggle("dark", resolvedMode === "dark");
           root.dataset.palette = palette;
+          root.dataset.layout = layout;
           root.dataset.motion = resolvedMotion;
           root.style.colorScheme = resolvedMode;
           const colors = {

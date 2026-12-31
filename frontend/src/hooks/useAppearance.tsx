@@ -17,12 +17,14 @@ export type AppearancePalette =
 	| "sakura"
 	| "screentone"
 	| "contrast";
+export type AppearanceLayout = "classic" | "mangadex" | "cinematic" | "compact";
 export type MotionLevel = "system" | "full" | "subtle" | "off";
 export type ReaderTransition = "slide" | "fade" | "none";
 
 export interface AppearanceState {
 	mode: AppearanceMode;
 	palette: AppearancePalette;
+	layout: AppearanceLayout;
 	motion: MotionLevel;
 	singleKeyShortcuts: boolean;
 	readerTransition: ReaderTransition;
@@ -34,11 +36,40 @@ export const APPEARANCE_STORAGE_KEY = "appearance.v1";
 export const DEFAULT_APPEARANCE: AppearanceState = {
 	mode: "system",
 	palette: "editorial",
+	layout: "classic",
 	motion: "system",
 	singleKeyShortcuts: false,
 	readerTransition: "slide",
 	effects: false,
 };
+
+export const LAYOUT_OPTIONS: ReadonlyArray<{
+	id: AppearanceLayout;
+	label: string;
+	description: string;
+}> = [
+	{
+		id: "classic",
+		label: "Tiêu chuẩn",
+		description: "Thẻ chi tiết cân đối, bố cục mặc định rõ ràng",
+	},
+	{
+		id: "mangadex",
+		label: "MangaDex Banner",
+		description: "Ảnh bìa làm banner nền mờ phía trên, bìa nổi qua đường chân",
+	},
+	{
+		id: "cinematic",
+		label: "Tạp chí",
+		description: "Ánh sáng bìa mờ toàn khung kết hợp thẻ kính editorial",
+	},
+	{
+		id: "compact",
+		label: "Gọn nhẹ",
+		description:
+			"Header ngang nhỏ gọn, hiển thị chương và review ngay trên đầu",
+	},
+];
 
 export const PALETTE_OPTIONS: ReadonlyArray<{
 	id: AppearancePalette;
@@ -80,6 +111,12 @@ const VALID_PALETTES = new Set<AppearancePalette>([
 	"screentone",
 	"contrast",
 ]);
+const VALID_LAYOUTS = new Set<AppearanceLayout>([
+	"classic",
+	"mangadex",
+	"cinematic",
+	"compact",
+]);
 const VALID_MOTIONS = new Set<MotionLevel>(["system", "full", "subtle", "off"]);
 const VALID_TRANSITIONS = new Set<ReaderTransition>(["slide", "fade", "none"]);
 
@@ -103,6 +140,9 @@ function sanitizeAppearance(raw: unknown): AppearanceState {
 		palette: VALID_PALETTES.has(obj.palette as AppearancePalette)
 			? (obj.palette as AppearancePalette)
 			: DEFAULT_APPEARANCE.palette,
+		layout: VALID_LAYOUTS.has(obj.layout as AppearanceLayout)
+			? (obj.layout as AppearanceLayout)
+			: DEFAULT_APPEARANCE.layout,
 		motion: VALID_MOTIONS.has(obj.motion as MotionLevel)
 			? (obj.motion as MotionLevel)
 			: DEFAULT_APPEARANCE.motion,
@@ -186,11 +226,13 @@ export function applyAppearanceToDom(
 	resolvedMode: "light" | "dark",
 	palette: AppearancePalette,
 	resolvedMotion: "full" | "subtle" | "off",
+	layout: AppearanceLayout = DEFAULT_APPEARANCE.layout,
 ): void {
 	if (typeof document === "undefined") return;
 	const root = document.documentElement;
 	root.classList.toggle("dark", resolvedMode === "dark");
 	root.dataset.palette = palette;
+	root.dataset.layout = layout;
 	root.dataset.motion = resolvedMotion;
 	root.style.colorScheme = resolvedMode;
 
@@ -218,6 +260,7 @@ export interface AppearanceContextValue extends AppearanceState {
 	clearPreview: () => void;
 	setMode: (mode: AppearanceMode) => void;
 	setPalette: (palette: AppearancePalette) => void;
+	setLayout: (layout: AppearanceLayout) => void;
 	setMotion: (motion: MotionLevel) => void;
 	setSingleKeyShortcuts: (enabled: boolean) => void;
 	setReaderTransition: (transition: ReaderTransition) => void;
@@ -248,8 +291,13 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({
 
 	// Sync DOM attributes synchronously whenever effective appearance or OS changes
 	useEffect(() => {
-		applyAppearanceToDom(resolvedMode, effective.palette, resolvedMotion);
-	}, [resolvedMode, effective.palette, resolvedMotion]);
+		applyAppearanceToDom(
+			resolvedMode,
+			effective.palette,
+			resolvedMotion,
+			effective.layout,
+		);
+	}, [resolvedMode, effective.palette, resolvedMotion, effective.layout]);
 
 	// Listen for OS prefers-color-scheme and prefers-reduced-motion changes
 	useEffect(() => {
@@ -310,6 +358,10 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({
 		(palette: AppearancePalette) => updateAppearance({ palette }),
 		[updateAppearance],
 	);
+	const setLayout = useCallback(
+		(layout: AppearanceLayout) => updateAppearance({ layout }),
+		[updateAppearance],
+	);
 	const setMotion = useCallback(
 		(motion: MotionLevel) => updateAppearance({ motion }),
 		[updateAppearance],
@@ -345,6 +397,7 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({
 			clearPreview,
 			setMode,
 			setPalette,
+			setLayout,
 			setMotion,
 			setSingleKeyShortcuts,
 			setReaderTransition,
@@ -361,6 +414,7 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({
 			clearPreview,
 			setMode,
 			setPalette,
+			setLayout,
 			setMotion,
 			setSingleKeyShortcuts,
 			setReaderTransition,

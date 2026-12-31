@@ -1,11 +1,15 @@
 import {
 	ArrowUpRight,
+	Image as ImageIcon,
 	Info,
+	LayoutGrid,
 	Monitor,
 	Moon,
 	Palette,
+	Rows3,
 	Save,
 	Settings,
+	Sparkles,
 	Sun,
 } from "lucide-react";
 import type React from "react";
@@ -37,8 +41,10 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useAlert } from "@/hooks/useAlert";
 import {
+	type AppearanceLayout,
 	type AppearanceMode,
 	type AppearancePalette,
+	LAYOUT_OPTIONS,
 	PALETTE_OPTIONS,
 	useAppearance,
 } from "@/hooks/useAppearance";
@@ -96,8 +102,16 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 	onSemanticEnabledChange,
 }) => {
 	const { showAlert } = useAlert();
-	const { mode, palette, resolvedMotion, setMode, setPalette } =
-		useAppearance();
+	const {
+		mode,
+		palette,
+		layout,
+		singleKeyShortcuts,
+		resolvedMotion,
+		setMode,
+		setPalette,
+		setLayout,
+	} = useAppearance();
 	const {
 		rules: streamRules,
 		loaded: streamLoaded,
@@ -271,7 +285,7 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 								>
 									<Palette className="size-3.5" aria-hidden="true" />
 									<span>Mở bộ chọn nhanh</span>
-									<Kbd>Shift+T</Kbd>
+									{singleKeyShortcuts && <Kbd>Shift+T</Kbd>}
 								</Button>
 							</div>
 							<div className="flex flex-wrap items-center gap-3">
@@ -351,6 +365,47 @@ export const GlobalSettingsDialog: React.FC<GlobalSettingsDialogProps> = ({
 													aria-hidden="true"
 													className="swatch-accent inline-block size-2.5 shrink-0 rounded-full border border-border"
 												/>
+												<span>{opt.label}</span>
+											</Button>
+										);
+									})}
+								</div>
+							</div>
+							<div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2.5">
+								<span className="text-xs font-medium text-muted-foreground">
+									Kiểu hiển thị:
+								</span>
+								<div
+									role="group"
+									aria-label="Kiểu hiển thị"
+									className="flex flex-wrap items-center gap-1.5"
+								>
+									{LAYOUT_OPTIONS.map((opt) => {
+										const active = layout === opt.id;
+										const Icon =
+											opt.id === "mangadex"
+												? ImageIcon
+												: opt.id === "cinematic"
+													? Sparkles
+													: opt.id === "compact"
+														? Rows3
+														: LayoutGrid;
+										return (
+											<Button
+												key={opt.id}
+												type="button"
+												size="xs"
+												variant={active ? "secondary" : "outline"}
+												aria-pressed={active}
+												title={opt.description}
+												onClick={() => setLayout(opt.id as AppearanceLayout)}
+												className={
+													active
+														? "gap-1.5 border-primary ring-1 ring-primary/40"
+														: "gap-1.5"
+												}
+											>
+												<Icon className="size-3" aria-hidden="true" />
 												<span>{opt.label}</span>
 											</Button>
 										);

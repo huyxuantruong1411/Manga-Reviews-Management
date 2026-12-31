@@ -1,6 +1,6 @@
 {
-  "last_synced_commit": "41dc22d424576d8debfa3cbabf5e6581a0560b2c",
-  "last_synced_at": "2026-12-30T15:32:36.002164+00:00",
+  "last_synced_commit": "c2af6ed0f22619d9b14d5d9d3ec79341c330bcc0",
+  "last_synced_at": "2026-12-30T22:17:01.867852+00:00",
   "architectural_decisions": [
     {
       "id": "ADR-001",
@@ -46,6 +46,41 @@
     }
   ],
   "recent_modifications": [
+    {
+      "commit": "c2af6ed0f22619d9b14d5d9d3ec79341c330bcc0",
+      "short_hash": "c2af6ed",
+      "subject": "fix(ux): repair MangaDetail FormData mutations, ReviewEditor exit guard, tag contrast, and sync docs",
+      "author": "Huy1411",
+      "timestamp": "2026-12-31T05:16:57+07:00",
+      "files_count": 31,
+      "files": [
+        ".antigravity/codebase-memory.json",
+        "docs/CHANGELOG.md",
+        "docs/adr-003-app-shell-v2.md",
+        "docs/ai-context.md",
+        "docs/code-map.md",
+        "docs/semantic/operational-runbook.md",
+        "frontend/src/components/editor/ReviewEditor.tsx",
+        "frontend/src/components/manga/PanelLexisTab.tsx",
+        "frontend/src/config/navigation.ts",
+        "frontend/src/features/manga-detail/MangaHeroHeader.tsx",
+        "frontend/src/features/manga-detail/detailHelpers.tsx",
+        "frontend/src/features/manga-detail/modals/DetailAuxModals.tsx",
+        "frontend/src/features/manga-detail/modals/EditMetadataModal.tsx",
+        "frontend/src/features/manga-detail/modals/LegacyDownloadModal.tsx",
+        "frontend/src/features/manga-detail/modals/SyncProgressModal.tsx",
+        "frontend/src/features/manga-detail/tabs/LogsActivityTab.tsx",
+        "frontend/src/features/manga-detail/useAltTitlesEditor.ts",
+        "frontend/src/features/manga-detail/useMangaDetailActions.ts",
+        "frontend/src/features/manga-detail/useMangaDetailShortcuts.ts",
+        "frontend/src/features/manga-detail/useMangaEditForm.ts",
+        "frontend/src/hooks/useDraft.ts",
+        "frontend/src/hooks/useInsightActions.ts",
+        "frontend/src/index.css",
+        "frontend/src/lib/tagContrast.ts",
+        "frontend/src/pages/MangaDetailPage.tsx"
+      ]
+    },
     {
       "commit": "41dc22d424576d8debfa3cbabf5e6581a0560b2c",
       "short_hash": "41dc22d",

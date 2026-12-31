@@ -39,7 +39,7 @@ export const ScrollToTopButton: React.FC = () => {
 
 	return (
 		<AnimatePresence>
-			{isVisible && (
+			{isVisible && !isWidgetOpen && (
 				<motion.button
 					type="button"
 					onClick={scrollToTop}

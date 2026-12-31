@@ -1,4 +1,13 @@
-import { Monitor, Moon, Palette, Sun } from "lucide-react";
+import {
+	Image as ImageIcon,
+	LayoutGrid,
+	Monitor,
+	Moon,
+	Palette,
+	Rows3,
+	Sparkles,
+	Sun,
+} from "lucide-react";
 import type React from "react";
 import {
 	DropdownMenu,
@@ -12,8 +21,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
 import {
+	type AppearanceLayout,
 	type AppearanceMode,
 	type AppearancePalette,
+	LAYOUT_OPTIONS,
 	PALETTE_OPTIONS,
 	useAppearance,
 } from "@/hooks/useAppearance";
@@ -25,11 +36,13 @@ export const ThemeToggle: React.FC = () => {
 	const {
 		mode,
 		palette,
+		layout,
 		resolvedMode,
 		resolvedMotion,
 		singleKeyShortcuts,
 		setMode,
 		setPalette,
+		setLayout,
 	} = useAppearance();
 
 	const handleModeChange = (next: string, event?: Event) => {
@@ -50,6 +63,23 @@ export const ThemeToggle: React.FC = () => {
 			y,
 			resolvedMotion,
 		);
+	};
+
+	const handleLayoutChange = (next: string) => {
+		setLayout(next as AppearanceLayout);
+	};
+
+	const layoutIcon = (id: AppearanceLayout) => {
+		switch (id) {
+			case "mangadex":
+				return <ImageIcon className="size-3.5" aria-hidden="true" />;
+			case "cinematic":
+				return <Sparkles className="size-3.5" aria-hidden="true" />;
+			case "compact":
+				return <Rows3 className="size-3.5" aria-hidden="true" />;
+			default:
+				return <LayoutGrid className="size-3.5" aria-hidden="true" />;
+		}
 	};
 
 	return (
@@ -118,10 +148,25 @@ export const ThemeToggle: React.FC = () => {
 
 				<DropdownMenuSeparator />
 
-				<DropdownMenuItem
-					className="cursor-pointer"
-					onSelect={() => openThemePicker()}
+				<DropdownMenuLabel className="flex items-center gap-1.5 text-xs text-muted-foreground">
+					<LayoutGrid className="size-3.5" aria-hidden="true" />
+					<span>Kiểu hiển thị</span>
+				</DropdownMenuLabel>
+				<DropdownMenuRadioGroup
+					value={layout}
+					onValueChange={handleLayoutChange}
 				>
+					{LAYOUT_OPTIONS.map((opt) => (
+						<DropdownMenuRadioItem key={opt.id} value={opt.id}>
+							{layoutIcon(opt.id)}
+							<span>{opt.label}</span>
+						</DropdownMenuRadioItem>
+					))}
+				</DropdownMenuRadioGroup>
+
+				<DropdownMenuSeparator />
+
+				<DropdownMenuItem onSelect={() => openThemePicker()}>
 					<Palette className="size-4" aria-hidden="true" />
 					<span>Bộ chọn giao diện nhanh</span>
 					{singleKeyShortcuts && <Kbd className="ml-auto">Shift+T</Kbd>}

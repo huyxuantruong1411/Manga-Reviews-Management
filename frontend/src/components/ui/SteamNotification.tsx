@@ -47,11 +47,12 @@ export const SteamNotification: React.FC = () => {
 			{activeNotification && (
 				<motion.div
 					key={activeNotification.title}
-					initial={{ opacity: 0, y: 24, scale: 0.94 }}
+					data-testid="steam-notification"
+					initial={{ opacity: 0, y: -16, scale: 0.96 }}
 					animate={{ opacity: 1, y: 0, scale: 1 }}
-					exit={{ opacity: 0, y: 16, scale: 0.95 }}
+					exit={{ opacity: 0, y: -12, scale: 0.96 }}
 					transition={MOTION_SPRING}
-					className="pointer-events-auto fixed right-6 bottom-6 z-toast w-[calc(100%-3rem)] max-w-sm sm:w-full"
+					className="pointer-events-auto fixed top-[4.5rem] right-4 sm:right-6 z-toast w-[calc(100%-2rem)] max-w-sm sm:w-full"
 				>
 					<div className="group relative flex items-start gap-3.5 overflow-hidden rounded-2xl border border-border bg-popover/95 p-4 text-popover-foreground shadow-2xl backdrop-blur-md">
 						{/* Left Accent Bar */}

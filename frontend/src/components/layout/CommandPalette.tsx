@@ -3,13 +3,17 @@ import {
 	BookOpen,
 	Clock,
 	Compass,
+	Image as ImageIcon,
 	Keyboard,
+	LayoutGrid,
 	Monitor,
 	Moon,
 	Palette,
 	PanelLeft,
+	Rows3,
 	Settings,
 	SlidersHorizontal,
+	Sparkles,
 	Sun,
 	Terminal,
 } from "lucide-react";
@@ -39,8 +43,10 @@ import { Kbd } from "@/components/ui/kbd";
 import { DEV_NAV_ITEM, getVisibleNavGroups } from "@/config/navigation";
 import { useActivityTracker } from "@/hooks/useActivityTracker";
 import {
+	type AppearanceLayout,
 	type AppearanceMode,
 	type AppearancePalette,
+	LAYOUT_OPTIONS,
 	PALETTE_OPTIONS,
 	useAppearance,
 } from "@/hooks/useAppearance";
@@ -96,6 +102,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 	const {
 		mode,
 		palette,
+		layout,
 		resolvedMode,
 		resolvedMotion,
 		updateAppearance,
@@ -222,6 +229,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 	const commitThemeSelection = (patch: {
 		mode?: AppearanceMode;
 		palette?: AppearancePalette;
+		layout?: AppearanceLayout;
 	}) => {
 		committedThemeRef.current = true;
 		const { x, y } = getEventOrigin();
@@ -429,6 +437,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 		);
 	}, [effectiveQuery]);
 
+	const filteredThemeLayouts = useMemo(() => {
+		if (!effectiveQuery) return LAYOUT_OPTIONS;
+		return LAYOUT_OPTIONS.filter((opt) =>
+			matchesNormalizedQuery(
+				effectiveQuery,
+				opt.label,
+				opt.description,
+				opt.id,
+			),
+		);
+	}, [effectiveQuery]);
+
 	const visibleMangaHits = isCommandOnlyMode
 		? []
 		: mangaHits.filter((m) => Boolean(m.id || m._id));
@@ -535,6 +555,45 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 													<Icon className="size-4 text-muted-foreground" />
 													<span>{opt.label}</span>
 													{mode === opt.id && (
+														<span className="ml-auto text-xs font-semibold text-primary">
+															Đang chọn
+														</span>
+													)}
+												</CommandItem>
+											);
+										})}
+									</CommandGroup>
+								</>
+							)}
+							{filteredThemeLayouts.length > 0 && (
+								<>
+									<CommandSeparator />
+									<CommandGroup heading="Kiểu hiển thị">
+										{filteredThemeLayouts.map((opt) => {
+											const Icon =
+												opt.id === "mangadex"
+													? ImageIcon
+													: opt.id === "cinematic"
+														? Sparkles
+														: opt.id === "compact"
+															? Rows3
+															: LayoutGrid;
+											return (
+												<CommandItem
+													key={opt.id}
+													value={`theme-layout-${opt.id}`}
+													onSelect={() =>
+														commitThemeSelection({ layout: opt.id })
+													}
+												>
+													<Icon className="size-4 text-muted-foreground" />
+													<div className="min-w-0 flex-1">
+														<span className="font-medium">{opt.label}</span>
+														<span className="ml-2 text-xs text-muted-foreground">
+															{opt.description}
+														</span>
+													</div>
+													{layout === opt.id && (
 														<span className="ml-auto text-xs font-semibold text-primary">
 															Đang chọn
 														</span>

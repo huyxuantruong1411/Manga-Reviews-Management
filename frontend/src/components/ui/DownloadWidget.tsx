@@ -153,11 +153,14 @@ export const DownloadWidget: React.FC = () => {
 
 	return (
 		<div
+			data-testid="download-widget"
 			className={`fixed bottom-6 ${positionClass} z-40 font-poppins transition-all duration-300`}
 		>
 			{/* FLOATING TRIGGER BUTTON (When closed) */}
 			{!isWidgetOpen && (
 				<button
+					type="button"
+					aria-label="Mở danh sách tải xuống"
 					onClick={() => setIsWidgetOpen(true)}
 					className={`relative w-14 h-14 rounded-full text-primary-foreground shadow-2xl flex items-center justify-center cursor-pointer transition duration-300 transform hover:scale-105 active:scale-95 bg-gradient-to-tr from-[var(--brand-orange)] to-[var(--brand-coral)] border border-orange-400/20 group`}
 				>
@@ -186,7 +189,7 @@ export const DownloadWidget: React.FC = () => {
 
 			{/* EXPANDED PANEL CARD */}
 			{isWidgetOpen && (
-				<div className="w-96 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl shadow-2xl flex flex-col overflow-hidden max-h-[500px] animate-in fade-in slide-in-from-bottom-6 duration-200">
+				<div className="w-[min(calc(100vw-2rem),24rem)] bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-3xl shadow-2xl flex flex-col overflow-hidden max-h-[500px] animate-in fade-in slide-in-from-bottom-6 duration-200">
 					{/* Header */}
 					<div className="p-4 border-b border-[var(--border-primary)] bg-zinc-50/50 dark:bg-zinc-900/30 flex items-center justify-between">
 						<div className="flex items-center space-x-2">
@@ -199,6 +202,8 @@ export const DownloadWidget: React.FC = () => {
 
 						<div className="flex items-center space-x-1.5">
 							<button
+								type="button"
+								aria-label="Làm mới danh sách tải"
 								onClick={refreshTasks}
 								title="Refresh list"
 								className="p-1.5 rounded-lg text-zinc-400 hover:text-[var(--text-primary)] hover:bg-gray-100 dark:hover:bg-zinc-800 transition"
@@ -206,6 +211,8 @@ export const DownloadWidget: React.FC = () => {
 								<Loader2 className="hover:animate-spin" size={14} />
 							</button>
 							<button
+								type="button"
+								aria-label="Thu gọn danh sách tải"
 								onClick={() => setIsWidgetOpen(false)}
 								className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-gray-100 dark:hover:bg-zinc-800 transition"
 							>

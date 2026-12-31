@@ -105,7 +105,13 @@ const RootProvidersLayout: React.FC = () => {
 									<Suspense fallback={<DefaultPageSkeleton />}>
 										<Outlet />
 									</Suspense>
-									<Toaster position="bottom-right" richColors closeButton />
+									<Toaster
+										position="top-center"
+										offset={{ top: 64 }}
+										mobileOffset={{ top: 60 }}
+										richColors
+										closeButton
+									/>
 									<ShortcutHelp />
 								</ErrorBoundary>
 							</ActivityProvider>

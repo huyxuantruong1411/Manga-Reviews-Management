@@ -36,7 +36,10 @@ async function setupDetailMocks(
 	options: {
 		omitCoverOnPut?: boolean;
 		extraTagIds?: string[];
+		contentRating?: string;
+		streamModeEnabled?: boolean;
 		links?: Array<{ title: string; url: string; type?: string }>;
+		getDownloads?: () => Array<Record<string, unknown>>;
 	} = {},
 ) {
 	const putPayloads: Array<Record<string, unknown> | null> = [];
@@ -53,7 +56,7 @@ async function setupDetailMocks(
 		status: "completed",
 		read_status: "unread",
 		personal_rating: null,
-		content_rating: "safe",
+		content_rating: options.contentRating ?? "safe",
 		publication_demographic: "shounen",
 		original_language: "ja",
 		volumes: 2,
@@ -149,13 +152,15 @@ async function setupDetailMocks(
 					},
 				]);
 			}
-			if (path === "/api/downloads/tasks") return reply(route, []);
+			if (path === "/api/downloads/tasks") {
+				return reply(route, options.getDownloads ? options.getDownloads() : []);
+			}
 			if (path === "/api/semantic/settings") {
 				return reply(route, { enabled: false });
 			}
 			if (path === "/api/stream-mode") {
 				return reply(route, {
-					enabled: false,
+					enabled: Boolean(options.streamModeEnabled),
 					hide_rating: false,
 					configured: true,
 				});
@@ -345,5 +350,193 @@ test.describe("MangaDetail PUT /api/manga FormData contract & modal regressions"
 		expect(doujinshiStyle.backgroundColor).toBe("rgb(124, 58, 237)");
 
 		await runAxeWcagCheck(page, "manga-detail-tags-dark", [["main"]]);
+	});
+
+	test("DropdownMenu items show pointer cursor and DownloadWidget does not overlap SteamNotification", async ({
+		page,
+	}) => {
+		let completeDownload = false;
+		await setupDetailMocks(page, {
+			getDownloads: () => {
+				return [
+					{
+						_id: "dl-1",
+						manga_id: "m-mut-1",
+						manga_title: "Shoujo no Himegoto",
+						status: completeDownload ? "completed" : "downloading",
+						progress: completeDownload ? 1 : 0.65,
+						total_chapters: 10,
+						completed_chapters: completeDownload ? 10 : 6,
+					},
+					{
+						_id: "dl-2",
+						manga_id: "m-mut-1",
+						manga_title: "Active Download 2",
+						status: "downloading",
+						progress: 0.3,
+						total_chapters: 5,
+						completed_chapters: 1,
+					},
+				];
+			},
+		});
+		await page.goto("/manga/m-mut-1", { waitUntil: "domcontentloaded" });
+		await expect(
+			page.getByRole("heading", { name: "Mousou Sister Test" }),
+		).toBeVisible();
+
+		// 1. Verify every enabled DropdownMenu item in "Thêm" shows cursor: pointer
+		await page.getByRole("button", { name: "Thêm" }).click();
+		const menuItems = page.locator(
+			'[role="menuitem"]:not([data-disabled]):not([aria-disabled="true"])',
+		);
+		expect(await menuItems.count()).toBeGreaterThanOrEqual(4);
+		const itemCursors = await menuItems.evaluateAll((els) =>
+			els.map((el) => ({
+				text: el.textContent?.trim(),
+				cursor: getComputedStyle(el).cursor,
+			})),
+		);
+		for (const item of itemCursors) {
+			expect(
+				item.cursor,
+				`Expected pointer cursor for menuitem "${item.text}"`,
+			).toBe("pointer");
+		}
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("menu")).toHaveCount(0);
+
+		// 2. Verify ThemeToggle menuitemradio items show cursor: pointer
+		await page.getByRole("button", { name: "Đổi giao diện" }).click();
+		const radioItems = page.locator(
+			'[role="menuitemradio"]:not([data-disabled]):not([aria-disabled="true"])',
+		);
+		expect(await radioItems.count()).toBeGreaterThanOrEqual(8);
+		const radioCursors = await radioItems.evaluateAll((els) =>
+			els.map((el) => ({
+				text: el.textContent?.trim(),
+				cursor: getComputedStyle(el).cursor,
+			})),
+		);
+		for (const item of radioCursors) {
+			expect(
+				item.cursor,
+				`Expected pointer cursor for menuitemradio "${item.text}"`,
+			).toBe("pointer");
+		}
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("menu")).toHaveCount(0);
+
+		// 3. Open DownloadWidget, refresh tasks to trigger completion SteamNotification, assert zero overlap
+		await page.getByRole("button", { name: "Mở danh sách tải xuống" }).click();
+		const widget = page.getByTestId("download-widget");
+		await expect(widget).toBeVisible();
+		await expect(page.getByText("Active Downloads")).toBeVisible();
+		completeDownload = true;
+		await page.getByRole("button", { name: "Làm mới danh sách tải" }).click();
+
+		const steamToast = page.getByTestId("steam-notification");
+		await expect(steamToast).toBeVisible({ timeout: 5000 });
+		// Wait briefly for entrance motion to settle
+		await page.waitForTimeout(350);
+
+		const widgetBox = await widget.boundingBox();
+		const toastBox = await steamToast.boundingBox();
+		expect(widgetBox && toastBox).toBeTruthy();
+		if (widgetBox && toastBox) {
+			const intersects =
+				widgetBox.x < toastBox.x + toastBox.width &&
+				widgetBox.x + widgetBox.width > toastBox.x &&
+				widgetBox.y < toastBox.y + toastBox.height &&
+				widgetBox.y + widgetBox.height > toastBox.y;
+			expect(intersects).toBe(false);
+		}
+	});
+
+	test("switches between classic, mangadex, cinematic, and compact display layouts with WCAG AA & Stream-Safe compliance", async ({
+		page,
+	}) => {
+		await setupDetailMocks(page, {
+			extraTagIds: [TAG_MATURE_ID],
+		});
+		await page.goto("/manga/m-mut-1", { waitUntil: "domcontentloaded" });
+		await expect(page.locator('[data-hero-layout="classic"]')).toBeVisible();
+
+		// Switch to MangaDex Banner via ThemeToggle dropdown & verify persistence
+		await page.getByRole("button", { name: "Đổi giao diện" }).click();
+		await page.getByRole("menuitemradio", { name: "MangaDex Banner" }).click();
+		await expect(page.locator('[data-hero-layout="mangadex"]')).toBeVisible();
+		await expect(page.locator('[data-hero-backdrop-img="true"]')).toHaveCount(
+			1,
+		);
+		await expect
+			.poll(() =>
+				page.evaluate(() => document.documentElement.dataset.layout ?? ""),
+			)
+			.toBe("mangadex");
+
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await expect(page.locator('[data-hero-layout="mangadex"]')).toBeVisible();
+
+		// Verify MangaDex Banner WCAG AA + zero overflow in both Light and Dark mode
+		for (const mode of ["light", "dark"] as const) {
+			await page.evaluate((m) => {
+				document.documentElement.classList.toggle("dark", m === "dark");
+			}, mode);
+			await page.waitForTimeout(100);
+			const noOverflow = await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth + 1,
+			);
+			expect(noOverflow, `overflow in mangadex (${mode})`).toBe(true);
+			await runAxeWcagCheck(page, `hero-mangadex-${mode}`, [["main"]]);
+		}
+
+		// Switch to Cinematic and Compact via GlobalSettingsDialog
+		await page.getByRole("button", { name: "Cài đặt nhanh" }).click();
+		const settingsDialog = page.getByRole("dialog");
+		await expect(settingsDialog).toBeVisible();
+		await settingsDialog.getByRole("button", { name: "Tạp chí" }).click();
+		await page.keyboard.press("Escape");
+		await expect(settingsDialog).toBeHidden();
+		await expect(page.locator('[data-slot="dialog-overlay"]')).toHaveCount(0);
+		await expect(page.locator('[data-hero-layout="cinematic"]')).toBeVisible();
+		await runAxeWcagCheck(page, "hero-cinematic", [["main"]]);
+
+		await page.getByRole("button", { name: "Cài đặt nhanh" }).click();
+		const compactSettingsDialog = page.getByRole("dialog");
+		await expect(compactSettingsDialog).toBeVisible();
+		await compactSettingsDialog
+			.getByRole("button", { name: "Gọn nhẹ" })
+			.click();
+		await page.keyboard.press("Escape");
+		await expect(compactSettingsDialog).toBeHidden();
+		await expect(page.locator('[data-slot="dialog-overlay"]')).toHaveCount(0);
+		await expect(page.locator('[data-hero-layout="compact"]')).toBeVisible();
+		const compactNoOverflow = await page.evaluate(
+			() => document.documentElement.scrollWidth <= window.innerWidth + 1,
+		);
+		expect(compactNoOverflow).toBe(true);
+		await runAxeWcagCheck(page, "hero-compact", [["main"]]);
+	});
+
+	test("blocks raw cover backdrop image when Stream Mode placeholder applies", async ({
+		page,
+	}) => {
+		await page.addInitScript(() => {
+			localStorage.setItem(
+				"appearance.v1",
+				JSON.stringify({ mode: "dark", layout: "mangadex" }),
+			);
+		});
+		await setupDetailMocks(page, {
+			contentRating: "erotica",
+			streamModeEnabled: true,
+		});
+		await page.goto("/manga/m-mut-1", { waitUntil: "domcontentloaded" });
+		await expect(page.locator('[data-hero-layout="mangadex"]')).toBeVisible();
+		await expect(page.locator('[data-hero-backdrop="true"]')).toBeVisible();
+		await expect(page.locator('[data-hero-backdrop-img="true"]')).toHaveCount(
+			0,
+		);
 	});
 });

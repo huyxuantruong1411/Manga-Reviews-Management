@@ -439,3 +439,23 @@
 	--sw-primary: #ffa877;
 	--sw-muted: #171717;
 }
+
+/* ---- Display Layout Styles (`data-layout`) ---- */
+:root[data-layout="mangadex"] .manga-card-hover {
+	box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.25);
+}
+:root[data-layout="mangadex"] .manga-card-hover:hover {
+	box-shadow: 0 10px 24px -8px
+		color-mix(in oklab, var(--primary) 28%, rgba(0, 0, 0, 0.35));
+}
+:root[data-layout="cinematic"] .manga-card-hover {
+	box-shadow: 0 8px 26px -12px rgba(0, 0, 0, 0.35);
+}
+:root[data-layout="cinematic"] .manga-card-hover:hover {
+	transform: translateY(-3px);
+	box-shadow: 0 16px 34px -12px
+		color-mix(in oklab, var(--primary) 22%, rgba(0, 0, 0, 0.45));
+}
+:root[data-layout="compact"] .manga-card-hover {
+	border-radius: 0.75rem;
+}

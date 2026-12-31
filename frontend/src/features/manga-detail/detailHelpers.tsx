@@ -262,20 +262,19 @@ export const getDemographicBadge = (demographic: string | null | undefined) => {
 	if (!demographic)
 		return <span className="text-xs text-muted-foreground italic">None</span>;
 	const demo = demographic.toLowerCase();
-	let bg =
-		"bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border-zinc-200 dark:border-zinc-700";
+	let bg = "bg-muted text-muted-foreground border-border";
 	if (demo === "shounen") {
 		bg =
-			"bg-blue-100 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900/50";
+			"bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-900/50";
 	} else if (demo === "shoujo") {
 		bg =
-			"bg-pink-100 dark:bg-pink-950/40 text-pink-600 dark:text-pink-400 border-pink-200 dark:border-pink-900/50";
+			"bg-pink-100 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-900/50";
 	} else if (demo === "seinen") {
 		bg =
-			"bg-purple-100 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 border-purple-200 dark:border-purple-900/50";
+			"bg-purple-100 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-900/50";
 	} else if (demo === "josei") {
 		bg =
-			"bg-red-100 dark:bg-red-950/40 text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/50";
+			"bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900/50";
 	}
 	return (
 		<span
@@ -367,16 +366,16 @@ export const renderPublicationStatusBadge = (status?: string | null) => {
 		"bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700";
 	if (s === "completed") {
 		colorClass =
-			"bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30";
+			"bg-blue-500/15 text-blue-800 dark:text-blue-300 border-blue-500/30";
 	} else if (s === "ongoing") {
 		colorClass =
-			"bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30";
+			"bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30";
 	} else if (s === "hiatus") {
 		colorClass =
-			"bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30";
+			"bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30";
 	} else if (s === "cancelled") {
 		colorClass =
-			"bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30";
+			"bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/30";
 	}
 	return (
 		<span

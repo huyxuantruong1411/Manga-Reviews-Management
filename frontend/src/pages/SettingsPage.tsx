@@ -6,6 +6,7 @@ import {
 	FolderDown,
 	Info,
 	Keyboard,
+	LayoutGrid,
 	Microscope,
 	Monitor,
 	Moon,
@@ -45,8 +46,10 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+	type AppearanceLayout,
 	type AppearanceMode,
 	type AppearancePalette,
+	LAYOUT_OPTIONS,
 	type MotionLevel,
 	PALETTE_OPTIONS,
 	type ReaderTransition,
@@ -66,12 +69,14 @@ export const SettingsPage: React.FC = () => {
 	const {
 		mode,
 		palette,
+		layout,
 		motion,
 		readerTransition,
 		effects,
 		resolvedMotion,
 		setMode,
 		setPalette,
+		setLayout,
 		setMotion,
 		setReaderTransition,
 		setEffects,
@@ -366,6 +371,117 @@ export const SettingsPage: React.FC = () => {
 											<div className="flex items-start gap-2">
 												<RadioGroupItem
 													id={`palette-${opt.id}`}
+													value={opt.id}
+													className="mt-0.5"
+												/>
+												<div className="min-w-0">
+													<div className="font-heading text-sm font-bold text-foreground">
+														{opt.label}
+													</div>
+													<p className="text-xs leading-snug text-muted-foreground">
+														{opt.description}
+													</p>
+												</div>
+											</div>
+										</label>
+									);
+								})}
+							</RadioGroup>
+						</CardContent>
+					</Card>
+
+					<Card>
+						<CardHeader>
+							<CardTitle className="flex items-center gap-2">
+								<LayoutGrid
+									className="size-5 text-primary"
+									aria-hidden="true"
+								/>
+								<span>Kiểu hiển thị trang</span>
+							</CardTitle>
+							<CardDescription>
+								Chọn bố cục trình bày trang chi tiết manga (banner ảnh bìa mờ
+								kiểu MangaDex, thẻ kính tạp chí, hoặc gọn nhẹ).
+							</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<RadioGroup
+								value={layout}
+								onValueChange={(val) => setLayout(val as AppearanceLayout)}
+								aria-label="Chọn kiểu hiển thị"
+								className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+							>
+								{LAYOUT_OPTIONS.map((opt) => {
+									const active = layout === opt.id;
+									return (
+										<label
+											key={opt.id}
+											htmlFor={`layout-${opt.id}`}
+											className={
+												active
+													? "flex cursor-pointer flex-col gap-2.5 rounded-xl border-2 border-primary bg-primary/5 p-3 transition-colors"
+													: "flex cursor-pointer flex-col gap-2.5 rounded-xl border border-border bg-card p-3 transition-colors hover:bg-muted/40"
+											}
+										>
+											<div
+												aria-hidden="true"
+												className="relative h-16 overflow-hidden rounded-lg border border-border/70 bg-muted/40 p-2"
+											>
+												{opt.id === "mangadex" && (
+													<>
+														<div className="absolute inset-x-0 top-0 h-8 bg-gradient-to-r from-primary/35 via-primary/20 to-muted" />
+														<div className="relative flex h-full items-center gap-2 pt-1">
+															<span className="h-11 w-8 shrink-0 rounded bg-primary/55 shadow-sm ring-2 ring-card" />
+															<div className="flex-1 space-y-1.5">
+																<span className="block h-2 w-4/5 rounded-sm bg-foreground/80" />
+																<span className="block h-1.5 w-3/5 rounded-sm bg-muted-foreground/45" />
+																<span className="block h-2 w-2/5 rounded-sm bg-primary/60" />
+															</div>
+														</div>
+													</>
+												)}
+												{opt.id === "cinematic" && (
+													<>
+														<div className="absolute inset-0 bg-gradient-to-br from-primary/20 via-card/70 to-muted" />
+														<div className="relative flex h-full items-center gap-2">
+															<span className="h-11 w-8 shrink-0 rounded-md bg-primary/45 shadow-md ring-1 ring-border" />
+															<div className="flex-1 space-y-1.5 rounded-md border border-border/50 bg-background/60 p-1.5 backdrop-blur-xs">
+																<span className="block h-2 w-3/4 rounded-sm bg-foreground/75" />
+																<span className="block h-1.5 w-1/2 rounded-sm bg-muted-foreground/50" />
+															</div>
+														</div>
+													</>
+												)}
+												{opt.id === "compact" && (
+													<div className="flex h-full items-center gap-2">
+														<span className="h-9 w-6 shrink-0 rounded-sm bg-primary/45" />
+														<div className="flex-1 space-y-1.5">
+															<span className="block h-2 w-2/3 rounded-sm bg-foreground/75" />
+															<div className="flex gap-1">
+																<span className="h-1.5 w-8 rounded-full bg-muted-foreground/40" />
+																<span className="h-1.5 w-8 rounded-full bg-muted-foreground/40" />
+																<span className="h-1.5 w-6 rounded-full bg-primary/50" />
+															</div>
+														</div>
+													</div>
+												)}
+												{opt.id === "classic" && (
+													<div className="flex h-full items-center gap-2">
+														<span className="h-12 w-8 shrink-0 rounded-md bg-primary/45" />
+														<div className="flex-1 space-y-1.5">
+															<span className="block h-2 w-4/5 rounded-sm bg-foreground/75" />
+															<span className="block h-1.5 w-3/5 rounded-sm bg-muted-foreground/40" />
+															<div className="flex gap-1 pt-0.5">
+																<span className="h-2.5 w-9 rounded bg-primary/60" />
+																<span className="h-2.5 w-7 rounded bg-muted" />
+															</div>
+														</div>
+													</div>
+												)}
+											</div>
+											<div className="flex items-start gap-2">
+												<RadioGroupItem
+													id={`layout-${opt.id}`}
 													value={opt.id}
 													className="mt-0.5"
 												/>
